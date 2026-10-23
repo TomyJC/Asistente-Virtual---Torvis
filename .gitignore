@@ -1,0 +1,16 @@
+# Entorno virtual
+.venv/
+
+# Caches de Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Modelos de voz: se descargan con `piper.download_voices`, no se versionan
+*.onnx
+*.onnx.json
+
+# Estado local y temporales
+*.tmp
+pending-*/

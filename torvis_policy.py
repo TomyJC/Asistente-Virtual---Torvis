@@ -1,0 +1,70 @@
+"""Política conservadora: lecturas y acciones simples; cambios por confirmación."""
+import re
+import unicodedata
+
+TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit"}
+
+
+def normalized(text):
+    value = "".join(c for c in unicodedata.normalize("NFD", text.lower())
+                    if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9 ]", "", value).strip()
+
+
+def extract_command(text):
+    match = re.match(r"^\s*[¡¿]*(?:hola[\s,]+)?torvis\b[\s,:.!?¡¿—-]*(.*)$", text, re.I)
+    return match.group(1).strip() if match else None
+
+
+def stop_requested(text):
+    return normalized(text) in {"apagate", "salir", "terminar", "hasta luego"}
+
+
+def reset_requested(text):
+    return normalized(text) in {"nueva conversacion", "reinicia la conversacion"}
+
+
+def confirmation(text):
+    """Solo una frase inequívoca; nunca aprobar por contener 'sí' como subcadena."""
+    value = normalized(text)
+    if value in {"si", "adelante", "hazlo", "confirmo", "si confirmo", "torvis confirmo", "si hazlo"}:
+        return True
+    if value in {"cancelar", "cancela", "no", "no confirmo", "torvis cancelar"}:
+        return False
+    return None
+
+
+def automatic(tool, data):
+    if tool not in TOOLS or not isinstance(data, dict):
+        return False
+    if tool in {"Read", "Glob", "Grep"}:
+        return True
+    if tool != "Bash" or data.get("run_in_background"):
+        return False
+    command = data.get("command", "")
+    if not isinstance(command, str):
+        return False
+    # Comparar el texto completo evita operadores, redirecciones y sustituciones.
+    simple = {
+        "pwd", "whoami", "uname -a", "nvidia-smi", "free -h", "df -h",
+        "pactl info", "niri --version", "niri msg workspaces", "niri msg windows",
+        "niri msg -j workspaces", "niri msg -j windows", "niri msg outputs",
+        "niri msg -j outputs", "niri msg focused-window", "niri msg -j focused-window",
+    }
+    if command in simple:
+        return True
+    if re.fullmatch(r"command -v [A-Za-z0-9_.+-]+", command):
+        return True
+    if re.fullmatch(r"niri msg action spawn (?:-- )?(?:zen-browser|zen|firefox|alacritty|kitty|thunar|dolphin|nautilus)", command):
+        return True
+    return re.fullmatch(r"niri msg action focus-workspace [1-9][0-9]?", command) is not None
+
+
+def describe(tool, data):
+    if tool == "Bash":
+        return "Ejecutar comando", str(data.get("command", ""))
+    if tool == "Write":
+        return "Crear o reemplazar archivo", str(data.get("file_path", ""))
+    if tool == "Edit":
+        return "Modificar archivo", str(data.get("file_path", ""))
+    return "Usar herramienta " + tool, str(data)
