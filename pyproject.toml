@@ -1,6 +1,6 @@
 [project]
 name = "torvis"
-version = "2.1.0"
+dynamic = ["version"]
 description = "Interfaz de voz en español para el agente oficial de Claude Code"
 requires-python = ">=3.12"
 # Proyecto privado: sin licencia de distribución. El clasificador impide
@@ -19,7 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Runtime CUDA para la transcripción en GPU. Pesa varios gigabytes y solo
-# hace falta sin --text. torvis2.py lo localiza en site-packages/nvidia/*/lib
+# hace falta sin --text. cli.reexec_with_cuda() lo localiza en site-packages/nvidia/*/lib
 # y lo añade a LD_LIBRARY_PATH al arrancar.
 cuda = [
     "nvidia-cublas-cu12==12.9.2.10",
@@ -27,8 +27,16 @@ cuda = [
     "nvidia-cuda-nvrtc-cu12==12.9.86",
 ]
 
-[tool.uv]
-# Aplicación, no biblioteca: uv instala las dependencias sin empaquetar
-# el propio Torvis. La instalación como paquete con ejecutable `torvis`
-# llegará al reorganizar el código en src/torvis/.
-package = false
+[project.scripts]
+torvis = "torvis.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# La versión vive en un solo sitio, src/torvis/__init__.py.
+[tool.hatch.version]
+path = "src/torvis/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/torvis"]

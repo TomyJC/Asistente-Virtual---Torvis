@@ -1,14 +1,15 @@
-#!/usr/bin/env python3
-"""Puente PreToolUse de Claude Code. Solo biblioteca estándar."""
-from contextlib import suppress
+"""Puente de permisos de Claude Code, lanzado como `python -m torvis.hook`.
+
+Se ejecuta una vez por llamada a herramienta, así que solo importa biblioteca
+estándar y los dos módulos de Torvis que tampoco traen dependencias.
+"""
 import json
-import os
 from pathlib import Path
 import sys
-import tempfile
 import time
 import uuid
-from torvis_policy import TOOLS, automatic
+from .policy import TOOLS, automatic
+from .storage import atomic_json
 
 
 def output(decision, reason, event="PreToolUse"):
@@ -24,27 +25,6 @@ def output(decision, reason, event="PreToolUse"):
         "hookEventName": "PreToolUse", "permissionDecision": decision,
         "permissionDecisionReason": reason,
     }}), flush=True)
-
-
-def atomic_json(path, data):
-    """Escribe JSON de forma atómica con permisos 0600.
-
-    El temporal lleva un nombre único por escritura. Con un nombre fijo, un
-    archivo huérfano de un cierre abrupto anterior impedía para siempre toda
-    escritura a esa ruta, y session.json y ultima-operacion.json tienen nombre
-    fijo: una interrupción a destiempo rompía la sesión y las autorizaciones.
-    """
-    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(data, f, ensure_ascii=False)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(temp, path)
-    except BaseException:
-        with suppress(OSError):
-            os.unlink(temp)
-        raise
 
 
 def main():

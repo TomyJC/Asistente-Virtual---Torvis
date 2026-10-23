@@ -4,7 +4,27 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Cambiado
+
+- El código pasa a un paquete instalable en `src/torvis/`, con el comando
+  `torvis` como punto de entrada. El `main()` de 246 líneas de `torvis2.py`
+  queda repartido en `cli.py` (arranque), `app.py` (bucle de conversación) y
+  `audio.py` (micrófono, Whisper y Piper), con `Console` como gemelo de `Voice`
+  para el modo `--text`: el bucle es el mismo en voz y en teclado.
+- Los módulos dejan de llevar la versión en el nombre, de modo que una versión
+  nueva ya no obliga a renombrar archivos ni a reescribir la documentación. La
+  versión vive solo en `src/torvis/__init__.py` y la expone `torvis --version`.
+- `atomic_json` se muda de `hook.py` a `storage.py`: es estado, no permisos.
+- El hook se invoca como `python -m torvis.hook`, no por ruta, así que funciona
+  desde cualquier carpeta de trabajo.
+- Las pruebas se reparten en `tests/`, una por módulo.
+
 ### Añadido
+
+- 21 pruebas del bucle de conversación, que no tenía ninguna: activación por
+  palabra clave, ventana de continuación, parada, reinicio, y las ramas de
+  autorización hablada, por teclado, ambigua y por silencio.
+- Opciones `--version` y `--name`, que saca de los fuentes el nombre del usuario.
 
 - Repositorio git, con `.gitignore` para el entorno virtual, los caches de
   Python y los modelos de voz `.onnx`.
