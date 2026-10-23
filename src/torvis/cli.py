@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import sys
 
-from . import __version__
+from . import __version__, memory
 from .agent import Agent, check_version
 from .app import Assistant, echo
 from .audio import Console, Voice
@@ -109,6 +109,9 @@ def run(argv=None):
         agent.reset()
     if args.verbose:
         echo("Carpeta de trabajo: " + str(agent.workdir))
+    if memory.load(agent.memory_file)[1]:
+        echo(f"Aviso: la memoria pasa de {memory.LIMIT} caracteres y se envía recortada. "
+             f"Poda {agent.memory_file} cuando puedas.")
 
     ears = Console() if args.text else build_voice(args)
     Assistant(agent, ears, args.name, verbose=args.verbose,

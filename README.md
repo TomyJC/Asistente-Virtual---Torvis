@@ -84,6 +84,10 @@ voz: «sí», «no», «adelante», «hazlo», «confirmo» o «cancelar». **El
 respuestas ambiguas no autorizan.** Algunas acciones se rechazan directamente en
 modo no interactivo y no llegan a producir una pregunta hablada.
 
+En modo `--manual`, una búsqueda en internet se considera una lectura y no se
+confirma; leer una dirección concreta sí, porque la dirección puede venir de un
+archivo o de otra página y no debe servir de vía de salida de datos.
+
 En una autorización excepcional se lee una descripción breve. La operación exacta
 queda en `~/.local/state/torvis/ultima-operacion.json` y se muestra con
 `--verbose`. Si la descripción te resulta ambigua, responde «no» y pide que se
@@ -99,10 +103,26 @@ Torvis usa tu sesión oficial de Claude; no activa recargas ni créditos, y no
 garantiza uso ilimitado ni ausencia de cargos. Consulta las condiciones de tu
 cuenta. El modo automático puede añadir latencia y consumo.
 
+## Memoria
+
+Torvis recuerda cosas de ti entre conversaciones en
+`~/.local/state/torvis/memoria.md`, un archivo de texto que puedes leer y editar
+a mano: borrar una línea es olvidar ese dato.
+
+«Torvis, recuerda que prefiero respuestas cortas» añade el dato al apartado que
+le corresponda. A diferencia del contexto de la sesión, la memoria **sobrevive a
+«nueva conversación»** y a `--new-session`; solo se olvida lo que borres.
+
+El archivo entero se envía a Claude en cada petición, así que no guardes ahí
+contraseñas ni nada que no quieras enviar. Si pasa de 8000 caracteres, Torvis
+avisa al arrancar y lo envía recortado: conviene podarlo.
+
 ## Datos
 
-No se guardan grabaciones. Se envían a Claude las peticiones activadas y los datos
-que consulte en cada tarea; Claude Code conserva su propio historial. Torvis guarda
+No se guardan grabaciones. Se envían a Claude las peticiones activadas, el
+contenido de `memoria.md` en cada petición y los datos que consulte en cada
+tarea; Claude Code conserva su propio historial. Una búsqueda en internet envía
+la consulta a un buscador. Torvis guarda
 el identificador de sesión en `~/.local/state/torvis/session.json` (respeta
 `XDG_STATE_HOME`), de modo que la conversación persiste entre reinicios. «Nueva
 conversación» cambia esa asociación. No se usa una API key directa ni se modifican
@@ -116,8 +136,9 @@ activación. Torvis no escucha mientras habla o trabaja, salvo en las autorizaci
 excepcionales, y no hay interrupción hablada durante una tarea.
 
 Dispone de `Bash`, `Read`, `Glob`, `Grep`, `Write` y `Edit` para comandos, archivos,
-código y Niri. No incluye control visual del navegador ni instalación al iniciar
-sesión.
+código y Niri, y de `WebSearch` y `WebFetch` para consultar internet: el tiempo,
+una noticia, un precio, un horario. No incluye control visual del navegador ni
+instalación al iniciar sesión.
 
 ## Errores
 
@@ -131,9 +152,9 @@ cualquier información personal del archivo antes de compartirlo.
 .venv/bin/python -m unittest discover -v
 ```
 
-48 pruebas de activación, ventana de continuación, permisos, ausencia de
+64 pruebas de activación, ventana de continuación, permisos, ausencia de
 confirmaciones rutinarias, autorización excepcional, rechazo, modo manual,
-sesión y escritura de estado, con un ejecutable de Claude simulado. **Falta**
+sesión, memoria y escritura de estado, con un ejecutable de Claude simulado. **Falta**
 la validación con audio, GPU y Niri de verdad: el camino de voz solo se ha
 comprobado cargando los modelos, no hablándole.
 
@@ -146,6 +167,7 @@ comprobado cargando los modelos, no hablándole.
 | `audio.py` | Micrófono con detección de actividad, Whisper y Piper. `Console` es su gemelo en modo `--text`. |
 | `agent.py` | Invocación de la CLI de Claude Code, sesión y clasificación de errores. |
 | `policy.py` | Activación, confirmaciones y política de modo manual. |
+| `memory.py` | Memoria personal duradera e inyección en el prompt. |
 | `hook.py` | Puente de permisos, lanzado como `python -m torvis.hook`. |
 | `storage.py` | Escritura atómica del estado. |
 

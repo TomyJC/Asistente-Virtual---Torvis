@@ -4,6 +4,24 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido
+
+- **Acceso a internet.** `WebSearch` y `WebFetch` se suman a las herramientas, de
+  modo que Torvis puede consultar el tiempo, una noticia, un precio o un horario.
+  Hasta ahora su mundo acababa en los archivos del equipo y en Niri. La lista que
+  recibe Claude se deriva de `policy.TOOLS`, así que ya no puede desincronizarse
+  de la que acepta el hook. En modo `--manual`, una búsqueda se autoaprueba como
+  lectura y leer una dirección concreta se confirma, porque la dirección puede
+  venir de un archivo o de otra página.
+- **Memoria personal duradera** en `memoria.md`, inyectada en el prompt del
+  sistema en cada petición. Sobrevive a «nueva conversación», que es lo que la
+  distingue del contexto de la sesión. Es un archivo de texto que el usuario
+  puede leer y editar; borrar una línea es olvidar ese dato. Tiene un tope de
+  8000 caracteres, con aviso al arrancar si lo pasa, para que una memoria que
+  crece sin control no encarezca cada orden.
+- `--system-prompt-snapshot off`, para que editar la memoria a mano surta efecto
+  en el turno siguiente y no a la conversación siguiente.
+
 ### Cambiado
 
 - El código pasa a un paquete instalable en `src/torvis/`, con el comando

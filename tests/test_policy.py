@@ -1,7 +1,7 @@
 """Activación por palabra clave, confirmaciones y política de modo manual."""
 import unittest
 
-from torvis.policy import automatic, confirmation, extract_command, reset_requested
+from torvis.policy import TOOLS, automatic, confirmation, describe, extract_command, reset_requested
 
 
 class PolicyTests(unittest.TestCase):
@@ -40,6 +40,22 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(automatic("Bash", {"command": "command -v zen-browser"}))
         self.assertTrue(automatic("Bash", {"command": "niri msg action spawn -- zen-browser"}))
         self.assertFalse(automatic("Bash", {"command": "niri msg action spawn -- alacritty -e rm -rf x"}))
+
+    def test_the_web_is_reachable(self):
+        self.assertIn("WebSearch", TOOLS)
+        self.assertIn("WebFetch", TOOLS)
+
+    def test_a_search_is_a_read_but_fetching_a_url_is_not(self):
+        # Una búsqueda es una lectura; una dirección concreta puede venir de un
+        # archivo o de otra página, así que en modo manual se confirma.
+        self.assertTrue(automatic("WebSearch", {"query": "tiempo en Madrid"}))
+        self.assertFalse(automatic("WebFetch", {"url": "https://ejemplo.invalid"}))
+
+    def test_web_actions_are_described_in_spanish(self):
+        self.assertEqual(describe("WebSearch", {"query": "tiempo"}),
+                         ("Buscar en internet", "tiempo"))
+        self.assertEqual(describe("WebFetch", {"url": "https://x.invalid"}),
+                         ("Leer una página de internet", "https://x.invalid"))
 
     def test_reset(self):
         self.assertTrue(reset_requested("Nueva conversación."))

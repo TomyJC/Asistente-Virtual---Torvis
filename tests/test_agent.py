@@ -6,7 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from torvis.agent import Agent, AutoModeUnavailable, check_version, failure
+from torvis import memory
+from torvis.agent import TOOL_ARGUMENT, Agent, AutoModeUnavailable, check_version, failure
+from torvis.policy import TOOLS
 
 # Valores que acepta hoy `claude --permission-mode`. "default" era un alias
 # heredado y ya no figura en la ayuda de la CLI.
@@ -116,6 +118,36 @@ print(json.dumps({"session_id": "ec273721-2037-4ac7-a35a-a0ced0cfd5fd",
     def test_auto_unavailable_surfaces_as_its_own_error(self):
         with self.assertRaises(AutoModeUnavailable):
             self.agent(manual=False).run("auto unavailable", lambda *a: True, lambda s: None)
+
+    def test_the_tool_list_cannot_drift_from_the_policy(self):
+        """Lo que recibe Claude y lo que acepta el hook son el mismo conjunto."""
+        self.assertEqual(set(TOOL_ARGUMENT.split(",")), TOOLS)
+        self.agent().run("prueba", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        self.assertEqual(set(args[args.index("--tools") + 1].split(",")), TOOLS)
+
+    def test_memory_is_created_and_survives_a_reset(self):
+        agent = self.agent()
+        self.assertTrue(agent.memory_file.exists())
+        agent.memory_file.write_text("## Sobre ti\n- Se llama Andre.\n")
+        agent.reset()
+        self.assertIn("Se llama Andre", agent.memory_file.read_text())
+
+    def test_memory_travels_in_the_system_prompt(self):
+        agent = self.agent()
+        agent.memory_file.write_text("## Sobre ti\n- Prefiere respuestas cortas.\n")
+        agent.run("prueba", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        prompt = args[args.index("--append-system-prompt") + 1]
+        self.assertIn("Prefiere respuestas cortas", prompt)
+
+    def test_the_prompt_is_not_frozen_so_edits_take_effect(self):
+        """Con la instantánea activada, editar la memoria a mano no surtiría
+        efecto hasta empezar otra conversación."""
+        agent = self.agent()
+        agent.run("prueba", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        self.assertEqual(args[args.index("--system-prompt-snapshot") + 1], "off")
 
     def test_version(self):
         self.assertIn("2.1.295", check_version(self.cli))
