@@ -35,6 +35,7 @@ volver al comportamiento anterior con `--manual`.
 cd ~/Proyectos/torvis
 uv venv
 uv pip install -e ".[cuda]"        # sin GPU: uv pip install -e .
+                                   # instala el comando `torvis`
 .venv/bin/python -m piper.download_voices es_ES-sharvard-medium
 ```
 
@@ -44,8 +45,10 @@ anterior deja el `.onnx` en esta carpeta, que es donde Torvis lo busca.
 ## Uso
 
 ```sh
-.venv/bin/python torvis2.py
+.venv/bin/torvis
 ```
+
+O `.venv/bin/python -m torvis`, que es equivalente.
 
 Di «Torvis» al principio de cada orden, o di solo «Torvis», espera «Te escucho»
 y continúa. `Ctrl+C` detiene la ejecución activa.
@@ -55,6 +58,8 @@ y continúa. `Ctrl+C` detiene la ejecución activa.
 | Opción | Efecto |
 | --- | --- |
 | `--verbose` | Mostrar comandos, tiempos y diagnósticos técnicos. |
+| `--version` | Mostrar la versión y salir. |
+| `--name Ana` | Cómo te llama Torvis (por defecto, «Andre»). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
 | `--text-approvals` | Responder las autorizaciones excepcionales con teclado. |
 | `--text` | Todo por teclado, sin voz ni GPU. |
@@ -123,15 +128,31 @@ cualquier información personal del archivo antes de compartirlo.
 ## Desarrollo
 
 ```sh
-.venv/bin/python -m unittest -v test_torvis2.py
+.venv/bin/python -m unittest discover -v
 ```
 
-19 pruebas de activación, permisos, ausencia de confirmaciones rutinarias,
-autorización excepcional, rechazo, modo manual y sesión, con un ejecutable de
-Claude simulado. **Falta** la validación con una cuenta real y con audio, GPU y
-Niri de verdad.
+48 pruebas de activación, ventana de continuación, permisos, ausencia de
+confirmaciones rutinarias, autorización excepcional, rechazo, modo manual,
+sesión y escritura de estado, con un ejecutable de Claude simulado. **Falta**
+la validación con audio, GPU y Niri de verdad: el camino de voz solo se ha
+comprobado cargando los modelos, no hablándole.
 
-Ten en cuenta que, en el modo automático predeterminado, `torvis_policy.automatic()`
+### Estructura
+
+| Módulo | Responsabilidad |
+| --- | --- |
+| `cli.py` | Argumentos, re-arranque con CUDA, cerrojo de instancia única, cableado. |
+| `app.py` | Bucle de conversación, activación y autorizaciones. |
+| `audio.py` | Micrófono con detección de actividad, Whisper y Piper. `Console` es su gemelo en modo `--text`. |
+| `agent.py` | Invocación de la CLI de Claude Code, sesión y clasificación de errores. |
+| `policy.py` | Activación, confirmaciones y política de modo manual. |
+| `hook.py` | Puente de permisos, lanzado como `python -m torvis.hook`. |
+| `storage.py` | Escritura atómica del estado. |
+
+`hook.py` y `storage.py` no importan nada fuera de la biblioteca estándar: el
+hook se ejecuta una vez por cada llamada a herramienta.
+
+Ten en cuenta que, en el modo automático predeterminado, `torvis.policy.automatic()`
 no se ejecuta: el hook devuelve `{}` antes de llegar a él. Esa función y los tests
 que la cubren corresponden a la ruta `--manual`.
 

@@ -10,10 +10,9 @@ import sys
 import tempfile
 import time
 import uuid
-from torvis_hook import atomic_json
-from torvis_policy import describe
+from .policy import describe
+from .storage import atomic_json
 
-ROOT = Path(__file__).resolve().parent
 MIN_VERSION = (2, 1, 295)
 
 
@@ -125,7 +124,7 @@ class Agent:
         previous = self.session()
         with tempfile.TemporaryDirectory(prefix="pending-", dir=self.state_dir) as temp:
             directory = Path(temp)
-            hook_command = shlex.join([sys.executable, str(ROOT / "torvis_hook.py"), temp,
+            hook_command = shlex.join([sys.executable, "-m", "torvis.hook", temp,
                                       "manual" if self.manual else "auto"])
             hook_config = [{"matcher": ".*", "hooks": [{
                 "type": "command", "command": hook_command,

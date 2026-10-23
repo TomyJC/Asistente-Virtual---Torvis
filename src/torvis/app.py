@@ -1,0 +1,149 @@
+"""Bucle de conversación: escucha, delega en el agente y responde."""
+from functools import partial
+import json
+import os
+import time
+import traceback
+
+from .agent import AutoModeUnavailable
+from .policy import confirmation, describe, extract_command, reset_requested, stop_requested
+from .storage import atomic_json
+
+FOLLOWUP_SECONDS = 8      # ventana para continuar tras un «Torvis» a secas
+APPROVAL_TIMEOUT = 15     # espera máxima de una confirmación hablada
+APPROVAL_SECONDS = 5      # duración máxima de la frase de confirmación
+
+# Torvis puede escribir a una tubería, y el usuario necesita ver cada línea
+# mientras el agente trabaja: toda la salida va sin tampón.
+echo = partial(print, flush=True)
+
+
+class Assistant:
+    """Une el agente con la entrada y salida elegidas (voz o teclado)."""
+
+    def __init__(self, agent, ears, name="Andre", *, verbose=False,
+                 text_approvals=False, show_transcripts=False, out=echo):
+        self.agent = agent
+        self.ears = ears
+        self.name = name
+        self.verbose = verbose
+        # En modo teclado las confirmaciones son siempre por teclado.
+        self.text_approvals = text_approvals or not ears.is_voice
+        self.show_transcripts = show_transcripts
+        self.out = out
+
+    def say(self, text):
+        self.out("Torvis: " + text)
+        self.ears.say(text)
+
+    def summary(self, tool, data):
+        """Descripción breve para leer en voz alta. El detalle exacto no se recita."""
+        title, detail = describe(tool, data)
+        if tool == "Bash":
+            return str(data.get("description")
+                       or "Realizar una operación que necesita autorización")[:240]
+        if tool in {"Write", "Edit"}:
+            return title + ": " + str(data.get("file_path", ""))[-180:]
+        return title + ": " + detail[:180]
+
+    def approve(self, tool, data):
+        summary = self.summary(tool, data)
+        pending = self.agent.state_dir / "ultima-operacion.json"
+        atomic_json(pending, {"tool": tool, "input": data})
+        self.out("\nNecesito autorización para: " + summary)
+        self.out("Detalle de la operación: " + str(pending))
+        if self.verbose:
+            self.out(json.dumps(data, ensure_ascii=False, indent=2))
+        if self.text_approvals:
+            try:
+                answer = input("¿Lo hago? Escribe sí o no: ")
+            except EOFError:
+                # Un Ctrl+D en una autorización no autoriza, y no es un fallo
+                # de la tarea: se rechaza la acción y se sigue.
+                self.out("Sin confirmación: acción rechazada.")
+                return False
+            return confirmation(answer) is True
+        self.say("Necesito tu autorización para: " + summary + ". ¿Lo hago?")
+        for attempt in range(2):
+            self.out("Esperando confirmación por voz…")
+            answer = self.ears.hear(timeout=APPROVAL_TIMEOUT, max_seconds=APPROVAL_SECONDS)
+            if answer is None:
+                self.out("Sin confirmación: acción rechazada.")
+                return False
+            self.out("Confirmación escuchada: " + answer)
+            decision = confirmation(answer)
+            if decision is not None:
+                return decision
+            if attempt == 0:
+                self.say("No entendí. ¿Sí o no?")
+        return False
+
+    def heard(self, followup_until):
+        """Devuelve la orden sin el «Torvis» inicial, o None si no hay nada que hacer."""
+        remaining = max(0, followup_until - time.monotonic())
+        if self.ears.is_voice:
+            self.out("Escuchando…")
+        raw = self.ears.hear(timeout=remaining or None)
+        if raw is None:
+            return None
+        if self.show_transcripts and self.ears.is_voice:
+            self.out("Transcripción local: " + raw)
+        command = extract_command(raw)
+        # Sin voz no hace falta decir «Torvis»; con voz, solo durante la ventana.
+        if command is None and (not self.ears.is_voice or remaining):
+            command = raw
+        if command is None or not raw:
+            return None
+        return command
+
+    def execute(self, command):
+        start = time.perf_counter()
+        try:
+            answer = self.agent.run(command, self.approve, self.out)
+            if self.verbose:
+                self.out(f"Tiempo del agente: {time.perf_counter() - start:.2f} s")
+            self.say(answer)
+        except Exception as exc:
+            self.report(exc)
+
+    def report(self, exc):
+        log = self.agent.state_dir / "ultimo-error.txt"
+        fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as file:
+            file.write(traceback.format_exc())
+        self.out("Detalle del error guardado en: " + str(log))
+        if self.verbose:
+            traceback.print_exc()
+        if isinstance(exc, AutoModeUnavailable):
+            self.say("El modo automático no está disponible en esta sesión de Claude. "
+                     "No cambié los permisos.")
+        else:
+            self.say("No pude terminar la tarea. Puede haber cambios ya realizados.")
+
+    def converse(self):
+        self.say(f"Listo, {self.name}. Te escucho.")
+        followup_until = 0
+        try:
+            while True:
+                command = self.heard(followup_until)
+                followup_until = 0
+                if command is None:
+                    continue
+                if not command:
+                    # Un «Torvis» a secas: abre una ventana para la orden.
+                    if self.ears.is_voice:
+                        self.say("Te escucho.")
+                        followup_until = time.monotonic() + FOLLOWUP_SECONDS
+                    continue
+                if stop_requested(command):
+                    self.say(f"Hasta luego, {self.name}.")
+                    break
+                if reset_requested(command):
+                    self.agent.reset()
+                    self.say("Empezamos una conversación nueva.")
+                    continue
+                self.out("Tú: " + command)
+                self.execute(command)
+        except (KeyboardInterrupt, EOFError):
+            self.ears.stop()
+            self.out("\nTorvis detenido. Las acciones ya ejecutadas no se deshacen.")
