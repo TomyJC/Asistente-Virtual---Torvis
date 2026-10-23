@@ -1,0 +1,34 @@
+[project]
+name = "torvis"
+version = "2.1.0"
+description = "Interfaz de voz en español para el agente oficial de Claude Code"
+requires-python = ">=3.12"
+# Proyecto privado: sin licencia de distribución. El clasificador impide
+# una publicación accidental en PyPI.
+classifiers = ["Private :: Do Not Upload"]
+
+# Versiones fijas: son las verificadas contra el entorno en funcionamiento.
+# Whisper y Piper cargan modelos nativos, así que una subida de versión menor
+# puede cambiar el formato esperado o el rendimiento de la GPU.
+dependencies = [
+    "faster-whisper==1.2.1",
+    "piper-tts==1.8.0",
+    "sounddevice==0.5.6",
+    "numpy==2.5.4",
+]
+
+[project.optional-dependencies]
+# Runtime CUDA para la transcripción en GPU. Pesa varios gigabytes y solo
+# hace falta sin --text. torvis2.py lo localiza en site-packages/nvidia/*/lib
+# y lo añade a LD_LIBRARY_PATH al arrancar.
+cuda = [
+    "nvidia-cublas-cu12==12.9.2.10",
+    "nvidia-cudnn-cu12==9.27.0.42",
+    "nvidia-cuda-nvrtc-cu12==12.9.86",
+]
+
+[tool.uv]
+# Aplicación, no biblioteca: uv instala las dependencias sin empaquetar
+# el propio Torvis. La instalación como paquete con ejecutable `torvis`
+# llegará al reorganizar el código en src/torvis/.
+package = false

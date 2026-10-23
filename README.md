@@ -1,0 +1,142 @@
+# Torvis
+
+Interfaz de voz en español para el agente oficial de [Claude Code](https://code.claude.com/docs).
+Transcribe tu orden en local con Whisper, la ejecuta a través de la CLI de Claude
+Code y responde hablando con Piper.
+
+Pensado para un escritorio CachyOS con el compositor [Niri](https://github.com/YaLTeR/niri).
+
+```
+«Torvis, abre Zen.»
+«Torvis, crea en Documentos una carpeta llamada Viaje.»
+«Torvis, guarda dentro un archivo con una lista de cosas para llevar.»
+«Torvis, añade el cargador a esa lista.»
+«Torvis, cambia al escritorio dos.»
+«Torvis, nueva conversación.»
+«Torvis, apágate.»   (cierra el asistente, no el equipo)
+```
+
+## Requisitos
+
+- Python 3.12 o posterior.
+- Claude Code **2.1.295 o posterior**, con la sesión ya iniciada. Las versiones
+  anteriores no bloquean una herramienta cuando falla un hook, que es la base del
+  control de permisos de Torvis. Actualiza con `~/.local/bin/claude update`.
+- GPU NVIDIA con CUDA para la transcripción. Sin ella, usa `--text`.
+- Niri, para las órdenes de escritorio y para abrir aplicaciones.
+
+El modo automático depende además del modelo y de tu cuenta de Claude. Si no está
+disponible, Torvis **no** pasa en silencio a un modo sin controles: avisa y puedes
+volver al comportamiento anterior con `--manual`.
+
+## Instalación
+
+```sh
+cd ~/Proyectos/torvis
+uv venv
+uv pip install -e ".[cuda]"        # sin GPU: uv pip install -e .
+.venv/bin/python -m piper.download_voices es_ES-sharvard-medium
+```
+
+El modelo de voz (unos 76 MB) y el entorno virtual no se versionan; el comando
+anterior deja el `.onnx` en esta carpeta, que es donde Torvis lo busca.
+
+## Uso
+
+```sh
+.venv/bin/python torvis2.py
+```
+
+Di «Torvis» al principio de cada orden, o di solo «Torvis», espera «Te escucho»
+y continúa. `Ctrl+C` detiene la ejecución activa.
+
+### Opciones
+
+| Opción | Efecto |
+| --- | --- |
+| `--verbose` | Mostrar comandos, tiempos y diagnósticos técnicos. |
+| `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
+| `--text-approvals` | Responder las autorizaciones excepcionales con teclado. |
+| `--text` | Todo por teclado, sin voz ni GPU. |
+| `--new-session` | Empezar otra conversación sin borrar historiales de Claude. |
+| `--workdir RUTA` | Carpeta de trabajo (por defecto, tu carpeta personal). |
+| `--model sonnet` | Alias o modelo compatible con el modo automático. |
+| `--threshold 0.004` | Mayor sensibilidad de micrófono (predeterminado `0.008`). |
+| `--threshold 0.015` | Menor sensibilidad si hay ruido. |
+| `--device 3` | Entrada de sounddevice número 3. |
+| `--show-transcripts` | Mostrar también las frases locales que no activan Torvis. |
+| `--timeout 900` | Hasta quince minutos por tarea (predeterminado, diez). |
+
+## Permisos
+
+El modo normal delega en la **evaluación automática de permisos de Claude Code**,
+una función oficial que valora cada acción en segundo plano. No se usa
+`bypassPermissions`. El hook `PreToolUse` de Torvis observa sin devolver `allow`,
+precisamente para no saltarse esa evaluación.
+
+Cuando Claude emite un evento `PermissionRequest`, Torvis recoge tu respuesta por
+voz: «sí», «no», «adelante», «hazlo», «confirmo» o «cancelar». **El silencio y las
+respuestas ambiguas no autorizan.** Algunas acciones se rechazan directamente en
+modo no interactivo y no llegan a producir una pregunta hablada.
+
+En una autorización excepcional se lee una descripción breve. La operación exacta
+queda en `~/.local/state/torvis/ultima-operacion.json` y se muestra con
+`--verbose`. Si la descripción te resulta ambigua, responde «no» y pide que se
+aclare el alcance.
+
+### Lo que esto no es
+
+No es una máquina virtual ni un sandbox: **los comandos actúan con tus permisos.**
+No se garantiza la ausencia total de preguntas ni una evaluación infalible. Una
+tarea interrumpida puede haber hecho cambios, y no se deshacen automáticamente.
+
+Torvis usa tu sesión oficial de Claude; no activa recargas ni créditos, y no
+garantiza uso ilimitado ni ausencia de cargos. Consulta las condiciones de tu
+cuenta. El modo automático puede añadir latencia y consumo.
+
+## Datos
+
+No se guardan grabaciones. Se envían a Claude las peticiones activadas y los datos
+que consulte en cada tarea; Claude Code conserva su propio historial. Torvis guarda
+el identificador de sesión en `~/.local/state/torvis/session.json` (respeta
+`XDG_STATE_HOME`), de modo que la conversación persiste entre reinicios. «Nueva
+conversación» cambia esa asociación. No se usa una API key directa ni se modifican
+los ajustes globales de Claude Code.
+
+## Alcance
+
+Whisper small y Piper quedan cargados en memoria. La activación transcribe frases
+en local y busca «Torvis» al inicio; **no** es un detector dedicado de palabra de
+activación. Torvis no escucha mientras habla o trabaja, salvo en las autorizaciones
+excepcionales, y no hay interrupción hablada durante una tarea.
+
+Dispone de `Bash`, `Read`, `Glob`, `Grep`, `Write` y `Edit` para comandos, archivos,
+código y Niri. No incluye control visual del navegador ni instalación al iniciar
+sesión.
+
+## Errores
+
+El detalle técnico se guarda en `~/.local/state/torvis/ultimo-error.txt`. Torvis
+muestra la ruta y da un mensaje hablado breve. Si reportas un problema, elimina
+cualquier información personal del archivo antes de compartirlo.
+
+## Desarrollo
+
+```sh
+.venv/bin/python -m unittest -v test_torvis2.py
+```
+
+19 pruebas de activación, permisos, ausencia de confirmaciones rutinarias,
+autorización excepcional, rechazo, modo manual y sesión, con un ejecutable de
+Claude simulado. **Falta** la validación con una cuenta real y con audio, GPU y
+Niri de verdad.
+
+Ten en cuenta que, en el modo automático predeterminado, `torvis_policy.automatic()`
+no se ejecuta: el hook devuelve `{}` antes de llegar a él. Esa función y los tests
+que la cubren corresponden a la ruta `--manual`.
+
+## Referencias
+
+- [Modos de permisos](https://code.claude.com/docs/en/permission-modes)
+- [Hooks](https://code.claude.com/docs/en/hooks)
+- [Referencia de la CLI](https://code.claude.com/docs/en/cli-reference)
