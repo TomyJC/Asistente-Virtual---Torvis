@@ -8,8 +8,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from torvis_agent import Agent, check_version
+from torvis_agent import Agent, AutoModeUnavailable, check_version, failure
+from torvis_hook import atomic_json
 from torvis_policy import automatic, confirmation, extract_command, reset_requested
+
+# Valores que acepta hoy `claude --permission-mode`. "default" era un alias
+# heredado y ya no figura en la ayuda de la CLI.
+PERMISSION_MODES = {"acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"}
 
 ROOT = Path(__file__).resolve().parent
 
@@ -56,6 +61,48 @@ class PolicyTests(unittest.TestCase):
         self.assertFalse(reset_requested("borra todos mis archivos"))
 
 
+class StorageTests(unittest.TestCase):
+    def test_atomic_json_survives_stale_temp(self):
+        """Un .tmp huérfano de un cierre abrupto no debe bloquear la ruta."""
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "session.json"
+            (Path(directory) / "session.json.tmp").write_text("basura de un cierre anterior")
+            atomic_json(target, {"session_id": "x"})
+            self.assertEqual(json.loads(target.read_text()), {"session_id": "x"})
+            atomic_json(target, {"session_id": "y"})
+            self.assertEqual(json.loads(target.read_text()), {"session_id": "y"})
+
+    def test_atomic_json_is_private(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "session.json"
+            atomic_json(target, {"a": 1})
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+
+    def test_atomic_json_leaves_no_debris(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "session.json"
+            atomic_json(target, {"a": 1})
+            self.assertEqual([p.name for p in Path(directory).iterdir()], ["session.json"])
+
+
+class FailureTests(unittest.TestCase):
+    def test_auto_unavailable_is_typed(self):
+        for message in ("Auto permission mode is not available for this account.",
+                        "auto mode unsupported on this model",
+                        "permission mode auto is not enabled",
+                        "Error: option '--permission-mode' argument is invalid"):
+            self.assertIsInstance(failure(message, manual=False), AutoModeUnavailable)
+
+    def test_other_errors_are_plain(self):
+        for message in ("No space left on device", "ENOENT: no such file", ""):
+            error = failure(message, manual=False)
+            self.assertIsInstance(error, RuntimeError)
+            self.assertNotIsInstance(error, AutoModeUnavailable)
+
+    def test_manual_mode_never_blames_auto(self):
+        self.assertNotIsInstance(failure("auto is not available", manual=True), AutoModeUnavailable)
+
+
 class HookTests(unittest.TestCase):
     def test_malformed_input_denies(self):
         result = subprocess.run([sys.executable, str(ROOT / "torvis_hook.py"), "/nonexistent"],
@@ -92,6 +139,11 @@ if "--version" in args:
     sys.exit(0)
 prompt = sys.stdin.read()
 pathlib.Path("last-args.json").write_text(json.dumps(args))
+if prompt == "auto unavailable":
+    print(json.dumps({"session_id": "ec273721-2037-4ac7-a35a-a0ced0cfd5fd",
+                      "result": "Auto permission mode is not available for this account.",
+                      "is_error": True}))
+    sys.exit(0)
 settings = json.loads(args[args.index("--settings") + 1])
 hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]
 assert hook["onFailure"] == "block"
@@ -148,6 +200,17 @@ print(json.dumps({"session_id": "ec273721-2037-4ac7-a35a-a0ced0cfd5fd",
         progress = []
         self.agent(verbose=True).run("normal", lambda *a: False, progress.append)
         self.assertTrue(any("Herramienta:" in s for s in progress))
+
+    def test_manual_mode_uses_a_documented_permission_mode(self):
+        self.agent(manual=True).run("prueba", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        mode = args[args.index("--permission-mode") + 1]
+        self.assertEqual(mode, "manual")
+        self.assertIn(mode, PERMISSION_MODES)
+
+    def test_auto_unavailable_surfaces_as_its_own_error(self):
+        with self.assertRaises(AutoModeUnavailable):
+            self.agent(manual=False).run("auto unavailable", lambda *a: True, lambda s: None)
 
     def test_version(self):
         self.assertIn("2.1.295", check_version(self.cli))

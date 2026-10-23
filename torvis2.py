@@ -9,8 +9,9 @@ from pathlib import Path
 import shutil
 import sys
 import time
+import traceback
 import wave
-from torvis_agent import Agent, check_version
+from torvis_agent import Agent, AutoModeUnavailable, check_version
 from torvis_policy import confirmation, describe, extract_command, reset_requested, stop_requested
 
 ROOT = Path(__file__).resolve().parent
@@ -224,11 +225,11 @@ def main():
                 log = agent.state_dir / "ultimo-error.txt"
                 fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
                 with os.fdopen(fd, "w") as file:
-                    file.write(str(exc))
+                    file.write(traceback.format_exc())
                 print("Detalle del error guardado en:", log, flush=True)
                 if args.verbose:
-                    print("ERROR:", exc, file=sys.stderr, flush=True)
-                if "auto" in str(exc).lower() and any(x in str(exc).lower() for x in ("unavailable", "not available", "not supported", "not eligible")):
+                    traceback.print_exc()
+                if isinstance(exc, AutoModeUnavailable):
                     say("El modo automático no está disponible en esta sesión de Claude. No cambié los permisos.")
                 else:
                     say("No pude terminar la tarea. Puede haber cambios ya realizados.")

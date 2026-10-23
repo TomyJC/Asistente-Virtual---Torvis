@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Puente PreToolUse de Claude Code. Solo biblioteca estándar."""
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 import uuid
 from torvis_policy import TOOLS, automatic
@@ -25,11 +27,24 @@ def output(decision, reason, event="PreToolUse"):
 
 
 def atomic_json(path, data):
-    temp = path.with_suffix(path.suffix + ".tmp")
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, ensure_ascii=False)
-    os.replace(temp, path)
+    """Escribe JSON de forma atómica con permisos 0600.
+
+    El temporal lleva un nombre único por escritura. Con un nombre fijo, un
+    archivo huérfano de un cierre abrupto anterior impedía para siempre toda
+    escritura a esa ruta, y session.json y ultima-operacion.json tienen nombre
+    fijo: una interrupción a destiempo rompía la sesión y las autorizaciones.
+    """
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp, path)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(temp)
+        raise
 
 
 def main():

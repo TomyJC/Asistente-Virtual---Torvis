@@ -15,6 +15,30 @@ from torvis_policy import describe
 
 ROOT = Path(__file__).resolve().parent
 MIN_VERSION = (2, 1, 295)
+
+
+class AutoModeUnavailable(RuntimeError):
+    """El modo automático de permisos no está disponible en esta sesión."""
+
+
+# La CLI no devuelve un código de error distinguible, así que hay que mirar el
+# texto. Se hace solo aquí: quien llama distingue por el tipo de la excepción.
+_MISSING = r"unavailable|unsupported|not\s+(?:available|supported|enabled|eligible)|no\s+(?:est[aá]|disponible)"
+_AUTO = r"auto|autom[aá]tic\w*"
+AUTO_UNAVAILABLE = re.compile(
+    rf"(?:{_AUTO}).{{0,40}}(?:{_MISSING})"
+    rf"|(?:{_MISSING}).{{0,40}}(?:{_AUTO})"
+    r"|invalid.{0,40}permission.?mode|permission.?mode.{0,40}invalid",
+    re.I | re.S)
+
+
+def failure(message, manual):
+    """Traduce el texto de error de la CLI a una excepción con tipo."""
+    if not manual and AUTO_UNAVAILABLE.search(message):
+        return AutoModeUnavailable(message)
+    return RuntimeError(message)
+
+
 SYSTEM = """Eres Torvis, asistente personal por voz de Andre en CachyOS y Niri.
 Dispones de Bash, Read, Glob, Grep, Write y Edit. Realiza las tareas solicitadas,
 no te limites a explicar cómo hacerlas. Inspecciona antes de modificar y verifica
@@ -113,7 +137,7 @@ class Agent:
             settings = {"hooks": events, "disableAllHooks": False}
             cmd = [self.cli, "-p", "--output-format", "json",
                    "--tools", "Bash,Read,Glob,Grep,Write,Edit",
-                   "--permission-mode", "default" if self.manual else "auto", "--setting-sources", "",
+                   "--permission-mode", "manual" if self.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
                    "--append-system-prompt", SYSTEM,
@@ -167,7 +191,7 @@ class Agent:
                 err.seek(0)
                 raw, error = out.read(), err.read()
                 if process.returncode:
-                    raise RuntimeError((error or raw or "Claude Code terminó con error.")[:4000])
+                    raise failure((error or raw or "Claude Code terminó con error.")[:4000], self.manual)
                 try:
                     envelope = json.loads(raw)
                 except ValueError:
@@ -175,7 +199,8 @@ class Agent:
                 if envelope.get("session_id"):
                     self.remember(envelope["session_id"])
                 if envelope.get("is_error"):
-                    raise RuntimeError(str(envelope.get("result") or envelope.get("errors") or envelope)[:4000])
+                    raise failure(str(envelope.get("result") or envelope.get("errors") or envelope)[:4000],
+                                  self.manual)
                 answer = envelope.get("result")
                 if not isinstance(answer, str) or not answer.strip():
                     raise RuntimeError("Claude terminó sin respuesta; revisa las herramientas mostradas.")
