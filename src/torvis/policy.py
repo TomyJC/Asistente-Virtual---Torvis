@@ -2,7 +2,9 @@
 import re
 import unicodedata
 
-TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit"}
+# Única fuente de verdad: agent.py construye --tools a partir de este conjunto
+# y el hook deniega cualquier herramienta que no esté aquí.
+TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch"}
 
 
 def normalized(text):
@@ -37,7 +39,10 @@ def confirmation(text):
 def automatic(tool, data):
     if tool not in TOOLS or not isinstance(data, dict):
         return False
-    if tool in {"Read", "Glob", "Grep"}:
+    # WebSearch es una consulta a un buscador: una lectura más. WebFetch pide
+    # una dirección concreta, que puede venir de un archivo o de otra página,
+    # así que se confirma para que no sirva de vía de salida de datos.
+    if tool in {"Read", "Glob", "Grep", "WebSearch"}:
         return True
     if tool != "Bash" or data.get("run_in_background"):
         return False
@@ -67,4 +72,8 @@ def describe(tool, data):
         return "Crear o reemplazar archivo", str(data.get("file_path", ""))
     if tool == "Edit":
         return "Modificar archivo", str(data.get("file_path", ""))
+    if tool == "WebSearch":
+        return "Buscar en internet", str(data.get("query", ""))
+    if tool == "WebFetch":
+        return "Leer una página de internet", str(data.get("url", ""))
     return "Usar herramienta " + tool, str(data)

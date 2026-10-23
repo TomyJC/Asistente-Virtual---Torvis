@@ -10,10 +10,14 @@ import sys
 import tempfile
 import time
 import uuid
-from .policy import describe
+from . import memory
+from .policy import TOOLS, describe
 from .storage import atomic_json
 
 MIN_VERSION = (2, 1, 295)
+# Derivado de policy.TOOLS: así la lista que recibe Claude y la que acepta el
+# hook no pueden desincronizarse.
+TOOL_ARGUMENT = ",".join(sorted(TOOLS))
 
 
 class AutoModeUnavailable(RuntimeError):
@@ -39,7 +43,12 @@ def failure(message, manual):
 
 
 SYSTEM = """Eres Torvis, asistente personal por voz de Andre en CachyOS y Niri.
-Dispones de Bash, Read, Glob, Grep, Write y Edit. Realiza las tareas solicitadas,
+Dispones de Bash, Read, Glob, Grep, Write, Edit, WebSearch y WebFetch.
+Busca en internet cuando el usuario necesite un dato que no está en su equipo:
+el tiempo, una noticia, un precio, un horario, un resultado. Di el dato, no la
+fuente, salvo que te la pida o que el dato sea dudoso o contradictorio.
+No incluyas datos personales del usuario en una búsqueda ni en una dirección.
+Realiza las tareas solicitadas,
 no te limites a explicar cómo hacerlas. Inspecciona antes de modificar y verifica
 el resultado. Usa niri msg para el escritorio. No confundas un escritorio de Niri
 con una pestaña del navegador. Para abrir aplicaciones usa niri msg action spawn
@@ -94,6 +103,8 @@ class Agent:
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.session_file = self.state_dir / "session.json"
+        # La memoria sobrevive a reset(): «nueva conversación» no es «olvídame».
+        self.memory_file = memory.ensure(self.state_dir / memory.FILENAME)
         self.model = model
         self.timeout = timeout
         self.manual = manual
@@ -135,11 +146,12 @@ class Agent:
                 events["PermissionRequest"] = hook_config
             settings = {"hooks": events, "disableAllHooks": False}
             cmd = [self.cli, "-p", "--output-format", "json",
-                   "--tools", "Bash,Read,Glob,Grep,Write,Edit",
+                   "--tools", TOOL_ARGUMENT,
                    "--permission-mode", "manual" if self.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-                   "--append-system-prompt", SYSTEM,
+                   "--append-system-prompt", SYSTEM + memory.section(self.memory_file),
+                   "--system-prompt-snapshot", "off",
                    "--max-turns", "30"]
             if previous:
                 cmd.extend(["--resume", previous])
