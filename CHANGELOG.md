@@ -6,6 +6,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Voz de Azure Speech**, opcional, por la API REST y sin dependencias nuevas.
+  Se activa sola si existe `AZURE_SPEECH_KEY` (con `AZURE_SPEECH_REGION`), o con
+  `--tts azure`; la voz se elige con `--azure-voice` o `AZURE_SPEECH_VOICE`.
+  Piper queda de respaldo: un fallo de red se cubre con Piper en esa frase y se
+  reintenta Azure en la siguiente, y una clave rechazada pasa a Piper el resto
+  de la sesión, con un único aviso. El texto se escapa antes de meterlo en el
+  SSML y la región se valida, porque forma parte del nombre de host.
+- `tts.py` separa la síntesis de la reproducción: `Voice` recibe un motor y ya
+  no carga Piper por su cuenta.
 - **Acceso a internet.** `WebSearch` y `WebFetch` se suman a las herramientas, de
   modo que Torvis puede consultar el tiempo, una noticia, un precio o un horario.
   Hasta ahora su mundo acababa en los archivos del equipo y en Niri. La lista que

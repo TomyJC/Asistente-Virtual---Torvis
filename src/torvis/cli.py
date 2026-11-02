@@ -10,6 +10,7 @@ from . import __version__, memory
 from .agent import Agent, check_version
 from .app import Assistant, echo
 from .audio import Console, Voice
+from .tts import DEFAULT_AZURE_VOICE, AzureSpeaker, FallbackSpeaker, PiperSpeaker
 
 VOICE_MODEL = "es_ES-sharvard-medium.onnx"
 MIN_TIMEOUT = 30
@@ -23,6 +24,10 @@ def parse_args(argv=None):
     parser.add_argument("--device", default=None)
     parser.add_argument("--voice", default=None,
                         help=f"Ruta del modelo de Piper; por defecto, {VOICE_MODEL} en ~/.local/share/torvis")
+    parser.add_argument("--tts", choices=("auto", "piper", "azure"), default="auto",
+                        help="Motor de voz; auto usa Azure si AZURE_SPEECH_KEY está definida")
+    parser.add_argument("--azure-voice", default=os.environ.get("AZURE_SPEECH_VOICE", DEFAULT_AZURE_VOICE),
+                        help=f"Voz de Azure; por defecto, {DEFAULT_AZURE_VOICE}")
     parser.add_argument("--workdir", default=str(Path.home()),
                         help="Carpeta de trabajo de Claude; por defecto tu carpeta personal")
     parser.add_argument("--name", default="Andre", help="Cómo te llama Torvis")
@@ -100,13 +105,37 @@ def find_voice(explicit=None):
                      f"--data-dir {data_dir()} {VOICE_MODEL.removesuffix('.onnx')}")
 
 
+def build_speaker(args, out=echo):
+    """El motor de voz elegido. Con Azure, Piper queda de respaldo si está
+    instalado; si no lo está, un fallo de Azure deja a Torvis sin voz para esa
+    frase pero no lo detiene, porque el texto sigue en pantalla."""
+    key = os.environ.get("AZURE_SPEECH_KEY")
+    region = os.environ.get("AZURE_SPEECH_REGION")
+    engine = args.tts
+    if engine == "auto":
+        engine = "azure" if key else "piper"
+    if engine == "piper":
+        return PiperSpeaker(find_voice(args.voice))
+    if not key or not region:
+        raise SystemExit("Para --tts azure define AZURE_SPEECH_KEY y AZURE_SPEECH_REGION.")
+    azure = AzureSpeaker(key, region, args.azure_voice)
+    try:
+        fallback = PiperSpeaker(find_voice(args.voice))
+    except SystemExit:
+        out("Aviso: sin modelo de Piper, no hay voz de respaldo si Azure falla.")
+        fallback = None
+    return FallbackSpeaker(azure, fallback, out=out)
+
+
 def build_voice(args):
-    path = find_voice(args.voice)
+    echo("Iniciando Torvis…")
+    speaker = build_speaker(args)
+    if args.verbose:
+        echo("Voz: " + speaker.name + (f" ({args.azure_voice})" if speaker.name == "Azure" else ""))
     device = args.device
     if device is not None:
         device = int(device) if device.isdigit() else device
-    echo("Iniciando Torvis…")
-    return Voice(path, threshold=args.threshold, device=device)
+    return Voice(speaker, threshold=args.threshold, device=device)
 
 
 def run(argv=None):

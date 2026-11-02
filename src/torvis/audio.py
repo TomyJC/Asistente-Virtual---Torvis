@@ -1,4 +1,7 @@
-"""Micrófono y voz: captura con detección de actividad, Whisper y Piper."""
+"""Micrófono y voz: captura con detección de actividad, Whisper y reproducción.
+
+Qué motor pone la voz (Piper o Azure) lo decide tts.py; aquí solo se reproduce.
+"""
 import collections
 import io
 import time
@@ -9,7 +12,7 @@ from functools import partial
 class Voice:
     """Entrada y salida habladas.
 
-    Importa numpy, sounddevice, faster_whisper y piper al construirse, no al
+    Importa numpy, sounddevice y faster_whisper al construirse, no al
     importar el módulo: en modo --text nunca se instancia y así no se carga
     la GPU ni se abre el dispositivo de audio.
     """
@@ -23,11 +26,10 @@ class Voice:
     MIN_VOICED_BLOCKS = 6     # por debajo de esto es ruido, no una frase
     SPOKEN_LIMIT = 1800       # la pantalla conserva el texto completo
 
-    def __init__(self, voice_path, threshold=0.008, device=None, out=partial(print, flush=True)):
+    def __init__(self, speaker, threshold=0.008, device=None, out=partial(print, flush=True)):
         import numpy as np
         import sounddevice as sd
         from faster_whisper import WhisperModel
-        from piper import PiperVoice
 
         self._np = np
         self._sd = sd
@@ -35,19 +37,18 @@ class Voice:
         self.device = device
         self.out = out
         self.whisper = WhisperModel("small", device="cuda", compute_type="float16")
-        self.piper = PiperVoice.load(str(voice_path))
+        self.speaker = speaker
 
     def say(self, text):
         # Se limita solo la lectura hablada; el texto completo ya está en pantalla.
         spoken = text if len(text) <= self.SPOKEN_LIMIT else \
             text[:self.SPOKEN_LIMIT - 200] + ". El resto está en la terminal."
-        data = io.BytesIO()
-        with wave.open(data, "wb") as out:
-            self.piper.synthesize_wav(spoken, out)
-        data.seek(0)
-        with wave.open(data, "rb") as wav:
+        audio = self.speaker.synthesize(spoken)
+        if audio is None:
+            return  # El motor falló sin respaldo; el texto ya está en pantalla.
+        with wave.open(io.BytesIO(audio), "rb") as wav:
             if wav.getsampwidth() != 2:
-                raise RuntimeError("Formato de audio de Piper inesperado.")
+                raise RuntimeError(f"Formato de audio de {self.speaker.name} inesperado.")
             audio = self._np.frombuffer(wav.readframes(wav.getnframes()), dtype=self._np.int16)
             self._sd.play(audio.reshape(-1, wav.getnchannels()), wav.getframerate())
             self._sd.wait()

@@ -2,7 +2,7 @@
 
 Interfaz de voz en español para el agente oficial de [Claude Code](https://code.claude.com/docs).
 Transcribe tu orden en local con Whisper, la ejecuta a través de la CLI de Claude
-Code y responde hablando con Piper.
+Code y responde hablando con Piper, en local, o con una voz neuronal de Azure.
 
 Pensado para un escritorio CachyOS con el compositor [Niri](https://github.com/YaLTeR/niri).
 
@@ -44,6 +44,32 @@ el `.onnx` en `~/.local/share/torvis/` (respeta `XDG_DATA_HOME`) y, por
 compatibilidad, en la carpeta actual y en la del proyecto. `--voice RUTA` indica
 otro modelo.
 
+## Voz de Azure (opcional)
+
+Piper funciona sin internet. Azure Speech suena más natural. Para usarlo, define
+la clave y la región de tu recurso de Azure Speech (en el portal, «Claves y punto
+de conexión»):
+
+```sh
+# fish
+set -Ux AZURE_SPEECH_KEY tu-clave
+set -Ux AZURE_SPEECH_REGION westeurope
+set -Ux AZURE_SPEECH_VOICE es-ES-AlvaroNeural   # opcional
+```
+
+Con la clave definida, Torvis usa Azure automáticamente. **Piper sigue cargado
+como respaldo:** si Azure no responde, esa frase se dice con Piper y se vuelve a
+probar Azure en la siguiente. Si la clave o la región son incorrectas, Torvis lo
+avisa una vez y usa Piper el resto de la sesión. Sin el modelo de Piper
+descargado no hay respaldo: si Azure falla, esa frase no se dice, aunque
+sigue en pantalla.
+
+Algunas voces en español: `es-ES-AlvaroNeural`, `es-ES-ElviraNeural`,
+`es-MX-JorgeNeural` y `es-MX-DaliaNeural`. La lista completa está en la
+[galería de voces](https://speech.microsoft.com/portal/voicegallery). El plan
+gratuito F0 incluye una cuota mensual de caracteres. Lo que pase de ahí se
+factura según tu plan.
+
 ## Uso
 
 ```sh
@@ -60,7 +86,9 @@ mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 
 | Opción | Efecto |
 | --- | --- |
-| `--verbose` | Mostrar comandos, tiempos y diagnósticos técnicos. |
+| `--verbose` | Mostrar comandos, tiempos, la voz en uso y diagnósticos técnicos. |
+| `--tts piper` | Forzar Piper aunque haya clave de Azure (`azure` la exige; `auto`, predeterminado, la usa si existe). |
+| `--azure-voice es-MX-DaliaNeural` | Otra voz de Azure (o `AZURE_SPEECH_VOICE`). |
 | `--version` | Mostrar la versión y salir. |
 | `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, «Andre»). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
@@ -124,7 +152,8 @@ avisa al arrancar y lo envía recortado: conviene podarlo.
 
 No se guardan grabaciones. Se envían a Claude las peticiones activadas, el
 contenido de `memoria.md` en cada petición y los datos que consulte en cada
-tarea; Claude Code conserva su propio historial. Una búsqueda en internet envía
+tarea; Claude Code conserva su propio historial. Con Azure, el texto de cada
+respuesta hablada se envía a Microsoft para sintetizarlo; con Piper no sale del equipo. Una búsqueda en internet envía
 la consulta a un buscador. Torvis guarda
 el identificador de sesión en `~/.local/state/torvis/session.json` (respeta
 `XDG_STATE_HOME`), de modo que la conversación persiste entre reinicios. «Nueva
@@ -133,7 +162,7 @@ los ajustes globales de Claude Code.
 
 ## Alcance
 
-Whisper small y Piper quedan cargados en memoria. La activación transcribe frases
+Whisper small y Piper (también con Azure, como respaldo) quedan cargados en memoria. La activación transcribe frases
 en local y busca «Torvis» al inicio; **no** es un detector dedicado de palabra de
 activación. Torvis no escucha mientras habla o trabaja, salvo en las autorizaciones
 excepcionales, y no hay interrupción hablada durante una tarea.
@@ -160,10 +189,11 @@ uv run ruff check
 La integración continua de GitHub ejecuta lo mismo en cada push. Las pruebas no
 necesitan GPU ni micrófono: Whisper y Piper solo se importan al construir `Voice`.
 
-74 pruebas de activación, ventana de continuación, cancelación con Ctrl+C,
+90 pruebas de activación, ventana de continuación, cancelación con Ctrl+C,
 permisos, ausencia de confirmaciones rutinarias, autorización excepcional,
-rechazo, modo manual, sesión, memoria, arranque y escritura de estado, con un
-ejecutable de Claude simulado. **Falta**
+rechazo, modo manual, sesión, memoria, arranque, voz de Azure y respaldo con
+Piper y escritura de estado, con un ejecutable de Claude y un servidor de Azure
+simulados. **Falta**
 la validación con audio, GPU y Niri de verdad: el camino de voz solo se ha
 comprobado cargando los modelos, no hablándole.
 
@@ -173,7 +203,8 @@ comprobado cargando los modelos, no hablándole.
 | --- | --- |
 | `cli.py` | Argumentos, re-arranque con CUDA, cerrojo de instancia única, cableado. |
 | `app.py` | Bucle de conversación, activación y autorizaciones. |
-| `audio.py` | Micrófono con detección de actividad, Whisper y Piper. `Console` es su gemelo en modo `--text`. |
+| `audio.py` | Micrófono con detección de actividad, Whisper y reproducción. `Console` es su gemelo en modo `--text`. |
+| `tts.py` | Motores de voz: Piper, Azure por REST (solo biblioteca estándar) y el respaldo entre ambos. |
 | `agent.py` | Invocación de la CLI de Claude Code, sesión y clasificación de errores. |
 | `policy.py` | Activación, confirmaciones y política de modo manual. |
 | `memory.py` | Memoria personal duradera e inyección en el prompt. |
