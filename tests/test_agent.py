@@ -1,12 +1,11 @@
 """Clasificación de errores y el ciclo completo contra una CLI simulada."""
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from torvis import memory
 from torvis.agent import TOOL_ARGUMENT, Agent, AutoModeUnavailable, check_version, failure
 from torvis.policy import TOOLS
 
@@ -140,6 +139,15 @@ print(json.dumps({"session_id": "ec273721-2037-4ac7-a35a-a0ced0cfd5fd",
         args = json.loads((self.root / "last-args.json").read_text())
         prompt = args[args.index("--append-system-prompt") + 1]
         self.assertIn("Prefiere respuestas cortas", prompt)
+
+    def test_the_prompt_uses_the_configured_name(self):
+        """--name debe llegar al prompt, no solo al saludo."""
+        agent = Agent(self.cli, self.root, self.root / "state", timeout=20, name="Ana")
+        agent.run("prueba", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        prompt = args[args.index("--append-system-prompt") + 1]
+        self.assertIn("por voz de Ana", prompt)
+        self.assertNotIn("Andre", prompt)
 
     def test_the_prompt_is_not_frozen_so_edits_take_effect(self):
         """Con la instantánea activada, editar la memoria a mano no surtiría

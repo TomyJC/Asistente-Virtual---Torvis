@@ -60,7 +60,8 @@ def automatic(tool, data):
         return True
     if re.fullmatch(r"command -v [A-Za-z0-9_.+-]+", command):
         return True
-    if re.fullmatch(r"niri msg action spawn (?:-- )?(?:zen-browser|zen|firefox|alacritty|kitty|thunar|dolphin|nautilus)", command):
+    apps = "zen-browser|zen|firefox|alacritty|kitty|thunar|dolphin|nautilus"
+    if re.fullmatch(rf"niri msg action spawn (?:-- )?(?:{apps})", command):
         return True
     return re.fullmatch(r"niri msg action focus-workspace [1-9][0-9]?", command) is not None
 

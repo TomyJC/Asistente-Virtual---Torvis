@@ -13,6 +13,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   de la que acepta el hook. En modo `--manual`, una búsqueda se autoaprueba como
   lectura y leer una dirección concreta se confirma, porque la dirección puede
   venir de un archivo o de otra página.
+- Integración continua en GitHub Actions: pruebas y `ruff` en cada push.
+- `ruff` como linter, configurado en `pyproject.toml`, y `uv.lock` versionado
+  para que el entorno de desarrollo sea reproducible.
+- Pruebas de `cli.py`, que no tenía ninguna: argumentos y búsqueda de la voz.
 - **Memoria personal duradera** en `memoria.md`, inyectada en el prompt del
   sistema en cada petición. Sobrevive a «nueva conversación», que es lo que la
   distingue del contexto de la sesión. Es un archivo de texto que el usuario
@@ -21,6 +25,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   crece sin control no encarezca cada orden.
 - `--system-prompt-snapshot off`, para que editar la memoria a mano surta efecto
   en el turno siguiente y no a la conversación siguiente.
+- 21 pruebas del bucle de conversación, que no tenía ninguna: activación por
+  palabra clave, ventana de continuación, parada, reinicio, y las ramas de
+  autorización hablada, por teclado, ambigua y por silencio.
+- Opciones `--version` y `--name`, que saca de los fuentes el nombre del usuario.
+- Repositorio git, con `.gitignore` para el entorno virtual, los caches de
+  Python y los modelos de voz `.onnx`.
+- `pyproject.toml` con las dependencias fijadas a las versiones verificadas
+  contra el entorno en funcionamiento, y el runtime CUDA como extra `cuda`.
+- `README.md` y este registro de cambios, en sustitución de `LEEME_V2.txt`.
 
 ### Cambiado
 
@@ -36,22 +49,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - El hook se invoca como `python -m torvis.hook`, no por ruta, así que funciona
   desde cualquier carpeta de trabajo.
 - Las pruebas se reparten en `tests/`, una por módulo.
-
-### Añadido
-
-- 21 pruebas del bucle de conversación, que no tenía ninguna: activación por
-  palabra clave, ventana de continuación, parada, reinicio, y las ramas de
-  autorización hablada, por teclado, ambigua y por silencio.
-- Opciones `--version` y `--name`, que saca de los fuentes el nombre del usuario.
-
-- Repositorio git, con `.gitignore` para el entorno virtual, los caches de
-  Python y los modelos de voz `.onnx`.
-- `pyproject.toml` con las dependencias fijadas a las versiones verificadas
-  contra el entorno en funcionamiento, y el runtime CUDA como extra `cuda`.
-- `README.md` y este registro de cambios, en sustitución de `LEEME_V2.txt`.
+- `Ctrl+C` durante una tarea la cancela y Torvis sigue escuchando; durante la
+  lectura de la respuesta solo la corta. Antes cerraba Torvis en cualquier caso,
+  aunque el README decía que detenía la ejecución activa.
+- El modelo de voz se busca primero en `~/.local/share/torvis/`. Antes solo se
+  encontraba en la carpeta actual o en la del proyecto, así que una instalación
+  no editable no arrancaba.
 
 ### Corregido
 
+- `--name` solo cambiaba el saludo: el prompt del sistema decía siempre
+  «asistente personal por voz de Andre». Ahora usa el nombre configurado.
 - `atomic_json` dejaba de funcionar de forma permanente si quedaba un archivo
   `.tmp` huérfano de un cierre abrupto: `O_EXCL` hacía fallar toda escritura
   posterior a esa ruta. Afectaba a `session.json` y a `ultima-operacion.json`,

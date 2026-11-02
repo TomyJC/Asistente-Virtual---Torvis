@@ -1,7 +1,6 @@
 """Integración con el agente oficial de Claude Code y permisos por llamada."""
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import signal
@@ -10,6 +9,8 @@ import sys
 import tempfile
 import time
 import uuid
+from pathlib import Path
+
 from . import memory
 from .policy import TOOLS, describe
 from .storage import atomic_json
@@ -42,7 +43,8 @@ def failure(message, manual):
     return RuntimeError(message)
 
 
-SYSTEM = """Eres Torvis, asistente personal por voz de Andre en CachyOS y Niri.
+# {name} se rellena con --name: el prompt no debe suponer quién habla.
+SYSTEM = """Eres Torvis, asistente personal por voz de {name} en CachyOS y Niri.
 Dispones de Bash, Read, Glob, Grep, Write, Edit, WebSearch y WebFetch.
 Busca en internet cuando el usuario necesite un dato que no está en su equipo:
 el tiempo, una noticia, un precio, un horario, un resultado. Di el dato, no la
@@ -95,7 +97,8 @@ def check_version(cli):
 
 
 class Agent:
-    def __init__(self, cli, workdir, state_dir, model=None, timeout=600, manual=False, verbose=False):
+    def __init__(self, cli, workdir, state_dir, model=None, timeout=600, manual=False, verbose=False,
+                 name="Andre"):
         self.cli = str(cli)
         self.workdir = Path(workdir).expanduser().resolve()
         if not self.workdir.is_dir():
@@ -109,6 +112,7 @@ class Agent:
         self.timeout = timeout
         self.manual = manual
         self.verbose = verbose
+        self.name = name
         self.env = os.environ.copy()
         for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
             self.env.pop(key, None)
@@ -150,7 +154,7 @@ class Agent:
                    "--permission-mode", "manual" if self.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-                   "--append-system-prompt", SYSTEM + memory.section(self.memory_file),
+                   "--append-system-prompt", SYSTEM.format(name=self.name) + memory.section(self.memory_file),
                    "--system-prompt-snapshot", "off",
                    "--max-turns", "30"]
             if previous:
@@ -182,7 +186,8 @@ class Agent:
                             atomic_json(path.with_suffix(".response"), {"approved": allowed is True})
                             seen_requests.add(path.name)
                         if time.monotonic() > deadline:
-                            raise TimeoutError("La tarea superó el límite de tiempo; puede haber cambios ya realizados.")
+                            raise TimeoutError("La tarea superó el límite de tiempo; "
+                                               "puede haber cambios ya realizados.")
                         if time.monotonic() - last_progress > 15:
                             if self.verbose:
                                 progress("Claude sigue trabajando…")
@@ -206,7 +211,7 @@ class Agent:
                 try:
                     envelope = json.loads(raw)
                 except ValueError:
-                    raise RuntimeError("Claude no devolvió JSON válido: " + raw[:1500])
+                    raise RuntimeError("Claude no devolvió JSON válido: " + raw[:1500]) from None
                 if envelope.get("session_id"):
                     self.remember(envelope["session_id"])
                 if envelope.get("is_error"):

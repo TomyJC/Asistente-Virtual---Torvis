@@ -40,3 +40,20 @@ path = "src/torvis/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/torvis"]
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.3",
+]
+
+# Solo reglas que encuentran fallos reales; el estilo no se impone en bloque.
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "I"]
+
+[tool.ruff.lint.flake8-bugbear]
+# partial(print, flush=True) es inmutable: no comparte estado entre llamadas.
+extend-immutable-calls = ["functools.partial"]

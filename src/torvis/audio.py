@@ -1,9 +1,9 @@
 """Micrófono y voz: captura con detección de actividad, Whisper y Piper."""
 import collections
-from functools import partial
 import io
 import time
 import wave
+from functools import partial
 
 
 class Voice:

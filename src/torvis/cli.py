@@ -2,9 +2,9 @@
 import argparse
 import fcntl
 import os
-from pathlib import Path
 import shutil
 import sys
+from pathlib import Path
 
 from . import __version__, memory
 from .agent import Agent, check_version
@@ -22,7 +22,7 @@ def parse_args(argv=None):
     parser.add_argument("--threshold", type=float, default=0.008)
     parser.add_argument("--device", default=None)
     parser.add_argument("--voice", default=None,
-                        help="Ruta del modelo de Piper; por defecto, %s junto al proyecto" % VOICE_MODEL)
+                        help=f"Ruta del modelo de Piper; por defecto, {VOICE_MODEL} en ~/.local/share/torvis")
     parser.add_argument("--workdir", default=str(Path.home()),
                         help="Carpeta de trabajo de Claude; por defecto tu carpeta personal")
     parser.add_argument("--name", default="Andre", help="Cómo te llama Torvis")
@@ -37,7 +37,7 @@ def parse_args(argv=None):
                         help="Mostrar comandos, tiempos y detalles técnicos")
     args = parser.parse_args(argv)
     if not 0 < args.threshold < 1 or args.timeout < MIN_TIMEOUT:
-        parser.error("Umbral entre 0 y 1 y timeout de al menos %d segundos." % MIN_TIMEOUT)
+        parser.error(f"Umbral entre 0 y 1 y timeout de al menos {MIN_TIMEOUT} segundos.")
     return args
 
 
@@ -73,17 +73,35 @@ def single_instance():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        raise SystemExit("Cierra la otra instancia de Torvis antes de abrir esta.")
+        raise SystemExit("Cierra la otra instancia de Torvis antes de abrir esta.") from None
     return lock
 
 
+def data_dir():
+    return Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "torvis"
+
+
+def find_voice(explicit=None):
+    """Ruta del modelo de Piper: la indicada, o la primera que exista entre la
+    carpeta de datos, el directorio actual y la raíz del proyecto. Las dos
+    últimas mantienen las instalaciones anteriores; la primera es la que
+    funciona con una instalación no editable."""
+    if explicit:
+        path = Path(explicit).expanduser()
+        if not path.exists():
+            raise SystemExit(f"No existe el modelo de voz {path}.")
+        return path
+    candidates = [data_dir() / VOICE_MODEL, Path.cwd() / VOICE_MODEL,
+                  Path(__file__).resolve().parents[2] / VOICE_MODEL]
+    for path in candidates:
+        if path.exists():
+            return path
+    raise SystemExit("No encuentro la voz. Descárgala con:\n  python -m piper.download_voices "
+                     f"--data-dir {data_dir()} {VOICE_MODEL.removesuffix('.onnx')}")
+
+
 def build_voice(args):
-    path = Path(args.voice) if args.voice else Path.cwd() / VOICE_MODEL
-    if not path.exists():
-        path = Path(__file__).resolve().parents[2] / VOICE_MODEL
-    if not path.exists():
-        raise SystemExit("No encuentro la voz. Desde la carpeta del proyecto ejecuta: "
-                         ".venv/bin/python -m piper.download_voices es_ES-sharvard-medium")
+    path = find_voice(args.voice)
     device = args.device
     if device is not None:
         device = int(device) if device.isdigit() else device
@@ -104,7 +122,7 @@ def run(argv=None):
     lock = single_instance()          # noqa: F841 — vive mientras dure el proceso
     state_base = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
     agent = Agent(cli, args.workdir, state_base / "torvis", args.model, args.timeout,
-                  manual=args.manual, verbose=args.verbose)
+                  manual=args.manual, verbose=args.verbose, name=args.name)
     if args.new_session:
         agent.reset()
     if args.verbose:

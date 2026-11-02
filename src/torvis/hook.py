@@ -4,10 +4,11 @@ Se ejecuta una vez por llamada a herramienta, así que solo importa biblioteca
 estándar y los dos módulos de Torvis que tampoco traen dependencias.
 """
 import json
-from pathlib import Path
 import sys
 import time
 import uuid
+from pathlib import Path
+
 from .policy import TOOLS, automatic
 from .storage import atomic_json
 

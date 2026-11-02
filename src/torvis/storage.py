@@ -1,8 +1,8 @@
 """Escritura de estado en disco. Solo biblioteca estándar: lo usa el hook."""
-from contextlib import suppress
 import json
 import os
 import tempfile
+from contextlib import suppress
 
 
 def atomic_json(path, data):

@@ -1,7 +1,7 @@
 """La memoria personal duradera."""
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from torvis import memory
 

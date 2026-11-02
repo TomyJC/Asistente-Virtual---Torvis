@@ -32,15 +32,17 @@ volver al comportamiento anterior con `--manual`.
 ## Instalación
 
 ```sh
-cd ~/Proyectos/torvis
-uv venv
-uv pip install -e ".[cuda]"        # sin GPU: uv pip install -e .
+git clone https://github.com/TomyJC/Torvis-AsistenteVirtual-Linux-Niri.git
+cd Torvis-AsistenteVirtual-Linux-Niri
+uv sync --extra cuda               # sin GPU: uv sync
                                    # instala el comando `torvis`
-.venv/bin/python -m piper.download_voices es_ES-sharvard-medium
+.venv/bin/python -m piper.download_voices --data-dir ~/.local/share/torvis es_ES-sharvard-medium
 ```
 
-El modelo de voz (unos 76 MB) y el entorno virtual no se versionan; el comando
-anterior deja el `.onnx` en esta carpeta, que es donde Torvis lo busca.
+El modelo de voz (unos 76 MB) y el entorno virtual no se versionan. Torvis busca
+el `.onnx` en `~/.local/share/torvis/` (respeta `XDG_DATA_HOME`) y, por
+compatibilidad, en la carpeta actual y en la del proyecto. `--voice RUTA` indica
+otro modelo.
 
 ## Uso
 
@@ -51,7 +53,8 @@ anterior deja el `.onnx` en esta carpeta, que es donde Torvis lo busca.
 O `.venv/bin/python -m torvis`, que es equivalente.
 
 Di «Torvis» al principio de cada orden, o di solo «Torvis», espera «Te escucho»
-y continúa. `Ctrl+C` detiene la ejecución activa.
+y continúa. `Ctrl+C` durante una tarea la cancela y Torvis sigue escuchando;
+mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 
 ### Opciones
 
@@ -59,7 +62,7 @@ y continúa. `Ctrl+C` detiene la ejecución activa.
 | --- | --- |
 | `--verbose` | Mostrar comandos, tiempos y diagnósticos técnicos. |
 | `--version` | Mostrar la versión y salir. |
-| `--name Ana` | Cómo te llama Torvis (por defecto, «Andre»). |
+| `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, «Andre»). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
 | `--text-approvals` | Responder las autorizaciones excepcionales con teclado. |
 | `--text` | Todo por teclado, sin voz ni GPU. |
@@ -149,12 +152,18 @@ cualquier información personal del archivo antes de compartirlo.
 ## Desarrollo
 
 ```sh
-.venv/bin/python -m unittest discover -v
+uv sync                      # incluye ruff
+uv run python -m unittest discover -v
+uv run ruff check
 ```
 
-64 pruebas de activación, ventana de continuación, permisos, ausencia de
-confirmaciones rutinarias, autorización excepcional, rechazo, modo manual,
-sesión, memoria y escritura de estado, con un ejecutable de Claude simulado. **Falta**
+La integración continua de GitHub ejecuta lo mismo en cada push. Las pruebas no
+necesitan GPU ni micrófono: Whisper y Piper solo se importan al construir `Voice`.
+
+74 pruebas de activación, ventana de continuación, cancelación con Ctrl+C,
+permisos, ausencia de confirmaciones rutinarias, autorización excepcional,
+rechazo, modo manual, sesión, memoria, arranque y escritura de estado, con un
+ejecutable de Claude simulado. **Falta**
 la validación con audio, GPU y Niri de verdad: el camino de voz solo se ha
 comprobado cargando los modelos, no hablándole.
 

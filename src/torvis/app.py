@@ -1,9 +1,9 @@
 """Bucle de conversación: escucha, delega en el agente y responde."""
-from functools import partial
 import json
 import os
 import time
 import traceback
+from functools import partial
 
 from .agent import AutoModeUnavailable
 from .policy import confirmation, describe, extract_command, reset_requested, stop_requested
@@ -97,14 +97,28 @@ class Assistant:
         return command
 
     def execute(self, command):
+        """Ejecuta una orden. Ctrl+C aquí cancela la tarea, no cierra Torvis:
+        Agent.run termina el proceso de Claude en su finally. Un segundo Ctrl+C
+        mientras escucha sí lo cierra, porque llega a converse()."""
         start = time.perf_counter()
         try:
             answer = self.agent.run(command, self.approve, self.out)
-            if self.verbose:
-                self.out(f"Tiempo del agente: {time.perf_counter() - start:.2f} s")
-            self.say(answer)
+        except KeyboardInterrupt:
+            self.ears.stop()
+            self.out("\nTarea cancelada. Pulsa Ctrl+C otra vez para cerrar Torvis.")
+            self.say("Tarea cancelada. Puede haber cambios ya realizados.")
+            return
         except Exception as exc:
             self.report(exc)
+            return
+        if self.verbose:
+            self.out(f"Tiempo del agente: {time.perf_counter() - start:.2f} s")
+        try:
+            self.say(answer)
+        except KeyboardInterrupt:
+            # Cortar la lectura no es cancelar: la tarea ya terminó.
+            self.ears.stop()
+            self.out("\nLectura interrumpida.")
 
     def report(self, exc):
         log = self.agent.state_dir / "ultimo-error.txt"

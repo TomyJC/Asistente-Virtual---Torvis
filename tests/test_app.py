@@ -1,7 +1,7 @@
 """El bucle de conversación: activación, ventana de continuación y autorizaciones."""
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from torvis.agent import AutoModeUnavailable
@@ -33,16 +33,19 @@ class FakeEars:
 
 
 class FakeAgent:
-    def __init__(self, state_dir, answer="Hecho.", error=None):
+    def __init__(self, state_dir, answer="Hecho.", error=None, interrupt=False):
         self.state_dir = Path(state_dir)
         self.answer = answer
         self.error = error
+        self.interrupt = interrupt
         self.ran = []
         self.resets = 0
 
     def run(self, command, approve, progress):
         self.ran.append(command)
         self.approve = approve
+        if self.interrupt:
+            raise KeyboardInterrupt
         if self.error:
             raise self.error
         return self.answer
@@ -119,6 +122,32 @@ class AssistantTests(unittest.TestCase):
         assistant.converse()
         self.assertIn("Ya abrí el navegador.", ears.spoken)
         self.assertIn("Torvis: Ya abrí el navegador.", self.printed)
+
+    def test_ctrl_c_during_a_task_cancels_it_and_keeps_listening(self):
+        assistant, ears, agent = self.build(["Torvis, tarea larga", "Torvis, otra"], interrupt=True)
+        assistant.converse()
+        self.assertEqual(agent.ran, ["tarea larga", "otra"])
+        self.assertIn("Tarea cancelada. Puede haber cambios ya realizados.", ears.spoken)
+
+    def test_ctrl_c_while_speaking_only_cuts_the_reading(self):
+        assistant, ears, agent = self.build(["Torvis, abre el navegador", "Torvis, otra"])
+        spoken = ears.say
+        def say(text):
+            if text == "Hecho." and not ears.stopped:
+                raise KeyboardInterrupt
+            spoken(text)
+        ears.say = say
+        assistant.converse()
+        self.assertEqual(agent.ran, ["abre el navegador", "otra"])
+        self.assertIn("\nLectura interrumpida.", self.printed)
+        self.assertNotIn("Tarea cancelada. Puede haber cambios ya realizados.", ears.spoken)
+
+    def test_ctrl_c_while_listening_closes_torvis(self):
+        assistant, ears, agent = self.build([])
+        ears.hear = lambda **kw: (_ for _ in ()).throw(KeyboardInterrupt)
+        assistant.converse()
+        self.assertTrue(ears.stopped)
+        self.assertEqual(agent.ran, [])
 
     def test_ctrl_d_stops_the_audio_device(self):
         assistant, ears, _ = self.build([])
