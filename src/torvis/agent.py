@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import select
 import shlex
 import signal
 import subprocess
@@ -84,6 +85,67 @@ respuesta extensa, puedes escribir el documento solicitado y resumirlo al hablar
 """
 
 
+class StreamReader:
+    """Lee sin bloquear la salida stream-json de la CLI.
+
+    Cada línea es un evento JSON. Los trozos de texto (text_delta) se pasan a
+    on_text en cuanto llegan; el evento final «result» trae la respuesta
+    completa y el identificador de sesión, igual que con --output-format json.
+    """
+
+    RAW_LIMIT = 4000
+
+    def __init__(self, pipe, on_text=None):
+        self.fd = pipe.fileno()
+        os.set_blocking(self.fd, False)
+        self.on_text = on_text
+        self.partial = b""
+        self.result = None
+        self.raw = ""        # líneas que no son JSON, para el mensaje de error
+        self.eof = False
+
+    def poll(self, timeout):
+        """Espera datos hasta timeout segundos y procesa lo que haya. False al
+        llegar al final de la salida."""
+        if self.eof:
+            return False
+        ready, _, _ = select.select([self.fd], [], [], timeout)
+        if not ready:
+            return True
+        while True:
+            try:
+                chunk = os.read(self.fd, 65536)
+            except BlockingIOError:
+                return True
+            if not chunk:
+                self.eof = True
+                if self.partial.strip():
+                    self._line(self.partial)
+                return False
+            *lines, self.partial = (self.partial + chunk).split(b"\n")
+            for line in lines:
+                self._line(line)
+
+    def _line(self, line):
+        text = line.decode("utf-8", errors="replace").strip()
+        if not text:
+            return
+        try:
+            event = json.loads(text)
+        except ValueError:
+            self.raw = (self.raw + text + "\n")[-self.RAW_LIMIT:]
+            return
+        if not isinstance(event, dict):
+            return
+        if event.get("type") == "result":
+            self.result = event
+        elif event.get("type") == "stream_event" and self.on_text:
+            inner = event.get("event") or {}
+            delta = inner.get("delta") or {}
+            if inner.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+                self.on_text(delta.get("text", ""))
+
+
 def check_version(cli):
     result = subprocess.run([str(cli), "--version"], capture_output=True, text=True, timeout=10)
     match = re.search(r"(\d+)\.(\d+)\.(\d+)", result.stdout)
@@ -135,7 +197,9 @@ class Agent:
         session = str(uuid.UUID(session))
         atomic_json(self.session_file, {"session_id": session, "workdir": str(self.workdir)})
 
-    def run(self, prompt, approve, progress=print):
+    def run(self, prompt, approve, progress=print, on_text=None):
+        """Ejecuta una orden y devuelve la respuesta completa. on_text recibe
+        el texto a trozos mientras se genera, para empezar a hablar antes."""
         previous = self.session()
         with tempfile.TemporaryDirectory(prefix="pending-", dir=self.state_dir) as temp:
             directory = Path(temp)
@@ -149,7 +213,8 @@ class Agent:
             if not self.manual:
                 events["PermissionRequest"] = hook_config
             settings = {"hooks": events, "disableAllHooks": False}
-            cmd = [self.cli, "-p", "--output-format", "json",
+            cmd = [self.cli, "-p", "--output-format", "stream-json", "--verbose",
+                   "--include-partial-messages",
                    "--tools", TOOL_ARGUMENT,
                    "--permission-mode", "manual" if self.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
@@ -162,9 +227,10 @@ class Agent:
             if self.model:
                 cmd.extend(["--model", self.model])
             seen_requests, seen_events = set(), set()
-            with tempfile.TemporaryFile(mode="w+t") as out, tempfile.TemporaryFile(mode="w+t") as err:
-                process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=out, stderr=err,
+            with tempfile.TemporaryFile(mode="w+t") as err:
+                process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
                     text=True, cwd=self.workdir, env=self.env, start_new_session=True)
+                reader = StreamReader(process.stdout, on_text)
                 deadline = time.monotonic() + self.timeout
                 last_progress = time.monotonic()
                 try:
@@ -192,7 +258,12 @@ class Agent:
                             if self.verbose:
                                 progress("Claude sigue trabajando…")
                             last_progress = time.monotonic()
-                        time.sleep(0.1)
+                        reader.poll(0.1)   # espera la salida en vez de dormir
+                    # Lo que quede en la tubería tras salir el proceso. Con
+                    # límite: un proceso nieto podría mantenerla abierta.
+                    drain_until = time.monotonic() + 2
+                    while reader.poll(0.1) and time.monotonic() < drain_until:
+                        pass
                 finally:
                     if process.poll() is None:
                         os.killpg(process.pid, signal.SIGTERM)
@@ -203,15 +274,15 @@ class Agent:
                             process.wait()
                     if process.stdin and not process.stdin.closed:
                         process.stdin.close()
-                out.seek(0)
+                    process.stdout.close()
                 err.seek(0)
-                raw, error = out.read(), err.read()
+                error = err.read()
+                envelope = reader.result
                 if process.returncode:
-                    raise failure((error or raw or "Claude Code terminó con error.")[:4000], self.manual)
-                try:
-                    envelope = json.loads(raw)
-                except ValueError:
-                    raise RuntimeError("Claude no devolvió JSON válido: " + raw[:1500]) from None
+                    detail = error or (envelope and str(envelope.get("result") or "")) or reader.raw
+                    raise failure((detail or "Claude Code terminó con error.")[:4000], self.manual)
+                if envelope is None:
+                    raise RuntimeError("Claude no devolvió un resultado: " + (reader.raw or error)[:1500])
                 if envelope.get("session_id"):
                     self.remember(envelope["session_id"])
                 if envelope.get("is_error"):

@@ -1,0 +1,138 @@
+"""Lectura en streaming: dice cada frase mientras el agente escribe la siguiente.
+
+El texto llega en trozos sueltos («Hoy es l», «unes 2 de novi»…). Narrator los
+junta en frases y las pasa a dos hilos: uno sintetiza la frase siguiente
+mientras el otro reproduce la actual. Así la primera frase suena en cuanto
+está escrita, en vez de esperar a la respuesta completa.
+"""
+import queue
+import re
+import threading
+
+# Un final de frase seguido de espacio. «2.5» o «v2.1» no cortan: les sigue
+# un dígito, no un espacio.
+BOUNDARY = re.compile(r"[.!?…;:](?=\s)|\n")
+
+
+def split_ready(buffer, min_chars, max_chars):
+    """Devuelve (frase lista, resto). La frase es None si aún no hay una."""
+    for match in BOUNDARY.finditer(buffer):
+        if match.end() >= min_chars or match.group() == "\n":
+            return buffer[:match.end()], buffer[match.end():]
+    if len(buffer) > max_chars:
+        # Una frase larguísima sin puntuación: se corta en la última coma o
+        # espacio para no dejar callado a Torvis.
+        cut = max(buffer.rfind(", ", 0, max_chars), buffer.rfind(" ", 0, max_chars))
+        if cut > 0:
+            return buffer[:cut + 1], buffer[cut + 1:]
+    return None, buffer
+
+
+class Narrator:
+    MIN_CHARS = 20      # «¡Hola!» sola suena a corte; se junta con la siguiente
+    MAX_CHARS = 300
+    TAIL = "El resto está en la terminal."
+
+    def __init__(self, ears, out, limit=1800):
+        self.ears = ears
+        self.out = out
+        self.limit = limit
+        self.buffer = ""
+        self.spoken_chars = 0
+        self.truncated = False
+        self.started = False
+        self.cancelled = threading.Event()
+        self.texts = queue.Queue()
+        self.audio = queue.Queue()
+        self.pending = 0
+        self.idle = threading.Condition()
+        self.threads = [threading.Thread(target=self._synthesize, daemon=True),
+                        threading.Thread(target=self._play, daemon=True)]
+        for thread in self.threads:
+            thread.start()
+
+    # Hilo principal ---------------------------------------------------------
+
+    def feed(self, delta):
+        """Recibe un trozo de texto del agente."""
+        if self.cancelled.is_set():
+            return
+        self.buffer += delta
+        while True:
+            sentence, self.buffer = split_ready(self.buffer, self.MIN_CHARS, self.MAX_CHARS)
+            if sentence is None:
+                return
+            self._emit(sentence)
+
+    def drain(self):
+        """Espera a que se haya dicho todo lo pendiente, sin cerrar los hilos.
+        Se usa antes de una autorización: el micrófono no debe oír a Torvis."""
+        if self.buffer.strip():
+            self._emit(self.buffer)
+        self.buffer = ""
+        with self.idle:
+            while self.pending and not self.cancelled.is_set():
+                self.idle.wait(0.1)   # con tiempo límite: Ctrl+C sigue llegando
+
+    def finish(self):
+        """Dice lo que quede y cierra los hilos. True si se dijo algo."""
+        self.drain()
+        self._close()
+        return self.started
+
+    def cancel(self):
+        """Corta la voz al instante y descarta lo pendiente."""
+        self.cancelled.set()
+        self.ears.stop()
+        self._close()
+
+    def _emit(self, text):
+        text = text.strip()
+        if not text:
+            return
+        self.out(("Torvis: " if not self.started else "        ") + text)
+        self.started = True
+        if self.truncated:
+            return   # en pantalla, sí; en voz, ya se avisó
+        if self.spoken_chars + len(text) > self.limit:
+            self.truncated = True
+            text = self.TAIL
+        self.spoken_chars += len(text)
+        with self.idle:
+            self.pending += 1
+        self.texts.put(text)
+
+    def _close(self):
+        self.texts.put(None)
+        for thread in self.threads:
+            while thread.is_alive():
+                thread.join(0.1)
+
+    # Hilos de trabajo -------------------------------------------------------
+
+    def _done(self):
+        with self.idle:
+            self.pending -= 1
+            self.idle.notify_all()
+
+    def _synthesize(self):
+        while (text := self.texts.get()) is not None:
+            audio = None
+            if not self.cancelled.is_set():
+                try:
+                    audio = self.ears.render(text)
+                except Exception as exc:
+                    self.out(f"Aviso: no pude sintetizar una frase ({exc}).")
+            self.audio.put((audio,))
+        self.audio.put(None)
+
+    def _play(self):
+        while (item := self.audio.get()) is not None:
+            audio, = item
+            try:
+                if audio is not None and not self.cancelled.is_set():
+                    self.ears.play(audio)
+            except Exception as exc:
+                self.out(f"Aviso: no pude reproducir una frase ({exc}).")
+            finally:
+                self._done()

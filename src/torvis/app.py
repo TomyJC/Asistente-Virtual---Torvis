@@ -6,6 +6,7 @@ import traceback
 from functools import partial
 
 from .agent import AutoModeUnavailable
+from .narrator import Narrator
 from .policy import confirmation, describe, extract_command, reset_requested, stop_requested
 from .storage import atomic_json
 
@@ -31,6 +32,7 @@ class Assistant:
         self.text_approvals = text_approvals or not ears.is_voice
         self.show_transcripts = show_transcripts
         self.out = out
+        self.narrator = None   # solo mientras se ejecuta una orden con voz
 
     def say(self, text):
         self.out("Torvis: " + text)
@@ -47,6 +49,10 @@ class Assistant:
         return title + ": " + detail[:180]
 
     def approve(self, tool, data):
+        if self.narrator:
+            # Terminar lo que se estaba diciendo antes de preguntar: si no, el
+            # micrófono oiría a Torvis en vez de la respuesta.
+            self.narrator.drain()
         summary = self.summary(tool, data)
         pending = self.agent.state_dir / "ultima-operacion.json"
         atomic_json(pending, {"tool": tool, "input": data})
@@ -97,26 +103,41 @@ class Assistant:
         return command
 
     def execute(self, command):
-        """Ejecuta una orden. Ctrl+C aquí cancela la tarea, no cierra Torvis:
-        Agent.run termina el proceso de Claude en su finally. Un segundo Ctrl+C
-        mientras escucha sí lo cierra, porque llega a converse()."""
+        """Ejecuta una orden. Con voz, cada frase suena en cuanto Claude la
+        escribe. Ctrl+C aquí cancela la tarea, no cierra Torvis: Agent.run
+        termina el proceso de Claude en su finally. Un segundo Ctrl+C mientras
+        escucha sí lo cierra, porque llega a converse()."""
         start = time.perf_counter()
+        narrator = Narrator(self.ears, self.out) if self.ears.is_voice else None
+        self.narrator = narrator
         try:
-            answer = self.agent.run(command, self.approve, self.out)
+            answer = self.agent.run(command, self.approve, self.out,
+                                    on_text=narrator.feed if narrator else None)
         except KeyboardInterrupt:
+            if narrator:
+                narrator.cancel()
             self.ears.stop()
             self.out("\nTarea cancelada. Pulsa Ctrl+C otra vez para cerrar Torvis.")
             self.say("Tarea cancelada. Puede haber cambios ya realizados.")
             return
         except Exception as exc:
+            if narrator:
+                narrator.cancel()
             self.report(exc)
             return
+        finally:
+            self.narrator = None
         if self.verbose:
             self.out(f"Tiempo del agente: {time.perf_counter() - start:.2f} s")
         try:
-            self.say(answer)
+            # Si llegó texto en streaming ya está dicho (o diciéndose); si no
+            # llegó nada, se dice la respuesta completa como antes.
+            if not (narrator and narrator.finish()):
+                self.say(answer)
         except KeyboardInterrupt:
             # Cortar la lectura no es cancelar: la tarea ya terminó.
+            if narrator:
+                narrator.cancel()
             self.ears.stop()
             self.out("\nLectura interrumpida.")
 

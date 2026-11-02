@@ -6,6 +6,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Respuesta hablada en streaming.** La CLI se invoca con `stream-json` y
+  `--include-partial-messages`; el texto llega a trozos, `narrator.py` lo junta
+  en frases y un hilo sintetiza la siguiente mientras otro reproduce la actual.
+  La primera frase suena en cuanto está escrita. Antes de una autorización se
+  termina lo pendiente; Ctrl+C corta la voz y la tarea; el límite hablado de
+  1800 caracteres se mantiene, con el texto completo en pantalla. Si no llega
+  texto en streaming, se dice la respuesta completa como antes.
 - **Voz de Azure Speech**, opcional, por la API REST y sin dependencias nuevas.
   Se activa sola si existe `AZURE_SPEECH_KEY` (con `AZURE_SPEECH_REGION`), o con
   `--tts azure`; la voz se elige con `--azure-voice` o `AZURE_SPEECH_VOICE`.

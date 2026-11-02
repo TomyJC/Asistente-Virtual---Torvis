@@ -45,10 +45,23 @@ if "--version" in args:
     sys.exit(0)
 prompt = sys.stdin.read()
 pathlib.Path("last-args.json").write_text(json.dumps(args))
+SESSION = "ec273721-2037-4ac7-a35a-a0ced0cfd5fd"
+
+def finish(result, is_error=False):
+    """Como la CLI real con stream-json: eventos de sistema, el texto a trozos
+    y un evento «result» final con la respuesta completa."""
+    print(json.dumps({"type": "system", "subtype": "init", "session_id": SESSION}), flush=True)
+    for i in range(0, len(result), 4):
+        print(json.dumps({"type": "stream_event", "event": {"type": "content_block_delta",
+              "delta": {"type": "text_delta", "text": result[i:i + 4]}}}), flush=True)
+    print(json.dumps({"type": "result", "session_id": SESSION,
+                      "result": result, "is_error": is_error}), flush=True)
+    sys.exit(0)
+
 if prompt == "auto unavailable":
-    print(json.dumps({"session_id": "ec273721-2037-4ac7-a35a-a0ced0cfd5fd",
-                      "result": "Auto permission mode is not available for this account.",
-                      "is_error": True}))
+    finish("Auto permission mode is not available for this account.", is_error=True)
+if prompt == "no result":
+    print("not json at all")
     sys.exit(0)
 settings = json.loads(args[args.index("--settings") + 1])
 hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]
@@ -72,8 +85,7 @@ else:
     decision = verdict["hookSpecificOutput"]["permissionDecision"]
 if decision == "allow":
     pathlib.Path("action-executed").write_text("ok")
-print(json.dumps({"session_id": "ec273721-2037-4ac7-a35a-a0ced0cfd5fd",
-                  "result": decision, "is_error": False}))
+finish(decision)
 ''')
         self.cli.chmod(0o700)
 
@@ -117,6 +129,25 @@ print(json.dumps({"session_id": "ec273721-2037-4ac7-a35a-a0ced0cfd5fd",
     def test_auto_unavailable_surfaces_as_its_own_error(self):
         with self.assertRaises(AutoModeUnavailable):
             self.agent(manual=False).run("auto unavailable", lambda *a: True, lambda s: None)
+
+    def test_text_streams_while_it_is_generated(self):
+        chunks = []
+        answer = self.agent().run("prueba", lambda *a: True, lambda s: None, on_text=chunks.append)
+        self.assertEqual(answer, "allow")
+        self.assertEqual("".join(chunks), "allow")
+        self.assertGreater(len(chunks), 1, "el texto debe llegar a trozos, no de golpe")
+
+    def test_streaming_is_requested_from_the_cli(self):
+        self.agent().run("prueba", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        self.assertEqual(args[args.index("--output-format") + 1], "stream-json")
+        self.assertIn("--include-partial-messages", args)
+        self.assertIn("--verbose", args)   # la CLI lo exige con stream-json en -p
+
+    def test_a_missing_result_is_an_error_with_the_raw_output(self):
+        with self.assertRaises(RuntimeError) as error:
+            self.agent().run("no result", lambda *a: True, lambda s: None)
+        self.assertIn("not json at all", str(error.exception))
 
     def test_the_tool_list_cannot_drift_from_the_policy(self):
         """Lo que recibe Claude y lo que acepta el hook son el mismo conjunto."""

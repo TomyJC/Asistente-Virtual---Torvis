@@ -43,14 +43,21 @@ class Voice:
         # Se limita solo la lectura hablada; el texto completo ya está en pantalla.
         spoken = text if len(text) <= self.SPOKEN_LIMIT else \
             text[:self.SPOKEN_LIMIT - 200] + ". El resto está en la terminal."
-        audio = self.speaker.synthesize(spoken)
+        self.play(self.render(spoken))
+
+    def render(self, text):
+        """Texto → WAV. None si el motor falló sin respaldo. Narrator la llama
+        desde un hilo mientras otro reproduce la frase anterior."""
+        return self.speaker.synthesize(text)
+
+    def play(self, audio):
         if audio is None:
             return  # El motor falló sin respaldo; el texto ya está en pantalla.
         with wave.open(io.BytesIO(audio), "rb") as wav:
             if wav.getsampwidth() != 2:
                 raise RuntimeError(f"Formato de audio de {self.speaker.name} inesperado.")
-            audio = self._np.frombuffer(wav.readframes(wav.getnframes()), dtype=self._np.int16)
-            self._sd.play(audio.reshape(-1, wav.getnchannels()), wav.getframerate())
+            samples = self._np.frombuffer(wav.readframes(wav.getnframes()), dtype=self._np.int16)
+            self._sd.play(samples.reshape(-1, wav.getnchannels()), wav.getframerate())
             self._sd.wait()
 
     def record(self, timeout=None, max_seconds=20):
@@ -119,6 +126,12 @@ class Console:
 
     def say(self, text):
         pass  # El bucle ya imprime la respuesta; en modo texto no hay nada más.
+
+    def render(self, text):
+        return None
+
+    def play(self, audio):
+        pass
 
     def hear(self, timeout=None, max_seconds=20):
         return input("Tú> ").strip()

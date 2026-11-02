@@ -175,6 +175,11 @@ los ajustes globales de Claude Code.
 
 ## Alcance
 
+Torvis habla **en streaming**: cada frase suena en cuanto Claude la escribe, mientras
+se sintetiza la siguiente, en vez de esperar a la respuesta completa. Antes de una
+autorización termina lo que estaba diciendo, para que el micrófono no se oiga a sí
+mismo. Si Claude escribe algo antes de usar una herramienta, también se dice.
+
 Whisper small y Piper (también con Azure, como respaldo) quedan cargados en memoria. La activación transcribe frases
 en local y busca «Torvis» al inicio; **no** es un detector dedicado de palabra de
 activación. Torvis no escucha mientras habla o trabaja, salvo en las autorizaciones
@@ -202,7 +207,7 @@ uv run ruff check
 La integración continua de GitHub ejecuta lo mismo en cada push. Las pruebas no
 necesitan GPU ni micrófono: Whisper y Piper solo se importan al construir `Voice`.
 
-97 pruebas de activación, ventana de continuación, cancelación con Ctrl+C,
+119 pruebas de activación, ventana de continuación, lectura en streaming, cancelación con Ctrl+C,
 permisos, ausencia de confirmaciones rutinarias, autorización excepcional,
 rechazo, modo manual, sesión, memoria, arranque, voz de Azure y respaldo con
 Piper y escritura de estado, con un ejecutable de Claude y un servidor de Azure
@@ -216,6 +221,7 @@ comprobado cargando los modelos, no hablándole.
 | --- | --- |
 | `cli.py` | Argumentos, re-arranque con CUDA, cerrojo de instancia única, cableado. |
 | `app.py` | Bucle de conversación, activación y autorizaciones. |
+| `narrator.py` | Lectura en streaming: junta el texto en frases y las sintetiza y reproduce en dos hilos. |
 | `audio.py` | Micrófono con detección de actividad, Whisper y reproducción. `Console` es su gemelo en modo `--text`. |
 | `tts.py` | Motores de voz: Piper, Azure por REST (solo biblioteca estándar) y el respaldo entre ambos. |
 | `agent.py` | Invocación de la CLI de Claude Code, sesión y clasificación de errores. |

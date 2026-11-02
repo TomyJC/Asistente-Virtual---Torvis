@@ -22,6 +22,12 @@ class FakeEars:
     def say(self, text):
         self.spoken.append(text)
 
+    def render(self, text):
+        return text
+
+    def play(self, audio):
+        self.spoken.append(audio)
+
     def hear(self, timeout=None, max_seconds=20):
         self.timeouts.append(timeout)
         if not self.queue:
@@ -33,17 +39,23 @@ class FakeEars:
 
 
 class FakeAgent:
-    def __init__(self, state_dir, answer="Hecho.", error=None, interrupt=False):
+    def __init__(self, state_dir, answer="Hecho.", error=None, interrupt=False, stream=None):
         self.state_dir = Path(state_dir)
         self.answer = answer
         self.error = error
         self.interrupt = interrupt
+        self.stream = stream   # trozos de texto que llegan antes de terminar
         self.ran = []
         self.resets = 0
 
-    def run(self, command, approve, progress):
+    def run(self, command, approve, progress, on_text=None):
         self.ran.append(command)
         self.approve = approve
+        for chunk in self.stream or []:
+            if callable(chunk):
+                chunk()          # un paso intermedio, como pedir autorización
+            elif on_text:
+                on_text(chunk)
         if self.interrupt:
             raise KeyboardInterrupt
         if self.error:
