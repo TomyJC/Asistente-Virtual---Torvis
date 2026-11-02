@@ -148,3 +148,42 @@ class EngineChoiceTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as error:
             self.build(["--tts", "azure"], {})
         self.assertIn("AZURE_SPEECH_KEY", str(error.exception))
+
+
+class JarvisStyleTests(unittest.TestCase):
+    """Voz multilingüe británica leyendo español, con ritmo y tono ajustados."""
+
+    def test_a_foreign_multilingual_voice_reads_spanish(self):
+        ssml = AzureSpeaker("k", "eastus", "en-GB-OllieMultilingualNeural").ssml("Buenas tardes")
+        self.assertIn('xml:lang="es-ES"', ssml)
+        self.assertIn('<lang xml:lang="es-ES">Buenas tardes</lang>', ssml)
+
+    def test_a_spanish_voice_keeps_its_own_variant(self):
+        ssml = AzureSpeaker("k", "eastus", "es-MX-JorgeNeural").ssml("Hola")
+        self.assertIn('xml:lang="es-MX"', ssml)
+        self.assertNotIn("<lang", ssml)
+
+    def test_the_language_can_be_forced(self):
+        speaker = AzureSpeaker("k", "eastus", "en-GB-OllieMultilingualNeural", language="es-MX")
+        self.assertIn('<lang xml:lang="es-MX">', speaker.ssml("Hola"))
+
+    def test_rate_and_pitch_wrap_the_text(self):
+        ssml = AzureSpeaker("k", "eastus", rate="-8%", pitch="-5%").ssml("Hola")
+        self.assertIn('<prosody rate="-8%" pitch="-5%">Hola</prosody>', ssml)
+
+    def test_no_adjustment_means_no_prosody(self):
+        self.assertNotIn("prosody", AzureSpeaker("k", "eastus").ssml("Hola"))
+
+    def test_adjustments_cannot_inject_ssml(self):
+        for bad in ("-8", "'/><x", "-800%", "lento"):
+            with self.assertRaises(ValueError):
+                AzureSpeaker("k", "eastus", rate=bad)
+        with self.assertRaises(ValueError):
+            AzureSpeaker("k", "eastus", language="es-ES'><x")
+
+    def test_the_cli_passes_the_style_through(self):
+        speaker, _ = EngineChoiceTests().build(
+            ["--azure-voice", "en-GB-OllieMultilingualNeural", "--azure-rate=-8%", "--azure-pitch=-5%"],
+            {"AZURE_SPEECH_KEY": "k", "AZURE_SPEECH_REGION": "eastus"})
+        azure = speaker.primary
+        self.assertEqual((azure.language, azure.rate, azure.pitch), ("es-ES", "-8%", "-5%"))

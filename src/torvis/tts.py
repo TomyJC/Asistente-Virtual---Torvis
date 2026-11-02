@@ -12,6 +12,8 @@ from functools import partial
 from xml.sax.saxutils import escape, quoteattr
 
 DEFAULT_AZURE_VOICE = "es-ES-AlvaroNeural"
+DEFAULT_LANGUAGE = "es-ES"
+ADJUSTMENT = re.compile(r"[+-]?\d{1,2}%")   # -8%, +5%, 0%
 
 
 class PiperSpeaker:
@@ -47,7 +49,8 @@ class AzureSpeaker:
     FORMAT = "raw-24khz-16bit-mono-pcm"
     RATE = 24000
 
-    def __init__(self, key, region, voice=DEFAULT_AZURE_VOICE, timeout=10):
+    def __init__(self, key, region, voice=DEFAULT_AZURE_VOICE, timeout=10,
+                 language=None, rate="0%", pitch="0%"):
         if not key or not region:
             raise ValueError("Faltan la clave o la región de Azure Speech.")
         # La región forma parte del nombre de host: solo letras y números.
@@ -55,14 +58,33 @@ class AzureSpeaker:
             raise ValueError(f"Región de Azure no válida: {region!r} (por ejemplo, westeurope).")
         self.key = key
         self.url = f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1"
+        # Torvis habla español: una voz española conserva su variante (es-MX)
+        # y una de otro idioma (en-GB-OllieMultilingualNeural) lee en es-ES.
+        voice_locale = "-".join(voice.split("-")[:2])
+        if language is None:
+            language = voice_locale if voice_locale.startswith("es-") else DEFAULT_LANGUAGE
+        if not re.fullmatch(r"[a-z]{2}-[A-Z]{2}", language):
+            raise ValueError(f"Idioma no válido: {language!r} (por ejemplo, es-ES).")
+        for value in (rate, pitch):
+            if not ADJUSTMENT.fullmatch(value):
+                raise ValueError(f"Ajuste no válido: {value!r} (por ejemplo, -8%).")
         self.voice = voice
         self.timeout = timeout
+        self.language = language
+        self.rate = rate
+        self.pitch = pitch
 
     def ssml(self, text):
-        # El idioma sale del nombre de la voz: es-ES-AlvaroNeural → es-ES.
-        lang = "-".join(self.voice.split("-")[:2])
-        return (f"<speak version='1.0' xml:lang={quoteattr(lang)}>"
-                f"<voice name={quoteattr(self.voice)}>{escape(text)}</voice></speak>")
+        body = escape(text)
+        if self.rate.lstrip("+-") != "0%" or self.pitch.lstrip("+-") != "0%":
+            body = f"<prosody rate={quoteattr(self.rate)} pitch={quoteattr(self.pitch)}>{body}</prosody>"
+        # Una voz de otro idioma necesita que se le diga en qué idioma está el
+        # texto; si no, lo lee con la pronunciación de su idioma.
+        if not self.voice.startswith(self.language + "-"):
+            body = f"<lang xml:lang={quoteattr(self.language)}>{body}</lang>"
+        return (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' "
+                f"xml:lang={quoteattr(self.language)}>"
+                f"<voice name={quoteattr(self.voice)}>{body}</voice></speak>")
 
     def synthesize(self, text):
         request = urllib.request.Request(self.url, data=self.ssml(text).encode("utf-8"), headers={

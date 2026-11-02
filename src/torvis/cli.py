@@ -28,6 +28,13 @@ def parse_args(argv=None):
                         help="Motor de voz; auto usa Azure si AZURE_SPEECH_KEY está definida")
     parser.add_argument("--azure-voice", default=os.environ.get("AZURE_SPEECH_VOICE", DEFAULT_AZURE_VOICE),
                         help=f"Voz de Azure; por defecto, {DEFAULT_AZURE_VOICE}")
+    parser.add_argument("--azure-lang", default=os.environ.get("AZURE_SPEECH_LANG"),
+                        help="Idioma del texto para Azure; por defecto, el de la voz si es "
+                             "española y es-ES si no lo es")
+    parser.add_argument("--azure-rate", default=os.environ.get("AZURE_SPEECH_RATE", "0%"),
+                        help="Velocidad de Azure, por ejemplo --azure-rate=-8%%")
+    parser.add_argument("--azure-pitch", default=os.environ.get("AZURE_SPEECH_PITCH", "0%"),
+                        help="Tono de Azure, por ejemplo --azure-pitch=-5%%")
     parser.add_argument("--workdir", default=str(Path.home()),
                         help="Carpeta de trabajo de Claude; por defecto tu carpeta personal")
     parser.add_argument("--name", default="Andre", help="Cómo te llama Torvis")
@@ -118,7 +125,8 @@ def build_speaker(args, out=echo):
         return PiperSpeaker(find_voice(args.voice))
     if not key or not region:
         raise SystemExit("Para --tts azure define AZURE_SPEECH_KEY y AZURE_SPEECH_REGION.")
-    azure = AzureSpeaker(key, region, args.azure_voice)
+    azure = AzureSpeaker(key, region, args.azure_voice, language=args.azure_lang,
+                         rate=args.azure_rate, pitch=args.azure_pitch)
     try:
         fallback = PiperSpeaker(find_voice(args.voice))
     except SystemExit:

@@ -64,6 +64,16 @@ avisa una vez y usa Piper el resto de la sesión. Sin el modelo de Piper
 descargado no hay respaldo: si Azure falla, esa frase no se dice, aunque
 sigue en pantalla.
 
+Una voz de otro idioma también puede hablar español si es multilingüe: Torvis
+le indica que el texto está en `es-ES` (o en lo que diga `AZURE_SPEECH_LANG`).
+Para un estilo de mayordomo británico, sereno y algo más grave:
+
+```sh
+set -Ux AZURE_SPEECH_VOICE en-GB-OllieMultilingualNeural
+set -Ux AZURE_SPEECH_RATE -8%
+set -Ux AZURE_SPEECH_PITCH -5%
+```
+
 Algunas voces en español: `es-ES-AlvaroNeural`, `es-ES-ElviraNeural`,
 `es-MX-JorgeNeural` y `es-MX-DaliaNeural`. La lista completa está en la
 [galería de voces](https://speech.microsoft.com/portal/voicegallery). El plan
@@ -89,6 +99,9 @@ mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 | `--verbose` | Mostrar comandos, tiempos, la voz en uso y diagnósticos técnicos. |
 | `--tts piper` | Forzar Piper aunque haya clave de Azure (`azure` la exige; `auto`, predeterminado, la usa si existe). |
 | `--azure-voice es-MX-DaliaNeural` | Otra voz de Azure (o `AZURE_SPEECH_VOICE`). |
+| `--azure-lang es-MX` | Idioma del texto para Azure (o `AZURE_SPEECH_LANG`). Por defecto, el de la voz si es española; si no, `es-ES`. |
+| `--azure-rate=-8%` | Velocidad, de `-99%` a `+99%` (o `AZURE_SPEECH_RATE`). Con `=`: sin él, `-8%` se toma por una opción. |
+| `--azure-pitch=-5%` | Tono, en el mismo formato (o `AZURE_SPEECH_PITCH`). |
 | `--version` | Mostrar la versión y salir. |
 | `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, «Andre»). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
@@ -189,7 +202,7 @@ uv run ruff check
 La integración continua de GitHub ejecuta lo mismo en cada push. Las pruebas no
 necesitan GPU ni micrófono: Whisper y Piper solo se importan al construir `Voice`.
 
-90 pruebas de activación, ventana de continuación, cancelación con Ctrl+C,
+97 pruebas de activación, ventana de continuación, cancelación con Ctrl+C,
 permisos, ausencia de confirmaciones rutinarias, autorización excepcional,
 rechazo, modo manual, sesión, memoria, arranque, voz de Azure y respaldo con
 Piper y escritura de estado, con un ejecutable de Claude y un servidor de Azure

@@ -13,6 +13,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   reintenta Azure en la siguiente, y una clave rechazada pasa a Piper el resto
   de la sesión, con un único aviso. El texto se escapa antes de meterlo en el
   SSML y la región se valida, porque forma parte del nombre de host.
+- Voces multilingües de otro idioma, como `en-GB-OllieMultilingualNeural`:
+  Torvis les indica que el texto está en español (`--azure-lang`, por defecto
+  `es-ES`, o la variante de la voz si ya es española). Velocidad y tono
+  ajustables con `--azure-rate` y `--azure-pitch`, validados antes de entrar
+  en el SSML.
 - `tts.py` separa la síntesis de la reproducción: `Voice` recibe un motor y ya
   no carga Piper por su cuenta.
 - **Acceso a internet.** `WebSearch` y `WebFetch` se suman a las herramientas, de
