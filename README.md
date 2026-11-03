@@ -131,8 +131,14 @@ plugin para tu barra:
 ```
 
 Lo copia a `~/.local/share/noctalia/plugins/torvis/` y lo activa (o lo recarga,
-si ya estaba). Después añade el widget **Torvis** a la barra desde los ajustes
-de Noctalia.
+si ya estaba). **El widget no aparece solo en la barra**: declara la instancia y
+añádela a una zona de tu barra (consulta las zonas con
+`noctalia msg config-get bar`):
+
+```sh
+noctalia msg config-set widget.torvis.type "'tomyjc/torvis:status'"
+noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu lista, con 'torvis' donde lo quieras
+```
 
 - **Widget**: el estado de un vistazo (escuchando, pensando, hablando, en pausa,
   pidiendo autorización, apagado). Clic: abre el panel. Clic derecho: pausa.

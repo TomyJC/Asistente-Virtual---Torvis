@@ -160,10 +160,14 @@ def frontend_command(early):
         if outcome == "reloaded":
             echo("Noctalia ya lo tenía activo: lo he recargado.")
         elif outcome == "enabled":
-            echo("Lo he activado en Noctalia. Añade el widget «Torvis» a la barra desde sus ajustes.")
+            echo("Lo he activado en Noctalia.")
         else:
             echo("No pude activarlo (¿Noctalia no está en marcha?). Hazlo con:\n"
                  "  noctalia msg plugins enable tomyjc/torvis")
+        echo("El widget no aparece solo en la barra. Para añadirlo:\n"
+             "  noctalia msg config-set widget.torvis.type \"'tomyjc/torvis:status'\"\n"
+             "y añade 'torvis' a la lista de tu barra (por ejemplo bar.default.end); "
+             "consulta la actual con: noctalia msg config-get bar")
         raise SystemExit(0)
 
 

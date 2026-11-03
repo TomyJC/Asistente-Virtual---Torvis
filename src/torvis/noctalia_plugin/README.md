@@ -17,7 +17,13 @@ torvis --install-noctalia
 noctalia msg plugins enable tomyjc/torvis
 ```
 
-Después añade el widget **Torvis** a la barra desde los ajustes de Noctalia.
+El widget no aparece solo: declara la instancia y añádela a una zona de tu barra
+(`noctalia msg config-get bar` muestra las actuales):
+
+```sh
+noctalia msg config-set widget.torvis.type "'tomyjc/torvis:status'"
+noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu lista, con 'torvis' donde lo quieras
+```
 
 ## Seguridad
 
