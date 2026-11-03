@@ -6,6 +6,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Arranque automático** como servicio de usuario de systemd ligado a
+  `graphical-session.target`: `torvis --install-service` lo genera (sin
+  sobrescribir un servicio ajeno) y avisa de las variables de la terminal que
+  el servicio no verá, con la línea que las sustituye en `config.toml` y sin
+  mostrar la clave. `SIGTERM` termina también la tarea de Claude en curso.
+- **Tecla de pausa**: `torvis --toggle-pause` manda `SIGUSR1` a la instancia en
+  marcha, cuyo PID guarda ahora el cerrojo. En pausa el micrófono se cierra y
+  una notificación avisa de cada cambio. `SIGUSR1` se ignora mientras carga
+  Whisper, porque su acción por defecto es terminar el proceso.
 - **Archivo de configuración** `~/.config/torvis/config.toml`, con
   `torvis --init-config` para crearlo comentado (permisos 600, sin
   sobrescribir uno existente) y `--config` para usar otro. Prioridad: línea de
@@ -89,6 +98,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- El cerrojo de instancia única se abría truncando el archivo, así que una
+  segunda instancia borraba el contenido antes de comprobar que no podía
+  arrancar.
+- La sección de desarrollo del README recomendaba `uv sync` y `uv run`, que
+  desinstalan las bibliotecas CUDA del extra `cuda`.
 - El prompt daba por hecho al usuario («Andre»), el sistema («CachyOS») y el
   navegador («Zen»), y la lista de programas del modo manual estaba fijada en
   el código. Ahora salen de la configuración; sin ella, el nombre viene de la

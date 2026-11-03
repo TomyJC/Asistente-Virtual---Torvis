@@ -4,9 +4,59 @@ Qué motor pone la voz (Piper o Azure) lo decide tts.py; aquí solo se reproduce
 """
 import collections
 import io
+import shutil
+import subprocess
+import threading
 import time
 import wave
 from functools import partial
+
+
+def notify(text):
+    """Notificación de escritorio, si hay notify-send. Como servicio no hay
+    terminal: es la única forma de ver que Torvis cambió de estado."""
+    if shutil.which("notify-send"):
+        subprocess.Popen(["notify-send", "--app-name=Torvis", "Torvis", text],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class PauseSwitch:
+    """Pausa del micrófono, conmutada desde un manejador de señal (SIGUSR1).
+
+    El manejador solo cambia el estado; los avisos los da quien escucha, en
+    el hilo principal, cuando nota el cambio.
+    """
+
+    def __init__(self, out=partial(print, flush=True), notify=notify):
+        self.paused = threading.Event()
+        self.out = out
+        self.notify = notify
+        self.announced = False   # último estado avisado: pausado o no
+
+    def toggle(self):
+        if self.paused.is_set():
+            self.paused.clear()
+        else:
+            self.paused.set()
+
+    def is_paused(self):
+        return self.paused.is_set()
+
+    def wait(self, deadline=None):
+        """Bloquea mientras esté en pausa. False si se agota el plazo antes."""
+        if self.paused.is_set() and not self.announced:
+            self.announced = True
+            self.out("En pausa: el micrófono está cerrado.")
+            self.notify("En pausa: no escucho.")
+        while self.paused.is_set():
+            if deadline is not None and time.monotonic() >= deadline:
+                return False
+            time.sleep(0.1)
+        if self.announced:
+            self.announced = False
+            self.out("Te escucho de nuevo.")
+            self.notify("Te escucho de nuevo.")
+        return True
 
 
 class Voice:
@@ -41,6 +91,7 @@ class Voice:
         compute = "float16" if whisper_device == "cuda" else "int8"
         self.whisper = WhisperModel(whisper_model, device=whisper_device, compute_type=compute)
         self.speaker = speaker
+        self.pause = PauseSwitch(out)
 
     def say(self, text):
         # Se limita solo la lectura hablada; el texto completo ya está en pantalla.
@@ -71,9 +122,14 @@ class Voice:
         active = False
         quiet = voiced = 0
         deadline = time.monotonic() + timeout if timeout is not None else None
+        # En pausa no se abre el micrófono: cerrado de verdad, no ignorado.
+        if not self.pause.wait(deadline):
+            return None
         with self._sd.InputStream(samplerate=self.SAMPLE_RATE, channels=1, dtype="float32",
                                   blocksize=self.BLOCK, device=self.device) as stream:
             while True:
+                if self.pause.is_paused():
+                    return None   # se pausó a mitad de frase: se descarta
                 if deadline and time.monotonic() >= deadline and not active:
                     return None
                 chunk, overflow = stream.read(self.BLOCK)

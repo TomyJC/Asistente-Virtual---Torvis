@@ -78,6 +78,49 @@ clave mal escrita (`vocie`) no se ignora: Torvis no arranca y dice cuál es.
 Sin archivo, el nombre sale de tu cuenta del sistema y el sistema de
 `/etc/os-release`. Otro archivo: `--config RUTA`.
 
+## Arranque automático
+
+Torvis puede arrancar solo al iniciar sesión en Niri y pararse al cerrarla,
+como servicio de usuario de systemd:
+
+```sh
+.venv/bin/torvis --install-service
+systemctl --user enable --now torvis
+```
+
+**El servicio no ve las variables de tu terminal**, así que la clave y la región
+de Azure, y la voz si la cambiaste, tienen que estar en `config.toml`.
+`--install-service` revisa tu terminal y te dice exactamente qué líneas añadir,
+sin mostrar la clave. Las opciones que acompañen a `--install-service`
+(`--verbose`, `--model opus`…) pasan al servicio.
+
+Sin terminal, lo que dice Torvis está en el registro:
+
+```sh
+journalctl --user -u torvis -f
+```
+
+«Torvis, apágate» lo detiene hasta el próximo inicio de sesión;
+`systemctl --user start torvis` lo vuelve a arrancar. Si falla tres veces en un
+minuto (sin sesión de Claude, sin micrófono…), deja de intentarlo.
+
+### Tecla de pausa
+
+`torvis --toggle-pause` pausa o reanuda la escucha. En pausa **el micrófono se
+cierra**, no solo se ignora, y una notificación avisa de cada cambio. Una
+autorización pendiente durante la pausa se rechaza. Para una tecla en Niri,
+añade a `~/.config/niri/cfg/keybinds.kdl` dentro de `binds { … }`, con la ruta
+de tu instalación:
+
+```kdl
+Mod+Alt+T hotkey-overlay-title="Pausar Torvis" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--toggle-pause"; }
+```
+
+Si la combinación ya está en uso, `niri validate` lo dirá.
+
+Para quitar el servicio: `systemctl --user disable --now torvis` y borra
+`~/.config/systemd/user/torvis.service`.
+
 ## Voz de Azure (opcional)
 
 Piper funciona sin internet. Azure Speech suena más natural. Para usarlo, define
@@ -139,6 +182,8 @@ mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 | `--version` | Mostrar la versión y salir. |
 | `--config RUTA` | Usar otro archivo de configuración. |
 | `--init-config` | Crear el archivo de configuración comentado y salir. |
+| `--install-service` | Instalar el servicio de arranque automático y salir. |
+| `--toggle-pause` | Pausar o reanudar la escucha del Torvis en marcha. |
 | `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, el nombre de tu cuenta). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
 | `--text-approvals` | Responder las autorizaciones excepcionales con teclado. |
@@ -225,8 +270,7 @@ excepcionales, y no hay interrupción hablada durante una tarea.
 
 Dispone de `Bash`, `Read`, `Glob`, `Grep`, `Write` y `Edit` para comandos, archivos,
 código y Niri, y de `WebSearch` y `WebFetch` para consultar internet: el tiempo,
-una noticia, un precio, un horario. No incluye control visual del navegador ni
-instalación al iniciar sesión.
+una noticia, un precio, un horario. No incluye control visual del navegador.
 
 ## Errores
 
@@ -237,15 +281,18 @@ cualquier información personal del archivo antes de compartirlo.
 ## Desarrollo
 
 ```sh
-uv sync                      # incluye ruff
-uv run python -m unittest discover -v
-uv run ruff check
+uv sync --extra cuda         # incluye ruff; sin GPU, uv sync
+uv run --no-sync python -m unittest discover -v
+uv run --no-sync ruff check
 ```
+
+Ojo: `uv sync` o `uv run` sin `--extra cuda` dejan el entorno sin las bibliotecas
+CUDA, porque uv lo ajusta a lo que se le pide. Por eso `--no-sync`.
 
 La integración continua de GitHub ejecuta lo mismo en cada push. Las pruebas no
 necesitan GPU ni micrófono: Whisper y Piper solo se importan al construir `Voice`.
 
-145 pruebas de activación, ventana de continuación, lectura en streaming, configuración, cancelación con Ctrl+C,
+162 pruebas de activación, ventana de continuación, lectura en streaming, configuración, servicio y pausa, cancelación con Ctrl+C,
 permisos, ausencia de confirmaciones rutinarias, autorización excepcional,
 rechazo, modo manual, sesión, memoria, arranque, voz de Azure y respaldo con
 Piper y escritura de estado, con un ejecutable de Claude y un servidor de Azure
@@ -259,6 +306,7 @@ comprobado cargando los modelos, no hablándole.
 | --- | --- |
 | `cli.py` | Argumentos, re-arranque con CUDA, cerrojo de instancia única, cableado. |
 | `app.py` | Bucle de conversación, activación y autorizaciones. |
+| `service.py` | Servicio de systemd, instancia única con PID y pausa por SIGUSR1. |
 | `config.py` | Archivo de configuración: lectura, validación, prioridades y plantilla. |
 | `narrator.py` | Lectura en streaming: junta el texto en frases y las sintetiza y reproduce en dos hilos. |
 | `audio.py` | Micrófono con detección de actividad, Whisper y reproducción. `Console` es su gemelo en modo `--text`. |

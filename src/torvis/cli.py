@@ -1,12 +1,12 @@
 """Línea de órdenes: argumentos, arranque y cableado de las piezas."""
 import argparse
-import fcntl
 import os
 import shutil
+import signal
 import sys
 from pathlib import Path
 
-from . import __version__, config, memory
+from . import __version__, config, memory, service
 from .agent import Agent, check_version
 from .app import Assistant, echo
 from .audio import Console, Voice
@@ -24,7 +24,19 @@ def parse_args(argv=None, environ=None):
                      help=f"Archivo de configuración; por defecto, {config.config_path()}")
     pre.add_argument("--init-config", action="store_true",
                      help="Crear un archivo de configuración comentado y salir")
-    early, _ = pre.parse_known_args(argv)
+    pre.add_argument("--install-service", action="store_true",
+                     help="Instalar el servicio de systemd que arranca Torvis con la sesión y salir")
+    pre.add_argument("--toggle-pause", action="store_true",
+                     help="Pausar o reanudar la escucha del Torvis en marcha (para una tecla de Niri)")
+    early, rest = pre.parse_known_args(argv)
+    if early.toggle_pause:
+        try:
+            service.toggle_pause()
+        except service.ServiceError as exc:
+            raise SystemExit(str(exc)) from None
+        raise SystemExit(0)
+    if early.install_service:
+        install_service(early.config, rest)
     if early.init_config:
         try:
             path = config.write_template(early.config)
@@ -73,6 +85,39 @@ def parse_args(argv=None, environ=None):
     return args
 
 
+def install_service(config_file, extra_args):
+    """Escribe el servicio y explica los pasos siguientes. Las opciones que
+    acompañen a --install-service (--verbose, --model…) pasan al servicio."""
+    path = Path(config_file) if config_file else config.config_path()
+    try:
+        file_values, _ = config.read_file(path)
+    except config.ConfigError as exc:
+        raise SystemExit(f"Configuración no válida: {exc}") from None
+    if not path.exists():
+        echo("Aviso: no hay archivo de configuración. Créalo con «torvis --init-config»: "
+             "el servicio no ve las variables de tu terminal.")
+    missing = service.preflight(file_values)
+    if missing:
+        echo(f"El servicio no ve las variables de tu terminal. Añade a {path}:")
+        for section in dict.fromkeys(s for _, s, _ in missing):
+            echo(f"\n  [{section}]")
+            for _, sec, line in missing:
+                if sec == section:
+                    echo("  " + line)
+        echo("")
+    args = list(extra_args) + (["--config", str(path.resolve())] if config_file else [])
+    try:
+        unit = service.install(args)
+    except service.ServiceError as exc:
+        raise SystemExit(str(exc)) from None
+    echo(f"Servicio instalado en {unit}.\n"
+         "Para arrancarlo ahora y en cada inicio de sesión:\n"
+         "  systemctl --user enable --now torvis\n"
+         "Para ver lo que dice:\n"
+         "  journalctl --user -u torvis -f")
+    raise SystemExit(0)
+
+
 def reexec_with_cuda():
     """Vuelve a arrancar con las bibliotecas CUDA del venv en LD_LIBRARY_PATH.
 
@@ -94,19 +139,6 @@ def find_claude():
     if not found:
         raise SystemExit("Instala Claude Code e inicia sesión antes de abrir Torvis.")
     return Path(found)
-
-
-def single_instance():
-    """Toma el cerrojo de instancia única. El descriptor se conserva abierto
-    a propósito: el cerrojo dura lo que dure el proceso."""
-    lock_dir = Path(os.environ.get("XDG_RUNTIME_DIR", str(Path.home() / ".cache")))
-    lock_dir.mkdir(parents=True, exist_ok=True)
-    lock = open(lock_dir / "torvis-voice.lock", "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise SystemExit("Cierra la otra instancia de Torvis antes de abrir esta.") from None
-    return lock
 
 
 def data_dir():
@@ -168,6 +200,9 @@ def build_voice(args):
 
 
 def run(argv=None):
+    # Por defecto SIGUSR1 mata el proceso: una pulsación de la tecla de pausa
+    # mientras carga Whisper lo tumbaría. Se ignora hasta que haya micrófono.
+    signal.signal(signal.SIGUSR1, signal.SIG_IGN)
     args = parse_args(argv)
     if not args.text and args.whisper_device == "cuda" and os.environ.get("TORVIS_CUDA_READY") != "1":
         reexec_with_cuda()
@@ -179,7 +214,7 @@ def run(argv=None):
     if args.verbose:
         echo(version)
 
-    lock = single_instance()          # noqa: F841 — vive mientras dure el proceso
+    lock = service.single_instance()  # noqa: F841 — vive mientras dure el proceso
     state_base = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
     agent = Agent(cli, args.workdir, state_base / "torvis", args.model, args.timeout,
                   manual=args.manual, verbose=args.verbose, name=args.name,
@@ -193,6 +228,11 @@ def run(argv=None):
              f"Poda {agent.memory_file} cuando puedas.")
 
     ears = Console() if args.text else build_voice(args)
+    # systemctl stop manda SIGTERM: salir limpiamente, terminando la tarea de
+    # Claude en curso (Agent.run la mata en su finally).
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if ears.is_voice:
+        signal.signal(signal.SIGUSR1, lambda *_: ears.pause.toggle())
     Assistant(agent, ears, args.name, verbose=args.verbose,
               text_approvals=args.text_approvals,
               show_transcripts=args.show_transcripts).converse()
