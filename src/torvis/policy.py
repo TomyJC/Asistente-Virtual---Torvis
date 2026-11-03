@@ -6,6 +6,11 @@ import unicodedata
 # y el hook deniega cualquier herramienta que no esté aquí.
 TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch"}
 
+# Programas que en modo --manual se abren sin confirmación. La configuración
+# (desktop.apps) los cambia; el hook los recibe como argumento.
+DEFAULT_APPS = ("zen-browser", "zen", "firefox", "alacritty", "kitty", "thunar", "dolphin", "nautilus")
+APP_NAME = re.compile(r"[A-Za-z0-9_.+-]+")
+
 
 def normalized(text):
     value = "".join(c for c in unicodedata.normalize("NFD", text.lower())
@@ -36,7 +41,7 @@ def confirmation(text):
     return None
 
 
-def automatic(tool, data):
+def automatic(tool, data, apps=DEFAULT_APPS):
     if tool not in TOOLS or not isinstance(data, dict):
         return False
     # WebSearch es una consulta a un buscador: una lectura más. WebFetch pide
@@ -60,8 +65,10 @@ def automatic(tool, data):
         return True
     if re.fullmatch(r"command -v [A-Za-z0-9_.+-]+", command):
         return True
-    apps = "zen-browser|zen|firefox|alacritty|kitty|thunar|dolphin|nautilus"
-    if re.fullmatch(rf"niri msg action spawn (?:-- )?(?:{apps})", command):
+    # Comparación exacta contra la lista, no una expresión construida con ella:
+    # un nombre raro en la configuración no puede ampliar lo que se aprueba.
+    spawn = re.fullmatch(r"niri msg action spawn (?:-- )?([A-Za-z0-9_.+-]+)", command)
+    if spawn and spawn.group(1) in apps and APP_NAME.fullmatch(spawn.group(1)):
         return True
     return re.fullmatch(r"niri msg action focus-workspace [1-9][0-9]?", command) is not None
 

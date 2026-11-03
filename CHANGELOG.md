@@ -6,6 +6,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Archivo de configuración** `~/.config/torvis/config.toml`, con
+  `torvis --init-config` para crearlo comentado (permisos 600, sin
+  sobrescribir uno existente) y `--config` para usar otro. Prioridad: línea de
+  órdenes, entorno, archivo, valor por defecto. Las claves desconocidas, los
+  tipos erróneos y los textos de varias líneas (que llegarían al prompt) son
+  errores. Una clave de Azure en un archivo legible por otros usuarios genera un
+  aviso.
+- **Whisper en CPU** (`whisper.device = "cpu"` o `--whisper-device cpu`), con
+  `int8`, y modelo configurable (`--whisper-model`). En CPU no se reinicia el
+  proceso para cargar CUDA.
 - **Respuesta hablada en streaming.** La CLI se invoca con `stream-json` y
   `--include-partial-messages`; el texto llega a trozos, `narrator.py` lo junta
   en frases y un hilo sintetiza la siguiente mientras otro reproduce la actual.
@@ -79,6 +89,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- El prompt daba por hecho al usuario («Andre»), el sistema («CachyOS») y el
+  navegador («Zen»), y la lista de programas del modo manual estaba fijada en
+  el código. Ahora salen de la configuración; sin ella, el nombre viene de la
+  cuenta del sistema y el sistema de `/etc/os-release`, y no se supone ningún
+  navegador.
 - `--name` solo cambiaba el saludo: el prompt del sistema decía siempre
   «asistente personal por voz de Andre». Ahora usa el nombre configurado.
 - `atomic_json` dejaba de funcionar de forma permanente si quedaba un archivo

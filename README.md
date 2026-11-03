@@ -4,7 +4,7 @@ Interfaz de voz en español para el agente oficial de [Claude Code](https://code
 Transcribe tu orden en local con Whisper, la ejecuta a través de la CLI de Claude
 Code y responde hablando con Piper, en local, o con una voz neuronal de Azure.
 
-Pensado para un escritorio CachyOS con el compositor [Niri](https://github.com/YaLTeR/niri).
+Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaLTeR/niri).
 
 ```
 «Torvis, abre Zen.»
@@ -22,7 +22,8 @@ Pensado para un escritorio CachyOS con el compositor [Niri](https://github.com/Y
 - Claude Code **2.1.295 o posterior**, con la sesión ya iniciada. Las versiones
   anteriores no bloquean una herramienta cuando falla un hook, que es la base del
   control de permisos de Torvis. Actualiza con `~/.local/bin/claude update`.
-- GPU NVIDIA con CUDA para la transcripción. Sin ella, usa `--text`.
+- GPU NVIDIA con CUDA para transcribir rápido. Sin ella, `whisper.device = "cpu"`
+  (más lento) o `--text`.
 - Niri, para las órdenes de escritorio y para abrir aplicaciones.
 
 El modo automático depende además del modelo y de tu cuenta de Claude. Si no está
@@ -43,6 +44,39 @@ El modelo de voz (unos 76 MB) y el entorno virtual no se versionan. Torvis busca
 el `.onnx` en `~/.local/share/torvis/` (respeta `XDG_DATA_HOME`) y, por
 compatibilidad, en la carpeta actual y en la del proyecto. `--voice RUTA` indica
 otro modelo.
+
+## Configuración
+
+```sh
+torvis --init-config
+```
+
+crea `~/.config/torvis/config.toml` (respeta `XDG_CONFIG_HOME`) con todas las
+opciones comentadas: tu nombre, el sistema y el navegador que Torvis menciona en
+su prompt, los programas que se abren sin confirmar en modo `--manual`, el
+micrófono, el modelo de Whisper y si usa GPU o CPU, y la voz.
+
+```toml
+name = "Andre"
+
+[desktop]
+system = "CachyOS"
+browser = "Zen"
+
+[whisper]
+device = "cpu"        # sin GPU NVIDIA
+
+[azure]
+region = "eastus"
+voice = "en-GB-OllieMultilingualNeural"
+rate = "-8%"
+```
+
+**Prioridad:** una opción de la línea de órdenes manda sobre una variable de
+entorno, que manda sobre el archivo, que manda sobre el valor por defecto. Una
+clave mal escrita (`vocie`) no se ignora: Torvis no arranca y dice cuál es.
+Sin archivo, el nombre sale de tu cuenta del sistema y el sistema de
+`/etc/os-release`. Otro archivo: `--config RUTA`.
 
 ## Voz de Azure (opcional)
 
@@ -103,7 +137,9 @@ mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 | `--azure-rate=-8%` | Velocidad, de `-99%` a `+99%` (o `AZURE_SPEECH_RATE`). Con `=`: sin él, `-8%` se toma por una opción. |
 | `--azure-pitch=-5%` | Tono, en el mismo formato (o `AZURE_SPEECH_PITCH`). |
 | `--version` | Mostrar la versión y salir. |
-| `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, «Andre»). |
+| `--config RUTA` | Usar otro archivo de configuración. |
+| `--init-config` | Crear el archivo de configuración comentado y salir. |
+| `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, el nombre de tu cuenta). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
 | `--text-approvals` | Responder las autorizaciones excepcionales con teclado. |
 | `--text` | Todo por teclado, sin voz ni GPU. |
@@ -113,6 +149,8 @@ mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 | `--threshold 0.004` | Mayor sensibilidad de micrófono (predeterminado `0.008`). |
 | `--threshold 0.015` | Menor sensibilidad si hay ruido. |
 | `--device 3` | Entrada de sounddevice número 3. |
+| `--whisper-device cpu` | Transcribir sin GPU NVIDIA, más despacio. |
+| `--whisper-model base` | Modelo de Whisper más ligero (o `medium`, más preciso). |
 | `--show-transcripts` | Mostrar también las frases locales que no activan Torvis. |
 | `--timeout 900` | Hasta quince minutos por tarea (predeterminado, diez). |
 
@@ -207,7 +245,7 @@ uv run ruff check
 La integración continua de GitHub ejecuta lo mismo en cada push. Las pruebas no
 necesitan GPU ni micrófono: Whisper y Piper solo se importan al construir `Voice`.
 
-119 pruebas de activación, ventana de continuación, lectura en streaming, cancelación con Ctrl+C,
+145 pruebas de activación, ventana de continuación, lectura en streaming, configuración, cancelación con Ctrl+C,
 permisos, ausencia de confirmaciones rutinarias, autorización excepcional,
 rechazo, modo manual, sesión, memoria, arranque, voz de Azure y respaldo con
 Piper y escritura de estado, con un ejecutable de Claude y un servidor de Azure
@@ -221,6 +259,7 @@ comprobado cargando los modelos, no hablándole.
 | --- | --- |
 | `cli.py` | Argumentos, re-arranque con CUDA, cerrojo de instancia única, cableado. |
 | `app.py` | Bucle de conversación, activación y autorizaciones. |
+| `config.py` | Archivo de configuración: lectura, validación, prioridades y plantilla. |
 | `narrator.py` | Lectura en streaming: junta el texto en frases y las sintetiza y reproduce en dos hilos. |
 | `audio.py` | Micrófono con detección de actividad, Whisper y reproducción. `Console` es su gemelo en modo `--text`. |
 | `tts.py` | Motores de voz: Piper, Azure por REST (solo biblioteca estándar) y el respaldo entre ambos. |

@@ -6,39 +6,57 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import __version__, memory
+from . import __version__, config, memory
 from .agent import Agent, check_version
 from .app import Assistant, echo
 from .audio import Console, Voice
-from .tts import DEFAULT_AZURE_VOICE, AzureSpeaker, FallbackSpeaker, PiperSpeaker
+from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
 
 VOICE_MODEL = "es_ES-sharvard-medium.onnx"
 MIN_TIMEOUT = 30
 
 
-def parse_args(argv=None):
-    parser = argparse.ArgumentParser(prog="torvis", description=__doc__)
+def parse_args(argv=None, environ=None):
+    # Primera pasada: solo --config e --init-config, porque el archivo da los
+    # valores por defecto de todo lo demás.
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config", default=None,
+                     help=f"Archivo de configuración; por defecto, {config.config_path()}")
+    pre.add_argument("--init-config", action="store_true",
+                     help="Crear un archivo de configuración comentado y salir")
+    early, _ = pre.parse_known_args(argv)
+    if early.init_config:
+        try:
+            path = config.write_template(early.config)
+        except config.ConfigError as exc:
+            raise SystemExit(str(exc)) from None
+        echo(f"Creé {path}. Ábrelo y ajusta lo que quieras.")
+        raise SystemExit(0)
+    try:
+        values, warnings = config.resolve(early.config, environ)
+    except config.ConfigError as exc:
+        raise SystemExit(f"Configuración no válida: {exc}") from None
+
+    parser = argparse.ArgumentParser(prog="torvis", description=__doc__, parents=[pre])
     parser.add_argument("--version", action="version", version="Torvis " + __version__)
-    parser.add_argument("--model", default="sonnet")
-    parser.add_argument("--threshold", type=float, default=0.008)
-    parser.add_argument("--device", default=None)
-    parser.add_argument("--voice", default=None,
-                        help=f"Ruta del modelo de Piper; por defecto, {VOICE_MODEL} en ~/.local/share/torvis")
-    parser.add_argument("--tts", choices=("auto", "piper", "azure"), default="auto",
-                        help="Motor de voz; auto usa Azure si AZURE_SPEECH_KEY está definida")
-    parser.add_argument("--azure-voice", default=os.environ.get("AZURE_SPEECH_VOICE", DEFAULT_AZURE_VOICE),
-                        help=f"Voz de Azure; por defecto, {DEFAULT_AZURE_VOICE}")
-    parser.add_argument("--azure-lang", default=os.environ.get("AZURE_SPEECH_LANG"),
-                        help="Idioma del texto para Azure; por defecto, el de la voz si es "
-                             "española y es-ES si no lo es")
-    parser.add_argument("--azure-rate", default=os.environ.get("AZURE_SPEECH_RATE", "0%"),
-                        help="Velocidad de Azure, por ejemplo --azure-rate=-8%%")
-    parser.add_argument("--azure-pitch", default=os.environ.get("AZURE_SPEECH_PITCH", "0%"),
-                        help="Tono de Azure, por ejemplo --azure-pitch=-5%%")
-    parser.add_argument("--workdir", default=str(Path.home()),
-                        help="Carpeta de trabajo de Claude; por defecto tu carpeta personal")
-    parser.add_argument("--name", default="Andre", help="Cómo te llama Torvis")
-    parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--model")
+    parser.add_argument("--threshold", type=float)
+    parser.add_argument("--device")
+    parser.add_argument("--whisper-model", help="Modelo de Whisper: tiny, base, small, medium…")
+    parser.add_argument("--whisper-device", choices=("cuda", "cpu"),
+                        help="cpu transcribe sin GPU NVIDIA, más despacio")
+    parser.add_argument("--voice", help=f"Ruta del modelo de Piper; por defecto, {VOICE_MODEL} "
+                                        "en ~/.local/share/torvis")
+    parser.add_argument("--tts", choices=("auto", "piper", "azure"),
+                        help="Motor de voz; auto usa Azure si hay clave")
+    parser.add_argument("--azure-voice", help="Voz de Azure, por ejemplo en-GB-OllieMultilingualNeural")
+    parser.add_argument("--azure-lang", help="Idioma del texto para Azure; por defecto, el de la voz "
+                                             "si es española y es-ES si no lo es")
+    parser.add_argument("--azure-rate", help="Velocidad de Azure, por ejemplo --azure-rate=-8%%")
+    parser.add_argument("--azure-pitch", help="Tono de Azure, por ejemplo --azure-pitch=-5%%")
+    parser.add_argument("--workdir", help="Carpeta de trabajo de Claude; por defecto tu carpeta personal")
+    parser.add_argument("--name", help="Cómo te llama Torvis")
+    parser.add_argument("--timeout", type=int)
     parser.add_argument("--text", action="store_true", help="Usar teclado sin cargar audio ni GPU")
     parser.add_argument("--text-approvals", action="store_true", help="Pedir confirmaciones por teclado")
     parser.add_argument("--new-session", action="store_true")
@@ -47,9 +65,11 @@ def parse_args(argv=None):
                         help="Volver a confirmar los cambios como en la versión anterior")
     parser.add_argument("--verbose", action="store_true",
                         help="Mostrar comandos, tiempos y detalles técnicos")
+    parser.set_defaults(**values)
     args = parser.parse_args(argv)
     if not 0 < args.threshold < 1 or args.timeout < MIN_TIMEOUT:
         parser.error(f"Umbral entre 0 y 1 y timeout de al menos {MIN_TIMEOUT} segundos.")
+    args.config_warnings = warnings
     return args
 
 
@@ -116,15 +136,15 @@ def build_speaker(args, out=echo):
     """El motor de voz elegido. Con Azure, Piper queda de respaldo si está
     instalado; si no lo está, un fallo de Azure deja a Torvis sin voz para esa
     frase pero no lo detiene, porque el texto sigue en pantalla."""
-    key = os.environ.get("AZURE_SPEECH_KEY")
-    region = os.environ.get("AZURE_SPEECH_REGION")
+    key, region = args.azure_key, args.azure_region
     engine = args.tts
     if engine == "auto":
         engine = "azure" if key else "piper"
     if engine == "piper":
         return PiperSpeaker(find_voice(args.voice))
     if not key or not region:
-        raise SystemExit("Para --tts azure define AZURE_SPEECH_KEY y AZURE_SPEECH_REGION.")
+        raise SystemExit("Para usar Azure define AZURE_SPEECH_KEY y AZURE_SPEECH_REGION, "
+                         "o azure.key y azure.region en " + str(config.config_path()) + ".")
     azure = AzureSpeaker(key, region, args.azure_voice, language=args.azure_lang,
                          rate=args.azure_rate, pitch=args.azure_pitch)
     try:
@@ -143,13 +163,16 @@ def build_voice(args):
     device = args.device
     if device is not None:
         device = int(device) if device.isdigit() else device
-    return Voice(speaker, threshold=args.threshold, device=device)
+    return Voice(speaker, threshold=args.threshold, device=device,
+                 whisper_model=args.whisper_model, whisper_device=args.whisper_device)
 
 
 def run(argv=None):
     args = parse_args(argv)
-    if not args.text and os.environ.get("TORVIS_CUDA_READY") != "1":
+    if not args.text and args.whisper_device == "cuda" and os.environ.get("TORVIS_CUDA_READY") != "1":
         reexec_with_cuda()
+    for warning in args.config_warnings:
+        echo(warning)
 
     cli = find_claude()
     version = check_version(cli)
@@ -159,7 +182,8 @@ def run(argv=None):
     lock = single_instance()          # noqa: F841 — vive mientras dure el proceso
     state_base = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
     agent = Agent(cli, args.workdir, state_base / "torvis", args.model, args.timeout,
-                  manual=args.manual, verbose=args.verbose, name=args.name)
+                  manual=args.manual, verbose=args.verbose, name=args.name,
+                  system=args.system, browser=args.browser, apps=args.apps)
     if args.new_session:
         agent.reset()
     if args.verbose:

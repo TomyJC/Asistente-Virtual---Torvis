@@ -26,7 +26,8 @@ class Voice:
     MIN_VOICED_BLOCKS = 6     # por debajo de esto es ruido, no una frase
     SPOKEN_LIMIT = 1800       # la pantalla conserva el texto completo
 
-    def __init__(self, speaker, threshold=0.008, device=None, out=partial(print, flush=True)):
+    def __init__(self, speaker, threshold=0.008, device=None, out=partial(print, flush=True),
+                 whisper_model="small", whisper_device="cuda"):
         import numpy as np
         import sounddevice as sd
         from faster_whisper import WhisperModel
@@ -36,7 +37,9 @@ class Voice:
         self.threshold = threshold
         self.device = device
         self.out = out
-        self.whisper = WhisperModel("small", device="cuda", compute_type="float16")
+        # En CPU, int8: float16 solo rinde en GPU.
+        compute = "float16" if whisper_device == "cuda" else "int8"
+        self.whisper = WhisperModel(whisper_model, device=whisper_device, compute_type=compute)
         self.speaker = speaker
 
     def say(self, text):

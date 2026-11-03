@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .policy import TOOLS, automatic
+from .policy import DEFAULT_APPS, TOOLS, automatic
 from .storage import atomic_json
 
 
@@ -35,6 +35,7 @@ def main():
         event = data.get("hook_event_name", "PreToolUse")
         directory = Path(sys.argv[1])
         mode = sys.argv[2] if len(sys.argv) > 2 else "manual"
+        apps = tuple(a for a in sys.argv[3].split(",") if a) if len(sys.argv) > 3 else DEFAULT_APPS
         if not directory.is_dir() or event not in {"PreToolUse", "PermissionRequest"}:
             output("deny", "El puente de permisos no está disponible.", event)
             return
@@ -48,7 +49,7 @@ def main():
             # No aprobar aquí: la decisión corresponde al modo auto de Claude Code.
             print("{}", flush=True)
             return
-        if event == "PreToolUse" and automatic(tool, params):
+        if event == "PreToolUse" and automatic(tool, params, apps):
             output("allow", "Lectura o acción simple incluida en la política de Torvis.")
             return
         request = directory / (request_id + ".request")

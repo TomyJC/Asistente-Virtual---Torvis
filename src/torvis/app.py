@@ -22,7 +22,7 @@ echo = partial(print, flush=True)
 class Assistant:
     """Une el agente con la entrada y salida elegidas (voz o teclado)."""
 
-    def __init__(self, agent, ears, name="Andre", *, verbose=False,
+    def __init__(self, agent, ears, name="usuario", *, verbose=False,
                  text_approvals=False, show_transcripts=False, out=echo):
         self.agent = agent
         self.ears = ears

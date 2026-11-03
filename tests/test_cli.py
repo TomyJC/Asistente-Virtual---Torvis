@@ -10,9 +10,11 @@ from torvis import cli
 
 class ArgumentTests(unittest.TestCase):
     def test_defaults(self):
-        args = cli.parse_args([])
-        self.assertEqual(args.name, "Andre")
+        with patch("torvis.config.default_name", return_value="Ana"):
+            args = cli.parse_args([])
+        self.assertEqual(args.name, "Ana")
         self.assertEqual(args.timeout, 600)
+        self.assertEqual(args.whisper_device, "cuda")
 
     def test_rejects_out_of_range_values(self):
         for argv in (["--threshold", "0"], ["--threshold", "1.5"], ["--timeout", "5"]):
