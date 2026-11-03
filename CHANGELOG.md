@@ -116,6 +116,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- Pulsar «Reiniciar Torvis» varias veces seguidas bloqueaba el servicio
+  («start of the service was attempted too often»): systemd cuenta también los
+  reinicios manuales para el límite pensado para fallos en bucle. El panel
+  ejecuta ahora `systemctl --user reset-failed` antes de arrancar o reiniciar.
 - El botón «Arrancar Torvis» del panel fallaba con «Unit torvis.service not
   found» si el servicio no estaba instalado. Ahora lo instala y lo activa antes
   de arrancarlo.

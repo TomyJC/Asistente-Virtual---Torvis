@@ -172,9 +172,15 @@ local function handle(request)
   end
   local action = request.action
   if action == "systemd" and (request.verb == "start" or request.verb == "restart") then
+    -- reset-failed antes: systemd cuenta también los reinicios manuales para
+    -- StartLimitBurst, y varios «Reiniciar» seguidos lo dejarían bloqueado
+    -- («start of the service was attempted too often»). Los fallos en bucle
+    -- siguen limitados, porque esos reinicios no pasan por aquí.
     local function systemctl()
-      noctalia.runAsync({ "systemctl", "--user", request.verb, "torvis" }, function(result)
-        report(action, result)
+      noctalia.runAsync({ "systemctl", "--user", "reset-failed", "torvis" }, function(_)
+        noctalia.runAsync({ "systemctl", "--user", request.verb, "torvis" }, function(result)
+          report(action, result)
+        end)
       end)
     end
     -- Sin el servicio instalado, se instala primero: el botón «Arrancar»

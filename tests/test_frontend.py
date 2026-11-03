@@ -403,6 +403,13 @@ class PluginSourceTests(unittest.TestCase):
         keys = set(re.findall(r'draft\["([a-z_.]+)"\]', panel)) | set(re.findall(r'value\("([a-z_.]+)"\)', panel))
         self.assertEqual(keys - set(config.BY_KEY), set())
 
+    def test_manual_restarts_clear_the_start_limit_first(self):
+        """Varios «Reiniciar» seguidos no deben bloquear el servicio."""
+        service_script = self.scripts()["service.luau"]
+        reset = service_script.index('"reset-failed"')
+        verb = service_script.index('request.verb, "torvis"')
+        self.assertLess(reset, verb)
+
     @unittest.skipUnless(shutil.which("noctalia"), "Noctalia no está instalado")
     def test_noctalia_lint(self):
         import subprocess
