@@ -6,6 +6,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Frontend en Noctalia 5**: plugin en Luau (`torvis --install-noctalia`) con
+  un widget de estado en la barra y un panel con la conversación en vivo, la
+  autorización pendiente con botones Sí / No, el historial y los ajustes.
+- **Bus de eventos** en `$XDG_RUNTIME_DIR/torvis/events.sock` (solo el usuario,
+  `SO_PEERCRED`): estado, frases dichas, autorizaciones y pausa. Un fallo del
+  bus nunca detiene a Torvis.
+- **Aprobación con clic**, que compite con la voz: la primera respuesta gana y
+  el clic corta la escucha. Solo se acepta desde un proceso que desciende de
+  Noctalia y no del proceso de Claude, para que Claude no pueda aprobarse a sí
+  mismo; el plugin no la expone por IPC.
+- **Historial** en `historial.jsonl` (0600, recortado a 500 entradas;
+  `history.enabled` lo desactiva).
+- `torvis --set CLAVE VALOR` (repetible, en un solo proceso para no perder
+  cambios) edita `config.toml` conservando comentarios y validando antes de
+  escribir; `--get-config` lo muestra sin secretos; `--history`, `--subscribe`
+  y `--approve` completan lo que usa el plugin.
 - **Arranque automático** como servicio de usuario de systemd ligado a
   `graphical-session.target`: `torvis --install-service` lo genera (sin
   sobrescribir un servicio ajeno) y avisa de las variables de la terminal que
@@ -98,6 +114,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- `azure.rate`, `azure.pitch`, `azure.language` y `azure.region` no se
+  validaban en el archivo de configuración: un valor como `"rápido"` solo
+  fallaba al arrancar el servicio. Ahora se comprueba su formato al leerlo.
 - El cerrojo de instancia única se abría truncando el archivo, así que una
   segunda instancia borraba el contenido antes de comprobar que no podía
   arrancar.

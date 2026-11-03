@@ -137,3 +137,73 @@ def preflight(file_values, environ=None):
             value = "tu-clave" if setting.secret else environ[setting.env]
             missing.append((setting.env, section, f"{key} = {json.dumps(value, ensure_ascii=False)}"))
     return missing
+
+
+# --- Plugin de Noctalia --------------------------------------------------------
+
+PLUGIN_ID = "tomyjc/torvis"
+
+
+def plugin_source():
+    return Path(__file__).resolve().parent / "noctalia_plugin"
+
+
+def noctalia_plugin_dir():
+    base = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
+    # Noctalia busca <plugin> = la parte del id tras la barra.
+    return Path(base) / "noctalia" / "plugins" / PLUGIN_ID.split("/")[1]
+
+
+def _is_our_plugin(path):
+    manifest = path / "plugin.toml"
+    try:
+        return f'id = "{PLUGIN_ID}"' in manifest.read_text(errors="replace")
+    except OSError:
+        return False
+
+
+def install_noctalia(dest=None, python=None):
+    """Copia el plugin a la carpeta de datos de Noctalia, que tiene prioridad
+    sobre cualquier otra fuente, y escribe la orden exacta para llamar a Torvis.
+
+    Sustituye una copia anterior del plugin, nunca otra carpeta. Noctalia recarga
+    los scripts al cambiar, así que no hace falta reiniciarla.
+    """
+    dest = Path(dest or noctalia_plugin_dir())
+    if dest.exists() and not _is_our_plugin(dest):
+        raise ServiceError(f"{dest} existe y no es el plugin de Torvis; no lo toco.")
+    staging = dest.with_name(dest.name + ".nuevo")
+    if staging.exists():
+        shutil.rmtree(staging)
+    shutil.copytree(plugin_source(), staging,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    # sys.executable sin resolver: el python del entorno virtual de Torvis.
+    command = [python or sys.executable, "-m", "torvis"]
+    (staging / "torvis-command.json").write_text(json.dumps(command) + "\n")
+    if dest.exists():
+        shutil.rmtree(dest)
+    staging.rename(dest)
+    return dest
+
+
+def reload_noctalia_plugin(run=subprocess.run):
+    """Activa el plugin, o lo recarga si ya estaba activo: Noctalia no nota que
+    se sustituyó la carpeta entera. Devuelve lo que pasó, o None sin Noctalia."""
+    if not shutil.which("noctalia"):
+        return None
+
+    def msg(*args):
+        return run(["noctalia", "msg", "plugins", *args], capture_output=True, text=True, timeout=15)
+
+    try:
+        listing = msg("list").stdout
+        enabled = any(line.startswith(PLUGIN_ID + " ") and line.rstrip().endswith("enabled")
+                      for line in listing.splitlines())
+        if enabled:
+            msg("disable", PLUGIN_ID)
+        result = msg("enable", PLUGIN_ID)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return "reloaded" if enabled else "enabled"

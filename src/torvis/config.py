@@ -11,6 +11,7 @@ sería una voz que no cambia sin que nadie sepa por qué.
 import json
 import os
 import pwd
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,6 +63,8 @@ class Setting:
     env: str | None = None
     choices: tuple = ()
     secret: bool = False      # no se muestra y exige un archivo privado
+    pattern: str | None = None  # formato obligatorio de un texto
+    example: str = ""
 
 
 SETTINGS = [
@@ -79,11 +82,16 @@ SETTINGS = [
     Setting("tts", "voice.engine", str, "auto", choices=("auto", "piper", "azure")),
     Setting("voice", "voice.piper_model", str, None),
     Setting("azure_key", "azure.key", str, None, env="AZURE_SPEECH_KEY", secret=True),
-    Setting("azure_region", "azure.region", str, None, env="AZURE_SPEECH_REGION"),
+    Setting("azure_region", "azure.region", str, None, env="AZURE_SPEECH_REGION",
+            pattern=r"[a-z0-9]+", example="eastus"),
     Setting("azure_voice", "azure.voice", str, "es-ES-AlvaroNeural", env="AZURE_SPEECH_VOICE"),
-    Setting("azure_lang", "azure.language", str, None, env="AZURE_SPEECH_LANG"),
-    Setting("azure_rate", "azure.rate", str, "0%", env="AZURE_SPEECH_RATE"),
-    Setting("azure_pitch", "azure.pitch", str, "0%", env="AZURE_SPEECH_PITCH"),
+    Setting("azure_lang", "azure.language", str, None, env="AZURE_SPEECH_LANG",
+            pattern=r"[a-z]{2}-[A-Z]{2}", example="es-ES"),
+    Setting("azure_rate", "azure.rate", str, "0%", env="AZURE_SPEECH_RATE",
+            pattern=r"[+-]?\d{1,2}%", example="-8%"),
+    Setting("azure_pitch", "azure.pitch", str, "0%", env="AZURE_SPEECH_PITCH",
+            pattern=r"[+-]?\d{1,2}%", example="-5%"),
+    Setting("history", "history.enabled", bool, True),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 
@@ -109,11 +117,18 @@ def check(setting, value, where):
         if bad:
             raise ConfigError(f"{where}: «{setting.key}» tiene nombres de programa no válidos: {bad}.")
         return value
+    if kind is bool:
+        if not isinstance(value, bool):
+            raise ConfigError(f"{where}: «{setting.key}» debe ser true o false.")
+        return value
     if not isinstance(value, kind) or isinstance(value, bool):
         raise ConfigError(f"{where}: «{setting.key}» debe ser {TYPE_NAMES[kind]}.")
     if kind is str and ("\n" in value or "\r" in value):
         # Algunos valores llegan al prompt: una línea nueva sería una instrucción más.
         raise ConfigError(f"{where}: «{setting.key}» debe ocupar una sola línea.")
+    if setting.pattern and not re.fullmatch(setting.pattern, value):
+        raise ConfigError(f"{where}: «{setting.key}» no tiene el formato esperado "
+                          f"(por ejemplo, {setting.example}).")
     if setting.choices and value not in setting.choices:
         raise ConfigError(f"{where}: «{setting.key}» debe ser uno de {', '.join(setting.choices)}.")
     return value
@@ -206,6 +221,11 @@ system = {system}
 # language = "es-ES"
 # rate = "-8%"
 # pitch = "-5%"
+
+[history]
+# Guarda tus órdenes y sus respuestas en ~/.local/state/torvis/historial.jsonl
+# para verlas en el panel de Noctalia. Nunca sale del equipo.
+# enabled = true
 """
 
 
@@ -223,3 +243,129 @@ def write_template(path=None):
     with os.fdopen(fd, "w", encoding="utf-8") as file:
         file.write(text)
     return path
+
+
+# --- Cambiar un valor desde el frontend ------------------------------------
+
+def parse_value(setting, text):
+    """Convierte el texto de --set al tipo del ajuste."""
+    kind = setting.kind
+    try:
+        if kind is bool:
+            lowered = text.strip().lower()
+            if lowered in ("true", "sí", "si", "1", "on"):
+                return True
+            if lowered in ("false", "no", "0", "off"):
+                return False
+            raise ValueError
+        if kind is int:
+            return int(text)
+        if kind is float:
+            return float(text)
+        if kind is list:
+            return [item.strip() for item in text.split(",") if item.strip()]
+    except ValueError:
+        raise ConfigError(f"«{setting.key}» no acepta «{text}».") from None
+    return text
+
+
+def toml_value(value):
+    """Valor TOML. json.dumps da cadenas y listas TOML válidas."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    return json.dumps(value, ensure_ascii=False)
+
+
+def set_value(key, text, path=None):
+    """Cambia un ajuste en el archivo conservando comentarios y orden.
+
+    Sustituye la línea del ajuste (o la descomenta, si solo existía comentada),
+    o la añade a su sección. Un texto vacío vuelve al valor por defecto
+    comentando la línea. Antes de escribir se comprueba que el resultado sigue
+    siendo válido, y la escritura es atómica.
+    """
+    setting = BY_KEY.get(key)
+    if setting is None:
+        raise ConfigError(f"Clave desconocida «{key}».")
+    if setting.secret:
+        # Por la línea de órdenes, la clave quedaría a la vista en la lista de
+        # procesos (/proc/*/cmdline). Se edita en el archivo.
+        raise ConfigError(f"«{key}» se edita a mano en el archivo, no con --set.")
+    path = Path(path or config_path())
+    value = None if text == "" else check(setting, parse_value(setting, text), "--set")
+    section, _, name = key.rpartition(".")
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+    # Límites de la sección: [section] hasta la siguiente cabecera. La raíz va
+    # desde el principio hasta la primera cabecera.
+    header = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+    start, end = (0, len(lines)) if not section else (None, None)
+    for i, line in enumerate(lines):
+        match = header.match(line)
+        if not match:
+            continue
+        if not section:
+            end = i
+            break
+        if start is None and match.group(1).strip() == section:
+            start = i + 1
+        elif start is not None:
+            end = i
+            break
+    if section and start is not None and end is None:
+        end = len(lines)
+
+    active = re.compile(rf"^\s*{re.escape(name)}\s*=")
+    commented = re.compile(rf"^\s*#\s*{re.escape(name)}\s*=")
+    new_line = None if value is None else f"{name} = {toml_value(value)}"
+    if start is not None:
+        span = range(start, end)
+        hit = next((i for i in span if active.match(lines[i])), None)
+        if hit is not None:
+            lines[hit] = new_line if new_line else "# " + lines[hit].lstrip()
+        elif new_line:
+            hit = next((i for i in span if commented.match(lines[i])), None)
+            if hit is not None:
+                lines[hit] = new_line
+            else:
+                # Tras el último ajuste o comentario de la sección.
+                at = end
+                while at > start and not lines[at - 1].strip():
+                    at -= 1
+                lines.insert(at, new_line)
+    elif new_line:
+        lines += ["", f"[{section}]", new_line]
+
+    text_out = "\n".join(lines).rstrip("\n") + "\n"
+    try:
+        values = dict(flatten(tomllib.loads(text_out)))
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"El cambio dejaría el archivo inválido ({exc}).") from None
+    for other, other_value in values.items():
+        if other not in BY_KEY:
+            raise ConfigError(f"{path}: clave desconocida «{other}».")
+        check(BY_KEY[other], other_value, str(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as file:
+        file.write(text_out)
+    if path.exists():
+        os.chmod(temp, path.stat().st_mode & 0o777)
+    os.replace(temp, path)
+    return value
+
+
+def public_values(path=None):
+    """Lo que el frontend puede mostrar: archivo y valores por defecto, sin el
+    entorno (el servicio no lo ve) y sin secretos (solo si están puestos)."""
+    values, _ = resolve(path, environ={})
+    out = {}
+    for setting in SETTINGS:
+        if setting.secret:
+            out[setting.dest + "_set"] = bool(values.get(setting.dest))
+        else:
+            out[setting.key] = values[setting.dest]
+    return out

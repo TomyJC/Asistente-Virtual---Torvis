@@ -33,10 +33,11 @@ class Narrator:
     MAX_CHARS = 300
     TAIL = "El resto está en la terminal."
 
-    def __init__(self, ears, out, limit=1800):
+    def __init__(self, ears, out, limit=1800, on_sentence=None):
         self.ears = ears
         self.out = out
         self.limit = limit
+        self.on_sentence = on_sentence   # el frontend recibe cada frase
         self.buffer = ""
         self.spoken_chars = 0
         self.truncated = False
@@ -91,6 +92,8 @@ class Narrator:
         if not text:
             return
         self.out(("Torvis: " if not self.started else "        ") + text)
+        if self.on_sentence:
+            self.on_sentence(text)
         self.started = True
         if self.truncated:
             return   # en pantalla, sí; en voz, ya se avisó

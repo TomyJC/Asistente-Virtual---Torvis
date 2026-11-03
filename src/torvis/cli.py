@@ -1,15 +1,18 @@
 """Línea de órdenes: argumentos, arranque y cableado de las piezas."""
 import argparse
+import json
 import os
 import shutil
 import signal
 import sys
 from pathlib import Path
 
-from . import __version__, config, memory, service
+from . import __version__, config, events, memory, service
+from . import history as history_module
 from .agent import Agent, check_version
 from .app import Assistant, echo
 from .audio import Console, Voice
+from .history import History
 from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
 
 VOICE_MODEL = "es_ES-sharvard-medium.onnx"
@@ -28,7 +31,22 @@ def parse_args(argv=None, environ=None):
                      help="Instalar el servicio de systemd que arranca Torvis con la sesión y salir")
     pre.add_argument("--toggle-pause", action="store_true",
                      help="Pausar o reanudar la escucha del Torvis en marcha (para una tecla de Niri)")
+    frontend = pre.add_argument_group("frontend (lo usa el plugin de Noctalia)")
+    frontend.add_argument("--subscribe", action="store_true",
+                          help="Escribir los eventos del Torvis en marcha, uno JSON por línea")
+    frontend.add_argument("--approve", nargs=2, metavar=("ID", "si|no"),
+                          help="Responder una autorización pendiente (solo desde el panel)")
+    frontend.add_argument("--history", nargs="?", const=50, type=int, metavar="N",
+                          help="Las últimas N órdenes del historial, en JSON")
+    frontend.add_argument("--get-config", action="store_true",
+                          help="La configuración del archivo en JSON, sin secretos")
+    frontend.add_argument("--set", nargs=2, action="append", metavar=("CLAVE", "VALOR"),
+                          help="Cambiar un ajuste del archivo, por ejemplo --set azure.rate -8%%; "
+                               "se puede repetir, y los cambios se aplican en orden")
+    frontend.add_argument("--install-noctalia", action="store_true",
+                          help="Instalar el plugin de Noctalia y salir")
     early, rest = pre.parse_known_args(argv)
+    frontend_command(early)
     if early.toggle_pause:
         try:
             service.toggle_pause()
@@ -83,6 +101,74 @@ def parse_args(argv=None, environ=None):
         parser.error(f"Umbral entre 0 y 1 y timeout de al menos {MIN_TIMEOUT} segundos.")
     args.config_warnings = warnings
     return args
+
+
+def state_dir():
+    return Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "torvis"
+
+
+def print_json(value):
+    print(json.dumps(value, ensure_ascii=False), flush=True)
+
+
+def frontend_command(early):
+    """Órdenes cortas para el plugin: hacen una cosa, escriben JSON y salen."""
+    if early.subscribe:
+        try:
+            events.subscribe(print_json_line)
+        except OSError:
+            print_json({"event": "unavailable"})
+            raise SystemExit(1) from None
+        raise SystemExit(0)
+    if early.approve:
+        approval_id, answer = early.approve
+        if answer not in ("si", "sí", "no"):
+            raise SystemExit("La respuesta es «si» o «no».")
+        try:
+            reply = events.request({"cmd": "approve", "id": approval_id, "answer": answer != "no"})
+        except OSError:
+            raise SystemExit("Torvis no está en marcha.") from None
+        print_json(reply)
+        raise SystemExit(0 if reply.get("ok") else 1)
+    if early.history is not None:
+        print_json(History(state_dir() / history_module.FILENAME).recent(max(1, early.history)))
+        raise SystemExit(0)
+    if early.get_config:
+        try:
+            print_json(config.public_values(early.config))
+        except config.ConfigError as exc:
+            raise SystemExit(f"Configuración no válida: {exc}") from None
+        raise SystemExit(0)
+    if early.set:
+        # Todos los cambios en un solo proceso: varios --set en paralelo leerían
+        # el archivo a la vez y el último pisaría a los demás.
+        for key, value in early.set:
+            try:
+                config.set_value(key, value, early.config)
+            except config.ConfigError as exc:
+                print_json({"ok": False, "key": key, "error": str(exc)})
+                raise SystemExit(1) from None
+        print_json({"ok": True})
+        raise SystemExit(0)
+    if early.install_noctalia:
+        try:
+            path = service.install_noctalia()
+        except service.ServiceError as exc:
+            raise SystemExit(str(exc)) from None
+        echo(f"Plugin instalado en {path}.")
+        outcome = service.reload_noctalia_plugin()
+        if outcome == "reloaded":
+            echo("Noctalia ya lo tenía activo: lo he recargado.")
+        elif outcome == "enabled":
+            echo("Lo he activado en Noctalia. Añade el widget «Torvis» a la barra desde sus ajustes.")
+        else:
+            echo("No pude activarlo (¿Noctalia no está en marcha?). Hazlo con:\n"
+                 "  noctalia msg plugins enable tomyjc/torvis")
+        raise SystemExit(0)
+
+
+def print_json_line(line):
+    print(line, flush=True)
 
 
 def install_service(config_file, extra_args):
@@ -215,8 +301,7 @@ def run(argv=None):
         echo(version)
 
     lock = service.single_instance()  # noqa: F841 — vive mientras dure el proceso
-    state_base = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
-    agent = Agent(cli, args.workdir, state_base / "torvis", args.model, args.timeout,
+    agent = Agent(cli, args.workdir, state_dir(), args.model, args.timeout,
                   manual=args.manual, verbose=args.verbose, name=args.name,
                   system=args.system, browser=args.browser, apps=args.apps)
     if args.new_session:
@@ -233,9 +318,17 @@ def run(argv=None):
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if ears.is_voice:
         signal.signal(signal.SIGUSR1, lambda *_: ears.pause.toggle())
-    Assistant(agent, ears, args.name, verbose=args.verbose,
-              text_approvals=args.text_approvals,
-              show_transcripts=args.show_transcripts).converse()
+    # El frontend: estado en vivo y aprobación con clic. El proceso de Claude
+    # en curso nunca puede aprobar (Agent.pid).
+    bus = events.EventBus(pause=getattr(ears, "pause", None),
+                          forbidden=lambda: {agent.pid}).start()
+    history = History(agent.state_dir / history_module.FILENAME, enabled=args.history)
+    try:
+        Assistant(agent, ears, args.name, verbose=args.verbose,
+                  text_approvals=args.text_approvals,
+                  show_transcripts=args.show_transcripts, bus=bus, history=history).converse()
+    finally:
+        bus.stop()
 
 
 def main(argv=None):

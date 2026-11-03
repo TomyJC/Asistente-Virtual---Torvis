@@ -28,7 +28,7 @@ class FakeEars:
     def play(self, audio):
         self.spoken.append(audio)
 
-    def hear(self, timeout=None, max_seconds=20):
+    def hear(self, timeout=None, max_seconds=20, stop=None):
         self.timeouts.append(timeout)
         if not self.queue:
             raise EOFError

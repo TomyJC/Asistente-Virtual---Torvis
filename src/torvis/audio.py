@@ -114,8 +114,9 @@ class Voice:
             self._sd.play(samples.reshape(-1, wav.getnchannels()), wav.getframerate())
             self._sd.wait()
 
-    def record(self, timeout=None, max_seconds=20):
-        """Devuelve el audio de una frase, o None si se agota la espera."""
+    def record(self, timeout=None, max_seconds=20, stop=None):
+        """Devuelve el audio de una frase, o None si se agota la espera o si
+        stop() pasa a ser cierto (una autorización respondida con un clic)."""
         np = self._np
         pre = collections.deque(maxlen=self.PRE_ROLL)
         frames = []
@@ -128,8 +129,8 @@ class Voice:
         with self._sd.InputStream(samplerate=self.SAMPLE_RATE, channels=1, dtype="float32",
                                   blocksize=self.BLOCK, device=self.device) as stream:
             while True:
-                if self.pause.is_paused():
-                    return None   # se pausó a mitad de frase: se descarta
+                if self.pause.is_paused() or (stop and stop()):
+                    return None   # pausa o clic a mitad de frase: se descarta
                 if deadline and time.monotonic() >= deadline and not active:
                     return None
                 chunk, overflow = stream.read(self.BLOCK)
@@ -166,9 +167,9 @@ class Voice:
             initial_prompt="Torvis es mi asistente. Confirmo. Cancelar.")
         return " ".join(s.text.strip() for s in segments).strip()
 
-    def hear(self, timeout=None, max_seconds=20):
+    def hear(self, timeout=None, max_seconds=20, stop=None):
         """Escucha una frase y la transcribe. None si se agota la espera."""
-        audio = self.record(timeout=timeout, max_seconds=max_seconds)
+        audio = self.record(timeout=timeout, max_seconds=max_seconds, stop=stop)
         return None if audio is None else self.transcribe(audio)
 
     def stop(self):
@@ -192,7 +193,7 @@ class Console:
     def play(self, audio):
         pass
 
-    def hear(self, timeout=None, max_seconds=20):
+    def hear(self, timeout=None, max_seconds=20, stop=None):
         return input("Tú> ").strip()
 
     def stop(self):

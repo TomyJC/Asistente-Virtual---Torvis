@@ -1,0 +1,41 @@
+# Frontend de Torvis para Noctalia 5: estado en la barra, panel con la
+# conversación, aprobación con clic, historial y ajustes.
+#
+# Se instala con `torvis --install-noctalia`, que copia esta carpeta a
+# ~/.local/share/noctalia/plugins/torvis/ y escribe torvis-command.json con la
+# orden exacta para llamar a Torvis.
+
+id = "tomyjc/torvis"
+name = "Torvis"
+version = "1.0.0"
+plugin_api = 32
+author = "TomyJC"
+icon = "microphone"
+description = "Estado, conversación, autorizaciones e historial del asistente de voz Torvis."
+tags = ["voice", "assistant", "ai"]
+
+# Mantiene abierta la conexión con Torvis y publica su estado para el widget y
+# el panel. Las acciones de ambos pasan por aquí.
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "status"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "show_label"
+  type = "bool"
+  label_key = "settings.show_label.label"
+  description_key = "settings.show_label.description"
+  default = true
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 440
+height = 620
+placement = "attached"
+position = "auto"
+open_near_click = true

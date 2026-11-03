@@ -1,0 +1,354 @@
+"""Bus de eventos local: el estado de Torvis para el frontend (plugin de Noctalia).
+
+Socket Unix de flujo en $XDG_RUNTIME_DIR/torvis/events.sock, dentro de una
+carpeta 0700. Cada cliente manda una línea JSON con "cmd":
+
+  {"cmd": "subscribe"}                              un snapshot y luego un evento por línea
+  {"cmd": "approve", "id": "...", "answer": true}   responde {"ok": ...}
+  {"cmd": "toggle_pause"}                           responde {"ok": true}
+
+Solo se aceptan procesos del mismo usuario (SO_PEERCRED). Aprobar exige además
+que quien lo pide descienda de Noctalia y no del proceso de Claude: si no,
+Claude podría aprobarse a sí mismo una acción ejecutando `torvis --approve`.
+
+Un fallo aquí nunca debe tumbar a Torvis: el frontend es un extra.
+"""
+import json
+import os
+import select
+import socket
+import struct
+import threading
+import uuid
+from functools import partial
+from pathlib import Path
+
+MAX_LINE = 64 * 1024
+TRUSTED_FRONTENDS = {"noctalia"}
+
+
+def socket_path():
+    base = os.environ.get("XDG_RUNTIME_DIR") or str(Path.home() / ".cache")
+    return Path(base) / "torvis" / "events.sock"
+
+
+# --- Origen de una petición -------------------------------------------------
+
+def parent_of(pid):
+    """PPID leído de /proc. El nombre del proceso va entre paréntesis y puede
+    contener espacios o paréntesis, así que se corta por el último «)»."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
+    fields = stat.rsplit(")", 1)[1].split()
+    return int(fields[1]) if len(fields) > 1 else None
+
+
+def exe_of(pid):
+    try:
+        return os.path.basename(os.readlink(f"/proc/{pid}/exe"))
+    except OSError:
+        return None
+
+
+def approval_allowed(peer_pid, forbidden, parent=parent_of, exe=exe_of, session=os.getsid):
+    """True si el proceso desciende de un frontend de confianza y de ningún
+    proceso prohibido (el de Claude). Se mira también la sesión: Claude corre en
+    su propia sesión y sus hijos la heredan salvo que hagan setsid."""
+    forbidden = {p for p in forbidden if p}
+    try:
+        if forbidden and session(peer_pid) in forbidden:
+            return False
+    except OSError:
+        return False
+    trusted = False
+    pid, seen = peer_pid, set()
+    while pid and pid > 1 and pid not in seen and len(seen) < 64:
+        if pid in forbidden:
+            return False
+        seen.add(pid)
+        if exe(pid) in TRUSTED_FRONTENDS:
+            trusted = True
+        pid = parent(pid)
+    return trusted
+
+
+def peer_credentials(conn):
+    data = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+    return struct.unpack("3i", data)   # pid, uid, gid
+
+
+# --- Autorizaciones pendientes ----------------------------------------------
+
+class Approval:
+    def __init__(self, tool, summary):
+        self.id = uuid.uuid4().hex
+        self.tool = tool
+        self.summary = summary
+        self.answer = None
+        self.done = threading.Event()
+
+    def resolve(self, answer):
+        """La primera respuesta gana (voz o clic); las siguientes se ignoran."""
+        if self.done.is_set():
+            return False
+        self.answer = answer is True
+        self.done.set()
+        return True
+
+    def public(self):
+        return {"id": self.id, "tool": self.tool, "summary": self.summary}
+
+
+class NullBus:
+    """Sin frontend: los mismos métodos, sin efecto."""
+
+    def start(self):
+        return self
+
+    def stop(self):
+        pass
+
+    def set_state(self, state):
+        pass
+
+    def heard(self, text):
+        pass
+
+    def say(self, text):
+        pass
+
+    def error(self, text):
+        pass
+
+    def request_approval(self, tool, summary):
+        return None
+
+    def finish_approval(self, approval, answer):
+        pass
+
+
+class EventBus(NullBus):
+    def __init__(self, path=None, pause=None, forbidden=lambda: (), out=partial(print, flush=True)):
+        self.path = Path(path or socket_path())
+        self.pause = pause                 # PauseSwitch o None
+        self.forbidden = forbidden         # PIDs que no pueden aprobar (Claude)
+        self.out = out
+        self.lock = threading.Lock()
+        self.subscribers = []
+        self.state = "starting"
+        self.last_heard = ""
+        self.answer = []                   # frases de la respuesta en curso
+        self.approval = None
+        self.paused = False
+        self.server = None
+        self.running = False
+        self.thread = None
+
+    # Ciclo de vida -----------------------------------------------------------
+
+    def start(self):
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            os.chmod(self.path.parent, 0o700)
+            self.path.unlink(missing_ok=True)   # el cerrojo garantiza que no es de otra instancia viva
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            server.bind(str(self.path))
+            os.chmod(self.path, 0o600)
+            server.listen(8)
+        except OSError as exc:
+            self.out(f"Aviso: sin frontend; no pude abrir {self.path} ({exc}).")
+            return self
+        self.server = server
+        self.running = True
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+        return self
+
+    def stop(self):
+        self.running = False
+        if self.thread:
+            self.thread.join(1)
+        with self.lock:
+            for conn in self.subscribers:
+                conn.close()
+            self.subscribers = []
+        if self.server:
+            self.server.close()
+            self.path.unlink(missing_ok=True)
+
+    # Estado que publica Torvis ----------------------------------------------
+
+    def snapshot(self):
+        return {"event": "snapshot", "state": self.state, "paused": self.paused,
+                "heard": self.last_heard, "answer": " ".join(self.answer),
+                "approval": self.approval.public() if self.approval else None}
+
+    def publish(self, event):
+        line = (json.dumps(event, ensure_ascii=False) + "\n").encode()
+        with self.lock:
+            alive = []
+            for conn in self.subscribers:
+                try:
+                    conn.sendall(line)
+                    alive.append(conn)
+                except OSError:
+                    conn.close()
+            self.subscribers = alive
+
+    def set_state(self, state):
+        if state != self.state:
+            self.state = state
+            self.publish({"event": "state", "state": state})
+
+    def heard(self, text):
+        self.last_heard = text
+        self.answer = []
+        self.publish({"event": "heard", "text": text})
+
+    def say(self, text):
+        self.answer.append(text)
+        self.publish({"event": "say", "text": text})
+
+    def error(self, text):
+        self.publish({"event": "error", "text": text})
+
+    def request_approval(self, tool, summary):
+        approval = Approval(tool, summary)
+        self.approval = approval
+        self.publish({"event": "approval", **approval.public()})
+        return approval
+
+    def finish_approval(self, approval, answer):
+        if approval is None:
+            return
+        approval.resolve(answer)
+        if self.approval is approval:
+            self.approval = None
+        self.publish({"event": "approval_done", "id": approval.id, "answer": approval.answer})
+
+    # Servidor -----------------------------------------------------------------
+
+    def _serve(self):
+        while self.running:
+            self._watch_pause()
+            try:
+                ready, _, _ = select.select([self.server], [], [], 0.25)
+            except (OSError, ValueError):
+                return
+            if ready:
+                try:
+                    conn, _ = self.server.accept()
+                except OSError:
+                    continue
+                threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
+
+    def _watch_pause(self):
+        """La pausa la cambia un manejador de señal: aquí se nota y se publica,
+        fuera del manejador."""
+        paused = bool(self.pause and self.pause.is_paused())
+        if paused != self.paused:
+            self.paused = paused
+            self.publish({"event": "paused", "paused": paused})
+
+    def _handle(self, conn):
+        keep = False
+        try:
+            pid, uid, _ = peer_credentials(conn)
+            if uid != os.getuid():
+                return
+            conn.settimeout(2)
+            request = self._read_request(conn)
+            if request is None:
+                return
+            command = request.get("cmd")
+            if command == "subscribe":
+                with self.lock:
+                    conn.sendall((json.dumps(self.snapshot(), ensure_ascii=False) + "\n").encode())
+                    self.subscribers.append(conn)
+                keep = True
+            elif command == "approve":
+                self._reply(conn, self._approve(pid, request))
+            elif command == "toggle_pause" and self.pause:
+                self.pause.toggle()
+                self._reply(conn, {"ok": True})
+            else:
+                self._reply(conn, {"ok": False, "error": "orden desconocida"})
+        except OSError:
+            pass
+        finally:
+            if not keep:
+                conn.close()
+
+    def _read_request(self, conn):
+        data = b""
+        while b"\n" not in data and len(data) < MAX_LINE:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        try:
+            request = json.loads(data.split(b"\n", 1)[0] or b"null")
+        except ValueError:
+            return None
+        return request if isinstance(request, dict) else None
+
+    def _approve(self, pid, request):
+        approval = self.approval
+        if approval is None or request.get("id") != approval.id:
+            return {"ok": False, "error": "no hay ninguna autorización pendiente con ese id"}
+        if not isinstance(request.get("answer"), bool):
+            return {"ok": False, "error": "answer debe ser true o false"}
+        if not approval_allowed(pid, set(self.forbidden())):
+            self.out("Aviso: se rechazó una aprobación que no venía del panel de Noctalia.")
+            return {"ok": False, "error": "solo se aprueba desde el panel de Noctalia o por voz"}
+        approval.resolve(request["answer"])
+        return {"ok": True}
+
+    @staticmethod
+    def _reply(conn, payload):
+        conn.sendall((json.dumps(payload, ensure_ascii=False) + "\n").encode())
+
+
+# --- Cliente (lo usa el plugin a través de la línea de órdenes) ---------------
+
+def connect(path=None, timeout=2):
+    conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        conn.settimeout(timeout)
+        conn.connect(str(path or socket_path()))
+    except OSError:
+        conn.close()
+        raise
+    return conn
+
+
+def request(payload, path=None):
+    """Envía una orden y devuelve la respuesta."""
+    with connect(path) as conn:
+        conn.sendall((json.dumps(payload) + "\n").encode())
+        data = b""
+        while b"\n" not in data:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+    return json.loads(data.split(b"\n", 1)[0] or b"{}")
+
+
+def subscribe(write, path=None):
+    """Copia los eventos a write() línea a línea hasta que Torvis se cierre."""
+    with connect(path) as conn:
+        conn.sendall(b'{"cmd": "subscribe"}\n')
+        conn.settimeout(None)
+        buffer = b""
+        while True:
+            chunk = conn.recv(65536)
+            if not chunk:
+                return
+            buffer += chunk
+            *lines, buffer = buffer.split(b"\n")
+            for line in lines:
+                if line.strip():
+                    write(line.decode("utf-8", errors="replace"))

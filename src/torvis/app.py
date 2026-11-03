@@ -6,6 +6,7 @@ import traceback
 from functools import partial
 
 from .agent import AutoModeUnavailable
+from .events import NullBus
 from .narrator import Narrator
 from .policy import confirmation, describe, extract_command, reset_requested, stop_requested
 from .storage import atomic_json
@@ -23,7 +24,7 @@ class Assistant:
     """Une el agente con la entrada y salida elegidas (voz o teclado)."""
 
     def __init__(self, agent, ears, name="usuario", *, verbose=False,
-                 text_approvals=False, show_transcripts=False, out=echo):
+                 text_approvals=False, show_transcripts=False, out=echo, bus=None, history=None):
         self.agent = agent
         self.ears = ears
         self.name = name
@@ -33,9 +34,12 @@ class Assistant:
         self.show_transcripts = show_transcripts
         self.out = out
         self.narrator = None   # solo mientras se ejecuta una orden con voz
+        self.bus = bus or NullBus()   # estado para el frontend
+        self.history = history
 
     def say(self, text):
         self.out("Torvis: " + text)
+        self.bus.say(text)
         self.ears.say(text)
 
     def summary(self, tool, data):
@@ -69,20 +73,39 @@ class Assistant:
                 self.out("Sin confirmación: acción rechazada.")
                 return False
             return confirmation(answer) is True
-        self.say("Necesito tu autorización para: " + summary + ". ¿Lo hago?")
-        for attempt in range(2):
-            self.out("Esperando confirmación por voz…")
-            answer = self.ears.hear(timeout=APPROVAL_TIMEOUT, max_seconds=APPROVAL_SECONDS)
-            if answer is None:
-                self.out("Sin confirmación: acción rechazada.")
-                return False
-            self.out("Confirmación escuchada: " + answer)
-            decision = confirmation(answer)
-            if decision is not None:
-                return decision
-            if attempt == 0:
-                self.say("No entendí. ¿Sí o no?")
-        return False
+        # La respuesta puede llegar por voz o con un clic en el panel; la
+        # primera gana. hear() deja de escuchar en cuanto llega el clic.
+        request = self.bus.request_approval(tool, summary)
+        clicked = request.done.is_set if request else None
+        self.bus.set_state("approval")
+        decision = False
+        try:
+            self.say("Necesito tu autorización para: " + summary + ". ¿Lo hago?")
+            for attempt in range(2):
+                if clicked and clicked():
+                    break
+                self.out("Esperando confirmación por voz…")
+                answer = self.ears.hear(timeout=APPROVAL_TIMEOUT, max_seconds=APPROVAL_SECONDS,
+                                        stop=clicked)
+                if clicked and clicked():
+                    break
+                if answer is None:
+                    self.out("Sin confirmación: acción rechazada.")
+                    return False
+                self.out("Confirmación escuchada: " + answer)
+                decision = confirmation(answer)
+                if decision is not None:
+                    return decision
+                decision = False
+                if attempt == 0:
+                    self.say("No entendí. ¿Sí o no?")
+            if clicked and clicked():
+                decision = request.answer
+                self.out("Respuesta desde el panel: " + ("sí" if decision else "no"))
+            return decision
+        finally:
+            self.bus.finish_approval(request, decision)
+            self.bus.set_state("thinking")
 
     def heard(self, followup_until):
         """Devuelve la orden sin el «Torvis» inicial, o None si no hay nada que hacer."""
@@ -108,7 +131,9 @@ class Assistant:
         termina el proceso de Claude en su finally. Un segundo Ctrl+C mientras
         escucha sí lo cierra, porque llega a converse()."""
         start = time.perf_counter()
-        narrator = Narrator(self.ears, self.out) if self.ears.is_voice else None
+        self.bus.heard(command)
+        self.bus.set_state("thinking")
+        narrator = Narrator(self.ears, self.out, on_sentence=self.bus.say) if self.ears.is_voice else None
         self.narrator = narrator
         try:
             answer = self.agent.run(command, self.approve, self.out,
@@ -117,16 +142,21 @@ class Assistant:
             if narrator:
                 narrator.cancel()
             self.ears.stop()
+            self.remember(command, "Tarea cancelada.", ok=False)
             self.out("\nTarea cancelada. Pulsa Ctrl+C otra vez para cerrar Torvis.")
             self.say("Tarea cancelada. Puede haber cambios ya realizados.")
             return
         except Exception as exc:
             if narrator:
                 narrator.cancel()
+            self.remember(command, f"No pude terminar la tarea ({type(exc).__name__}).", ok=False)
+            self.bus.error(str(exc)[:300])
             self.report(exc)
             return
         finally:
             self.narrator = None
+        self.remember(command, answer)
+        self.bus.set_state("speaking")
         if self.verbose:
             self.out(f"Tiempo del agente: {time.perf_counter() - start:.2f} s")
         try:
@@ -140,6 +170,15 @@ class Assistant:
                 narrator.cancel()
             self.ears.stop()
             self.out("\nLectura interrumpida.")
+
+    def remember(self, command, answer, ok=True):
+        """Guarda la orden en el historial. Un fallo al guardar no estropea la tarea."""
+        if self.history is None:
+            return
+        try:
+            self.history.append(command, answer, ok)
+        except OSError as exc:
+            self.out(f"Aviso: no pude guardar el historial ({exc}).")
 
     def report(self, exc):
         log = self.agent.state_dir / "ultimo-error.txt"
@@ -160,6 +199,7 @@ class Assistant:
         followup_until = 0
         try:
             while True:
+                self.bus.set_state("listening")
                 command = self.heard(followup_until)
                 followup_until = 0
                 if command is None:
@@ -180,5 +220,6 @@ class Assistant:
                 self.out("Tú: " + command)
                 self.execute(command)
         except (KeyboardInterrupt, EOFError):
+            self.bus.set_state("stopped")
             self.ears.stop()
             self.out("\nTorvis detenido. Las acciones ya ejecutadas no se deshacen.")

@@ -121,6 +121,41 @@ Si la combinación ya está en uso, `niri validate` lo dirá.
 Para quitar el servicio: `systemctl --user disable --now torvis` y borra
 `~/.config/systemd/user/torvis.service`.
 
+## Frontend en Noctalia
+
+Si usas [Noctalia 5](https://github.com/noctalia-dev/noctalia), Torvis tiene un
+plugin para tu barra:
+
+```sh
+.venv/bin/torvis --install-noctalia
+```
+
+Lo copia a `~/.local/share/noctalia/plugins/torvis/` y lo activa (o lo recarga,
+si ya estaba). Después añade el widget **Torvis** a la barra desde los ajustes
+de Noctalia.
+
+- **Widget**: el estado de un vistazo (escuchando, pensando, hablando, en pausa,
+  pidiendo autorización, apagado). Clic: abre el panel. Clic derecho: pausa.
+- **Conversación**: lo que entendió de tu voz y lo que va respondiendo, la
+  autorización pendiente con botones **Sí / No**, y el historial.
+- **Ajustes**: nombre, navegador, motor y voz, velocidad, tono, transcripción e
+  historial. Se escriben en `config.toml` conservando tus comentarios y se
+  aplican al reiniciar Torvis, con el botón del propio panel. La clave de Azure
+  se cambia a mano en el archivo: pasarla por la línea de órdenes la dejaría a
+  la vista en la lista de procesos.
+
+Torvis publica su estado en `$XDG_RUNTIME_DIR/torvis/events.sock` (carpeta
+`0700`, solo tu usuario). Sin Noctalia, o si el socket no se puede abrir,
+Torvis funciona igual.
+
+**Aprobar con clic** solo se acepta si el proceso que lo pide desciende de
+Noctalia y no del proceso de Claude: así Claude no puede aprobarse a sí mismo
+ejecutando `torvis --approve` desde Bash. El plugin tampoco ofrece la aprobación
+por `noctalia msg plugin`; solo un clic en el panel o tu voz.
+
+`noctalia msg plugin tomyjc/torvis:panel all tab settings` abre el panel en los
+ajustes, por si quieres asignarlo a una tecla.
+
 ## Voz de Azure (opcional)
 
 Piper funciona sin internet. Azure Speech suena más natural. Para usarlo, define
@@ -184,6 +219,8 @@ mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 | `--init-config` | Crear el archivo de configuración comentado y salir. |
 | `--install-service` | Instalar el servicio de arranque automático y salir. |
 | `--toggle-pause` | Pausar o reanudar la escucha del Torvis en marcha. |
+| `--install-noctalia` | Instalar (o actualizar) el plugin de Noctalia y salir. |
+| `--history 20` · `--get-config` · `--set CLAVE VALOR` | Órdenes que usa el plugin; también sirven a mano. |
 | `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, el nombre de tu cuenta). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
 | `--text-approvals` | Responder las autorizaciones excepcionales con teclado. |
@@ -246,7 +283,9 @@ avisa al arrancar y lo envía recortado: conviene podarlo.
 
 ## Datos
 
-No se guardan grabaciones. Se envían a Claude las peticiones activadas, el
+No se guardan grabaciones. El historial de órdenes y respuestas para el panel
+vive en `~/.local/state/torvis/historial.jsonl` (permisos `0600`, las últimas
+500) y no sale del equipo; `history.enabled = false` lo desactiva. Se envían a Claude las peticiones activadas, el
 contenido de `memoria.md` en cada petición y los datos que consulte en cada
 tarea; Claude Code conserva su propio historial. Con Azure, el texto de cada
 respuesta hablada se envía a Microsoft para sintetizarlo; con Piper no sale del equipo. Una búsqueda en internet envía
@@ -292,7 +331,7 @@ CUDA, porque uv lo ajusta a lo que se le pide. Por eso `--no-sync`.
 La integración continua de GitHub ejecuta lo mismo en cada push. Las pruebas no
 necesitan GPU ni micrófono: Whisper y Piper solo se importan al construir `Voice`.
 
-162 pruebas de activación, ventana de continuación, lectura en streaming, configuración, servicio y pausa, cancelación con Ctrl+C,
+231 pruebas de activación, ventana de continuación, lectura en streaming, configuración, servicio y pausa, bus de eventos y aprobación con clic, historial, plugin de Noctalia, cancelación con Ctrl+C,
 permisos, ausencia de confirmaciones rutinarias, autorización excepcional,
 rechazo, modo manual, sesión, memoria, arranque, voz de Azure y respaldo con
 Piper y escritura de estado, con un ejecutable de Claude y un servidor de Azure
@@ -306,7 +345,10 @@ comprobado cargando los modelos, no hablándole.
 | --- | --- |
 | `cli.py` | Argumentos, re-arranque con CUDA, cerrojo de instancia única, cableado. |
 | `app.py` | Bucle de conversación, activación y autorizaciones. |
-| `service.py` | Servicio de systemd, instancia única con PID y pausa por SIGUSR1. |
+| `service.py` | Servicio de systemd, instancia única con PID, pausa por SIGUSR1 e instalación del plugin. |
+| `events.py` | Bus de eventos para el frontend y regla de quién puede aprobar. |
+| `history.py` | Historial de conversaciones para el panel. |
+| `noctalia_plugin/` | Plugin de Noctalia en Luau: servicio, widget y panel. |
 | `config.py` | Archivo de configuración: lectura, validación, prioridades y plantilla. |
 | `narrator.py` | Lectura en streaming: junta el texto en frases y las sintetiza y reproduce en dos hilos. |
 | `audio.py` | Micrófono con detección de actividad, Whisper y reproducción. `Console` es su gemelo en modo `--text`. |

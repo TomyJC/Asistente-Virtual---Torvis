@@ -109,7 +109,9 @@ class LockTests(unittest.TestCase):
         """)
         child = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True,
                                  env=dict(os.environ, PYTHONPATH=SRC))
+        self.addCleanup(child.wait)
         self.addCleanup(child.kill)
+        self.addCleanup(child.stdout.close)
         self.assertEqual(child.stdout.readline().strip(), "ready")
         self.assertEqual(service.toggle_pause(self.path), child.pid)
         deadline = time.monotonic() + 5

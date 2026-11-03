@@ -1,0 +1,240 @@
+--!nonstrict
+-- Servicio del plugin: la única pieza que habla con Torvis.
+--
+-- `torvis --subscribe` escribe un evento JSON por línea mientras Torvis está en
+-- marcha. runStream no avisa cuando el proceso termina, así que la orden añade
+-- una línea {"event":"disconnected"} al acabar y update() vuelve a conectar.
+--
+-- El widget y el panel no ejecutan nada: publican una petición en
+-- "torvis.request" y este servicio la atiende. Así hay un solo sitio que lanza
+-- procesos, siempre con argumentos separados (sin pasar por el shell).
+--
+-- La aprobación con clic NO se expone por onIpc: si se pudiera aprobar con
+-- `noctalia msg plugin …`, cualquier proceso podría hacerlo. Torvis además
+-- comprueba que quien aprueba desciende de Noctalia y no de Claude.
+
+local RETRY_MS = 2000
+local ANSWER_LIMIT = 800
+
+local command = nil -- prefijo de la orden: { python, "-m", "torvis" }
+local streaming = false
+local snap = {
+  connected = false,
+  state = "offline",
+  paused = false,
+  heard = "",
+  answer = "",
+  approval = nil,
+  error = nil,
+}
+
+local function loadCommand()
+  local raw = noctalia.readFile("torvis-command.json")
+  if raw then
+    local value = noctalia.json.decode(raw)
+    if type(value) == "table" and #value > 0 then
+      return value
+    end
+  end
+  if noctalia.commandExists("torvis") then
+    return { "torvis" }
+  end
+  return nil
+end
+
+local function argv(extra)
+  local out = table.clone(command)
+  for _, arg in ipairs(extra) do
+    table.insert(out, arg)
+  end
+  return out
+end
+
+local function quote(text)
+  return "'" .. (string.gsub(text, "'", "'\\''")) .. "'"
+end
+
+local function publish()
+  noctalia.state.set("torvis.snap", snap)
+end
+
+local function decode(text)
+  local first = string.match(text or "", "[^\n]+")
+  if first == nil then
+    return nil
+  end
+  local value = noctalia.json.decode(first)
+  return type(value) == "table" and value or nil
+end
+
+local function refreshHistory()
+  if command == nil then
+    return
+  end
+  noctalia.runAsync(argv({ "--history", "40" }), function(result)
+    local list = noctalia.json.decode(result.stdout or "")
+    if result.exitCode == 0 and type(list) == "table" then
+      noctalia.state.set("torvis.history", list)
+    end
+  end)
+end
+
+local function refreshConfig()
+  if command == nil then
+    return
+  end
+  noctalia.runAsync(argv({ "--get-config" }), function(result)
+    local values = decode(result.stdout)
+    if result.exitCode == 0 and values then
+      noctalia.state.set("torvis.config", values)
+    else
+      noctalia.state.set("torvis.config", { error = noctalia.string.trim(result.stderr or "") })
+    end
+  end)
+end
+
+local function onLine(line)
+  local event = noctalia.json.decode(line)
+  if type(event) ~= "table" then
+    return
+  end
+  local kind = event.event
+  if kind == "snapshot" then
+    snap.connected = true
+    snap.state = event.state or "listening"
+    snap.paused = event.paused == true
+    snap.heard = event.heard or ""
+    snap.answer = event.answer or ""
+    snap.approval = event.approval
+    snap.error = nil
+    refreshHistory()
+  elseif kind == "state" then
+    local finished = snap.state == "speaking" and event.state == "listening"
+    snap.state = event.state
+    if finished then
+      refreshHistory() -- una orden terminó: ya está en el historial
+    end
+  elseif kind == "paused" then
+    snap.paused = event.paused == true
+  elseif kind == "heard" then
+    snap.heard = event.text or ""
+    snap.answer = ""
+    snap.error = nil
+  elseif kind == "say" then
+    local text = event.text or ""
+    snap.answer = snap.answer == "" and text or (snap.answer .. " " .. text)
+    if #snap.answer > ANSWER_LIMIT then
+      snap.answer = "…" .. string.sub(snap.answer, -ANSWER_LIMIT)
+    end
+  elseif kind == "approval" then
+    snap.approval = { id = event.id, summary = event.summary, tool = event.tool }
+    noctalia.notify(noctalia.tr("notify.approval"), event.summary or "")
+  elseif kind == "approval_done" then
+    if snap.approval and snap.approval.id == event.id then
+      snap.approval = nil
+    end
+  elseif kind == "error" then
+    snap.error = event.text
+  elseif kind == "disconnected" or kind == "unavailable" then
+    streaming = false
+    snap.connected = false
+    snap.state = "offline"
+    snap.approval = nil
+  end
+  publish()
+end
+
+local function startStream()
+  if streaming or command == nil then
+    return
+  end
+  local parts = {}
+  for _, arg in ipairs(argv({ "--subscribe" })) do
+    table.insert(parts, quote(arg))
+  end
+  local cmd = table.concat(parts, " ") .. [[ 2>/dev/null; printf '\n{"event":"disconnected"}\n']]
+  streaming = noctalia.runStream(cmd, onLine)
+end
+
+local function report(action, result)
+  local reply = decode(result.stdout)
+  local ok = result.exitCode == 0
+  local message = (reply and reply.error) or noctalia.string.trim(result.stderr or "")
+  noctalia.state.set("torvis.result", { action = action, ok = ok, error = (not ok) and message or nil })
+  if not ok and action ~= "save" then
+    noctalia.notifyError("Torvis", message ~= "" and message or noctalia.tr("notify.failed"))
+  end
+end
+
+local function handle(request)
+  if type(request) ~= "table" then
+    return
+  end
+  local action = request.action
+  if action == "systemd" and (request.verb == "start" or request.verb == "restart") then
+    noctalia.runAsync({ "systemctl", "--user", request.verb, "torvis" }, function(result)
+      report(action, result)
+    end)
+    return
+  end
+  if command == nil then
+    noctalia.notifyError("Torvis", noctalia.tr("notify.not_installed"))
+    return
+  end
+  if action == "approve" and type(request.id) == "string" then
+    noctalia.runAsync(argv({ "--approve", request.id, request.answer == true and "si" or "no" }), function(result)
+      report(action, result)
+    end)
+  elseif action == "pause" then
+    noctalia.runAsync(argv({ "--toggle-pause" }), function(result)
+      report(action, result)
+    end)
+  elseif action == "refresh" then
+    refreshHistory()
+    refreshConfig()
+  elseif action == "history" then
+    refreshHistory()
+  elseif action == "config" then
+    refreshConfig()
+  elseif action == "save" and type(request.changes) == "table" then
+    local args = {}
+    for _, change in ipairs(request.changes) do
+      table.insert(args, "--set")
+      table.insert(args, tostring(change.key))
+      table.insert(args, tostring(change.value))
+    end
+    if #args == 0 then
+      return
+    end
+    noctalia.runAsync(argv(args), function(result)
+      report(action, result)
+      refreshConfig()
+    end)
+  end
+end
+
+-- Cada petición lleva un `n` distinto para que dos iguales seguidas (dos
+-- pausas) cuenten como cambios del valor.
+noctalia.state.watch("torvis.request", handle)
+
+command = loadCommand()
+publish()
+startStream()
+
+function update()
+  noctalia.setUpdateInterval(RETRY_MS)
+  if command == nil then
+    command = loadCommand()
+  end
+  startStream()
+end
+
+function onIpc(event, _payload)
+  -- Solo acciones inofensivas. Aprobar no está aquí a propósito.
+  if event == "pause" then
+    handle({ action = "pause" })
+  elseif event == "refresh" then
+    refreshHistory()
+    refreshConfig()
+  end
+end

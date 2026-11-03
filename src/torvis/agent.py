@@ -176,6 +176,7 @@ class Agent:
         self.manual = manual
         self.verbose = verbose
         self.name = name
+        self.pid = None        # el proceso de Claude en curso: no puede aprobar nada
         self.system = system
         self.browser = browser
         self.apps = list(DEFAULT_APPS if apps is None else apps)
@@ -238,6 +239,7 @@ class Agent:
             with tempfile.TemporaryFile(mode="w+t") as err:
                 process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
                     text=True, cwd=self.workdir, env=self.env, start_new_session=True)
+                self.pid = process.pid
                 reader = StreamReader(process.stdout, on_text)
                 deadline = time.monotonic() + self.timeout
                 last_progress = time.monotonic()
@@ -283,6 +285,7 @@ class Agent:
                     if process.stdin and not process.stdin.closed:
                         process.stdin.close()
                     process.stdout.close()
+                    self.pid = None
                 err.seek(0)
                 error = err.read()
                 envelope = reader.result
