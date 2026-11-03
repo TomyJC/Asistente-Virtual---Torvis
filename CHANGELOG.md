@@ -18,6 +18,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   mismo; el plugin no la expone por IPC.
 - **Historial** en `historial.jsonl` (0600, recortado a 500 entradas;
   `history.enabled` lo desactiva).
+- `torvis --set azure.key -` guarda la clave de Azure leyéndola de la entrada
+  estándar, sin que aparezca en los argumentos ni en la lista de procesos.
 - `torvis --set CLAVE VALOR` (repetible, en un solo proceso para no perder
   cambios) edita `config.toml` conservando comentarios y validando antes de
   escribir; `--get-config` lo muestra sin secretos; `--history`, `--subscribe`
@@ -114,6 +116,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- El botón «Arrancar Torvis» del panel fallaba con «Unit torvis.service not
+  found» si el servicio no estaba instalado. Ahora lo instala y lo activa antes
+  de arrancarlo.
 - `azure.rate`, `azure.pitch`, `azure.language` y `azure.region` no se
   validaban en el archivo de configuración: un valor como `"rápido"` solo
   fallaba al arrancar el servicio. Ahora se comprueba su formato al leerlo.

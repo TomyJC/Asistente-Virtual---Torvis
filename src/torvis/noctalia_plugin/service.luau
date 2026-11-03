@@ -172,9 +172,27 @@ local function handle(request)
   end
   local action = request.action
   if action == "systemd" and (request.verb == "start" or request.verb == "restart") then
-    noctalia.runAsync({ "systemctl", "--user", request.verb, "torvis" }, function(result)
-      report(action, result)
-    end)
+    local function systemctl()
+      noctalia.runAsync({ "systemctl", "--user", request.verb, "torvis" }, function(result)
+        report(action, result)
+      end)
+    end
+    -- Sin el servicio instalado, se instala primero: el botón «Arrancar»
+    -- no debe fallar con «Unit torvis.service not found».
+    local unit = noctalia.expandPath("~/.config/systemd/user/torvis.service")
+    if not noctalia.fileExists(unit) and command ~= nil then
+      noctalia.runAsync(argv({ "--install-service" }), function(result)
+        if result.exitCode ~= 0 then
+          report(action, result)
+          return
+        end
+        noctalia.runAsync({ "systemctl", "--user", "enable", "torvis" }, function(_)
+          systemctl()
+        end)
+      end)
+    else
+      systemctl()
+    end
     return
   end
   if command == nil then

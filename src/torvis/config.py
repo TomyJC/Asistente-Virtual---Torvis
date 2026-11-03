@@ -278,7 +278,7 @@ def toml_value(value):
     return json.dumps(value, ensure_ascii=False)
 
 
-def set_value(key, text, path=None):
+def set_value(key, text, path=None, from_stdin=False):
     """Cambia un ajuste en el archivo conservando comentarios y orden.
 
     Sustituye la línea del ajuste (o la descomenta, si solo existía comentada),
@@ -289,10 +289,11 @@ def set_value(key, text, path=None):
     setting = BY_KEY.get(key)
     if setting is None:
         raise ConfigError(f"Clave desconocida «{key}».")
-    if setting.secret:
+    if setting.secret and not from_stdin:
         # Por la línea de órdenes, la clave quedaría a la vista en la lista de
-        # procesos (/proc/*/cmdline). Se edita en el archivo.
-        raise ConfigError(f"«{key}» se edita a mano en el archivo, no con --set.")
+        # procesos (/proc/*/cmdline). Solo se acepta por la entrada estándar.
+        raise ConfigError(f"«{key}» no se pasa como argumento: usa «--set {key} -» y escríbela "
+                          f"por la entrada estándar.")
     path = Path(path or config_path())
     value = None if text == "" else check(setting, parse_value(setting, text), "--set")
     section, _, name = key.rpartition(".")

@@ -88,6 +88,12 @@ como servicio de usuario de systemd:
 systemctl --user enable --now torvis
 ```
 
+Para pasar a `config.toml` la clave que tienes en fish sin que quede a la vista:
+
+```fish
+printf "%s\n" $AZURE_SPEECH_KEY | .venv/bin/torvis --set azure.key -
+```
+
 **El servicio no ve las variables de tu terminal**, así que la clave y la región
 de Azure, y la voz si la cambiaste, tienen que estar en `config.toml`.
 `--install-service` revisa tu terminal y te dice exactamente qué líneas añadir,

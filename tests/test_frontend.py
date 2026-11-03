@@ -218,6 +218,11 @@ class SetValueTests(unittest.TestCase):
         with self.assertRaises(config.ConfigError):
             config.set_value("azure.key", "secreta", self.path)
 
+    def test_the_key_can_come_from_stdin(self):
+        config.set_value("azure.key", "secreta", self.path, from_stdin=True)
+        self.assertEqual(self.values()["azure_key"], "secreta")
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
     def test_odd_text_is_escaped(self):
         config.set_value("name", 'Ana "la jefa" \\ López', self.path)
         self.assertEqual(self.values()["name"], 'Ana "la jefa" \\ López')
@@ -277,6 +282,14 @@ class CommandTests(unittest.TestCase):
         code, output = self.run_cli("--get-config")
         values = json.loads(output)
         self.assertEqual((values["name"], values["azure.rate"]), ("Ana", "-8%"))
+
+    def test_set_reads_a_secret_from_stdin(self):
+        with patch("sys.stdin", io.StringIO("clave-de-prueba\n")):
+            code, output = self.run_cli("--set", "azure.key", "-")
+        self.assertEqual(code, 0)
+        self.assertNotIn("clave-de-prueba", output)
+        _, output = self.run_cli("--get-config")
+        self.assertTrue(json.loads(output)["azure_key_set"])
 
     def test_set_reports_the_failing_key(self):
         code, output = self.run_cli("--set", "whisper.device", "gpu")

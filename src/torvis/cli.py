@@ -42,7 +42,8 @@ def parse_args(argv=None, environ=None):
                           help="La configuración del archivo en JSON, sin secretos")
     frontend.add_argument("--set", nargs=2, action="append", metavar=("CLAVE", "VALOR"),
                           help="Cambiar un ajuste del archivo, por ejemplo --set azure.rate -8%%; "
-                               "se puede repetir, y los cambios se aplican en orden")
+                               "se puede repetir. Con «-» como valor se lee de la entrada "
+                               "estándar: así se guarda azure.key sin dejarla a la vista")
     frontend.add_argument("--install-noctalia", action="store_true",
                           help="Instalar el plugin de Noctalia y salir")
     early, rest = pre.parse_known_args(argv)
@@ -143,8 +144,13 @@ def frontend_command(early):
         # Todos los cambios en un solo proceso: varios --set en paralelo leerían
         # el archivo a la vez y el último pisaría a los demás.
         for key, value in early.set:
+            from_stdin = value == "-"
+            if from_stdin:
+                # La clave de Azure llega así: nunca en los argumentos, que
+                # cualquiera puede leer en /proc/*/cmdline.
+                value = sys.stdin.readline().strip()
             try:
-                config.set_value(key, value, early.config)
+                config.set_value(key, value, early.config, from_stdin=from_stdin)
             except config.ConfigError as exc:
                 print_json({"ok": False, "key": key, "error": str(exc)})
                 raise SystemExit(1) from None
