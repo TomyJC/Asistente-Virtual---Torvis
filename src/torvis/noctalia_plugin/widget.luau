@@ -36,7 +36,7 @@ local function render()
   local look = current()
   barWidget.setGlyph(look.glyph)
   barWidget.setGlyphColor(look.color, "script")
-  barWidget.setText(showLabel and noctalia.tr(look.text) or "")
+  barWidget.setText((showLabel or snap.approval ~= nil or snap.state == "approval") and noctalia.tr(look.text) or "")
   local rows = { { noctalia.tr("tooltip.state"), noctalia.tr(look.text) } }
   if snap.approval then
     table.insert(rows, { noctalia.tr("tooltip.approval"), snap.approval.summary or "" })

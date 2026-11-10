@@ -382,7 +382,10 @@ class PluginSourceTests(unittest.TestCase):
             used |= set(re.findall(r'tr\("([a-z_.]+)"', text))
             used |= set(re.findall(r'"(state\.[a-z]+)"', text))
         used = {key for key in used if not key.endswith(".")}   # tr("tab." .. id)
-        used |= {"tab.chat", "tab.settings"}
+        used |= {"tab.home", "tab.chat", "tab.settings"}
+        used |= {f"section.{key}" for key in ("personal", "voice", "listen", "agent", "mail", "privacy")}
+        used |= {f"engine.{key}" for key in ("auto", "piper", "azure")}
+        used |= {f"home.hint.{key}" for key in ("offline", "paused", "ready")}
         self.assertEqual(used - set(es), set())
 
     def test_approval_is_not_reachable_over_ipc(self):
@@ -401,6 +404,7 @@ class PluginSourceTests(unittest.TestCase):
     def test_settings_keys_used_by_the_panel_exist(self):
         panel = self.scripts()["panel.luau"]
         keys = set(re.findall(r'draft\["([a-z_.]+)"\]', panel)) | set(re.findall(r'value\("([a-z_.]+)"\)', panel))
+        keys |= set(re.findall(r'(?:input|selectField|choiceField|percentSlider)\("([a-z_.]+)"', panel))
         self.assertEqual(keys - set(config.BY_KEY), set())
 
     def test_manual_restarts_clear_the_start_limit_first(self):

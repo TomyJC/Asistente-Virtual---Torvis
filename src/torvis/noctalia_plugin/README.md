@@ -4,11 +4,32 @@ El frontend de [Torvis](../../../README.md) en tu barra de Noctalia 5:
 
 - **Widget** con el estado: escuchando, pensando, hablando, en pausa, o pidiendo
   autorización. Clic: abre el panel. Clic derecho: pausa o reanuda la escucha.
-- **Panel → Conversación**: lo que entendió de tu voz y lo que va respondiendo,
-  la autorización pendiente con botones **Sí / No**, y el historial.
-- **Panel → Ajustes**: nombre, navegador, motor y voz, velocidad, tono,
-  transcripción y si se guarda el historial. Se escriben en `config.toml`
-  conservando tus comentarios; la clave de Azure se cambia a mano en el archivo.
+- **Panel → Inicio**: arranque y pausa, resumen de las preferencias del archivo,
+  accesos a voz, escucha, asistente y correo, y ejemplos para empezar.
+- **Panel → Conversación**: orden y respuesta diferenciadas, historial por fecha
+  y búsqueda local en las últimas 40 conversaciones. Una autorización permanece
+  visible desde cualquier pestaña; su detalle se abre en Conversación.
+- **Panel → Ajustes**: Personal, Voz, Escucha, Asistente, Correo y Privacidad.
+  Incluye todas las preferencias públicas del núcleo, sin mostrar secretos.
+  Indica los cambios pendientes y permite descartarlos. Se guardan en
+  `config.toml` conservando comentarios; se aplican al reiniciar Torvis.
+  La clave de Azure se configura fuera del panel. Correo permite editar dominios
+  y explica cómo conectar/desconectar desde la terminal; no comprueba la sesión.
+
+Navegador y micrófono ofrecen **Predeterminado del sistema**, opciones detectadas
+y **Personalizado**. Voz ofrece modelos locales de Piper, sugerencias de Azure,
+deslizadores y una muestra del borrador sin guardar. Whisper presenta perfiles
+de calidad. Los detalles técnicos quedan en **Más opciones**. Actualizar la
+detección no cambia las preferencias y no abre el micrófono.
+
+La muestra consulta la clave de Azure solo en Python y utiliza una frase fija.
+Si falla, muestra el error sin probar otro motor. Las voces sugeridas no implican
+una verificación de la cuenta. El resto de la configuración se sigue aplicando
+al guardar y reiniciar Torvis.
+
+Esta es la integración con Noctalia, no la futura aplicación multiplataforma.
+El panel no ejecuta procesos: solicita acciones a `service.luau`, que consume
+las órdenes del núcleo Python.
 
 ## Instalación
 

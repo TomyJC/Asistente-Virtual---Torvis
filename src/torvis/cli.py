@@ -40,6 +40,10 @@ def parse_args(argv=None, environ=None):
                           help="Las últimas N órdenes del historial, en JSON")
     frontend.add_argument("--get-config", action="store_true",
                           help="La configuración del archivo en JSON, sin secretos")
+    frontend.add_argument("--get-options", action="store_true",
+                          help="Navegadores, entradas de audio y voces para las interfaces, en JSON")
+    frontend.add_argument("--preview-voice", metavar="JSON",
+                          help="Escuchar una muestra con un borrador de voz JSON, sin guardar cambios")
     frontend.add_argument("--set", nargs=2, action="append", metavar=("CLAVE", "VALOR"),
                           help="Cambiar un ajuste del archivo, por ejemplo --set azure.rate -8%%; "
                                "se puede repetir. Con «-» como valor se lee de la entrada "
@@ -145,6 +149,25 @@ def frontend_command(early):
             print_json(config.public_values(early.config))
         except config.ConfigError as exc:
             raise SystemExit(f"Configuración no válida: {exc}") from None
+        raise SystemExit(0)
+    if early.get_options:
+        from .discovery import options
+        print_json(options())
+        raise SystemExit(0)
+    if early.preview_voice is not None:
+        from .preview import speak
+        try:
+            changes = json.loads(early.preview_voice)
+            engine = speak(changes, early.config)
+        except (config.ConfigError, json.JSONDecodeError) as exc:
+            print_json({"ok": False, "error": str(exc)})
+            raise SystemExit(1) from None
+        except (Exception, SystemExit):
+            # Una biblioteca externa podría incluir datos privados en su error.
+            print_json({"ok": False, "error": "No se pudo reproducir la muestra. Revisa la voz, "
+                        "el modelo local o la conexión con Azure y la salida de audio."})
+            raise SystemExit(1) from None
+        print_json({"ok": True, "engine": engine})
         raise SystemExit(0)
     if early.set:
         # Todos los cambios en un solo proceso: varios --set en paralelo leerían

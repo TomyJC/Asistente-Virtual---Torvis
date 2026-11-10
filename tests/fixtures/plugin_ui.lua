@@ -1,0 +1,288 @@
+-- Ejecuta las interacciones del panel con un árbol de UI en memoria, sin
+-- procesos, micrófono ni una instancia de Noctalia. Lua y este Luau comparten
+-- el subconjunto utilizado aquí; el lint oficial comprueba el plugin real.
+local plugin, configFile = arg[1], arg[2]
+local cfg = dofile(configFile)
+local tree, requests, watchers = nil, {}, {}
+local detected = {
+  browsers = { status = "ok", items = {
+    { value = "rare.desktop", label = "Navegador poco común", default = true },
+  } },
+  microphones = { status = "ok", items = {
+    { value = "USB, Audio", label = "USB", index = "1", default = true },
+  } },
+  piper = { { value = "/tmp/voz.onnx", label = "voz" } },
+  azure_voices = { { value = "es-MX-DaliaNeural", label = "Dalia", locale = "es-MX" } },
+}
+local state = { ["torvis.config"] = cfg, ["torvis.options"] = detected }
+local inputText = {}
+local used = {}
+local function clone(t)
+  local copy = {}
+  for k, v in pairs(t) do copy[k] = v end
+  return copy
+end
+table.clone = clone
+ui = {}
+for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "input", "select", "toggle", "scroll", "slider" }) do
+  ui[kind] = function(props, children)
+    if kind == "input" then
+      -- Noctalia conserva el texto de un input mientras no cambie su key.
+      if inputText[props.key] == nil then inputText[props.key] = props.value end
+      props.value = inputText[props.key]
+      local callback = props.onChange
+      props.onChange = function(value) inputText[props.key] = value; callback(value) end
+    end
+    if props.glyph ~= nil then assert(type(props.glyph) == "string", "glifo inválido") end
+    return { kind = kind, props = props, children = children or {} }
+  end
+end
+panel = { render = function(t) tree = t end, close = function() end }
+noctalia = {
+  tr = function(key, _subst) used[key] = true; return key end,
+  getConfig = function() return false end,
+  setUpdateInterval = function() end,
+  state = {
+    get = function(key) return state[key] end,
+    set = function(key, payload)
+      assert(key == "torvis.request")
+      table.insert(requests, payload)
+    end,
+    watch = function(key, callback) watchers[key] = callback end,
+  },
+}
+local function find(predicate, root)
+  root = root or tree
+  if predicate(root) then return root end
+  for _, child in ipairs(root.children) do
+    local result = find(predicate, child)
+    if result then return result end
+  end
+end
+local function text(value)
+  return find(function(node) return node.props.text == value end)
+end
+local function click(value)
+  local node = assert(text(value) or find(function(n) return n.props.tooltip == value end), "no existe: " .. value)
+  assert(node.props.enabled ~= false, "botón deshabilitado: " .. value)
+  node.props.onClick()
+end
+local function edit(key, value)
+  local node = assert(find(function(n) return string.find(n.props.key or "", "in-" .. key .. "-", 1, true) == 1 end), key)
+  node.props.onChange(value)
+end
+local function category(index)
+  onIpc("tab", "settings")
+  local node = assert(find(function(n) return n.props.key == "settings-section" end))
+  node.props.onChange(index)
+end
+local function choose(key, index)
+  local node = assert(find(function(n) return n.props.key == "select-" .. key end), key)
+  node.props.onChange(index)
+end
+local function selected(key)
+  return assert(find(function(n) return n.props.key == "select-" .. key end))
+end
+local function send(snapshot) watchers["torvis.snap"](snapshot) end
+local function result(action, ok)
+  watchers["torvis.result"]({ action = action, ok = ok, error = not ok and "fallo simulado" or nil })
+end
+local function last() return requests[#requests] end
+
+dofile(plugin .. "/panel.luau")
+onOpen()
+assert(last().action == "refresh")
+assert(text("home.title"))
+click("action.start")
+assert(last().action == "systemd" and last().verb == "start")
+for _, status in ipairs({ "offline", "starting", "listening", "paused", "thinking", "speaking", "approval", "stopped" }) do
+  send({ connected = status ~= "offline", state = status })
+end
+send({ connected = true, state = "starting", paused = true })
+assert(text("state.paused"))
+click("action.resume")
+assert(last().action == "pause")
+
+-- Cada preferencia pública aparece en alguna categoría; ningún secreto.
+local inputs = {}
+for i = 0, 5 do
+  category(i)
+  if text("settings.advanced") then click("settings.advanced") end
+  local function collect(node)
+    if node.props.key then
+      local key = string.match(node.props.key, "^in%-(.-)%-%d+$")
+        or string.match(node.props.key, "^select%-(.+)$") or string.match(node.props.key, "^slider%-(.+)$")
+      if key then inputs[key] = true end
+    end
+    for _, child in ipairs(node.children) do collect(child) end
+  end
+  collect(tree)
+end
+for key in pairs(cfg) do
+  if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled" then
+    assert(inputs[key], "preferencia ausente: " .. key)
+  end
+end
+assert(not inputs["azure.key"])
+
+-- Editar, volver al valor original y descartar funcionan entre categorías.
+category(0)
+edit("name", "Nombre de prueba")
+assert(text("action.save").props.enabled)
+edit("name", cfg.name)
+assert(not text("action.save").props.enabled)
+edit("name", "Nombre de prueba")
+category(3)
+edit("model", "modelo de prueba")
+click("action.discard")
+assert(not text("action.save").props.enabled)
+assert(find(function(n) return n.kind == "input" and n.props.value == cfg.model end),
+  "descartar debe restaurar también el texto visible")
+
+-- La detección no modifica el borrador ni elimina los valores personalizados.
+category(0)
+choose("desktop.browser", 1)
+assert(text("action.save").props.enabled)
+local beforeRefresh = #requests
+watchers["torvis.options"]({ browsers = { status = "unavailable", items = {} } })
+assert(#requests == beforeRefresh)
+local browser = selected("desktop.browser")
+assert(browser.props.selectedIndex == 1, "la elección desaparecida permanece seleccionada")
+assert(text("discovery.unavailable"))
+choose("desktop.browser", #browser.props.options - 1)
+edit("desktop.browser", "navegador-personalizado")
+click("action.save")
+assert(last().changes[1].value == "navegador-personalizado")
+result("save", false)
+click("action.discard")
+watchers["torvis.options"](detected)
+choose("desktop.browser", 1)
+choose("desktop.browser", 0)
+assert(not text("action.save").props.enabled, "predeterminado original no es un cambio")
+
+category(2)
+choose("audio.device", 1)
+click("action.save")
+assert(last().changes[1].key == "audio.device" and last().changes[1].value == "USB, Audio")
+result("save", false)
+click("action.discard")
+choose("whisper.model", 1)
+click("action.save")
+assert(last().changes[1].key == "whisper.model" and last().changes[1].value == "base")
+result("save", false)
+click("action.discard")
+
+-- La muestra recibe el borrador de voz; no puede guardar ni incluir la clave.
+category(1)
+choose("azure.voice", 1)
+local slider = assert(find(function(n) return n.props.key == "slider-azure.rate" end))
+slider.props.onChange("-8")
+click("voice.test")
+assert(last().action == "preview")
+assert(last().changes["azure.voice"] == "es-MX-DaliaNeural")
+assert(last().changes["azure.rate"] == "-8%")
+assert(last().changes["azure.key"] == nil and last().changes["model"] == nil)
+assert(text("voice.testing").props.enabled == false)
+result("preview", false)
+assert(text("voice.test").props.enabled)
+assert(text("action.save").props.enabled, "la muestra no guarda el borrador")
+click("voice.test")
+result("preview", true)
+assert(text("voice.test_done"))
+click("action.discard")
+assert(selected("azure.voice").props.selectedIndex == 2, "conservar la voz guardada fuera de catálogo")
+
+-- Se acepta tanto el booleano como el texto que puede enviar Noctalia.
+category(5)
+local toggle = find(function(n) return n.kind == "toggle" end)
+toggle.props.onChange(false)
+click("action.save")
+assert(last().action == "save" and last().changes[1].key == "history.enabled" and last().changes[1].value == "false")
+assert(not text("settings.history"), "no editar durante el guardado")
+result("save", false)
+assert(text("action.save").props.enabled, "conservar el borrador tras fallo")
+click("action.save")
+cfg["history.enabled"] = false
+watchers["torvis.config"](cfg)
+result("save", true)
+assert(not text("action.save").props.enabled)
+assert(text("action.restart"))
+click("action.restart")
+result("systemd", false)
+assert(text("action.restart"), "no ocultar reinicio si falla")
+click("action.restart")
+result("systemd", true)
+assert(not text("action.restart"))
+toggle = find(function(n) return n.kind == "toggle" end)
+toggle.props.onChange("true")
+assert(text("action.save").props.enabled)
+click("action.discard")
+
+-- No guardar valores que impedirían arrancar.
+category(2)
+edit("audio.threshold", "0")
+local before = #requests
+click("action.save")
+assert(#requests == before)
+assert(text("settings.threshold_hint"))
+click("action.discard")
+category(3)
+edit("timeout", "1")
+before = #requests
+click("action.save")
+assert(#requests == before)
+assert(text("settings.timeout_hint"))
+click("action.discard")
+
+-- Guardar dominios transmite una lista separada por comas al núcleo.
+category(4)
+edit("mail.domains", "ejemplo.org, trabajo.example")
+click("action.save")
+assert(last().changes[1].key == "mail.domains")
+assert(last().changes[1].value == "ejemplo.org, trabajo.example")
+result("save", true)
+
+-- Autorización visible incluso en ajustes, doble clic bloqueado y reintento.
+send({ connected = true, state = "approval", approval = { id = "a1", tool = "Read", summary = "detalle completo" } })
+assert(text("approval.title"))
+click("approval.yes")
+assert(last().action == "approve" and last().id == "a1" and last().answer == true)
+assert(not text("approval.yes").props.enabled)
+result("approve", false)
+assert(text("approval.yes").props.enabled)
+click("approval.no")
+assert(last().answer == false)
+click("approval.details")
+assert(text("detalle completo"))
+before = #requests
+onIpc("approve", "a1")
+assert(#requests == before)
+
+-- El buscador trata el texto como literal, incluidos los caracteres de patrón.
+send({ connected = false, state = "offline" })
+watchers["torvis.history"]({
+  { time = 10, you = "archivos [x]", torvis = "respuesta uno", ok = true },
+  { time = 20, you = "correo", torvis = "respuesta dos", ok = false },
+})
+local search = find(function(n) return n.props.key == "history-search" end)
+search.props.onChange("[x]")
+assert(text("respuesta uno") and not text("respuesta dos"))
+search = find(function(n) return n.props.key == "history-search" end)
+search.props.onChange("no existe")
+assert(text("history.no_results"))
+
+-- En la barra las autorizaciones siempre llevan texto, aunque se oculte.
+local label, glyph
+barWidget = {
+  setGlyph = function(g) glyph = g end,
+  setGlyphColor = function() end,
+  setText = function(t) label = t end,
+  setTooltip = function() end,
+}
+dofile(plugin .. "/widget.luau")
+assert(label == "")
+send({ connected = true, state = "approval", approval = { id = "a2" } })
+assert(label == "state.approval" and glyph == "alert-triangle")
+send({ connected = true, state = "starting", paused = true })
+assert(glyph == "microphone-off")
+for key in pairs(used) do print(key) end

@@ -152,13 +152,47 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
 
 - **Widget**: el estado de un vistazo (escuchando, pensando, hablando, en pausa,
   pidiendo autorización, apagado). Clic: abre el panel. Clic derecho: pausa.
-- **Conversación**: lo que entendió de tu voz y lo que va respondiendo, la
-  autorización pendiente con botones **Sí / No**, y el historial.
-- **Ajustes**: nombre, navegador, motor y voz, velocidad, tono, transcripción e
-  historial. Se escriben en `config.toml` conservando tus comentarios y se
-  aplican al reiniciar Torvis, con el botón del propio panel. La clave de Azure
-  se cambia a mano en el archivo: pasarla por la línea de órdenes la dejaría a
-  la vista en la lista de procesos.
+- **Inicio**: estado, arranque y pausa, accesos a voz, escucha, asistente y correo,
+  y ejemplos de peticiones. Los resúmenes muestran la configuración del archivo,
+  que puede diferir de una sesión iniciada con otras opciones.
+- **Conversación**: orden y respuesta en tarjetas diferenciadas, historial por
+  fecha y búsqueda en las últimas 40 conversaciones. Las autorizaciones se ven
+  desde cualquier pestaña; el botón de detalle abre la descripción completa.
+- **Ajustes**: seis categorías —Personal, Voz, Escucha, Asistente, Correo y
+  Privacidad— con todas las preferencias públicas de `config.toml`, incluidos
+  micrófono, umbral, modelo de Whisper, modelo del agente, carpeta de trabajo,
+  tiempo máximo y dominios de correo. Puedes descartar los cambios pendientes.
+  Se guardan conservando los comentarios y se aplican al reiniciar Torvis desde
+  el panel; las opciones de arranque y el entorno siguen teniendo prioridad.
+  La clave de Azure se configura fuera del panel. La conexión y desconexión del
+  correo siguen usando `--correo-login` y `--correo-logout` en la terminal;
+  el panel todavía no consulta el estado de la sesión de Google.
+
+En **Personal**, el navegador se elige entre las aplicaciones registradas del
+escritorio (incluidas las exportadas por Flatpak), o se usa el predeterminado del
+sistema. Esta elección afecta a Torvis, no cambia el navegador predeterminado de
+Linux. Si una aplicación portable no está registrada, usa **Personalizado**.
+Las preferencias antiguas se conservan aunque no coincidan con una opción.
+
+En **Escucha**, el micrófono se selecciona de una lista de entradas de audio, con
+una opción para seguir el predeterminado del sistema. **Actualizar** vuelve a
+detectar dispositivos sin grabar audio. Whisper ofrece perfiles de calidad; el
+dispositivo GPU/CPU y el umbral quedan en **Más opciones**. La GPU no se cambia
+automáticamente. Un modelo de Whisper nuevo puede descargarse al reiniciar.
+
+En **Voz**, puedes elegir modelos de Piper encontrados en el equipo, voces
+sugeridas de Azure o un valor personalizado; velocidad y tono usan deslizadores.
+**Escuchar muestra** prueba el borrador sin guardarlo ni cargar Whisper. Usa la
+clave del archivo, nunca la solicita al panel; con Azure envía una frase fija de
+ejemplo a Microsoft y falla si ese motor no responde, sin sustituir la muestra
+por Piper. La región y el idioma están en **Más opciones**. La lista de Azure es
+un catálogo de sugerencias: no verifica por sí sola credenciales o disponibilidad.
+Las opciones de arranque y las variables de entorno pueden hacer que la sesión
+activa difiera de estas preferencias del archivo.
+
+La detección vive en `discovery.py`, reutilizable por otras interfaces. Su orden
+de consulta es `torvis --get-options` (JSON); `--preview-voice JSON` reproduce una
+muestra con preferencias públicas de voz. Ninguna de las dos guarda ajustes.
 
 Torvis publica su estado en `$XDG_RUNTIME_DIR/torvis/events.sock` (carpeta
 `0700`, solo tu usuario). Sin Noctalia, o si el socket no se puede abrir,
@@ -171,6 +205,17 @@ por `noctalia msg plugin`; solo un clic en el panel o tu voz.
 
 `noctalia msg plugin tomyjc/torvis:panel all tab settings` abre el panel en los
 ajustes, por si quieres asignarlo a una tecla.
+También acepta `home` (Inicio) y `chat` (Conversación).
+
+### Compatibilidad prevista
+
+La interfaz gráfica actual requiere Noctalia 5; las acciones de escritorio están
+orientadas a Niri y el servicio a Linux. **Todavía no es compatible con Windows
+ni con todos los escritorios Linux.** La dirección del proyecto es mantener el
+núcleo Python independiente de la presentación y añadir una aplicación de
+escritorio que pueda consumirlo sin Noctalia. Los procesos, el audio, el llavero,
+el inicio automático y la autenticación de las peticiones necesitarán adaptadores
+por plataforma. El [plan de interfaz](docs/guia-interfaz-codex.md) detalla esa ruta.
 
 ## Voz de Azure (opcional)
 
@@ -439,7 +484,7 @@ entorno sin esas bibliotecas, porque uv lo ajusta a lo que se le pide. Por eso
 La integración continua de GitHub ejecuta lo mismo en cada push. Las pruebas no
 necesitan GPU ni micrófono: Whisper y Piper solo se importan al construir `Voice`.
 
-268 pruebas de activación, ventana de continuación, lectura en streaming, configuración, servicio y pausa, bus de eventos y aprobación con clic, historial, plugin de Noctalia, cancelación con Ctrl+C,
+Pruebas de activación, ventana de continuación, lectura en streaming, configuración, servicio y pausa, bus de eventos y aprobación con clic, historial, plugin de Noctalia, cancelación con Ctrl+C,
 permisos, ausencia de confirmaciones rutinarias, autorización excepcional,
 rechazo, modo manual, sesión, memoria, arranque, voz de Azure y respaldo con
 Piper, correo (filtro de dominios, búsqueda, paginación, apertura por id,
@@ -448,6 +493,11 @@ ejecutable de Claude, un servidor de Azure y un origen de correo simulados. Las
 pruebas del correo no usan red ni Google. **Falta**
 la validación con audio, GPU y Niri de verdad: el camino de voz solo se ha
 comprobado cargando los modelos, no hablándole.
+
+Las pruebas de interacción del panel ejecutan sus scripts con una UI simulada:
+requieren `lua` (5.4 o posterior) y se omiten si no está instalado. CI instala Lua
+para ejecutarlas. No sustituyen la revisión visual en Noctalia con los temas
+claro y oscuro.
 
 ### Estructura
 

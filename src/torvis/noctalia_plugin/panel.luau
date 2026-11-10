@@ -1,38 +1,30 @@
 --!nonstrict
--- Panel de Torvis: conversación en vivo, autorización con clic, historial y
--- ajustes. Todo lo que hace lo pide al servicio por "torvis.request".
+-- Interfaz de Noctalia. La configuración y las acciones pertenecen al núcleo
+-- de Torvis; este panel solo presenta datos y envía peticiones al servicio.
 
 local ENGINES = { "auto", "piper", "azure" }
 local DEVICES = { "cuda", "cpu" }
-local VOICES = {
-  "es-ES-AlvaroNeural",
-  "es-ES-ElviraNeural",
-  "es-MX-JorgeNeural",
-  "es-MX-DaliaNeural",
-  "en-GB-OllieMultilingualNeural",
-}
-local STATES = {
-  offline = "state.offline",
-  stopped = "state.offline",
-  starting = "state.starting",
-  listening = "state.listening",
-  thinking = "state.thinking",
-  speaking = "state.speaking",
-  approval = "state.approval",
-}
-local TEXT_WIDTH = 380
-
-local tab = "chat"
+local SECTIONS = { "personal", "voice", "listen", "agent", "mail", "privacy" }
+local TEXT_WIDTH = 364
+local tab = "home"
+local section = "personal"
+local search = ""
 local snap = noctalia.state.get("torvis.snap") or { connected = false, state = "offline" }
 local history = noctalia.state.get("torvis.history") or {}
 local cfg = noctalia.state.get("torvis.config")
-local draft = {} -- cambios sin guardar: clave del archivo -> valor
+local draft = {}
+local options = noctalia.state.get("torvis.options")
+local custom = {}
+local advanced = {}
+local inputRevision = 0 -- ui.input solo aplica `value` cuando se crea.
+local previewing = false
+local previewResult = nil
 local saving = false
 local saveResult = nil
 local needsRestart = false
-local answeredId = nil -- la autorización que ya se respondió con un clic
-
-local render -- se define abajo; los callbacks la necesitan antes
+local answeredId = nil
+local actionError = nil
+local render
 
 local function request(payload)
   payload.n = os.clock() .. ":" .. math.random()
@@ -43,68 +35,59 @@ local function tr(key, subst)
   return noctalia.tr(key, subst)
 end
 
--- Valores ------------------------------------------------------------------
+-- Apariencia por estado: glifo, color (rol de la paleta) y clave de texto.
+local LOOKS = {
+  offline = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline" },
+  starting = { glyph = "loader-2", color = "on_surface_variant", text = "state.starting" },
+  listening = { glyph = "microphone", color = "on_surface", text = "state.listening" },
+  paused = { glyph = "microphone-off", color = "on_surface_variant", text = "state.paused" },
+  thinking = { glyph = "brain", color = "primary", text = "state.thinking" },
+  speaking = { glyph = "volume", color = "primary", text = "state.speaking" },
+  approval = { glyph = "alert-triangle", color = "error", text = "state.approval" },
+  stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline" },
+}
+
+local function current()
+  if not snap.connected then
+    return LOOKS.offline
+  end
+  if snap.approval then
+    return LOOKS.approval
+  end
+  if snap.paused and (snap.state == "listening" or snap.state == "starting") then
+    return LOOKS.paused
+  end
+  return LOOKS[snap.state] or LOOKS.listening
+end
 
 local function value(key)
-  if draft[key] ~= nil then
-    return draft[key]
+  if draft[key] ~= nil then return draft[key] end
+  return cfg and cfg[key]
+end
+
+local function textValue(item)
+  if type(item) == "table" then return table.concat(item, ", ") end
+  if item == nil then return "" end
+  return tostring(item)
+end
+
+local function change(key, item)
+  -- Volver al valor original deja de contar como cambio pendiente.
+  if textValue(item) == textValue(cfg and cfg[key]) then
+    draft[key] = nil
+  else
+    draft[key] = item
   end
-  if cfg and cfg[key] ~= nil then
-    return cfg[key]
-  end
-  return nil
+  saveResult = nil
+  render()
 end
 
 local function indexOf(list, item)
   for i, candidate in ipairs(list) do
-    if candidate == item then
-      return i - 1 -- ui.select cuenta desde 0
-    end
+    if candidate == item then return i - 1 end
   end
   return 0
 end
-
-local function percent(text)
-  return tonumber(string.match(tostring(text or ""), "^([+-]?%d+)%%$")) or 0
-end
-
-local function signed(number)
-  local n = math.floor((tonumber(number) or 0) + 0.5)
-  return (n > 0 and "+" or "") .. tostring(n) .. "%"
-end
-
-local function contains(list, item)
-  for _, candidate in ipairs(list) do
-    if candidate == item then
-      return true
-    end
-  end
-  return false
-end
-
-local function voices()
-  local list = table.clone(VOICES)
-  local current = value("azure.voice")
-  if type(current) == "string" and current ~= "" and not contains(list, current) then
-    table.insert(list, current) -- una voz elegida a mano también aparece
-  end
-  return list
-end
-
-local function statusLabel()
-  if not snap.connected then
-    return tr("state.offline")
-  end
-  if snap.approval then
-    return tr("state.approval")
-  end
-  if snap.paused and snap.state == "listening" then
-    return tr("state.paused")
-  end
-  return tr(STATES[snap.state] or "state.listening")
-end
-
--- Piezas -------------------------------------------------------------------
 
 local function card(props, children)
   props.gap = props.gap or 8
@@ -114,59 +97,46 @@ local function card(props, children)
   return ui.column(props, children)
 end
 
+local function note(text)
+  return ui.label({ text = text, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH })
+end
+
+local function openSettings(id)
+  tab = "settings"
+  section = id
+  if not cfg then request({ action = "config" }) end
+  render()
+end
+
 local function header()
-  local children = {
-    ui.glyph({ name = "robot", size = 22, color = "primary" }),
+  local look = current()
+  return ui.row({ gap = 10, align = "center" }, {
+    card({ padding = 10 }, { ui.glyph({ name = look.glyph, size = 24, color = look.color }) }),
     ui.column({ gap = 2, flexGrow = 1 }, {
-      ui.label({ text = "Torvis", fontSize = 16, fontWeight = "bold" }),
-      ui.label({ text = statusLabel(), fontSize = 12, color = "on_surface_variant" }),
+      ui.label({ text = tr("app.name"), fontSize = 18, fontWeight = "bold" }),
+      ui.label({ text = tr(look.text), fontSize = 12, color = look.color }),
     }),
-  }
-  if snap.connected then
-    table.insert(children, ui.button({
-      glyph = snap.paused and "player-play" or "player-pause",
-      variant = "ghost",
-      tooltip = snap.paused and tr("action.resume") or tr("action.pause"),
-      onClick = function()
-        request({ action = "pause" })
-      end,
-    }))
-  end
-  table.insert(children, ui.button({ glyph = "x", variant = "ghost", onClick = function()
-    panel.close()
-  end }))
-  return ui.row({ gap = 10, align = "center" }, children)
+    ui.button({ glyph = snap.paused and "player-play" or "player-pause", variant = "ghost",
+      enabled = snap.connected, tooltip = snap.paused and tr("action.resume") or tr("action.pause"),
+      onClick = function() request({ action = "pause" }) end }),
+    ui.button({ glyph = "x", variant = "ghost", tooltip = tr("action.close"),
+      onClick = function() panel.close() end }),
+  })
 end
 
 local function tabs()
-  local function tabButton(id, glyph)
-    return ui.button({
-      text = tr("tab." .. id),
-      glyph = glyph,
-      variant = tab == id and "primary" or "outline",
-      selected = tab == id,
-      flexGrow = 1,
-      controlSize = "sm",
-      onClick = function()
+  local buttons = {}
+  for _, item in ipairs({ { "home", "robot" }, { "chat", "message-circle" }, { "settings", "settings" } }) do
+    local id = item[1]
+    table.insert(buttons, ui.button({ text = tr("tab." .. id), glyph = item[2],
+      variant = tab == id and "primary" or "ghost", selected = tab == id,
+      flexGrow = 1, controlSize = "sm", onClick = function()
         tab = id
-        if id == "settings" then
-          request({ action = "config" })
-        end
+        if id == "settings" then request({ action = "config" }) end
         render()
-      end,
-    })
+      end }))
   end
-  return ui.row({ gap = 8 }, { tabButton("chat", "message-circle"), tabButton("settings", "settings") })
-end
-
-local function offlineCard()
-  return card({}, {
-    ui.label({ text = tr("offline.title"), fontWeight = "bold" }),
-    ui.label({ text = tr("offline.body"), color = "on_surface_variant", maxWidth = TEXT_WIDTH }),
-    ui.button({ text = tr("action.start"), glyph = "player-play", variant = "primary", onClick = function()
-      request({ action = "systemd", verb = "start" })
-    end }),
-  })
+  return ui.row({ gap = 4 }, buttons)
 end
 
 local function approvalCard()
@@ -178,231 +148,431 @@ local function approvalCard()
     render()
   end
   return card({ border = "error", borderWidth = 1 }, {
-    ui.row({ gap = 8, align = "center" }, {
-      ui.glyph({ name = "alert-triangle", size = 18, color = "error" }),
-      ui.label({ text = tr("approval.title"), fontWeight = "bold", color = "error" }),
-    }),
-    ui.label({ text = approval.summary or "", maxWidth = TEXT_WIDTH }),
-    ui.label({ text = tr("approval.hint"), fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH }),
+    ui.label({ text = tr("approval.title"), fontWeight = "bold", color = "error" }),
+    note(tr("approval.tool", { tool = approval.tool or tr("app.name") })),
+    ui.label({ text = approval.summary or "", maxWidth = TEXT_WIDTH, maxLines = 3 }),
     ui.row({ gap = 8 }, {
-      ui.button({ text = tr("approval.yes"), glyph = "check", variant = "primary", flexGrow = 1,
-        enabled = not answered, onClick = function() answer(true) end }),
-      ui.button({ text = tr("approval.no"), glyph = "x", variant = "destructive", flexGrow = 1,
+      ui.button({ text = tr("approval.no"), variant = "outline", flexGrow = 1,
         enabled = not answered, onClick = function() answer(false) end }),
+      ui.button({ text = tr("approval.yes"), variant = "primary", flexGrow = 1,
+        enabled = not answered, onClick = function() answer(true) end }),
+      ui.button({ glyph = "message-circle", variant = "ghost", tooltip = tr("approval.details"),
+        onClick = function() tab = "chat"; render() end }),
     }),
   })
 end
 
-local function nowCard()
-  local children = {
-    ui.label({ text = tr("now.you", { text = snap.heard }), fontWeight = "medium", maxWidth = TEXT_WIDTH }),
-  }
-  if snap.answer and snap.answer ~= "" then
-    table.insert(children, ui.label({ text = snap.answer, color = "on_surface_variant", maxWidth = TEXT_WIDTH }))
-  elseif snap.state == "thinking" then
-    table.insert(children, ui.label({ text = tr("state.thinking"), color = "on_surface_variant" }))
-  end
-  if snap.error then
-    table.insert(children, ui.label({ text = snap.error, color = "error", fontSize = 12, maxWidth = TEXT_WIDTH }))
-  end
-  return card({}, children)
+local function shortcut(id, glyph, detail)
+  return card({ flexGrow = 1 }, {
+    ui.row({ gap = 6, align = "center" }, {
+      ui.glyph({ name = glyph, size = 18, color = "primary" }),
+      ui.label({ text = tr("section." .. id), fontWeight = "bold" }),
+    }),
+    ui.label({ text = detail, fontSize = 12, maxWidth = 156, maxLines = 2, color = "on_surface_variant" }),
+    ui.button({ text = tr("action.configure"), variant = "ghost", controlSize = "sm",
+      onClick = function() openSettings(id) end }),
+  })
 end
 
-local function historyList()
+local function homeTab()
+  local look = current()
+  local children = {
+    card({ fill = "primary_container", padding = 16 }, {
+      ui.label({ text = tr("home.title"), fontSize = 20, fontWeight = "bold", color = "on_primary_container" }),
+      ui.label({ text = tr("home.body"), color = "on_primary_container", maxWidth = TEXT_WIDTH - 8 }),
+      ui.button({ text = not snap.connected and tr("action.start")
+          or (snap.paused and tr("action.resume") or tr("action.pause")),
+        glyph = (not snap.connected or snap.paused) and "player-play" or "player-pause",
+        variant = "primary", onClick = function()
+          request(not snap.connected and { action = "systemd", verb = "start" } or { action = "pause" })
+        end }),
+    }),
+    note(tr("home.hint." .. (look == LOOKS.offline and "offline" or (snap.paused and "paused" or "ready")))),
+  }
+  if cfg and not cfg.error then
+    table.insert(children, ui.row({ gap = 8 }, {
+      shortcut("voice", "volume", tr("engine." .. tostring(cfg["voice.engine"]))),
+      shortcut("listen", "microphone", tostring(cfg["whisper.model"]) .. " · " .. tostring(cfg["whisper.device"])),
+    }))
+    table.insert(children, ui.row({ gap = 8 }, {
+      shortcut("agent", "brain", tostring(cfg.model)),
+      shortcut("mail", "message-circle", tr(#(cfg["mail.domains"] or {}) > 0 and "home.mail_configured" or "home.mail_setup")),
+    }))
+  else
+    table.insert(children, note(cfg and cfg.error or tr("settings.loading")))
+  end
+  table.insert(children, ui.label({ text = tr("home.try"), fontWeight = "bold" }))
+  table.insert(children, card({}, {
+    note(tr("home.example.desktop")), note(tr("home.example.files")),
+    note(tr("home.example.memory")), note(tr("home.example.session")),
+  }))
+  table.insert(children, ui.button({ text = tr("home.privacy"), variant = "ghost",
+    onClick = function() openSettings("privacy") end }))
+  return ui.scroll({ flexGrow = 1, gap = 10 }, children)
+end
+
+local function message(who, text, own, failed)
+  return card({ fill = own and "primary_container" or "surface_container",
+    border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, {
+    ui.label({ text = who, fontSize = 11, fontWeight = "bold",
+      color = own and "on_primary_container" or "primary" }),
+    ui.label({ text = text, maxWidth = TEXT_WIDTH,
+      color = failed and "error" or (own and "on_primary_container" or "on_surface") }),
+  })
+end
+
+local function chatTab()
   local rows = {}
-  for i = #history, 1, -1 do -- la más reciente arriba
-    local entry = history[i]
-    if type(entry) == "table" then
-      table.insert(rows, ui.column({ key = "h" .. tostring(entry.time) .. "-" .. i, gap = 3, paddingV = 6 }, {
-        ui.label({ text = os.date("%d/%m %H:%M", entry.time or 0), fontSize = 11, color = "outline" }),
-        ui.label({ text = "› " .. tostring(entry.you or ""), fontWeight = "medium", maxWidth = TEXT_WIDTH }),
-        ui.label({ text = tostring(entry.torvis or ""), maxWidth = TEXT_WIDTH, maxLines = 5,
-          color = entry.ok == false and "error" or "on_surface_variant" }),
-      }))
-      table.insert(rows, ui.separator({ color = "outline_variant" }))
+  if snap.approval then
+    table.insert(rows, card({ border = "error", borderWidth = 1 }, {
+      ui.label({ text = tr("approval.details"), fontWeight = "bold" }),
+      ui.label({ text = snap.approval.summary or "", maxWidth = TEXT_WIDTH }),
+      note(tr("approval.hint")),
+    }))
+  end
+  if snap.connected and snap.heard and snap.heard ~= "" then
+    table.insert(rows, ui.label({ text = tr("chat.current"), fontWeight = "bold" }))
+    table.insert(rows, message(tr("chat.you"), snap.heard, true, false))
+    if snap.answer and snap.answer ~= "" then
+      table.insert(rows, message(tr("app.name"), snap.answer, false, false))
+    elseif snap.state == "thinking" then
+      table.insert(rows, message(tr("app.name"), tr("state.thinking"), false, false))
     end
   end
-  if #rows == 0 then
-    rows = { ui.label({ text = tr("history.empty"), color = "on_surface_variant" }) }
+  if snap.error then table.insert(rows, message(tr("chat.error"), snap.error, false, true)) end
+  table.insert(rows, ui.row({ gap = 8, align = "center" }, {
+    ui.label({ text = tr("history.title"), fontWeight = "bold", flexGrow = 1 }),
+    ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("action.refresh"),
+      onClick = function() request({ action = "history" }) end }),
+  }))
+  local count = 0
+  local lastDay = nil
+  for i = #history, 1, -1 do
+    local entry = history[i]
+    if type(entry) == "table" then
+      local content = tostring(entry.you or "") .. " " .. tostring(entry.torvis or "")
+      if search == "" or string.find(string.lower(content), string.lower(search), 1, true) then
+        count = count + 1
+        local day = os.date("%d/%m/%Y", entry.time or 0)
+        if lastDay ~= day then
+          table.insert(rows, note(day))
+          lastDay = day
+        end
+        table.insert(rows, message(tr("chat.you") .. " · " .. os.date("%H:%M", entry.time or 0),
+          tostring(entry.you or ""), true, false))
+        table.insert(rows, message(tr("app.name"), tostring(entry.torvis or ""), false, entry.ok == false))
+      end
+    end
+  end
+  if count == 0 then table.insert(rows, note(tr(search == "" and "history.empty" or "history.no_results"))) end
+  return ui.column({ gap = 8, flexGrow = 1 }, {
+    ui.input({ key = "history-search", value = search, placeholder = tr("history.search"),
+      onChange = function(text) search = text; render() end }),
+    ui.scroll({ flexGrow = 1, gap = 8 }, rows),
+  })
+end
+
+-- Ajustes: reutilizan las claves públicas del núcleo, sin duplicar su esquema.
+local function field(key, label, control)
+  return ui.column({ gap = 5 }, {
+    ui.label({ text = tr(label) .. (draft[key] ~= nil and tr("settings.modified") or ""),
+      fontSize = 12, fontWeight = "medium", color = "on_surface_variant" }), control,
+  })
+end
+
+local function input(key, label, placeholder)
+  return field(key, label, ui.input({ key = "in-" .. key .. "-" .. inputRevision, value = textValue(value(key)),
+    placeholder = placeholder or "", onChange = function(text) change(key, text) end }))
+end
+
+local function selectField(key, label, options, labels)
+  return field(key, label, ui.select({ key = "select-" .. key, options = labels or options, selectedIndex = indexOf(options, value(key)),
+    onChange = function(index) change(key, options[(tonumber(index) or 0) + 1]) end }))
+end
+
+-- Siempre se conserva el valor guardado, aunque haya desaparecido un
+-- dispositivo o una aplicación. Descubrir opciones nunca escribe el borrador.
+local function choiceField(key, label, entries, defaultLabel)
+  local current = textValue(value(key))
+  local values, labels = { "" }, { tr(defaultLabel or "choice.default") }
+  local selected = current == "" and 0 or nil
+  for _, item in ipairs(entries or {}) do
+    table.insert(values, item.value)
+    local name = item.label .. (item.locale and (" · " .. item.locale) or "")
+    table.insert(labels, name .. (item.default and tr("choice.system_default") or ""))
+    if current == item.value or current == item.index then selected = #values - 1 end
+  end
+  if selected == nil then
+    table.insert(values, current)
+    table.insert(labels, tr("choice.current", { value = current }))
+    selected = #values - 1
+  end
+  table.insert(labels, tr("choice.custom"))
+  local children = { field(key, label, ui.select({ key = "select-" .. key,
+    options = labels, selectedIndex = custom[key] and (#labels - 1) or selected,
+    onChange = function(index)
+      local at = (tonumber(index) or 0) + 1
+      custom[key] = at == #labels
+      if custom[key] then render() else change(key, values[at]) end
+    end })) }
+  if custom[key] then table.insert(children, input(key, "choice.custom_value")) end
+  return ui.column({ gap = 6 }, children)
+end
+
+local function percentSlider(key, label)
+  local number = tonumber(string.match(textValue(value(key)), "^([+-]?%d+)%%$")) or 0
+  return field(key, label, ui.column({ gap = 3 }, {
+    ui.row({ align = "center", gap = 8 }, {
+      ui.label({ text = tostring(number) .. "%", flexGrow = 1 }),
+      ui.button({ text = tr("action.reset"), variant = "ghost", controlSize = "sm",
+        onClick = function() change(key, "0%") end }),
+    }),
+    ui.slider({ key = "slider-" .. key, min = -99, max = 99, step = 1, value = number,
+      onChange = function(raw)
+        local n = math.floor((tonumber(raw) or 0) + 0.5)
+        change(key, (n > 0 and "+" or "") .. tostring(n) .. "%")
+      end }),
+  }))
+end
+
+local function moreFields(rows, fields)
+  table.insert(rows, ui.button({ text = tr(advanced[section] and "settings.less" or "settings.advanced"),
+    variant = "ghost", controlSize = "sm", onClick = function()
+      advanced[section] = not advanced[section]
+      render()
+    end }))
+  if advanced[section] then
+    for _, item in ipairs(fields) do table.insert(rows, item) end
   end
   return rows
 end
 
-local function chatTab()
-  local children = {}
-  if not snap.connected then
-    table.insert(children, offlineCard())
-  else
-    if snap.approval then
-      table.insert(children, approvalCard())
-    end
-    if snap.heard and snap.heard ~= "" then
-      table.insert(children, nowCard())
-    end
+local function detectionNote(group)
+  if not options then return note(tr("discovery.loading")) end
+  if options.error or not options[group] or options[group].status ~= "ok" then
+    return note(tr("discovery.unavailable"))
   end
-  table.insert(children, ui.row({ gap = 8, align = "center" }, {
-    ui.label({ text = tr("history.title"), fontWeight = "bold", flexGrow = 1 }),
-    ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("action.refresh"),
+  if #options[group].items == 0 then return note(tr("discovery.empty")) end
+  return note(tr(group == "browsers" and "settings.browser_hint" or "settings.microphone_hint"))
+end
+
+local function settingsFields()
+  if section == "personal" then
+    return moreFields({
+      input("name", "settings.name"),
+      choiceField("desktop.browser", "settings.browser", options and options.browsers and options.browsers.items,
+        "choice.system"), detectionNote("browsers"),
+    }, {
+      input("desktop.system", "settings.system"),
+      input("desktop.apps", "settings.apps"), note(tr("settings.apps_hint")),
+    })
+  elseif section == "voice" then
+    local engine = value("voice.engine")
+    local rows = {
+      selectField("voice.engine", "settings.engine", ENGINES,
+        { tr("engine.auto"), tr("engine.piper"), tr("engine.azure") }),
+      note(tr("settings.engine_hint")),
+    }
+    if engine ~= "azure" then
+      table.insert(rows, choiceField("voice.piper_model", "settings.piper", options and options.piper))
+    end
+    if engine ~= "piper" then
+      table.insert(rows, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
+      table.insert(rows, note(tr("settings.voices_suggested")))
+      table.insert(rows, percentSlider("azure.rate", "settings.rate_label"))
+      table.insert(rows, percentSlider("azure.pitch", "settings.pitch_label"))
+      table.insert(rows, note(tr(cfg.azure_key_set and "settings.key_set" or "settings.key_missing")))
+    end
+    table.insert(rows, ui.button({ text = tr(previewing and "voice.testing" or "voice.test"),
+      glyph = "volume", variant = "outline", enabled = not previewing and not snap.approval
+        and snap.state ~= "thinking" and snap.state ~= "speaking",
       onClick = function()
-        request({ action = "history" })
-      end }),
-  }))
-  table.insert(children, ui.scroll({ flexGrow = 1, gap = 2 }, historyList()))
-  return ui.column({ gap = 12, flexGrow = 1 }, children)
-end
-
-local function field(label, control)
-  return ui.column({ gap = 6 }, {
-    ui.label({ text = label, fontWeight = "medium", color = "on_surface_variant" }),
-    control,
-  })
-end
-
-local function settingsTab()
-  if cfg == nil then
-    return ui.label({ text = tr("settings.loading"), color = "on_surface_variant" })
+        local changes = {}
+        for _, key in ipairs({ "voice.engine", "voice.piper_model", "azure.voice", "azure.region",
+            "azure.language", "azure.rate", "azure.pitch" }) do
+          changes[key] = textValue(value(key))
+        end
+        previewing = true
+        previewResult = nil
+        request({ action = "preview", changes = changes })
+        render()
+      end }))
+    table.insert(rows, note(tr("voice.test_hint")))
+    if previewResult then
+      table.insert(rows, note(previewResult.ok and tr("voice.test_done") or previewResult.error or tr("notify.failed")))
+    end
+    local extra = { input("azure.region", "settings.region"), input("azure.language", "settings.language") }
+    if engine == "azure" then
+      table.insert(extra, choiceField("voice.piper_model", "settings.piper", options and options.piper))
+    end
+    return moreFields(rows, extra)
+  elseif section == "listen" then
+    return moreFields({
+      choiceField("audio.device", "settings.microphone", options and options.microphones and options.microphones.items,
+        "choice.system"), detectionNote("microphones"),
+      choiceField("whisper.model", "settings.whisper_model", {
+        { value = "base", label = tr("whisper.light") },
+        { value = "small", label = tr("whisper.balanced") },
+        { value = "medium", label = tr("whisper.precise") },
+      }), note(tr("settings.whisper_hint")),
+    }, {
+      input("audio.threshold", "settings.threshold"), note(tr("settings.threshold_hint")),
+      selectField("whisper.device", "settings.whisper", DEVICES, { tr("device.cuda"), tr("device.cpu") }),
+    })
+  elseif section == "agent" then
+    return {
+      input("model", "settings.model"), input("workdir", "settings.workdir"),
+      input("timeout", "settings.timeout"), note(tr("settings.agent_hint")),
+    }
+  elseif section == "mail" then
+    return {
+      note(tr("settings.mail_hint")), input("mail.domains", "settings.domains"),
+      note(tr("settings.domains_hint")),
+      card({}, { ui.label({ text = tr("settings.mail_connect"), fontWeight = "bold" }),
+        note(tr("settings.mail_status")), note(tr("settings.mail_login")), note(tr("settings.mail_logout")) }),
+    }
   end
-  if cfg.error then
-    return card({}, { ui.label({ text = cfg.error, color = "error", maxWidth = TEXT_WIDTH }) })
-  end
-  local voiceList = voices()
-  local rate = percent(value("azure.rate"))
-  local pitch = percent(value("azure.pitch"))
-  local form = ui.scroll({ flexGrow = 1, gap = 14 }, {
-    field(tr("settings.name"), ui.input({ key = "in-name", value = value("name") or "",
-      onChange = function(text) draft["name"] = text end })),
-    field(tr("settings.browser"), ui.input({ key = "in-browser", value = value("desktop.browser") or "",
-      placeholder = "Zen", onChange = function(text) draft["desktop.browser"] = text end })),
-    field(tr("settings.engine"), ui.select({ options = ENGINES, selectedIndex = indexOf(ENGINES, value("voice.engine")),
-      onChange = function(index)
-        draft["voice.engine"] = ENGINES[(tonumber(index) or 0) + 1]
-        render()
-      end })),
-    field(tr("settings.voice"), ui.select({ options = voiceList, selectedIndex = indexOf(voiceList, value("azure.voice")),
-      onChange = function(index)
-        draft["azure.voice"] = voiceList[(tonumber(index) or 0) + 1]
-        render()
-      end })),
-    field(tr("settings.rate", { value = signed(rate) }), ui.slider({ min = -30, max = 30, step = 1, value = rate,
-      onChange = function(number)
-        draft["azure.rate"] = signed(number)
-        render()
-      end })),
-    field(tr("settings.pitch", { value = signed(pitch) }), ui.slider({ min = -30, max = 30, step = 1, value = pitch,
-      onChange = function(number)
-        draft["azure.pitch"] = signed(number)
-        render()
-      end })),
-    field(tr("settings.whisper"), ui.select({ options = DEVICES, selectedIndex = indexOf(DEVICES, value("whisper.device")),
-      onChange = function(index)
-        draft["whisper.device"] = DEVICES[(tonumber(index) or 0) + 1]
-        render()
-      end })),
+  return {
     ui.row({ gap = 8, align = "center" }, {
       ui.label({ text = tr("settings.history"), flexGrow = 1 }),
       ui.toggle({ checked = value("history.enabled") ~= false, onChange = function(checked)
-        draft["history.enabled"] = checked == "true"
-        render()
+        change("history.enabled", checked == true or checked == "true")
       end }),
     }),
-    ui.label({ text = cfg.azure_key_set and tr("settings.key_set") or tr("settings.key_missing"),
-      fontSize = 12, color = cfg.azure_key_set and "on_surface_variant" or "error", maxWidth = TEXT_WIDTH }),
-  })
+    note(tr("settings.history_hint")), note(tr("settings.privacy_hint")),
+    card({}, { ui.label({ text = tr("settings.memory"), fontWeight = "bold" }), note(tr("settings.memory_hint")) }),
+  }
+end
 
+local function settingsTab()
+  if not cfg then return note(tr("settings.loading")) end
+  if cfg.error then return note(cfg.error) end
+  local sections = {}
+  for _, id in ipairs(SECTIONS) do table.insert(sections, tr("section." .. id)) end
+  local form = {
+    ui.select({ key = "settings-section", options = sections, selectedIndex = indexOf(SECTIONS, section),
+      onChange = function(index) section = SECTIONS[(tonumber(index) or 0) + 1]; render() end }),
+    ui.row({ align = "center", gap = 6 }, {
+      ui.label({ text = tr("settings.apply_hint"), fontSize = 12, flexGrow = 1, color = "on_surface_variant" }),
+      ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("discovery.refresh"),
+        onClick = function() request({ action = "options" }) end }),
+    }),
+  }
   local footer = {}
   if saveResult and not saveResult.ok then
-    table.insert(footer, ui.label({ text = saveResult.error or tr("settings.failed"), color = "error",
-      fontSize = 12, maxWidth = TEXT_WIDTH }))
-  elseif needsRestart then
-    table.insert(footer, ui.label({ text = tr("settings.restart_hint"), fontSize = 12,
-      color = "on_surface_variant", maxWidth = TEXT_WIDTH }))
+    table.insert(footer, ui.label({ text = saveResult.error or tr("settings.failed"), color = "error", maxWidth = TEXT_WIDTH }))
   end
-  local buttons = {
-    ui.button({ text = saving and tr("settings.saving") or tr("action.save"), glyph = "device-floppy",
-      variant = "primary", flexGrow = 1, enabled = not saving and next(draft) ~= nil,
+  if needsRestart then
+    table.insert(footer, note(tr("settings.restart_hint")))
+    table.insert(footer, ui.button({ text = tr("action.restart"), variant = "outline", enabled = not saving,
+      onClick = function() request({ action = "systemd", verb = "restart" }) end }))
+  end
+  local count = 0
+  for _ in pairs(draft) do count = count + 1 end
+  if count > 0 then table.insert(footer, note(tr("settings.pending", { count = tostring(count) }))) end
+  table.insert(footer, ui.row({ gap = 8 }, {
+    ui.button({ text = tr("action.discard"), variant = "ghost", flexGrow = 1, enabled = not saving and count > 0,
       onClick = function()
-        local changes = {}
-        for key, item in pairs(draft) do
-          table.insert(changes, { key = key, value = type(item) == "boolean" and tostring(item) or item })
+        draft = {}; custom = {}; saveResult = nil; previewResult = nil
+        inputRevision = inputRevision + 1
+        render()
+      end }),
+    ui.button({ text = saving and tr("settings.saving") or tr("action.save"), glyph = "device-floppy",
+      variant = "primary", flexGrow = 1, enabled = not saving and count > 0,
+      onClick = function()
+        -- Los límites de arranque también se explican antes de guardar.
+        local threshold = draft["audio.threshold"]
+        local timeout = draft["timeout"]
+        local n = tonumber(threshold)
+        local seconds = tonumber(timeout)
+        if threshold and threshold ~= "" and (not n or not (n > 0 and n < 1)) then
+          saveResult = { ok = false, error = tr("settings.threshold_hint") }
+          render()
+          return
         end
+        if timeout and timeout ~= "" and (not seconds or seconds < 30 or seconds % 1 ~= 0) then
+          saveResult = { ok = false, error = tr("settings.timeout_hint") }
+          render()
+          return
+        end
+        local changes = {}
+        for key, item in pairs(draft) do table.insert(changes, { key = key, value = textValue(item) }) end
         saving = true
         saveResult = nil
         request({ action = "save", changes = changes })
         render()
       end }),
-  }
-  if needsRestart then
-    table.insert(buttons, ui.button({ text = tr("action.restart"), glyph = "reload", variant = "outline", flexGrow = 1,
-      onClick = function()
-        needsRestart = false
-        request({ action = "systemd", verb = "restart" })
-        render()
-      end }))
-  end
-  table.insert(footer, ui.row({ gap = 8 }, buttons))
-  return ui.column({ gap = 12, flexGrow = 1 }, { form, ui.column({ gap = 8 }, footer) })
+  }))
+  table.insert(form, saving and note(tr("settings.saving")) or ui.scroll({ flexGrow = 1, gap = 14 }, settingsFields()))
+  table.insert(form, ui.column({ gap = 6 }, footer))
+  return ui.column({ flexGrow = 1, gap = 10 }, form)
 end
 
 render = function()
-  panel.render(ui.column({ gap = 14, flexGrow = 1 }, {
-    header(),
-    tabs(),
-    tab == "chat" and chatTab() or settingsTab(),
-  }))
+  local children = { header(), tabs() }
+  -- La autorización sigue visible aunque se estén editando los ajustes.
+  if snap.connected and snap.approval then table.insert(children, approvalCard()) end
+  if actionError then
+    table.insert(children, ui.label({ text = actionError, color = "error", maxLines = 2, maxWidth = TEXT_WIDTH }))
+  end
+  table.insert(children, tab == "home" and homeTab() or (tab == "chat" and chatTab() or settingsTab()))
+  panel.render(ui.column({ gap = 12, flexGrow = 1 }, children))
 end
-
--- Estado que publica el servicio -------------------------------------------
 
 noctalia.state.watch("torvis.snap", function(next)
   if type(next) == "table" then
     snap = next
-    if not snap.approval then
-      answeredId = nil
-    end
+    if not snap.approval then answeredId = nil end
     render()
   end
 end)
 
 noctalia.state.watch("torvis.history", function(next)
-  if type(next) == "table" then
-    history = next
-    render()
-  end
+  if type(next) == "table" then history = next; render() end
 end)
 
 noctalia.state.watch("torvis.config", function(next)
   if type(next) == "table" then
     cfg = next
+    inputRevision = inputRevision + 1
     render()
   end
+end)
+
+noctalia.state.watch("torvis.options", function(next)
+  if type(next) == "table" then options = next; render() end
 end)
 
 noctalia.state.watch("torvis.result", function(result)
-  if type(result) == "table" and result.action == "save" then
+  if type(result) ~= "table" then return end
+  if result.action == "preview" then
+    previewing = false
+    previewResult = result
+  elseif result.action == "save" then
     saving = false
     saveResult = result
-    if result.ok then
-      draft = {}
-      needsRestart = true
-    end
-    render()
+    -- Un guardado parcial también puede requerir reinicio; el borrador se
+    -- conserva ante errores para corregirlo y volver a intentarlo.
+    needsRestart = true
+    if result.ok then draft = {}; inputRevision = inputRevision + 1 end
+  else
+    actionError = not result.ok and (result.error or tr("notify.failed")) or nil
+    if result.action == "approve" and not result.ok then answeredId = nil end
+    if result.action == "systemd" and result.ok then needsRestart = false end
   end
+  render()
 end)
 
 function onOpen(_context)
-  -- Una sola petición: dos seguidas sobre la misma clave podrían fundirse.
   request({ action = "refresh" })
   render()
 end
 
--- `noctalia msg plugin tomyjc/torvis:panel all tab settings` cambia de pestaña.
--- Solo navegación: aprobar no está disponible por IPC.
+-- Solo navegación. Ninguna orden o aprobación se ofrece por IPC.
 function onIpc(event, payload)
-  if event == "tab" and (payload == "chat" or payload == "settings") then
+  if event == "tab" and (payload == "home" or payload == "chat" or payload == "settings") then
     tab = payload
-    if payload == "settings" then
-      request({ action = "config" })
-    end
+    if payload == "settings" then request({ action = "config" }) end
     render()
   end
 end

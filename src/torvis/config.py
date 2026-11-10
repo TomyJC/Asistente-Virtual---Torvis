@@ -193,6 +193,8 @@ name = {name}
 [desktop]
 # Se mencionan en el prompt para que Torvis sepa dónde está.
 system = {system}
+# Sin navegador indicado, Torvis consulta el predeterminado del sistema.
+# El panel también permite elegir el identificador de una entrada .desktop.
 # browser = "Zen"
 # Programas que en modo --manual se abren sin pedir confirmación.
 # apps = {apps}

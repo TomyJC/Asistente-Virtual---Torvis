@@ -7,7 +7,7 @@
 
 id = "tomyjc/torvis"
 name = "Torvis"
-version = "1.0.0"
+version = "1.2.0"
 plugin_api = 32
 author = "TomyJC"
 icon = "microphone"

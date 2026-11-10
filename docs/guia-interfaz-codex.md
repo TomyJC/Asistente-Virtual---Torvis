@@ -1,5 +1,66 @@
 # Guía: mejorar la interfaz de Torvis con Codex
 
+## Estado tras el primer rediseño
+
+El panel tiene Inicio, Conversación y Ajustes. Inicio muestra accesos rápidos y
+ejemplos; Conversación diferencia las intervenciones y permite buscar en las
+últimas 40 entradas agrupadas por fecha. Las autorizaciones se ven en todas las
+pestañas y permiten abrir su descripción completa. Los ajustes se organizan en
+Personal, Voz, Escucha, Asistente, Correo y Privacidad, con todas las preferencias
+públicas existentes, borrador y descarte. El panel y el widget comparten la misma
+tabla y selección de estado, comprobadas por pruebas.
+
+Los ajustes principales ahora son seleccionables: navegador registrado o
+predeterminado, entrada de audio, modelos locales de Piper, sugerencias de Azure,
+perfiles de Whisper y deslizadores de velocidad/tono. Se conserva **Personalizado**
+y los valores anteriores, con los parámetros técnicos en **Más opciones**.
+`discovery.py` ofrece el catálogo con `--get-options`; `preview.py` prueba un
+borrador público mediante `--preview-voice JSON`, sin guardarlo ni revelar claves.
+La detección de navegadores tiene adaptador Linux; Windows sigue pendiente.
+
+La lista de ideas de abajo conserva el diagnóstico original. Sigue pendiente la
+entrada de órdenes escritas, medir el nivel del micrófono, detectar la capacidad
+real de transcripción en GPU, consultar la sesión de correo y conectar la cuenta
+desde el panel. No se presentan como funciones
+disponibles. Las pruebas de interacción viven en `tests/test_plugin_ui.py` y
+`tests/fixtures/plugin_ui.lua`; no sustituyen la revisión visual real.
+
+## Dirección: Linux y después Windows
+
+Noctalia es la interfaz actual, no un requisito deseado para todas las futuras
+interfaces. El objetivo es llegar a los distintos escritorios Linux y luego a
+Windows. Este rediseño no añade dependencias de Noctalia al núcleo Python ni
+mueve configuración o lógica del asistente al panel.
+
+1. **Mantener la separación existente:** núcleo del asistente, contrato de
+   eventos/acciones e interfaces. El plugin actual consume ese contrato mediante
+   la CLI y su servicio. Una interfaz independiente debería reutilizarlo.
+2. **Aplicación de escritorio independiente:** conversación, preferencias y
+   autorizaciones sin requerir Noctalia; el widget puede quedar como integración
+   opcional. Elegir su tecnología cuando se prueben requisitos de accesibilidad,
+   distribución, bandeja, audio y permisos en Linux y Windows.
+3. **Adaptadores de Linux:** abstraer las acciones de Niri y comprobar otras
+   sesiones Wayland/X11. Gestionar explícitamente las funciones que cada entorno
+   ofrece; no prometer control de escritorio idéntico en todos ellos.
+4. **Adaptadores de Windows:** procesos y señales, credenciales, inicio
+   automático, rutas, audio, integración de escritorio y transporte del bus.
+   La dependencia de systemd y los sockets con `SO_PEERCRED` no son portables.
+5. **Autorizaciones autenticadas por interfaz:** hoy se comprueba la ascendencia
+   desde Noctalia y se excluye Claude. Una aplicación nueva necesita un mecanismo
+   equivalente antes de aceptar aprobaciones u órdenes; eliminar esa comprobación
+   no es una solución de compatibilidad. Probar el aislamiento en cada plataforma.
+
+Recomendación de siguiente entrega: prototipo de la aplicación independiente
+consumiendo el mismo núcleo en Linux, antes de ampliar mucho más el plugin.
+
+Para esta implementación se verificaron la
+[especificación de entradas de escritorio](https://specifications.freedesktop.org/desktop-entry/latest-single/),
+la [enumeración de dispositivos de sounddevice](https://python-sounddevice.readthedocs.io/en/0.5.6/api/checking-hardware.html),
+el [catálogo de voces de Azure](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts)
+y la [API de UI de Noctalia](https://docs.noctalia.dev/noctalia/plugins/development/declarative-ui/).
+
+## Referencia del diseño inicial
+
 La interfaz gráfica de Torvis es el plugin de Noctalia 5 en
 `src/torvis/noctalia_plugin/`:
 

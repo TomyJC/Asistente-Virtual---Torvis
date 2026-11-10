@@ -18,6 +18,8 @@ local ANSWER_LIMIT = 800
 
 local command = nil -- prefijo de la orden: { python, "-m", "torvis" }
 local streaming = false
+local discovering = false
+local previewing = false
 local snap = {
   connected = false,
   state = "offline",
@@ -91,6 +93,20 @@ local function refreshConfig()
       noctalia.state.set("torvis.config", { error = noctalia.string.trim(result.stderr or "") })
     end
   end)
+end
+
+local function refreshOptions()
+  if command == nil or discovering then return end
+  discovering = true
+  local started = noctalia.runAsync(argv({ "--get-options" }), function(result)
+    discovering = false
+    local values = decode(result.stdout)
+    noctalia.state.set("torvis.options", result.exitCode == 0 and values or { error = true })
+  end)
+  if not started then
+    discovering = false
+    noctalia.state.set("torvis.options", { error = true })
+  end
 end
 
 local function onLine(line)
@@ -216,10 +232,23 @@ local function handle(request)
   elseif action == "refresh" then
     refreshHistory()
     refreshConfig()
+    refreshOptions()
   elseif action == "history" then
     refreshHistory()
   elseif action == "config" then
     refreshConfig()
+  elseif action == "options" then
+    refreshOptions()
+  elseif action == "preview" and type(request.changes) == "table" and not previewing then
+    previewing = true
+    local started = noctalia.runAsync(argv({ "--preview-voice", noctalia.json.encode(request.changes) }), function(result)
+      previewing = false
+      report(action, result)
+    end)
+    if not started then
+      previewing = false
+      report(action, { exitCode = 1, stderr = noctalia.tr("notify.failed") })
+    end
   elseif action == "save" and type(request.changes) == "table" then
     local args = {}
     for _, change in ipairs(request.changes) do

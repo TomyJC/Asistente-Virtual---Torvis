@@ -6,6 +6,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Ajustes seleccionables en Noctalia (1.2.0)**: navegador predeterminado y
+  aplicaciones registradas, entradas de audio, modelos locales de Piper, voces
+  sugeridas de Azure y perfiles de Whisper; siempre con opción personalizada.
+  Velocidad y tono se ajustan con deslizadores y los parámetros técnicos se
+  agrupan en «Más opciones». La detección conserva elecciones y borradores.
+- `--get-options` publica opciones locales desde `discovery.py`, sin grabar audio
+  ni ejecutar las entradas de escritorio. `--preview-voice JSON` prueba una frase
+  fija con el borrador de voz, sin guardarlo, cargar Whisper o revelar claves.
+  La muestra de Azure no usa Piper como respaldo para evitar falsear la prueba.
+- **Rediseño del panel de Noctalia (1.1.0)**: Inicio con accesos a las funciones
+  principales y ejemplos, conversación en tarjetas con búsqueda y fechas, y
+  ajustes en seis categorías con todas las preferencias públicas existentes.
+  Marca los cambios pendientes, permite descartarlos y valida el umbral y el
+  tiempo máximo antes de guardar. Correo muestra los dominios configurados y
+  las instrucciones de conexión, sin afirmar que exista una sesión activa.
+- Pruebas de interacción del panel y widget con Lua y una UI simulada; CI
+  instala Lua para ejecutarlas. Se comprueban guardado, descarte, validación,
+  búsqueda, reintentos y autorizaciones, además del lint oficial de Noctalia.
+- Dirección de compatibilidad documentada: aplicación independiente del shell
+  para otros escritorios Linux y, después, Windows, con adaptadores de plataforma.
 - **Correo de solo lectura** (extra opcional `correo`): un conector MCP propio,
   `torvis.correo_mcp`, que Torvis ofrece a Claude con `leer_correos` (lista con
   extractos, 30 por llamada, búsqueda, remitente y marcador para continuar) y
@@ -139,6 +159,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- Descartar cambios restaura también el texto visible de los campos de Noctalia,
+  que solo toman su valor inicial al crearse. Los fallos al iniciar la detección
+  o la muestra permiten volver a intentarlo.
+- El panel y el widget muestran el mismo estado de pausa, también durante el
+  arranque. Las autorizaciones permanecen visibles en todas las pestañas y su
+  texto aparece en la barra aunque se haya ocultado la etiqueta habitual.
+- El borrador admite los valores booleanos y de texto del interruptor de
+  historial; los fallos de autorización permiten reintentar y un reinicio
+  fallido conserva el aviso de cambios por aplicar.
 - Pulsar «Reiniciar Torvis» varias veces seguidas bloqueaba el servicio
   («start of the service was attempted too often»): systemd cuenta también los
   reinicios manuales para el límite pensado para fallos en bucle. El panel
