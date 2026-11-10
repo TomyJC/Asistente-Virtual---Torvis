@@ -26,6 +26,15 @@ cuda = [
     "nvidia-cudnn-cu12==9.27.0.42",
     "nvidia-cuda-nvrtc-cu12==12.9.86",
 ]
+# Conector de correo (servidor MCP torvis.correo_mcp) con la Gmail API.
+# Opcional: sin él, Torvis funciona igual y solo falta el correo. keyring
+# guarda el token en el llavero del sistema (Secret Service), nunca en un archivo.
+correo = [
+    "google-api-python-client==2.202.0",
+    "google-auth-oauthlib==1.5.0",
+    "keyring==25.7.0",
+    "mcp==2.3.0",
+]
 
 [project.scripts]
 torvis = "torvis.cli:main"

@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .policy import DEFAULT_APPS, TOOLS, automatic
+from .policy import ALLOWED, CONNECTOR_READS, DEFAULT_APPS, automatic
 from .storage import atomic_json
 
 
@@ -40,11 +40,16 @@ def main():
             output("deny", "El puente de permisos no está disponible.", event)
             return
         tool, params = data.get("tool_name"), data.get("tool_input")
-        if tool not in TOOLS or not isinstance(params, dict):
+        if tool not in ALLOWED or not isinstance(params, dict):
             output("deny", "Herramienta no habilitada por Torvis.", event)
             return
         request_id = uuid.uuid4().hex
         atomic_json(directory / (request_id + ".event"), {"tool": tool, "input": params})
+        if tool in CONNECTOR_READS:
+            # Lectura de un conector de Torvis: la política es de Torvis, no
+            # del modo de permisos del motor.
+            output("allow", "Lectura de un conector de Torvis.", event)
+            return
         if mode == "auto" and event == "PreToolUse":
             # No aprobar aquí: la decisión corresponde al modo auto de Claude Code.
             print("{}", flush=True)

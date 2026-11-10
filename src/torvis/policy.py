@@ -6,6 +6,13 @@ import unicodedata
 # y el hook deniega cualquier herramienta que no esté aquí.
 TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch"}
 
+# Herramientas de los conectores MCP de Torvis, con el nombre que les da el
+# motor (mcp__<servidor>__<herramienta>). Solo lecturas: se aprueban sin
+# preguntar en cualquier modo. Una herramienta de escritura de un conector
+# irá en otro conjunto, con aprobación.
+CONNECTOR_READS = {"mcp__torvis-correo__leer_correos"}
+ALLOWED = TOOLS | CONNECTOR_READS
+
 # Programas que en modo --manual se abren sin confirmación. La configuración
 # (desktop.apps) los cambia; el hook los recibe como argumento.
 DEFAULT_APPS = ("zen-browser", "zen", "firefox", "alacritty", "kitty", "thunar", "dolphin", "nautilus")
@@ -42,8 +49,10 @@ def confirmation(text):
 
 
 def automatic(tool, data, apps=DEFAULT_APPS):
-    if tool not in TOOLS or not isinstance(data, dict):
+    if tool not in ALLOWED or not isinstance(data, dict):
         return False
+    if tool in CONNECTOR_READS:
+        return True
     # WebSearch es una consulta a un buscador: una lectura más. WebFetch pide
     # una dirección concreta, que puede venir de un archivo o de otra página,
     # así que se confirma para que no sirva de vía de salida de datos.
@@ -84,4 +93,13 @@ def describe(tool, data):
         return "Buscar en internet", str(data.get("query", ""))
     if tool == "WebFetch":
         return "Leer una página de internet", str(data.get("url", ""))
+    if tool == "mcp__torvis-correo__leer_correos":
+        detail = [f"Últimos {data.get('dias', 7)} días"]
+        if data.get("buscar"):
+            detail.append(f"buscando «{data['buscar']}»")
+        if data.get("remitente"):
+            detail.append(f"de {data['remitente']}")
+        if data.get("continuar"):
+            detail.append("correos anteriores")
+        return "Leer el correo", ", ".join(detail)
     return "Usar herramienta " + tool, str(data)

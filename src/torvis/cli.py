@@ -46,8 +46,14 @@ def parse_args(argv=None, environ=None):
                                "estándar: así se guarda azure.key sin dejarla a la vista")
     frontend.add_argument("--install-noctalia", action="store_true",
                           help="Instalar el plugin de Noctalia y salir")
+    mail = pre.add_argument_group("correo (solo lectura, dominios de mail.domains)")
+    mail.add_argument("--correo-login", action="store_true",
+                      help="Conectar la cuenta de Gmail abriendo el navegador")
+    mail.add_argument("--correo-logout", action="store_true",
+                      help="Borrar la sesión del correo del llavero")
     early, rest = pre.parse_known_args(argv)
     frontend_command(early)
+    mail_command(early)
     if early.toggle_pause:
         try:
             service.toggle_pause()
@@ -175,6 +181,24 @@ def frontend_command(early):
              "y añade 'torvis' a la lista de tu barra (por ejemplo bar.default.end); "
              "consulta la actual con: noctalia msg config-get bar")
         raise SystemExit(0)
+
+
+def mail_command(early):
+    """Conectar o desconectar el correo. La lectura la hace el conector MCP
+    (torvis.correo_mcp), que lanza el motor."""
+    if not (early.correo_login or early.correo_logout):
+        return
+    from . import correo  # trae las bibliotecas de Google solo si hacen falta
+    origin = correo.source()
+    try:
+        if early.correo_login:
+            address = origin.login()
+            echo(f"Correo conectado: {address}. Torvis solo puede leerlo, no enviar nada.")
+        else:
+            echo("Sesión del correo borrada." if origin.logout() else "No había sesión del correo.")
+    except correo.MailError as exc:
+        raise SystemExit(str(exc)) from None
+    raise SystemExit(0)
 
 
 def print_json_line(line):
@@ -313,7 +337,8 @@ def run(argv=None):
     lock = service.single_instance()  # noqa: F841 — vive mientras dure el proceso
     agent = Agent(cli, args.workdir, state_dir(), args.model, args.timeout,
                   manual=args.manual, verbose=args.verbose, name=args.name,
-                  system=args.system, browser=args.browser, apps=args.apps)
+                  system=args.system, browser=args.browser, apps=args.apps,
+                  mail_domains=args.mail_domains)
     if args.new_session:
         agent.reset()
     if args.verbose:

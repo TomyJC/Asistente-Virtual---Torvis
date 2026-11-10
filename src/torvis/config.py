@@ -92,6 +92,7 @@ SETTINGS = [
     Setting("azure_pitch", "azure.pitch", str, "0%", env="AZURE_SPEECH_PITCH",
             pattern=r"[+-]?\d{1,2}%", example="-5%"),
     Setting("history", "history.enabled", bool, True),
+    Setting("mail_domains", "mail.domains", list, []),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 
@@ -115,7 +116,7 @@ def check(setting, value, where):
             raise ConfigError(f"{where}: «{setting.key}» debe ser una lista de textos.")
         bad = [v for v in value if not APP_NAME.fullmatch(v)]
         if bad:
-            raise ConfigError(f"{where}: «{setting.key}» tiene nombres de programa no válidos: {bad}.")
+            raise ConfigError(f"{where}: «{setting.key}» tiene valores no válidos: {bad}.")
         return value
     if kind is bool:
         if not isinstance(value, bool):
@@ -226,6 +227,12 @@ system = {system}
 # Guarda tus órdenes y sus respuestas en ~/.local/state/torvis/historial.jsonl
 # para verlas en el panel de Noctalia. Nunca sale del equipo.
 # enabled = true
+
+[mail]
+# Dominios cuyos correos puede leer Torvis (solo lectura, con la Gmail API).
+# Los demás correos del buzón no se leen. Conecta la cuenta con
+# «torvis --correo-login»; requiere el extra: uv sync --inexact --extra correo
+# domains = ["universidad.edu"]
 """
 
 
