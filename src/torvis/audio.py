@@ -72,7 +72,7 @@ class Voice:
     SAMPLE_RATE = 16000
     BLOCK = 480               # 30 ms por bloque
     PRE_ROLL = 10             # bloques previos que se conservan al detectar voz
-    SILENCE_BLOCKS = 24       # silencio que cierra la frase (~0,7 s)
+    SILENCE_BLOCKS = 33       # silencio que cierra la frase (~1 s)
     MIN_VOICED_BLOCKS = 6     # por debajo de esto es ruido, no una frase
     SPOKEN_LIMIT = 1800       # la pantalla conserva el texto completo
 
