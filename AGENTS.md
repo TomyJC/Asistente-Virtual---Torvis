@@ -5,6 +5,18 @@ agente (hoy, la CLI de Claude Code) y conectores MCP propios. Lee `README.md`
 para el funcionamiento y `docs/guia-interfaz-codex.md` para el plan de la
 interfaz.
 
+## Libertad creativa
+
+El dueño del proyecto quiere tu mejor idea, no la más prudente. Propón y
+construye con ambición: diseño visual, interacción, animaciones, nuevas
+funciones, reorganizar el código o rehacer el panel entero si así queda mejor.
+La guía de `docs/` es un punto de partida, no un guion: sáltate, cambia o
+mejora sus fases cuando tengas algo mejor, y explica por qué.
+
+Los únicos límites son los de las secciones de abajo: lo que mantiene tu
+entorno funcionando y lo que protege al usuario. Todo lo demás es decisión
+tuya.
+
 ## Idioma y alcance
 
 - Escribe en español: comentarios, docstrings, mensajes de commit y textos de
@@ -12,8 +24,6 @@ interfaz.
 - Torvis es una solución general para cualquier estudiante o trabajador. Nada
   específico de una persona, universidad o empresa en el código ni en los
   ejemplos; eso va en `config.toml`.
-- Haz solo lo que pide la tarea. Si ves otro problema, menciónalo en vez de
-  arreglarlo por tu cuenta.
 
 ## Órdenes
 
@@ -51,11 +61,11 @@ errores. Cada cambio de comportamiento lleva su prueba.
 
 ## Plugin de Noctalia (`src/torvis/noctalia_plugin/`, `plugin_api = 32`)
 
-- Usa solo funciones de `ui.*`, `noctalia.*`, `panel.*` y `barWidget.*` que ya
-  aparezcan en el plugin o en la documentación oficial de Noctalia 5. Si dudas
-  de que una propiedad exista, pregunta en vez de inventarla.
-- Los colores son roles de la paleta (`primary`, `surface_container`,
-  `on_surface_variant`, `error`…), nunca hexadecimales.
+- Explora todo lo que ofrezca la API de Noctalia 5, pero comprueba en su
+  documentación oficial o en el código que cada función y propiedad existe: una
+  inventada rompe el plugin entero sin aviso.
+- Usa los roles de la paleta (`primary`, `surface_container`, `error`…) en vez
+  de colores fijos, para que el panel siga el tema claro u oscuro del usuario.
 - Todo texto visible pasa por `tr()`; añade la clave a `es.json` y `en.json`.
 
 ## Invariantes de seguridad (no los cambies)

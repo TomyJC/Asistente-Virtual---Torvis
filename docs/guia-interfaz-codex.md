@@ -30,11 +30,12 @@ La interfaz gráfica de Torvis es el plugin de Noctalia 5 en
 6. **Nada comprueba las traducciones:** una clave que falta en `en.json` o un
    `tr("…")` mal escrito solo se ve al abrir el panel.
 
-## Propuesta, por fases
+## Ideas de partida, por fases
 
-Cada fase es un PR pequeño. Orden recomendado: 0 → 1 → 2 → 3 → 5 → 4 → 6.
-La fase 4 toca el núcleo y la seguridad: déjala para cuando el resto esté
-estable.
+**Esto no es un guion.** Son ideas para arrancar; quien las implemente tiene
+libertad total para cambiarlas, juntarlas, saltárselas o proponer algo mucho
+mejor. Si se siguen en orden, este funciona bien: 0 → 1 → 2 → 3 → 5 → 4 → 6.
+La fase 4 toca el núcleo y la seguridad: mejor cuando el resto esté estable.
 
 ### Fase 0 — Preparar el repo para Codex
 - `AGENTS.md` ya existe en la raíz (Codex lo lee solo): reglas, órdenes e
@@ -124,11 +125,20 @@ los del correo. Si una regla cambia, se cambia allí y no aquí.
 1. Abre Codex en la raíz del proyecto (`codex` en
    `~/Proyectos/Torvis-AsistenteVirtual-Linux-Niri`). Empieza en modo que pida
    aprobación para ejecutar órdenes.
-2. Una fase por sesión y una rama por fase (`git switch -c ui/fase-1`).
-3. Pídele primero un plan sin tocar nada, revísalo, y luego que lo haga.
-4. Revisa tú el diff y pruébalo en la barra antes de hacer commit.
+2. Trabaja en una rama (`git switch -c ui/rediseno`), así `main` queda a salvo
+   aunque Codex cambie mucho.
+3. Dale libertad: el prompt «Libre» deja que proponga y construya su propia
+   visión.
+4. Revisa tú el diff y pruébalo en la barra antes de unirlo a `main`.
 
 ### Prompts listos para pegar
+
+**Libre (recomendado para empezar)**
+> Lee `AGENTS.md`, `README.md` y `docs/guia-interfaz-codex.md`, y mira el
+> plugin de Noctalia en `src/torvis/noctalia_plugin/`. Quiero que Torvis tenga
+> la interfaz más impresionante y útil que se te ocurra: tienes libertad
+> creativa total, la guía es solo inspiración. Propón tu visión, construye lo
+> que más impacto tenga y dime qué harías después.
 
 **Fase 0**
 > Lee `AGENTS.md` y la Fase 0 de `docs/guia-interfaz-codex.md`. Añade
@@ -137,30 +147,28 @@ los del correo. Si una regla cambia, se cambia allí y no aquí.
 > antes de añadirlas.
 
 **Fase 1**
-> Lee `AGENTS.md` y la Fase 1 de `docs/guia-interfaz-codex.md`. Primero
-> explícame en qué archivos y funciones vas a tocar y cómo vas a unificar la
-> apariencia por estado entre `widget.luau` y `panel.luau`. No edites todavía.
+> Lee `AGENTS.md` y la Fase 1 de `docs/guia-interfaz-codex.md`. Haz que el
+> estado de Torvis se vea coherente y vivo en el widget y en el panel, con el
+> diseño que mejor te parezca.
 
 **Fase 2**
-> Implementa la Fase 2 de la guía en `panel.luau`. Mantén `historyList()` y
-> `nowCard()` como funciones separadas y pequeñas. Añade las claves nuevas a
-> ambos JSON. No cambies `service.luau` salvo que sea imprescindible y
-> explícame por qué.
+> Lee la Fase 2 de la guía. Convierte la conversación en una experiencia de
+> chat de verdad: diseño, interacción y detalles como tú los imagines.
 
 **Fase 3**
-> Implementa la Fase 3. Añade `expires_at` a `Approval.public()` en
-> `events.py` con su test, y muéstralo en `approvalCard()`. No cambies quién
-> puede aprobar.
+> Lee la Fase 3 de la guía. Haz que una autorización se entienda de un vistazo:
+> qué se va a hacer, sobre qué y cuánto tiempo queda. Libertad de diseño;
+> respeta los invariantes de seguridad de `AGENTS.md`.
 
 **Fase 4**
-> Diseña (sin implementar) la Fase 4: orden `ask` en el bus, `--ask` en la CLI,
-> la comprobación de origen y los tests. Dame el plan y los riesgos.
+> Lee la Fase 4 de la guía. Permite dar órdenes escritas desde el panel, con la
+> misma comprobación de origen que las aprobaciones y sus pruebas. Cuéntame
+> los riesgos que veas y cómo los resolviste.
 
 **Fase 5**
-> Implementa la Fase 5 por partes: primero las secciones y «Descartar
-> cambios»; luego `voices` en `--get-config`; luego `--correo-status` con su
-> prueba; luego la sección Correo, con el inicio de sesión sin bloquear el
-> panel. Para cada parte, ruff y las pruebas, y para.
+> Lee la Fase 5 de la guía. Rediseña los ajustes para que sean claros y
+> agradables, incluida la sección Correo con `--correo-status` y un inicio de
+> sesión que no bloquee el panel. Organízalo como creas mejor.
 
 ## Cómo comprobar cada fase
 
