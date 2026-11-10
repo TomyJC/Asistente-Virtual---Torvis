@@ -194,11 +194,39 @@ def mail_command(early):
         if early.correo_login:
             address = origin.login()
             echo(f"Correo conectado: {address}. Torvis solo puede leerlo, no enviar nada.")
+            set_default_mail_domain(address, early.config)
         else:
             echo("Sesión del correo borrada." if origin.logout() else "No había sesión del correo.")
     except correo.MailError as exc:
         raise SystemExit(str(exc)) from None
     raise SystemExit(0)
+
+
+def set_default_mail_domain(address, config_file=None):
+    """Tras el primer inicio de sesión, si no hay dominios, usa el de la
+    cuenta: quien conecta ana@empresa.com quiere leer lo de empresa.com.
+    Con una cuenta personal (gmail.com…) no se adivina: se explica."""
+    from .correo import organization_domain
+    try:
+        values, _ = config.resolve(config_file)
+    except config.ConfigError as exc:
+        echo(f"No pude revisar la configuración: {exc}")
+        return
+    if values["mail_domains"]:
+        echo("Dominios que Torvis lee: " + ", ".join(values["mail_domains"]) + ".")
+        return
+    domain = organization_domain(address)
+    if domain is None:
+        echo("Es una cuenta personal: dime de qué dominios leer, por ejemplo:\n"
+             "  torvis --set mail.domains universidad.edu,empresa.com")
+        return
+    try:
+        config.set_value("mail.domains", domain, config_file)
+    except config.ConfigError as exc:
+        echo(f"No pude guardar el dominio: {exc}")
+        return
+    echo(f"Torvis leerá los correos de {domain}. Puedes cambiarlo con: torvis --set mail.domains …\n"
+         "Reinicia Torvis para que lo use: systemctl --user restart torvis")
 
 
 def print_json_line(line):

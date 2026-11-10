@@ -229,3 +229,51 @@ class WiringTests(unittest.TestCase):
                                         {"dias": 14, "buscar": "examen", "remitente": "profe"})
         self.assertEqual(title, "Leer el correo")
         self.assertEqual(detail, "Últimos 14 días, buscando «examen», de profe")
+
+
+class FirstLoginTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.path = self.root / "torvis" / "config.toml"
+        self.env = patch.dict("os.environ", {"XDG_CONFIG_HOME": str(self.root)})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.temp.cleanup()
+
+    def test_organization_domains_are_proposed_personal_ones_are_not(self):
+        self.assertEqual(correo.organization_domain("ana@Empresa.com"), "empresa.com")
+        self.assertEqual(correo.organization_domain("a1@pucp.edu.pe"), "pucp.edu.pe")
+        for personal in ("x@gmail.com", "x@hotmail.es", "x@outlook.com", "x@yahoo.com.mx", "sin-arroba"):
+            self.assertIsNone(correo.organization_domain(personal), personal)
+
+    def test_first_login_sets_the_account_domain(self):
+        from torvis import cli, config
+        with patch.object(cli, "echo"):
+            cli.set_default_mail_domain("ana@empresa.com", self.path)
+        self.assertEqual(config.resolve(self.path, {})[0]["mail_domains"], ["empresa.com"])
+
+    def test_existing_domains_are_never_replaced(self):
+        from torvis import cli, config
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text('[mail]\ndomains = ["uni.edu"]\n')
+        with patch.object(cli, "echo"):
+            cli.set_default_mail_domain("ana@empresa.com", self.path)
+        self.assertEqual(config.resolve(self.path, {})[0]["mail_domains"], ["uni.edu"])
+
+    def test_a_personal_account_sets_nothing(self):
+        from torvis import cli
+        with patch.object(cli, "echo") as said:
+            cli.set_default_mail_domain("ana@gmail.com", self.path)
+        self.assertFalse(self.path.exists())
+        self.assertIn("cuenta personal", said.call_args[0][0])
+
+    def test_the_users_own_credential_wins_over_the_bundled_one(self):
+        bundled = GmailSource.client_file()
+        self.assertEqual(bundled.parent, Path(correo.__file__).parent)
+        own = self.root / "torvis" / GmailSource.CLIENT_FILENAME
+        own.parent.mkdir(parents=True, exist_ok=True)
+        own.write_text("{}")
+        self.assertEqual(GmailSource.client_file(), own)

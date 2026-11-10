@@ -32,6 +32,7 @@ import json
 import re
 from email.utils import parseaddr
 from html.parser import HTMLParser
+from pathlib import Path
 
 from . import config
 
@@ -89,6 +90,20 @@ def allowed(domain, domains):
     empresa.com, pero empresa.com.evil.net y otraempresa.com no."""
     domain = domain.lower()
     return any(domain == d or domain.endswith("." + d) for d in (d.lower().strip(".") for d in domains) if d)
+
+
+# Proveedores de correo personal: filtrar por su dominio dejaría pasar a
+# cualquiera, así que no se proponen como dominio de la organización.
+PUBLIC_PROVIDERS = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
+                    "yahoo.com", "icloud.com", "me.com", "proton.me", "protonmail.com", "aol.com"}
+
+
+def organization_domain(address):
+    """El dominio de la cuenta conectada si es de una organización, o None."""
+    domain = sender_domain(address)
+    if not domain or domain in PUBLIC_PROVIDERS or domain.split(".")[0] in {"hotmail", "yahoo", "outlook"}:
+        return None
+    return domain
 
 
 def clean(text, limit):
@@ -244,7 +259,14 @@ class GmailSource:
 
     @staticmethod
     def client_file():
-        return config.config_path().parent / GmailSource.CLIENT_FILENAME
+        """La credencial de la app: la propia del usuario si la puso en su
+        carpeta de configuración, o si no la de Torvis, que viene con el
+        paquete. En apps de escritorio Google no la trata como secreta: no da
+        acceso a ningún correo, solo identifica la app ante Google."""
+        own = config.config_path().parent / GmailSource.CLIENT_FILENAME
+        if own.exists():
+            return own
+        return Path(__file__).with_name(GmailSource.CLIENT_FILENAME)
 
     @staticmethod
     def _libraries():
@@ -271,8 +293,9 @@ class GmailSource:
         keyring, _, _, _, InstalledAppFlow, build = self._libraries()
         path = self.client_file()
         if not path.exists():
-            raise MailError(f"No encuentro la credencial de Google en {path}. Descárgala de Google Cloud "
-                            "(ID de cliente de OAuth, tipo App de escritorio) y guárdala ahí.")
+            raise MailError("Esta instalación de Torvis no trae la credencial de Google. Descárgala de "
+                            "Google Cloud (ID de cliente de OAuth, tipo App de escritorio) y guárdala en "
+                            f"{config.config_path().parent / self.CLIENT_FILENAME}.")
         flow = InstalledAppFlow.from_client_secrets_file(str(path), self.SCOPES)
         creds = flow.run_local_server(
             port=0, open_browser=True,
