@@ -10,7 +10,7 @@ TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch
 # motor (mcp__<servidor>__<herramienta>). Solo lecturas: se aprueban sin
 # preguntar en cualquier modo. Una herramienta de escritura de un conector
 # irá en otro conjunto, con aprobación.
-CONNECTOR_READS = {"mcp__torvis-correo__leer_correos"}
+CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer_correo"}
 ALLOWED = TOOLS | CONNECTOR_READS
 
 # Programas que en modo --manual se abren sin confirmación. La configuración
@@ -102,4 +102,6 @@ def describe(tool, data):
         if data.get("continuar"):
             detail.append("correos anteriores")
         return "Leer el correo", ", ".join(detail)
+    if tool == "mcp__torvis-correo__leer_correo":
+        return "Abrir un correo", "Texto completo de un correo"
     return "Usar herramienta " + tool, str(data)

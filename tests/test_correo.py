@@ -16,16 +16,97 @@ from torvis.correo import GmailSource, MailError, Request
 def item(sender, subject="Asunto", snippet="Texto", **extra):
     headers = {"from": sender, "subject": subject, "date": "Mon, 10 Nov 2026 10:00:00 -0500"}
     headers.update(extra)
-    return {"headers": headers, "snippet": snippet}
+    return {"id": "m1", "headers": headers, "snippet": snippet}
 
 
 class FakeSource:
-    def __init__(self, items, token=None):
-        self.items, self.token, self.seen = items, token, []
+    def __init__(self, items, token=None, full=None):
+        self.items, self.token, self.full, self.seen = items, token, full or {}, []
 
     def search(self, request, domains):
         self.seen.append((request, domains))
         return self.items, self.token
+
+    def fetch(self, message_id):
+        self.seen.append(message_id)
+        if message_id not in self.full:
+            raise MailError("No encontré ese correo entre los dominios permitidos.")
+        return self.full[message_id]
+
+
+def full(sender, text="", html_body="", attachments=()):
+    return {"headers": {"from": sender, "subject": "Aviso", "date": "Mon, 10 Nov 2026"},
+            "text": text, "html": html_body, "attachments": list(attachments)}
+
+
+class OpenMessageTests(unittest.TestCase):
+    def test_a_message_from_an_allowed_domain_opens_whole(self):
+        source = FakeSource([], full={"a1": full("Secretaría <s@empresa.com>", "La clase pasa al jueves 13.",
+                                                 attachments=["horario.pdf"])})
+        result = correo.open_message(source, "a1", ["empresa.com"])
+        self.assertEqual(result["texto"], "La clase pasa al jueves 13.")
+        self.assertEqual(result["adjuntos"], ["horario.pdf"])
+        self.assertNotIn("recortado", result)
+
+    def test_an_id_from_another_domain_looks_like_it_does_not_exist(self):
+        source = FakeSource([], full={"x1": full("Banco <b@banco.com>", "Tu clave es 1234")})
+        with self.assertRaises(MailError) as error:
+            correo.open_message(source, "x1", ["empresa.com"])
+        self.assertNotIn("1234", str(error.exception))
+        self.assertIn("No encontré", str(error.exception))
+
+    def test_odd_ids_never_reach_the_provider(self):
+        source = FakeSource([])
+        for bad in ("", "a b", "../x", "x" * 201):
+            with self.assertRaises(MailError):
+                correo.open_message(source, bad, ["empresa.com"])
+        self.assertEqual(source.seen, [])
+
+    def test_html_only_mail_becomes_text(self):
+        markup = "<html><head><style>p{}</style></head><body><p>Examen:</p><p>lunes&nbsp;17</p></body></html>"
+        source = FakeSource([], full={"h1": full("P <p@empresa.com>", html_body=markup)})
+        self.assertEqual(correo.open_message(source, "h1", ["empresa.com"])["texto"], "Examen:\n\nlunes 17")
+
+    def test_long_mail_is_cut_and_says_so(self):
+        source = FakeSource([], full={"l1": full("P <p@empresa.com>", "x" * (correo.BODY_LIMIT + 50))})
+        result = correo.open_message(source, "l1", ["empresa.com"])
+        self.assertLessEqual(len(result["texto"]), correo.BODY_LIMIT + 1)
+        self.assertIn("recortado", result)
+
+
+class BodyTextTests(unittest.TestCase):
+    def test_quoted_replies_and_signature_are_dropped(self):
+        text = ("Nueva fecha: viernes.\n> antiguo\nGracias\n-- \nProf. X\n")
+        self.assertEqual(correo.body_text(text)[0], "Nueva fecha: viernes.\nGracias")
+        reply = "Sí, confirmado.\n\nEl lun, 3 nov 2026 a las 10:00, Ana <a@x.com> escribió:\nTexto viejo"
+        self.assertEqual(correo.body_text(reply)[0], "Sí, confirmado.")
+
+    def test_forwarded_content_is_kept(self):
+        text = "Reenvío el aviso.\n---------- Mensaje reenviado ---------\nDe: Profe <p@x.com>\nLa clase se suspende."
+        self.assertIn("La clase se suspende.", correo.body_text(text)[0])
+
+    def test_control_characters_and_blank_runs_go_away(self):
+        self.assertEqual(correo.body_text("a\x00b\r\n\n\n\n\nc d")[0], "a b\n\nc d")
+
+
+class GmailPartsTests(unittest.TestCase):
+    @staticmethod
+    def encoded(text, charset="utf-8"):
+        import base64
+        return base64.urlsafe_b64encode(text.encode(charset)).decode().rstrip("=")
+
+    def test_nested_parts_give_text_html_and_attachment_names(self):
+        payload = {"mimeType": "multipart/mixed", "parts": [
+            {"mimeType": "multipart/alternative", "parts": [
+                {"mimeType": "text/plain", "body": {"data": self.encoded("Hola ñandú")}},
+                {"mimeType": "text/html", "body": {"data": self.encoded("<p>Hola</p>")}}]},
+            {"mimeType": "application/pdf", "filename": "sílabo.pdf", "body": {"attachmentId": "z"}}]}
+        self.assertEqual(GmailSource.parts(payload), ("Hola ñandú", "<p>Hola</p>", ["sílabo.pdf"]))
+
+    def test_declared_charset_is_respected(self):
+        part = {"mimeType": "text/plain", "body": {"data": self.encoded("canción", "latin-1")},
+                "headers": [{"name": "Content-Type", "value": 'text/plain; charset="ISO-8859-1"'}]}
+        self.assertEqual(GmailSource.parts(part)[0], "canción")
 
 
 class RequestTests(unittest.TestCase):
@@ -84,10 +165,10 @@ class ReadTests(unittest.TestCase):
         self.assertEqual([c["de"] for c in result["correos"]], ["Profe <p@empresa.com>"])
         self.assertEqual(result["revisados"], 2)
 
-    def test_the_model_sees_only_the_four_fields(self):
+    def test_the_model_sees_only_the_id_and_four_fields(self):
         result = correo.read(FakeSource([item("Jefa <j@empresa.com>", precedence="bulk")]),
                              Request(7), ["empresa.com"])
-        self.assertEqual(set(result["correos"][0]), {"fecha", "de", "asunto", "extracto"})
+        self.assertEqual(set(result["correos"][0]), {"id", "fecha", "de", "asunto", "extracto"})
 
     def test_more_results_come_with_a_marker_and_no_exact_total(self):
         result = correo.read(FakeSource([item("a <a@x.com>")], token="NEXT1"), Request(7), ["x.com"])
