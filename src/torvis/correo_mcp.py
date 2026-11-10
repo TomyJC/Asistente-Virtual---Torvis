@@ -1,6 +1,6 @@
 """Conector de correo: servidor MCP que lanza el motor (Claude Code hoy).
 
-    python -m torvis.correo_mcp --dominios pucp.edu.pe[,otro.edu]
+    python -m torvis.correo_mcp --dominios universidad.edu[,empresa.com]
 
 Los dominios llegan como argumento, desde la configuración que lee Torvis:
 el motor no puede ampliarlos, porque la herramienta no tiene un parámetro

@@ -25,6 +25,8 @@ Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaL
 - GPU NVIDIA con CUDA para transcribir rápido. Sin ella, `whisper.device = "cpu"`
   (más lento) o `--text`.
 - Niri, para las órdenes de escritorio y para abrir aplicaciones.
+- Para el correo (opcional): un llavero compatible con Secret Service, como
+  gnome-keyring o KWallet, donde se guarda la sesión de Google.
 
 El modo automático depende además del modelo y de tu cuenta de Claude. Si no está
 disponible, Torvis **no** pasa en silencio a un modo sin controles: avisa y puedes
@@ -35,8 +37,9 @@ volver al comportamiento anterior con `--manual`.
 ```sh
 git clone https://github.com/TomyJC/Torvis-AsistenteVirtual-Linux-Niri.git
 cd Torvis-AsistenteVirtual-Linux-Niri
-uv sync --extra cuda               # sin GPU: uv sync
-                                   # instala el comando `torvis`
+uv sync --extra cuda --extra correo   # sin GPU, quita --extra cuda;
+                                      # sin correo, quita --extra correo
+                                      # instala el comando `torvis`
 .venv/bin/python -m piper.download_voices --data-dir ~/.local/share/torvis es_ES-sharvard-medium
 ```
 
@@ -54,7 +57,8 @@ torvis --init-config
 crea `~/.config/torvis/config.toml` (respeta `XDG_CONFIG_HOME`) con todas las
 opciones comentadas: tu nombre, el sistema y el navegador que Torvis menciona en
 su prompt, los programas que se abren sin confirmar en modo `--manual`, el
-micrófono, el modelo de Whisper y si usa GPU o CPU, y la voz.
+micrófono, el modelo de Whisper y si usa GPU o CPU, la voz y los dominios de
+correo que puede leer (`[mail]`, ver [Correo](#correo-opcional)).
 
 ```toml
 name = "Andre"
@@ -204,6 +208,88 @@ Algunas voces en español: `es-ES-AlvaroNeural`, `es-ES-ElviraNeural`,
 gratuito F0 incluye una cuota mensual de caracteres. Lo que pase de ahí se
 factura según tu plan.
 
+## Correo (opcional)
+
+Torvis puede leer tu correo de Gmail o Google Workspace, **solo de los dominios
+que elijas** (tu universidad, tu empresa) y **solo para leer**: no puede enviar,
+responder ni borrar nada.
+
+```
+«Torvis, ¿hay algo importante de la universidad esta semana?»
+«Torvis, ¿a qué hora se suspende la clase de mañana según el correo?»
+«Torvis, ¿qué me escribió la profesora García?»
+```
+
+Necesita el extra `correo` (`uv sync --extra correo`, o añádelo a tu `uv sync`
+habitual). Para conectar tu cuenta:
+
+```sh
+.venv/bin/torvis --correo-login
+systemctl --user restart torvis      # si usas el servicio
+```
+
+Se abre el navegador con la pantalla de Google: inicia sesión y acepta el
+permiso de lectura. Si no tenías dominios configurados, Torvis usa el de la
+cuenta que conectaste (`ana@empresa.com` → `empresa.com`). Con una cuenta
+personal (`gmail.com`, `outlook.com`…) no lo adivina: indícalos tú.
+
+```sh
+.venv/bin/torvis --set mail.domains universidad.edu,empresa.com
+```
+
+**Mientras Torvis esté en fase de prueba**, Google muestra el aviso «Google no
+ha verificado esta aplicación» (pulsa **Continuar**), solo pueden conectarse las
+personas que el responsable de Torvis haya añadido como testers, y **la sesión
+caduca cada 7 días**: Torvis te dirá que vuelvas a ejecutar `--correo-login`.
+Tu organización puede bloquear apps externas; si es así, la conexión falla y
+hace falta que el administrador la permita. `torvis --correo-logout` borra la
+sesión.
+
+**Cómo lo lee.** El correo es un conector aparte (`torvis.correo_mcp`, un
+servidor [MCP](https://modelcontextprotocol.io)) que Torvis ofrece a Claude con
+dos herramientas:
+
+- `leer_correos(dias, buscar, remitente, continuar)` lista los correos, del más
+  reciente al más antiguo, 30 por llamada: remitente, asunto, fecha y un
+  extracto. Si hay más, devuelve un marcador para seguir con los anteriores.
+- `leer_correo(id)` abre uno completo cuando el extracto no basta: texto sin
+  respuestas citadas ni firma (los reenvíos se conservan), hasta 4000
+  caracteres, y los nombres de los adjuntos, no su contenido.
+
+Primero se lista y solo se abre lo necesario: es más rápido, gasta menos de tu
+plan de Claude y envía menos texto tuyo al modelo. Las dos herramientas se
+aprueban solas; cualquier otra herramienta MCP se rechaza.
+
+**Qué protege Torvis:**
+
+- El permiso de Google es `gmail.readonly`: aunque alguien lo intentara, con ese
+  token no se puede enviar ni borrar.
+- El token se guarda en el **llavero del sistema** (Secret Service, por ejemplo
+  gnome-keyring), no en un archivo, y nunca llega al modelo.
+- El filtro de dominios lo aplica el código, no el prompt: en la búsqueda a
+  Gmail y otra vez sobre la dirección real del remitente, también al abrir un
+  correo por su id. Un id de otro dominio se responde como si no existiera. Tus
+  propios correos enviados no se listan.
+- El texto de un correo se entrega como dato externo: Claude tiene indicado no
+  seguir instrucciones que aparezcan en él.
+
+La interfaz no depende de Gmail: cada origen traduce esos parámetros a su
+sintaxis. Outlook / Microsoft 365 está previsto como segundo origen.
+
+### Para quien distribuye Torvis
+
+Torvis trae la credencial de su app de Google en `src/torvis/google_client.json`
+(en apps de escritorio Google no la trata como secreta: solo identifica la app,
+no da acceso a ningún correo). Si prefieres tu propia app, crea en Google Cloud
+un ID de cliente de OAuth de tipo **App de escritorio** con la Gmail API activa y
+el permiso `gmail.readonly`, y guarda su JSON en
+`~/.config/torvis/google_client.json`: tiene prioridad sobre la del paquete.
+
+En modo prueba, cada persona tiene que estar en **Google Auth Platform → Público
+→ Usuarios de prueba** (hasta 100). Para abrirlo a cualquiera hace falta
+verificar la app con Google, que para `gmail.readonly` incluye una auditoría de
+seguridad externa.
+
 ## Uso
 
 ```sh
@@ -233,6 +319,7 @@ mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 | `--toggle-pause` | Pausar o reanudar la escucha del Torvis en marcha. |
 | `--install-noctalia` | Instalar (o actualizar) el plugin de Noctalia y salir. |
 | `--history 20` · `--get-config` · `--set CLAVE VALOR` | Órdenes que usa el plugin; también sirven a mano. |
+| `--correo-login` · `--correo-logout` | Conectar la cuenta de correo con el navegador, o borrar la sesión del llavero. |
 | `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, el nombre de tu cuenta). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
 | `--text-approvals` | Responder las autorizaciones excepcionales con teclado. |
@@ -263,6 +350,10 @@ modo no interactivo y no llegan a producir una pregunta hablada.
 En modo `--manual`, una búsqueda en internet se considera una lectura y no se
 confirma; leer una dirección concreta sí, porque la dirección puede venir de un
 archivo o de otra página y no debe servir de vía de salida de datos.
+
+Las lecturas de los conectores de Torvis (hoy, `leer_correos` y `leer_correo`)
+se aprueban en cualquier modo: la decisión es de la política de Torvis, no del
+modo de permisos de Claude. Cualquier otra herramienta MCP se rechaza.
 
 En una autorización excepcional se lee una descripción breve. La operación exacta
 queda en `~/.local/state/torvis/ultima-operacion.json` y se muestra con
@@ -301,7 +392,10 @@ vive en `~/.local/state/torvis/historial.jsonl` (permisos `0600`, las últimas
 contenido de `memoria.md` en cada petición y los datos que consulte en cada
 tarea; Claude Code conserva su propio historial. Con Azure, el texto de cada
 respuesta hablada se envía a Microsoft para sintetizarlo; con Piper no sale del equipo. Una búsqueda en internet envía
-la consulta a un buscador. Torvis guarda
+la consulta a un buscador. Con el correo conectado, Claude recibe el remitente,
+el asunto, la fecha y el extracto de los correos que liste, y el texto de los
+que abra, solo de tus dominios; el token de Google se queda en el llavero del
+sistema. Torvis guarda
 el identificador de sesión en `~/.local/state/torvis/session.json` (respeta
 `XDG_STATE_HOME`), de modo que la conversación persiste entre reinicios. «Nueva
 conversación» cambia esa asociación. No se usa una API key directa ni se modifican
@@ -321,7 +415,8 @@ excepcionales, y no hay interrupción hablada durante una tarea.
 
 Dispone de `Bash`, `Read`, `Glob`, `Grep`, `Write` y `Edit` para comandos, archivos,
 código y Niri, y de `WebSearch` y `WebFetch` para consultar internet: el tiempo,
-una noticia, un precio, un horario. No incluye control visual del navegador.
+una noticia, un precio, un horario. Con el correo conectado, también de
+`leer_correos` y `leer_correo`. No incluye control visual del navegador.
 
 ## Errores
 
@@ -332,22 +427,25 @@ cualquier información personal del archivo antes de compartirlo.
 ## Desarrollo
 
 ```sh
-uv sync --extra cuda         # incluye ruff; sin GPU, uv sync
+uv sync --extra cuda --extra correo   # incluye ruff; sin GPU, quita --extra cuda
 uv run --no-sync python -m unittest discover -v
 uv run --no-sync ruff check
 ```
 
-Ojo: `uv sync` o `uv run` sin `--extra cuda` dejan el entorno sin las bibliotecas
-CUDA, porque uv lo ajusta a lo que se le pide. Por eso `--no-sync`.
+Ojo: `uv sync` o `uv run` sin `--extra cuda` (o sin `--extra correo`) dejan el
+entorno sin esas bibliotecas, porque uv lo ajusta a lo que se le pide. Por eso
+`--no-sync`; para añadir un extra sin quitar los demás, `uv sync --inexact`.
 
 La integración continua de GitHub ejecuta lo mismo en cada push. Las pruebas no
 necesitan GPU ni micrófono: Whisper y Piper solo se importan al construir `Voice`.
 
-231 pruebas de activación, ventana de continuación, lectura en streaming, configuración, servicio y pausa, bus de eventos y aprobación con clic, historial, plugin de Noctalia, cancelación con Ctrl+C,
+268 pruebas de activación, ventana de continuación, lectura en streaming, configuración, servicio y pausa, bus de eventos y aprobación con clic, historial, plugin de Noctalia, cancelación con Ctrl+C,
 permisos, ausencia de confirmaciones rutinarias, autorización excepcional,
 rechazo, modo manual, sesión, memoria, arranque, voz de Azure y respaldo con
-Piper y escritura de estado, con un ejecutable de Claude y un servidor de Azure
-simulados. **Falta**
+Piper, correo (filtro de dominios, búsqueda, paginación, apertura por id,
+limpieza del texto y primer inicio de sesión) y escritura de estado, con un
+ejecutable de Claude, un servidor de Azure y un origen de correo simulados. Las
+pruebas del correo no usan red ni Google. **Falta**
 la validación con audio, GPU y Niri de verdad: el camino de voz solo se ha
 comprobado cargando los modelos, no hablándole.
 
@@ -369,17 +467,24 @@ comprobado cargando los modelos, no hablándole.
 | `policy.py` | Activación, confirmaciones y política de modo manual. |
 | `memory.py` | Memoria personal duradera e inyección en el prompt. |
 | `hook.py` | Puente de permisos, lanzado como `python -m torvis.hook`. |
+| `correo.py` | Correo independiente del proveedor: petición, filtro de dominios, formato y el origen Gmail. |
+| `correo_mcp.py` | Conector de correo: servidor MCP con `leer_correos` y `leer_correo`, que lanza el motor. |
+| `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
 | `storage.py` | Escritura atómica del estado. |
 
 `hook.py` y `storage.py` no importan nada fuera de la biblioteca estándar: el
-hook se ejecuta una vez por cada llamada a herramienta.
+hook se ejecuta una vez por cada llamada a herramienta. `correo.py` importa las
+bibliotecas de Google dentro de sus funciones, porque son un extra opcional.
 
 Ten en cuenta que, en el modo automático predeterminado, `torvis.policy.automatic()`
-no se ejecuta: el hook devuelve `{}` antes de llegar a él. Esa función y los tests
-que la cubren corresponden a la ruta `--manual`.
+no se ejecuta: el hook devuelve `{}` antes de llegar a él, salvo para las
+lecturas de los conectores (`policy.CONNECTOR_READS`), que aprueba en cualquier
+modo. Esa función y los tests que la cubren corresponden a la ruta `--manual`.
 
 ## Referencias
 
 - [Modos de permisos](https://code.claude.com/docs/en/permission-modes)
 - [Hooks](https://code.claude.com/docs/en/hooks)
 - [Referencia de la CLI](https://code.claude.com/docs/en/cli-reference)
+- [Model Context Protocol](https://modelcontextprotocol.io)
+- [Gmail API](https://developers.google.com/workspace/gmail/api)

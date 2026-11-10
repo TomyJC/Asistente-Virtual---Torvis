@@ -6,6 +6,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Correo de solo lectura** (extra opcional `correo`): un conector MCP propio,
+  `torvis.correo_mcp`, que Torvis ofrece a Claude con `leer_correos` (lista con
+  extractos, 30 por llamada, búsqueda, remitente y marcador para continuar) y
+  `leer_correo` (abre uno completo, sin respuestas citadas, hasta 4000
+  caracteres). Al ser MCP estándar no depende de Claude Code. Primer origen:
+  Gmail API con permiso `gmail.readonly`; la interfaz es neutral para añadir
+  Outlook después.
+- Solo se leen los dominios de `mail.domains`, filtrados en la consulta y otra
+  vez sobre la dirección real del remitente, también al abrir por id; los
+  correos enviados por el usuario no se listan.
+- `torvis --correo-login` conecta la cuenta con el navegador y guarda el token
+  en el llavero del sistema, nunca en un archivo ni en el prompt;
+  `--correo-logout` lo borra. Tras el primer inicio de sesión, si no hay
+  dominios, se usa el de la cuenta, salvo en cuentas personales (gmail.com,
+  outlook.com…).
+- La credencial de la app de Google de Torvis viaja en el paquete, de modo que
+  cada persona solo inicia sesión; una propia en
+  `~/.config/torvis/google_client.json` tiene prioridad.
+- Las lecturas de los conectores se aprueban en cualquier modo; cualquier otra
+  herramienta MCP se rechaza.
 - **Frontend en Noctalia 5**: plugin en Luau (`torvis --install-noctalia`) con
   un widget de estado en la barra y un panel con la conversación en vivo, la
   autorización pendiente con botones Sí / No, el historial y los ajustes.
@@ -95,6 +115,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- El silencio que cierra una frase pasa de unos 0,7 s a 1 s
+  (`SILENCE_BLOCKS` de 24 a 33): una pausa para pensar ya no corta lo que se
+  está diciendo.
 - El código pasa a un paquete instalable en `src/torvis/`, con el comando
   `torvis` como punto de entrada. El `main()` de 246 líneas de `torvis2.py`
   queda repartido en `cli.py` (arranque), `app.py` (bucle de conversación) y
