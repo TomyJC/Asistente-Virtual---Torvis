@@ -141,52 +141,6 @@ local function tabs()
   return ui.row({ gap = 4 }, buttons)
 end
 
--- Lo que se va a hacer, tal cual: la orden, el cambio del archivo o la
--- dirección. compact recorta para la tarjeta de Inicio; el detalle completo
--- está en Conversación. Sin vista (un Torvis antiguo), solo el resumen.
-local CODE_FONT = "monospace"
-
-local function codeBlock(text, lines)
-  return ui.column({ fill = "surface", radius = 8, padding = 8 }, {
-    ui.label({ text = text, fontFamily = CODE_FONT, fontSize = 12, maxWidth = TEXT_WIDTH - 24, maxLines = lines }),
-  })
-end
-
-local function approvalBody(approval, compact)
-  local view = approval.view
-  if type(view) ~= "table" or not view.title then
-    return { ui.label({ text = approval.summary or "", maxWidth = TEXT_WIDTH, maxLines = compact and 3 or nil }) }
-  end
-  local lines = compact and 4 or nil
-  local rows = {
-    ui.row({ gap = 8, align = "center" }, {
-      ui.glyph({ name = view.glyph or "tool", size = 18, color = "primary" }),
-      ui.label({ text = view.title, fontWeight = "bold", maxWidth = TEXT_WIDTH - 30 }),
-    }),
-  }
-  if view.purpose and view.purpose ~= "" then
-    table.insert(rows, ui.label({ text = view.purpose, maxWidth = TEXT_WIDTH, maxLines = compact and 2 or nil }))
-  end
-  if view.path then table.insert(rows, note(view.path)) end
-  if view.code and view.code ~= "" then table.insert(rows, codeBlock(view.code, lines)) end
-  if view.removes then
-    table.insert(rows, note(tr("approval.removes")))
-    table.insert(rows, codeBlock(view.removes ~= "" and view.removes or tr("approval.nothing"), lines))
-    table.insert(rows, note(tr("approval.adds")))
-    table.insert(rows, codeBlock(view.adds ~= "" and view.adds or tr("approval.nothing"), lines))
-  end
-  if view.detail and view.detail ~= "" then
-    table.insert(rows, ui.label({ text = view.detail, maxWidth = TEXT_WIDTH, maxLines = lines }))
-  end
-  for _, risk in ipairs(view.risks or {}) do
-    table.insert(rows, ui.row({ gap = 6, align = "center" }, {
-      ui.glyph({ name = "alert-triangle", size = 14, color = "error" }),
-      ui.label({ text = risk, color = "error", fontSize = 12, maxWidth = TEXT_WIDTH - 24 }),
-    }))
-  end
-  return rows
-end
-
 local function approvalCard()
   local approval = snap.approval
   local answered = answeredId == approval.id
@@ -195,9 +149,10 @@ local function approvalCard()
     request({ action = "approve", id = approval.id, answer = yes })
     render()
   end
-  local children = { ui.label({ text = tr("approval.title"), fontWeight = "bold", color = "error" }) }
-  for _, row in ipairs(approvalBody(approval, true)) do table.insert(children, row) end
-  table.insert(children,
+  return card({ border = "error", borderWidth = 1 }, {
+    ui.label({ text = tr("approval.title"), fontWeight = "bold", color = "error" }),
+    note(tr("approval.tool", { tool = approval.tool or tr("app.name") })),
+    ui.label({ text = approval.summary or "", maxWidth = TEXT_WIDTH, maxLines = 3 }),
     ui.row({ gap = 8 }, {
       ui.button({ text = tr("approval.no"), variant = "outline", flexGrow = 1,
         enabled = not answered, onClick = function() answer(false) end }),
@@ -205,8 +160,8 @@ local function approvalCard()
         enabled = not answered, onClick = function() answer(true) end }),
       ui.button({ glyph = "message-circle", variant = "ghost", tooltip = tr("approval.details"),
         onClick = function() tab = "chat"; render() end }),
-    }))
-  return card({ border = "error", borderWidth = 1 }, children)
+    }),
+  })
 end
 
 local function shortcut(id, glyph, detail)
@@ -271,10 +226,11 @@ end
 local function chatTab()
   local rows = {}
   if snap.approval then
-    local detail = { ui.label({ text = tr("approval.details"), fontWeight = "bold" }) }
-    for _, row in ipairs(approvalBody(snap.approval, false)) do table.insert(detail, row) end
-    table.insert(detail, note(tr("approval.hint")))
-    table.insert(rows, card({ border = "error", borderWidth = 1 }, detail))
+    table.insert(rows, card({ border = "error", borderWidth = 1 }, {
+      ui.label({ text = tr("approval.details"), fontWeight = "bold" }),
+      ui.label({ text = snap.approval.summary or "", maxWidth = TEXT_WIDTH }),
+      note(tr("approval.hint")),
+    }))
   end
   if snap.connected and snap.heard and snap.heard ~= "" then
     table.insert(rows, ui.label({ text = tr("chat.current"), fontWeight = "bold" }))

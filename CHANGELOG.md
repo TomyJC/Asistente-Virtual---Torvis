@@ -14,11 +14,6 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   se guarda solo un vector en `huella.json`, nunca las grabaciones. El umbral
   depende de la exigencia (baja, media, alta) y se adapta a cuánto se parece la
   voz a sí misma. Solo el panel o la voz pueden pedir una huella nueva.
-- **Autorizaciones claras en el panel**: título legible con icono, para qué la
-  quiere Claude y el detalle exacto (la orden completa, lo que un cambio quita y
-  pone, el contenido de un archivo nuevo, la dirección web), con avisos de lo
-  delicado: sudo, borrar archivos, descargar y ejecutar, instalar, git push,
-  fuera de tu carpeta o en la configuración de un programa.
 - **Estado del correo en el panel**: conectado, caducado o sin conectar, con la
   cuenta, y botones para conectar, volver a conectar o desconectar. Conectar abre
   el navegador en segundo plano (Noctalia corta las órdenes a los ~5 s).

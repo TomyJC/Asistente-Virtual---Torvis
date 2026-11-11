@@ -11,7 +11,6 @@ from .events import NullBus
 from .narrator import Narrator
 from .policy import (
     add_position_requested,
-    approval_view,
     confirmation,
     describe,
     end_requested,
@@ -98,7 +97,7 @@ class Assistant:
             return confirmation(answer) is True
         # La respuesta puede llegar por voz o con un clic en el panel; la
         # primera gana. hear() deja de escuchar en cuanto llega el clic.
-        request = self.bus.request_approval(tool, summary, approval_view(tool, data))
+        request = self.bus.request_approval(tool, summary)
         clicked = request.done.is_set if request else None
         self.bus.set_state("approval")
         decision = False

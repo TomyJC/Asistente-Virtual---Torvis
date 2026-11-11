@@ -82,11 +82,10 @@ def peer_credentials(conn):
 # --- Autorizaciones pendientes ----------------------------------------------
 
 class Approval:
-    def __init__(self, tool, summary, view=None):
+    def __init__(self, tool, summary):
         self.id = uuid.uuid4().hex
         self.tool = tool
         self.summary = summary
-        self.view = view or {}   # policy.approval_view: título, icono, detalle, avisos
         self.answer = None
         self.done = threading.Event()
 
@@ -99,7 +98,7 @@ class Approval:
         return True
 
     def public(self):
-        return {"id": self.id, "tool": self.tool, "summary": self.summary, "view": self.view}
+        return {"id": self.id, "tool": self.tool, "summary": self.summary}
 
 
 class NullBus:
@@ -123,7 +122,7 @@ class NullBus:
     def error(self, text):
         pass
 
-    def request_approval(self, tool, summary, view=None):
+    def request_approval(self, tool, summary):
         return None
 
     def finish_approval(self, approval, answer):
@@ -226,8 +225,8 @@ class EventBus(NullBus):
     def error(self, text):
         self.publish({"event": "error", "text": text})
 
-    def request_approval(self, tool, summary, view=None):
-        approval = Approval(tool, summary, view)
+    def request_approval(self, tool, summary):
+        approval = Approval(tool, summary)
         self.approval = approval
         self.publish({"event": "approval", **approval.public()})
         return approval

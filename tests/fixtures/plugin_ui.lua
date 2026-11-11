@@ -293,22 +293,6 @@ assert(last().action == "mail_status")
 watchers["torvis.mail"]({ available = false, state = "disconnected" })
 assert(text("mail.missing"))
 
--- Autorización con vista: título legible, orden exacta, avisos y cambio de archivo.
-send({ connected = true, state = "approval", approval = { id = "a3", tool = "Bash", summary = "resumen",
-  view = { title = "Ejecutar comando", glyph = "terminal-2", purpose = "Actualizar el sistema",
-           code = "sudo pacman -Syu", risks = { "Pide permisos de administrador" } } } })
-assert(text("Ejecutar comando"))
-assert(text("sudo pacman -Syu"))
-assert(text("Pide permisos de administrador"))
-assert(text("Actualizar el sistema"))
-assert(find(function(n) return n.kind == "glyph" and n.props.name == "terminal-2" end))
-send({ connected = true, state = "approval", approval = { id = "a4", tool = "Edit", summary = "resumen",
-  view = { title = "Modificar archivo", glyph = "file-pencil", path = "~/notas.md",
-           removes = "hola", adds = "", risks = {} } } })
-assert(text("~/notas.md") and text("hola") and text("approval.nothing"))
-assert(text("approval.removes") and text("approval.adds"))
-send({ connected = true, state = "listening" })
-
 local label, glyph
 barWidget = {
   setGlyph = function(g) glyph = g end,
