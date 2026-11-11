@@ -38,7 +38,7 @@ class RecordingBus(NullBus):
     def say(self, text):
         self.events.append(("say", text))
 
-    def request_approval(self, tool, summary):
+    def request_approval(self, tool, summary, view=None):
         approval = Approval(tool, summary)
         if self.click is not None:
             threading.Timer(self.delay, approval.resolve, args=(self.click,)).start()

@@ -1,4 +1,5 @@
 """Política conservadora: lecturas y acciones simples; cambios por confirmación."""
+import os
 import re
 import unicodedata
 
@@ -148,3 +149,86 @@ def describe(tool, data):
     if tool == "mcp__torvis-multimedia__poner_musica":
         return "Poner música", f"{data.get('tipo', 'cancion')}: «{data.get('buscar', '')}»"
     return "Usar herramienta " + tool, str(data)
+
+
+# --- Lo que ve el usuario al autorizar --------------------------------------
+
+DETAIL_LIMIT = 2000   # caracteres de la orden o del cambio que llegan al panel
+PREVIEW_LIMIT = 600   # de cada parte de un cambio de archivo
+
+KINDS = {"Bash": "terminal-2", "Write": "file-plus", "Edit": "file-pencil", "WebSearch": "search",
+         "WebFetch": "world", "Read": "file-text", "Glob": "folder", "Grep": "search"}
+
+OVERWRITE = "Sobrescribe un archivo con la salida"
+START = r"(?:^|[\s;&|(`\"'])"   # inicio de una orden: tras espacio, ;, |, &, ( o una comilla
+
+# (expresión, aviso). Son pistas para que lo delicado no pase desapercibido,
+# no una barrera: la decisión la toma el usuario viendo la orden completa.
+BASH_RISKS = (
+    (START + r"(?:sudo|doas|pkexec|su)\s", "Pide permisos de administrador"),
+    (START + r"rm\s", "Borra archivos"),
+    (r"(?:curl|wget)\b[^|;&]*\|\s*(?:ba|z|fi)?sh\b", "Descarga y ejecuta algo de internet"),
+    (START + r"(?:dd|mkfs(?:\.\w+)?|wipefs|fdisk|parted)\s", "Puede borrar un disco entero"),
+    (START + r"(?:chmod|chown)\s", "Cambia permisos de archivos"),
+    (START + r"(?:pacman|apt(?:-get)?|dnf|yay|paru|flatpak|pip3?|npm|cargo)\s+"
+     r"(?:-[SRU]\w*|install|remove|uninstall)\b", "Instala o quita programas"),
+    (r"\bgit\s+(?:push|reset\s+--hard|clean\s+-\w*f|checkout\s+--\s)", "Cambia o descarta trabajo de git"),
+    (START + r"(?:kill|pkill|killall)\s", "Cierra programas en marcha"),
+    (r"(?:^|[^>])>(?!>)\s*[~/\w.]", "Sobrescribe un archivo con la salida"),  # OVERWRITE
+    (START + r"(?:systemctl|loginctl)\s+(?:--user\s+)?(?:stop|disable|mask|poweroff|reboot)",
+     "Para servicios o apaga el equipo"),
+)
+
+
+def risks(tool, data, home=None):
+    """Avisos cortos sobre lo delicado de una acción."""
+    home = home or os.path.expanduser("~")
+    found = []
+    if tool == "Bash":
+        command = str(data.get("command", ""))
+        # Un «>» entre comillas («print(2 > 1)») no es una redirección. El resto
+        # de avisos sí mira dentro de las comillas: «bash -c "rm -rf …"» avisa.
+        unquoted = re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", "''", command)
+        found = [warning for pattern, warning in BASH_RISKS
+                 if re.search(pattern, unquoted if warning == OVERWRITE else command)]
+    elif tool in {"Write", "Edit"}:
+        path = os.path.abspath(os.path.expanduser(str(data.get("file_path", ""))))
+        if not (path == home or path.startswith(home + os.sep)):
+            found.append("Fuera de tu carpeta personal")
+        elif os.sep + "." in path[len(home):]:
+            found.append("Cambia la configuración de un programa")
+        if tool == "Write" and os.path.exists(path):
+            found.append("Reemplaza un archivo que ya existe")
+    elif tool == "WebFetch":
+        found.append("Envía una petición a esa dirección")
+    return found
+
+
+def clip(text, limit):
+    text = str(text or "")
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def approval_view(tool, data):
+    """Lo que muestra el panel al pedir permiso: título legible, icono, para
+    qué lo quiere Claude, el detalle exacto y los avisos."""
+    title, detail = describe(tool, data)
+    view = {"title": title, "glyph": KINDS.get(tool, "mail" if "correo" in tool else
+                                            "music" if "multimedia" in tool else "tool"),
+            "risks": risks(tool, data)}
+    if tool == "Bash":
+        view["purpose"] = clip(data.get("description"), 300)
+        view["code"] = clip(data.get("command"), DETAIL_LIMIT)
+    elif tool == "Edit":
+        view["path"] = str(data.get("file_path", ""))
+        view["removes"] = clip(data.get("old_string"), PREVIEW_LIMIT)
+        view["adds"] = clip(data.get("new_string"), PREVIEW_LIMIT)
+    elif tool == "Write":
+        view["path"] = str(data.get("file_path", ""))
+        view["code"] = clip(data.get("content"), PREVIEW_LIMIT)
+    elif tool == "WebFetch":
+        view["code"] = clip(data.get("url"), DETAIL_LIMIT)
+        view["purpose"] = clip(data.get("prompt"), 300)
+    else:
+        view["detail"] = clip(detail, DETAIL_LIMIT)
+    return view
