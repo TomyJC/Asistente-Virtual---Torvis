@@ -18,6 +18,15 @@ from .policy import DEFAULT_APPS, TOOLS, describe
 from .storage import atomic_json
 
 MIN_VERSION = (2, 1, 295)
+
+# Cuándo empezar una conversación nueva. Reanudar una sesión reenvía todo su
+# historial en cada orden: con cientos de órdenes, el primer texto tarda el
+# doble y se gasta mucho más uso. Lo que importa a largo plazo ya está en la
+# memoria (memoria.md), que va en cada orden.
+SESSION_IDLE = 30 * 60        # segundos sin órdenes
+SESSION_SOFT = 40_000         # tokens de contexto: se renueva tras una pausa…
+SESSION_PAUSE = 2 * 60        # …de al menos esto, para no cortar una charla en curso
+SESSION_HARD = 120_000        # tokens de contexto: se renueva siempre
 # Derivado de policy.TOOLS: así la lista que recibe Claude y la que acepta el
 # hook no pueden desincronizarse.
 TOOL_ARGUMENT = ",".join(sorted(TOOLS))
@@ -122,6 +131,7 @@ class StreamReader:
         self.on_text = on_text
         self.partial = b""
         self.result = None
+        self.context = 0     # tokens de contexto de la última llamada al modelo
         self.raw = ""        # líneas que no son JSON, para el mensaje de error
         self.eof = False
 
@@ -160,6 +170,12 @@ class StreamReader:
             return
         if event.get("type") == "result":
             self.result = event
+        elif event.get("type") == "assistant":
+            usage = (event.get("message") or {}).get("usage") or {}
+            total = sum(usage.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
+                                                     "cache_creation_input_tokens", "output_tokens"))
+            if isinstance(total, int) and total:
+                self.context = total
         elif event.get("type") == "stream_event" and self.on_text:
             inner = event.get("event") or {}
             delta = inner.get("delta") or {}
@@ -236,20 +252,27 @@ class Agent:
     def reset(self):
         self.session_file.unlink(missing_ok=True)
 
-    def session(self):
+    def session(self, now=None):
+        """La sesión que se reanuda, o None para empezar una conversación nueva."""
         if not self.session_file.exists():
             return None
         try:
             value = json.loads(self.session_file.read_text())
             if value.get("workdir") != str(self.workdir):
                 return None
-            return str(uuid.UUID(value["session_id"]))
+            session = str(uuid.UUID(value["session_id"]))
+            idle = (time.time() if now is None else now) - float(value["updated"])
+            context = int(value.get("context") or 0)
         except (ValueError, KeyError, TypeError):
+            return None   # sin hora (formato antiguo) o dañado: conversación nueva
+        if idle > SESSION_IDLE or context > SESSION_HARD or (context > SESSION_SOFT and idle > SESSION_PAUSE):
             return None
+        return session
 
-    def remember(self, session):
+    def remember(self, session, context=0):
         session = str(uuid.UUID(session))
-        atomic_json(self.session_file, {"session_id": session, "workdir": str(self.workdir)})
+        atomic_json(self.session_file, {"session_id": session, "workdir": str(self.workdir),
+                                        "updated": time.time(), "context": context})
 
     def run(self, prompt, approve, progress=print, on_text=None):
         """Ejecuta una orden y devuelve la respuesta completa. on_text recibe
@@ -340,7 +363,7 @@ class Agent:
                 if envelope is None:
                     raise RuntimeError("Claude no devolvió un resultado: " + (reader.raw or error)[:1500])
                 if envelope.get("session_id"):
-                    self.remember(envelope["session_id"])
+                    self.remember(envelope["session_id"], reader.context)
                 if envelope.get("is_error"):
                     raise failure(str(envelope.get("result") or envelope.get("errors") or envelope)[:4000],
                                   self.manual)
