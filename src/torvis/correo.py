@@ -339,6 +339,46 @@ class GmailSource:
             self._save(keyring, creds)
         return creds
 
+    def account(self):
+        """La dirección de la cuenta conectada (una llamada a Google)."""
+        build = self._libraries()[5]
+        service = build("gmail", "v1", credentials=self.credentials(), cache_discovery=False)
+        return service.users().getProfile(userId="me").execute().get("emailAddress", "")
+
+    def status(self, wait=3.5):
+        """«connected», «expired», «disconnected» o «unknown» (sin red). Si
+        el token sigue vigente no hace falta la red; si caducó, se intenta
+        renovar con un límite de tiempo: el panel no puede esperar más."""
+        import threading
+        keyring, RefreshError, GoogleRequest, Credentials, _, _ = self._libraries()
+        try:
+            stored = keyring.get_password(self.KEYRING_SERVICE, self.KEYRING_USER)
+        except Exception:
+            return "unknown"
+        if not stored:
+            return "disconnected"
+        try:
+            creds = Credentials.from_authorized_user_info(json.loads(stored), self.SCOPES)
+        except (ValueError, KeyError):
+            return "expired"
+        if creds.valid:
+            return "connected"
+        outcome = []
+
+        def refresh():
+            try:
+                creds.refresh(GoogleRequest())
+                self._save(keyring, creds)
+                outcome.append("connected")
+            except RefreshError:
+                outcome.append("expired")   # en modo de prueba de Google, a los 7 días
+            except Exception:
+                outcome.append("unknown")
+        worker = threading.Thread(target=refresh, daemon=True)
+        worker.start()
+        worker.join(wait)
+        return outcome[0] if outcome else "unknown"
+
     def search(self, request, domains):
         """([{"headers", "snippet"}], marcador o None), del más reciente al
         más antiguo."""

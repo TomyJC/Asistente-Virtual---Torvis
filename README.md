@@ -381,7 +381,8 @@ Cada capa se desactiva en el panel, en Ajustes → Escucha.
 | `--toggle-pause` | Pausar o reanudar la escucha del Torvis en marcha. |
 | `--install-noctalia` | Instalar (o actualizar) el plugin de Noctalia y salir. |
 | `--history 20` · `--get-config` · `--set CLAVE VALOR` | Órdenes que usa el plugin; también sirven a mano. |
-| `--correo-login` · `--correo-logout` | Conectar la cuenta de correo con el navegador, o borrar la sesión del llavero. |
+| `--correo-login` · `--correo-logout` | Conectar la cuenta de correo con el navegador, o borrar la sesión del llavero. El panel lo hace con un botón, en Ajustes → Correo. |
+| `--correo-status` | Estado de la sesión del correo y la cuenta, en JSON (nunca el token). |
 | `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, el nombre de tu cuenta). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
 | `--text-approvals` | Responder las autorizaciones excepcionales con teclado. |

@@ -37,7 +37,7 @@ class Assistant:
 
     def __init__(self, agent, ears, name="usuario", *, verbose=False,
                  text_approvals=False, show_transcripts=False, out=echo, bus=None, history=None,
-                 conversation=0, quick=None, voiceprint=None):
+                 conversation=0, quick=None, voiceprint=None, notices=()):
         self.agent = agent
         self.ears = ears
         self.name = name
@@ -58,6 +58,7 @@ class Assistant:
         # Huella de voz: {"file": Path, "enabled": bool, "strictness": str}, o
         # None si no está instalado el extra.
         self.voiceprint = voiceprint
+        self.notices = list(notices)   # avisos que se dicen al arrancar (el correo caducó…)
 
     def say(self, text):
         self.out("Torvis: " + text)
@@ -366,6 +367,8 @@ class Assistant:
 
     def converse(self):
         self.say(f"Listo, {self.name}. Te escucho.")
+        for notice in self.notices:
+            self.say(notice)
         self.suggest_voiceprint()
         followup_until = 0
         called = False   # la ventana abierta viene de un «Torvis» a secas

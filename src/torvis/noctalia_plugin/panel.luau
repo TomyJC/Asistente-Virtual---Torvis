@@ -14,6 +14,7 @@ local history = noctalia.state.get("torvis.history") or {}
 local cfg = noctalia.state.get("torvis.config")
 local draft = {}
 local options = noctalia.state.get("torvis.options")
+local mail = noctalia.state.get("torvis.mail")
 local custom = {}
 local advanced = {}
 local inputRevision = 0 -- ui.input solo aplica `value` cuando se crea.
@@ -380,6 +381,50 @@ local function percentSlider(key, label)
   }))
 end
 
+-- Correo: estado de la sesión de Google, con qué cuenta, y conectar o
+-- desconectar. Conectar abre el navegador; al volver, «Actualizar».
+local MAIL_LOOKS = {
+  connected = { glyph = "circle-check", color = "primary", text = "mail.connected" },
+  expired = { glyph = "alert-triangle", color = "error", text = "mail.expired" },
+  disconnected = { glyph = "plug-connected-x", color = "on_surface_variant", text = "mail.disconnected" },
+  unknown = { glyph = "help-circle", color = "on_surface_variant", text = "mail.unknown" },
+}
+
+local function mailCard()
+  local children = { ui.label({ text = tr("settings.mail_connect"), fontWeight = "bold" }) }
+  if not mail then
+    table.insert(children, note(tr("settings.loading")))
+    return card({}, children)
+  end
+  if mail.error or mail.available == false then
+    table.insert(children, note(tr(mail.error and "notify.failed" or "mail.missing")))
+    return card({}, children)
+  end
+  local look = MAIL_LOOKS[mail.state] or MAIL_LOOKS.unknown
+  table.insert(children, ui.row({ gap = 8, align = "center" }, {
+    ui.glyph({ name = look.glyph, size = 18, color = look.color }),
+    ui.label({ text = tr(look.text), color = look.color, maxWidth = TEXT_WIDTH - 30 }),
+  }))
+  if mail.account then table.insert(children, note(tr("mail.account", { account = mail.account }))) end
+  if mail.state == "expired" then table.insert(children, note(tr("mail.expired_hint"))) end
+  if mail.login == "en curso" then table.insert(children, note(tr("mail.login_pending"))) end
+  if mail.error then table.insert(children, ui.label({ text = mail.error, color = "error", maxWidth = TEXT_WIDTH })) end
+  local buttons = {}
+  if mail.state ~= "connected" then
+    table.insert(buttons, ui.button({ text = tr(mail.state == "expired" and "mail.reconnect" or "mail.connect"),
+      glyph = "login", variant = "primary", flexGrow = 1,
+      onClick = function() request({ action = "mail_login" }) end }))
+  else
+    table.insert(buttons, ui.button({ text = tr("mail.disconnect"), glyph = "logout", variant = "outline", flexGrow = 1,
+      onClick = function() request({ action = "mail_logout" }) end }))
+  end
+  table.insert(buttons, ui.button({ glyph = "refresh", variant = "ghost", tooltip = tr("mail.refresh"),
+    onClick = function() request({ action = "mail_status" }) end }))
+  table.insert(children, ui.row({ gap = 8 }, buttons))
+  table.insert(children, note(tr("mail.privacy")))
+  return card({}, children)
+end
+
 -- Huella de voz: estado, botón para configurarla y cuánto se exige.
 local function voiceprintCard()
   local status = options and options.voiceprint or {}
@@ -535,8 +580,7 @@ local function settingsFields()
     return {
       note(tr("settings.mail_hint")), input("mail.domains", "settings.domains"),
       note(tr("settings.domains_hint")),
-      card({}, { ui.label({ text = tr("settings.mail_connect"), fontWeight = "bold" }),
-        note(tr("settings.mail_status")), note(tr("settings.mail_login")), note(tr("settings.mail_logout")) }),
+      mailCard(),
     }
   end
   return {
@@ -661,6 +705,10 @@ end)
 
 noctalia.state.watch("torvis.options", function(next)
   if type(next) == "table" then options = next; render() end
+end)
+
+noctalia.state.watch("torvis.mail", function(next)
+  if type(next) == "table" then mail = next; render() end
 end)
 
 noctalia.state.watch("torvis.result", function(result)

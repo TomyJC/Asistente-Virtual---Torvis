@@ -276,6 +276,23 @@ search.props.onChange("no existe")
 assert(text("history.no_results"))
 
 -- En la barra las autorizaciones siempre llevan texto, aunque se oculte.
+-- Correo: estado, cuenta y botones; el panel nunca ve el token.
+category(4)
+watchers["torvis.mail"]({ available = true, state = "connected", account = "ana@universidad.edu" })
+assert(text("mail.connected") and text("mail.account"))
+click("mail.disconnect")
+assert(last().action == "mail_logout")
+watchers["torvis.mail"]({ available = true, state = "expired", account = "ana@universidad.edu" })
+assert(text("mail.expired") and text("mail.expired_hint"))
+click("mail.reconnect")
+assert(last().action == "mail_login")
+watchers["torvis.mail"]({ available = true, state = "disconnected", login = "en curso" })
+assert(text("mail.login_pending") and text("mail.connect"))
+click("mail.refresh")
+assert(last().action == "mail_status")
+watchers["torvis.mail"]({ available = false, state = "disconnected" })
+assert(text("mail.missing"))
+
 -- Autorización con vista: título legible, orden exacta, avisos y cambio de archivo.
 send({ connected = true, state = "approval", approval = { id = "a3", tool = "Bash", summary = "resumen",
   view = { title = "Ejecutar comando", glyph = "terminal-2", purpose = "Actualizar el sistema",
