@@ -8,7 +8,8 @@ from functools import partial
 from .agent import AutoModeUnavailable
 from .events import NullBus
 from .narrator import Narrator
-from .policy import confirmation, describe, extract_command, reset_requested, stop_requested
+from .policy import (confirmation, describe, end_requested, extract_command, hallucinated,
+                     reset_requested, stop_requested)
 from .storage import atomic_json
 
 FOLLOWUP_SECONDS = 8      # ventana para continuar tras un «Torvis» a secas
@@ -24,7 +25,8 @@ class Assistant:
     """Une el agente con la entrada y salida elegidas (voz o teclado)."""
 
     def __init__(self, agent, ears, name="usuario", *, verbose=False,
-                 text_approvals=False, show_transcripts=False, out=echo, bus=None, history=None):
+                 text_approvals=False, show_transcripts=False, out=echo, bus=None, history=None,
+                 conversation=0):
         self.agent = agent
         self.ears = ears
         self.name = name
@@ -36,6 +38,9 @@ class Assistant:
         self.narrator = None   # solo mientras se ejecuta una orden con voz
         self.bus = bus or NullBus()   # estado para el frontend
         self.history = history
+        # Modo conversación: segundos que sigue escuchando sin «Torvis» tras
+        # cada respuesta. 0 lo desactiva. Solo tiene sentido con voz.
+        self.conversation = conversation if ears.is_voice else 0
 
     def say(self, text):
         self.out("Torvis: " + text)
@@ -111,12 +116,14 @@ class Assistant:
         """Devuelve la orden sin el «Torvis» inicial, o None si no hay nada que hacer."""
         remaining = max(0, followup_until - time.monotonic())
         if self.ears.is_voice:
-            self.out("Escuchando…")
+            self.out("Escuchando…" if not remaining else "Escuchando; no hace falta decir «Torvis»…")
         raw = self.ears.hear(timeout=remaining or None)
         if raw is None:
             return None
         if self.show_transcripts and self.ears.is_voice:
             self.out("Transcripción local: " + raw)
+        if self.ears.is_voice and hallucinated(raw):
+            return None   # ruido que Whisper convirtió en frase de subtítulos
         command = extract_command(raw)
         # Sin voz no hace falta decir «Torvis»; con voz, solo durante la ventana.
         if command is None and (not self.ears.is_voice or remaining):
@@ -210,6 +217,11 @@ class Assistant:
                         self.say("Te escucho.")
                         followup_until = time.monotonic() + FOLLOWUP_SECONDS
                     continue
+                if end_requested(command):
+                    # Cierra la conversación; Torvis sigue esperando su nombre.
+                    if self.ears.is_voice:
+                        self.say("De nada. Aquí estoy si me necesitas.")
+                    continue
                 if stop_requested(command):
                     self.say(f"Hasta luego, {self.name}.")
                     break
@@ -219,6 +231,8 @@ class Assistant:
                     continue
                 self.out("Tú: " + command)
                 self.execute(command)
+                if self.conversation:
+                    followup_until = time.monotonic() + self.conversation
         except (KeyboardInterrupt, EOFError):
             self.bus.set_state("stopped")
             self.ears.stop()

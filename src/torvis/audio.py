@@ -4,6 +4,7 @@ Qué motor pone la voz (Piper o Azure) lo decide tts.py; aquí solo se reproduce
 """
 import collections
 import io
+import queue
 import shutil
 import subprocess
 import threading
@@ -74,12 +75,12 @@ class Voice:
     SAMPLE_RATE = 16000
     BLOCK = 480               # 30 ms por bloque
     PRE_ROLL = 10             # bloques previos que se conservan al detectar voz
-    SILENCE_BLOCKS = 33       # silencio que cierra la frase (~1 s)
     MIN_VOICED_BLOCKS = 6     # por debajo de esto es ruido, no una frase
     SPOKEN_LIMIT = 1800       # la pantalla conserva el texto completo
+    BACKLOG = 340             # bloques (~10 s) que se guardan sin nadie escuchando
 
     def __init__(self, speaker, threshold=0.008, device=None, out=partial(print, flush=True),
-                 whisper_model="small", whisper_device="cuda"):
+                 whisper_model="small", whisper_device="cuda", silence=1.0):
         import numpy as np
         import sounddevice as sd
         from faster_whisper import WhisperModel
@@ -87,6 +88,14 @@ class Voice:
         self._np = np
         self._sd = sd
         self.threshold = threshold
+        # Silencio que cierra la frase, en bloques de 30 ms.
+        self.silence_blocks = max(1, round(silence / 0.03))
+        # El micrófono se abre una vez y sigue abierto: abrirlo y cerrarlo en
+        # cada frase reconfigura el audio y da un tirón (en juegos se nota).
+        # Lo que llega mientras nadie escucha se descarta al empezar a escuchar.
+        self._stream = None
+        self._blocks = queue.Queue()
+        self._overflow = False
         self.device = device
         self.out = out
         # En CPU, int8: float16 solo rinde en GPU.
@@ -120,6 +129,45 @@ class Voice:
             self._sd.play(samples.reshape(-1, wav.getnchannels()), wav.getframerate())
             self._sd.wait()
 
+    def _capture(self, indata, frames, time_info, status):
+        """Hilo de PortAudio: guarda el bloque y descarta el más viejo si sobra."""
+        if status.input_overflow:
+            self._overflow = True
+        self._blocks.put(indata[:, 0].copy())
+        while self._blocks.qsize() > self.BACKLOG:
+            try:
+                self._blocks.get_nowait()
+            except queue.Empty:
+                break
+
+    def _open(self):
+        if self._stream is not None and not self._stream.active:
+            self.close()   # micrófono desconectado o flujo caído: se vuelve a abrir
+        if self._stream is None:
+            stream = self._sd.InputStream(samplerate=self.SAMPLE_RATE, channels=1, dtype="float32",
+                                          blocksize=self.BLOCK, device=self.device,
+                                          callback=self._capture)
+            stream.start()
+            self._stream = stream
+
+    def close(self):
+        """Cierra el micrófono de verdad (pausa o salida)."""
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
+
+    def _flush(self):
+        """Descarta lo grabado mientras Torvis hablaba o trabajaba."""
+        while True:
+            try:
+                self._blocks.get_nowait()
+            except queue.Empty:
+                return
+
     def record(self, timeout=None, max_seconds=20, stop=None):
         """Devuelve el audio de una frase, o None si se agota la espera o si
         stop() pasa a ser cierto (una autorización respondida con un clic)."""
@@ -129,42 +177,53 @@ class Voice:
         active = False
         quiet = voiced = 0
         deadline = time.monotonic() + timeout if timeout is not None else None
-        # En pausa no se abre el micrófono: cerrado de verdad, no ignorado.
+        # En pausa el micrófono se cierra: cerrado de verdad, no ignorado.
+        if self.pause.is_paused():
+            self.close()
         if not self.pause.wait(deadline):
             return None
-        with self._sd.InputStream(samplerate=self.SAMPLE_RATE, channels=1, dtype="float32",
-                                  blocksize=self.BLOCK, device=self.device) as stream:
-            while True:
-                if self.pause.is_paused() or (stop and stop()):
-                    return None   # pausa o clic a mitad de frase: se descarta
-                if deadline and time.monotonic() >= deadline and not active:
-                    return None
-                chunk, overflow = stream.read(self.BLOCK)
-                if overflow:
-                    self.out("Aviso: se perdió un fragmento de audio.")
-                chunk = chunk[:, 0].copy()
-                loud = float(np.sqrt(np.mean(chunk * chunk))) >= self.threshold
-                if not active:
-                    pre.append(chunk)
-                    if loud:
-                        active = True
-                        frames = list(pre)
-                        voiced = 1
-                    continue
-                frames.append(chunk)
+        self._open()
+        self._flush()
+        self._overflow = False
+        while True:
+            if self.pause.is_paused():
+                self.close()
+                return None   # pausa a mitad de frase: se descarta
+            if stop and stop():
+                return None   # clic en el panel
+            if deadline and time.monotonic() >= deadline and not active:
+                return None
+            try:
+                chunk = self._blocks.get(timeout=0.1)
+            except queue.Empty:
+                if not self._stream.active:
+                    self._open()   # se cayó el flujo: se reabre y se sigue
+                continue
+            if self._overflow:
+                self._overflow = False
+                self.out("Aviso: se perdió un fragmento de audio.")
+            loud = float(np.sqrt(np.mean(chunk * chunk))) >= self.threshold
+            if not active:
+                pre.append(chunk)
                 if loud:
-                    voiced += 1
-                    quiet = 0
-                else:
-                    quiet += 1
-                if quiet >= self.SILENCE_BLOCKS or len(frames) * 0.03 >= max_seconds:
-                    if voiced < self.MIN_VOICED_BLOCKS:
-                        active = False
-                        pre.clear()
-                        frames = []
-                        quiet = voiced = 0
-                        continue
-                    return np.concatenate(frames)
+                    active = True
+                    frames = list(pre)
+                    voiced = 1
+                continue
+            frames.append(chunk)
+            if loud:
+                voiced += 1
+                quiet = 0
+            else:
+                quiet += 1
+            if quiet >= self.silence_blocks or len(frames) * 0.03 >= max_seconds:
+                if voiced < self.MIN_VOICED_BLOCKS:
+                    active = False
+                    pre.clear()
+                    frames = []
+                    quiet = voiced = 0
+                    continue
+                return np.concatenate(frames)
 
     def transcribe(self, audio):
         segments, _ = self.whisper.transcribe(

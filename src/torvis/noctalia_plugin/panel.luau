@@ -415,7 +415,9 @@ local function settingsFields()
         { value = "small", label = tr("whisper.balanced") },
         { value = "medium", label = tr("whisper.precise") },
       }), note(tr("settings.whisper_hint")),
+      input("audio.conversation", "settings.conversation"), note(tr("settings.conversation_hint")),
     }, {
+      input("audio.silence", "settings.silence"), note(tr("settings.silence_hint")),
       input("audio.threshold", "settings.threshold"), note(tr("settings.threshold_hint")),
       selectField("whisper.device", "settings.whisper", DEVICES, { tr("device.cuda"), tr("device.cpu") }),
     })
@@ -487,6 +489,19 @@ local function settingsTab()
         local seconds = tonumber(timeout)
         if threshold and threshold ~= "" and (not n or not (n > 0 and n < 1)) then
           saveResult = { ok = false, error = tr("settings.threshold_hint") }
+          render()
+          return
+        end
+        local silence = tonumber(draft["audio.silence"])
+        if draft["audio.silence"] and draft["audio.silence"] ~= "" and (not silence or silence < 0.3 or silence > 5) then
+          saveResult = { ok = false, error = tr("settings.silence_hint") }
+          render()
+          return
+        end
+        local talk = tonumber(draft["audio.conversation"])
+        if draft["audio.conversation"] and draft["audio.conversation"] ~= ""
+            and (not talk or talk < 0 or talk > 60 or talk % 1 ~= 0) then
+          saveResult = { ok = false, error = tr("settings.conversation_hint") }
           render()
           return
         end

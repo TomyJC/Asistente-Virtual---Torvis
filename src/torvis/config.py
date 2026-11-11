@@ -76,6 +76,8 @@ SETTINGS = [
     Setting("browser", "desktop.browser", str, None),
     Setting("apps", "desktop.apps", list, DEFAULT_APPS),
     Setting("threshold", "audio.threshold", float, 0.008),
+    Setting("silence", "audio.silence", float, 1.0),
+    Setting("conversation", "audio.conversation", int, 8),
     Setting("device", "audio.device", str, None),
     Setting("whisper_model", "whisper.model", str, "small"),
     Setting("whisper_device", "whisper.device", str, "cuda", choices=("cuda", "cpu")),
@@ -202,6 +204,11 @@ system = {system}
 [audio]
 # Sensibilidad del micrófono: menos es más sensible.
 # threshold = 0.008
+# Silencio, en segundos, que da por terminada una frase (0.3 a 5).
+# silence = 1.0
+# Segundos que Torvis sigue escuchando tras responder sin que digas «Torvis»
+# (0 lo desactiva, hasta 60). «Gracias, eso es todo» la cierra antes.
+# conversation = 8
 # device = "3"
 
 [whisper]

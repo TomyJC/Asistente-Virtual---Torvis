@@ -34,6 +34,25 @@ def stop_requested(text):
     return normalized(text) in {"apagate", "salir", "terminar", "hasta luego"}
 
 
+def end_requested(text):
+    """Cierra el modo conversación: Torvis vuelve a esperar su nombre."""
+    return normalized(text) in {"gracias", "muchas gracias", "eso es todo", "gracias eso es todo",
+                                "nada mas", "nada mas gracias", "eso seria todo", "listo gracias"}
+
+
+# Frases que Whisper suele inventar con ruido o silencio: vienen de los
+# subtítulos con que se entrenó. Nadie le da esas órdenes a Torvis.
+HALLUCINATIONS = {
+    "gracias por ver el video", "gracias por ver", "suscribete", "suscribete al canal",
+    "subtitulos realizados por la comunidad de amaraorg", "subtitulado por la comunidad de amaraorg",
+    "subtitulos por la comunidad de amaraorg", "musica", "aplausos", "risas", "",
+}
+
+
+def hallucinated(text):
+    return normalized(text) in HALLUCINATIONS
+
+
 def reset_requested(text):
     return normalized(text) in {"nueva conversacion", "reinicia la conversacion"}
 

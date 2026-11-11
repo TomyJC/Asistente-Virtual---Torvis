@@ -82,6 +82,9 @@ def parse_args(argv=None, environ=None):
     parser.add_argument("--version", action="version", version="Torvis " + __version__)
     parser.add_argument("--model")
     parser.add_argument("--threshold", type=float)
+    parser.add_argument("--silence", type=float, help="Silencio en segundos que cierra una frase")
+    parser.add_argument("--conversation", type=int,
+                        help="Segundos de escucha sin «Torvis» tras cada respuesta; 0 la desactiva")
     parser.add_argument("--device")
     parser.add_argument("--whisper-model", help="Modelo de Whisper: tiny, base, small, medium…")
     parser.add_argument("--whisper-device", choices=("cuda", "cpu"),
@@ -110,6 +113,8 @@ def parse_args(argv=None, environ=None):
     args = parser.parse_args(argv)
     if not 0 < args.threshold < 1 or args.timeout < MIN_TIMEOUT:
         parser.error(f"Umbral entre 0 y 1 y timeout de al menos {MIN_TIMEOUT} segundos.")
+    if not 0.3 <= args.silence <= 5 or not 0 <= args.conversation <= 60:
+        parser.error("Silencio entre 0.3 y 5 segundos y conversación entre 0 y 60 segundos.")
     args.config_warnings = warnings
     return args
 
@@ -367,7 +372,8 @@ def build_voice(args):
     if device is not None:
         device = int(device) if device.isdigit() else device
     return Voice(speaker, threshold=args.threshold, device=device,
-                 whisper_model=args.whisper_model, whisper_device=args.whisper_device)
+                 whisper_model=args.whisper_model, whisper_device=args.whisper_device,
+                 silence=args.silence)
 
 
 def run(argv=None):
@@ -412,7 +418,8 @@ def run(argv=None):
     try:
         Assistant(agent, ears, args.name, verbose=args.verbose,
                   text_approvals=args.text_approvals,
-                  show_transcripts=args.show_transcripts, bus=bus, history=history).converse()
+                  show_transcripts=args.show_transcripts, bus=bus, history=history,
+                  conversation=args.conversation).converse()
     finally:
         bus.stop()
 
