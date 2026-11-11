@@ -115,12 +115,21 @@ def _text(entry):
     return str(value) if value else ""
 
 
+def matches(query, title):
+    """¿El título contiene las palabras pedidas? Para cuando ya sonaba."""
+    from .policy import normalized
+    words = set(normalized(query).split())
+    return bool(words) and words <= set(normalized(title).split())
+
+
 class Media:
-    def __init__(self, bus=None, preferred=None, adapters=None, launch_wait=8.0, sleep=time.sleep):
+    def __init__(self, bus=None, preferred=None, adapters=None, launch_wait=8.0, search_wait=8.0,
+                 sleep=time.sleep):
         self.bus = bus or Bus()
         self.preferred = preferred      # clave del reproductor preferido, si se configuró
         self.adapters = ADAPTERS if adapters is None else adapters
         self.launch_wait = launch_wait
+        self.search_wait = search_wait
         self.sleep = sleep
 
     # Reproductores --------------------------------------------------------
@@ -250,12 +259,19 @@ class Media:
             raise MediaError(f"{self.adapters[wanted].name} no pudo ponerlo"
                              + (f": {detail[-1][:200]}" if detail else "."))
         # Esperar a que cambie la pista para decir lo que de verdad suena, y
-        # no la canción que había antes.
-        for _ in range(12):
+        # no la canción que había antes. Spotifast suele tardar unos 2 s, a
+        # veces más (la primera búsqueda tras un rato renueva su sesión).
+        changed = False
+        for _ in range(max(1, round(self.search_wait / 0.3))):
             self.sleep(0.3)
             if self.status_of(name) == "Playing" and self.track(name) != before:
+                changed = True
                 break
-        return self.describe(name)
+        result = self.describe(name)
+        if not changed and not matches(text, result.get("titulo", "")):
+            # Pedido, pero sin confirmar: no se anuncia la canción anterior.
+            result["sin_confirmar"] = True
+        return result
 
     def track(self, name):
         meta = self.bus.get(name, PLAYER, "Metadata") or {}

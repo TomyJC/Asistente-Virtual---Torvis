@@ -31,7 +31,8 @@ def normalized(text):
 
 
 def extract_command(text):
-    match = re.match(r"^\s*[¡¿]*(?:hola[\s,]+)?torvis\b[\s,:.!?¡¿—-]*(.*)$", text, re.I)
+    # Whisper no siempre escribe «Torvis»: «Torbis», «Thorvis», «Torviz»…
+    match = re.match(r"^\s*[¡¿]*(?:hola[\s,]+|oye[\s,]+)?th?or[bv]i[sz]\b[\s,:.!?¡¿—-]*(.*)$", text, re.I)
     return match.group(1).strip() if match else None
 
 

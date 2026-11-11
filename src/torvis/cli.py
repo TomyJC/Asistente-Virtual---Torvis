@@ -13,6 +13,8 @@ from .agent import Agent, check_version
 from .app import Assistant, echo
 from .audio import Console, Voice
 from .history import History
+from .multimedia import Media
+from .rapidas import Quick
 from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
 
 VOICE_MODEL = "es_ES-sharvard-medium.onnx"
@@ -419,7 +421,8 @@ def run(argv=None):
         Assistant(agent, ears, args.name, verbose=args.verbose,
                   text_approvals=args.text_approvals,
                   show_transcripts=args.show_transcripts, bus=bus, history=history,
-                  conversation=args.conversation).converse()
+                  conversation=args.conversation,
+                  quick=Quick(Media(preferred=args.media_player)) if args.quick else None).converse()
     finally:
         bus.stop()
 

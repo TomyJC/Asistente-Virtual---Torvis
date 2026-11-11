@@ -106,6 +106,8 @@
   "settings.silence_hint": "1 es el valor inicial. Súbelo si Torvis te corta cuando haces una pausa; bájalo para que responda antes. Entre 0.3 y 5.",
   "settings.conversation": "Modo conversación (segundos)",
   "settings.conversation_hint": "Tras cada respuesta, Torvis sigue escuchando este tiempo sin que digas «Torvis». «Gracias, eso es todo» lo cierra. 0 lo desactiva; hasta 60.",
+  "settings.quick": "Órdenes rápidas",
+  "settings.quick_hint": "«Pausa», «siguiente», «sube el volumen», «escritorio 3», «qué hora es» o «pon <canción>» se resuelven al instante, sin consultar a Claude. Lo demás sigue yendo a Claude.",
   "settings.whisper_model": "Calidad de transcripción",
   "settings.whisper_hint": "Un modelo mayor consume más memoria y puede tardar más. Se descarga al arrancar si aún no está en el equipo. La transcripción es local.",
   "settings.model": "Modelo del agente",

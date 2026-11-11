@@ -54,7 +54,8 @@ def build(preferred=None):
                     "usuario, como «pictures of you the cure» o «soda stereo». tipo: "
                     + ", ".join(multimedia.KINDS) + " (por defecto cancion; un artista, álbum o lista se "
                     "reproduce desde el principio). Si el usuario no dice qué, no la uses: usa "
-                    "controlar_musica con reproducir. Devuelve lo que suena.",
+                    "controlar_musica con reproducir. Devuelve lo que suena; con sin_confirmar, el "
+                    "reproductor aún no cambió de canción: dilo así, no anuncies la que suena.",
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
     def poner_musica(buscar: str, tipo: str = "cancion") -> str:
         return answer(media.play, buscar, tipo)

@@ -163,3 +163,22 @@ class PolicyAndWiringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HonestReplyTests(unittest.TestCase):
+    def test_an_unchanged_track_is_not_announced_as_the_new_one(self):
+        from torvis.rapidas import Quick
+        players = {SPOT: {"status": "Playing", "identity": "Spotifast", "title": "Luna", "track": "/a"}}
+        a = Adapter("Spotifast", "spotifast", search=multimedia._spotifast_search)
+        a.installed = lambda: True
+        m = media(players, adapters={"spotifast": a})
+        ok = type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        with patch("torvis.multimedia.run", lambda *a, **k: ok):
+            state = m.play("pictures of you")
+            reply = Quick(media=m).now_playing(state, started=True)
+        self.assertTrue(state["sin_confirmar"])
+        self.assertEqual(reply, "Se lo pedí a Spotifast, pero todavía no cambió la canción.")
+
+    def test_the_same_song_already_playing_is_fine(self):
+        self.assertTrue(multimedia.matches("pictures of you", "Pictures Of You - Remastered"))
+        self.assertFalse(multimedia.matches("pictures of you", "Luna - En Vivo"))

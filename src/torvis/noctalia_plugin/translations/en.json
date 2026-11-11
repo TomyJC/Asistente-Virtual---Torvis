@@ -106,6 +106,8 @@
   "settings.silence_hint": "The default is 1. Raise it if Torvis cuts you off when you pause; lower it for faster replies. Between 0.3 and 5.",
   "settings.conversation": "Conversation mode (seconds)",
   "settings.conversation_hint": "After each answer, Torvis keeps listening this long without hearing «Torvis». «Gracias, eso es todo» ends it. 0 turns it off; up to 60.",
+  "settings.quick": "Quick commands",
+  "settings.quick_hint": "«Pausa», «siguiente», «sube el volumen», «escritorio 3», «qué hora es» or «pon <canción>» run instantly, without asking Claude. Everything else still goes to Claude.",
   "settings.whisper_model": "Transcription quality",
   "settings.whisper_hint": "Larger models use more memory and may take longer. The model downloads at startup if it is not on your computer yet. Transcription runs locally.",
   "settings.model": "Agent model",

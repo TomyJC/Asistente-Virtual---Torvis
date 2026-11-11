@@ -181,3 +181,13 @@ class SettingsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WakeWordVariantsTests(unittest.TestCase):
+    def test_whisper_spellings_of_the_name(self):
+        from torvis.policy import extract_command
+        for text in ("Torvis, qué hora es", "Torbis, qué hora es", "Thorvis qué hora es", "Torviz: qué hora es",
+                     "Oye Torvis, qué hora es", "Hola, Torbis, qué hora es"):
+            self.assertEqual(extract_command(text), "qué hora es", text)
+        for text in ("Tortilla de patatas", "torre", "tórax"):
+            self.assertIsNone(extract_command(text), text)

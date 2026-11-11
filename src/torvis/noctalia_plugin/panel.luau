@@ -416,6 +416,13 @@ local function settingsFields()
         { value = "medium", label = tr("whisper.precise") },
       }), note(tr("settings.whisper_hint")),
       input("audio.conversation", "settings.conversation"), note(tr("settings.conversation_hint")),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.quick"), flexGrow = 1 }),
+        ui.toggle({ checked = value("quick.enabled") ~= false, onChange = function(checked)
+          change("quick.enabled", checked == true or checked == "true")
+        end }),
+      }),
+      note(tr("settings.quick_hint")),
     }, {
       input("audio.silence", "settings.silence"), note(tr("settings.silence_hint")),
       input("audio.threshold", "settings.threshold"), note(tr("settings.threshold_hint")),

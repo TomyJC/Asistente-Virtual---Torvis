@@ -26,7 +26,7 @@ class Assistant:
 
     def __init__(self, agent, ears, name="usuario", *, verbose=False,
                  text_approvals=False, show_transcripts=False, out=echo, bus=None, history=None,
-                 conversation=0):
+                 conversation=0, quick=None):
         self.agent = agent
         self.ears = ears
         self.name = name
@@ -41,6 +41,9 @@ class Assistant:
         # Modo conversación: segundos que sigue escuchando sin «Torvis» tras
         # cada respuesta. 0 lo desactiva. Solo tiene sentido con voz.
         self.conversation = conversation if ears.is_voice else 0
+        # Órdenes rápidas (rapidas.Quick): se resuelven sin consultar a Claude.
+        self.quick = quick
+        self.woke = False   # si la última frase empezó por «Torvis»
 
     def say(self, text):
         self.out("Torvis: " + text)
@@ -125,12 +128,32 @@ class Assistant:
         if self.ears.is_voice and hallucinated(raw):
             return None   # ruido que Whisper convirtió en frase de subtítulos
         command = extract_command(raw)
+        self.woke = command is not None or not self.ears.is_voice
         # Sin voz no hace falta decir «Torvis»; con voz, solo durante la ventana.
         if command is None and (not self.ears.is_voice or remaining):
             command = raw
         if command is None or not raw:
             return None
         return command
+
+    def try_quick(self, command):
+        """True si era una orden rápida y ya se respondió."""
+        if not self.quick:
+            return False
+        start = time.perf_counter()
+        try:
+            reply = self.quick.handle(command)
+        except Exception as exc:   # una orden rápida rota no deja a Torvis sin responder
+            self.out(f"Aviso: la orden rápida falló ({type(exc).__name__}); se la paso a Claude.")
+            return False
+        if reply is None:
+            return False
+        if self.verbose:
+            self.out(f"Orden rápida: {time.perf_counter() - start:.2f} s")
+        self.remember(command, reply)
+        self.bus.set_state("speaking")
+        self.say(reply)
+        return True
 
     def execute(self, command):
         """Ejecuta una orden. Con voz, cada frase suena en cuanto Claude la
@@ -204,11 +227,13 @@ class Assistant:
     def converse(self):
         self.say(f"Listo, {self.name}. Te escucho.")
         followup_until = 0
+        called = False   # la ventana abierta viene de un «Torvis» a secas
         try:
             while True:
                 self.bus.set_state("listening")
+                previous_window, was_called = followup_until, called
                 command = self.heard(followup_until)
-                followup_until = 0
+                followup_until, called = 0, False
                 if command is None:
                     continue
                 if not command:
@@ -216,6 +241,7 @@ class Assistant:
                     if self.ears.is_voice:
                         self.say("Te escucho.")
                         followup_until = time.monotonic() + FOLLOWUP_SECONDS
+                        called = True
                     continue
                 if end_requested(command):
                     # Cierra la conversación; Torvis sigue esperando su nombre.
@@ -229,8 +255,16 @@ class Assistant:
                     self.agent.reset()
                     self.say("Empezamos una conversación nueva.")
                     continue
+                if self.quick and not (self.woke or was_called) and self.quick.recognizes(command):
+                    # Las órdenes rápidas son acciones: piden «Torvis» también
+                    # en modo conversación. Una frase suelta de la tele no
+                    # cambia la canción. La conversación sigue abierta.
+                    self.out(f"Oí «{command}» sin «Torvis»: no lo ejecuto.")
+                    followup_until = previous_window
+                    continue
                 self.out("Tú: " + command)
-                self.execute(command)
+                if not self.try_quick(command):
+                    self.execute(command)
                 if self.conversation:
                     followup_until = time.monotonic() + self.conversation
         except (KeyboardInterrupt, EOFError):

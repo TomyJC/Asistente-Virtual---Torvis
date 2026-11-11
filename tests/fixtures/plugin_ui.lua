@@ -119,7 +119,8 @@ for i = 0, 5 do
   collect(tree)
 end
 for key in pairs(cfg) do
-  if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled" then
+  if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled"
+      and key ~= "quick.enabled" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end

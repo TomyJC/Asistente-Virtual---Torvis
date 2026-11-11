@@ -95,6 +95,7 @@ SETTINGS = [
             pattern=r"[+-]?\d{1,2}%", example="-5%"),
     Setting("history", "history.enabled", bool, True),
     Setting("mail_domains", "mail.domains", list, []),
+    Setting("quick", "quick.enabled", bool, True),
     Setting("media_player", "media.player", str, None, pattern=r"[A-Za-z0-9_-]+", example="spotifast"),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
@@ -248,6 +249,11 @@ system = {system}
 # Reproductor que se prefiere al poner música o si no hay ninguno abierto.
 # Sin indicarlo, se usa el que esté sonando o el primero que sepa buscar.
 # player = "spotifast"
+
+[quick]
+# Órdenes rápidas sin consultar a Claude: «pausa», «siguiente», «sube el
+# volumen», «escritorio 3», «qué hora es», «pon <canción>»…
+# enabled = true
 """
 
 
