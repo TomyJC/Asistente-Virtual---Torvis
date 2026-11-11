@@ -111,6 +111,18 @@ assert(text("state.paused"))
 click("action.resume")
 assert(last().action == "pause")
 
+-- Espera pasiva y conversación usan los mismos estados y las mismas caras.
+send({ connected = true, state = "listening", conversation = false })
+assert(text("state.listening"))
+send({ connected = true, state = "listening", conversation = true })
+assert(text("state.hearing") and text("home.hint.conversation"))
+send({ connected = true, state = "thinking", conversation = true })
+assert(text("state.thinking") and not text("state.hearing"))
+send({ connected = true, state = "speaking", conversation = true })
+assert(text("state.speaking"))
+send({ connected = true, state = "listening", conversation = true, paused = true })
+assert(text("state.paused") and not text("state.hearing"))
+
 -- Cada preferencia pública aparece en alguna categoría; ningún secreto.
 local inputs = {}
 for i = 0, 5 do

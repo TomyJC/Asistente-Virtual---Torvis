@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Corregido
+
+- **Estados del asistente**: cuatro estados normales (En espera, Escuchando,
+  Pensando y Hablando). La transcripción y el reconocimiento ya no se presentan
+  como reposo. La reproducción real, incluida la voz en streaming, determina
+  «Hablando»; sintetizar texto o fallar sin audio no lo activa. La ventana de
+  conversación se publica como contexto de Escuchando, se conserva al reconectar
+  y desaparece al vencer. Las autorizaciones conservan prioridad durante la voz.
+
 ### Añadido
 
 - **Rediseño del panel**: Inicio con robot completo original, animación por estado,

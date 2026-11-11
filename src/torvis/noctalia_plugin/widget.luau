@@ -55,6 +55,7 @@ local function current()
   if snap.paused and (snap.state == "listening" or snap.state == "starting") then
     return LOOKS.paused
   end
+  if snap.state == "listening" and snap.conversation then return LOOKS.hearing end
   return LOOKS[snap.state] or LOOKS.listening
 end
 
@@ -97,6 +98,9 @@ local function render()
   end
   barWidget.render(container({ gap = 6, align = "center" }, children))
   local rows = { { noctalia.tr("tooltip.state"), noctalia.tr(look.text) } }
+  if snap.conversation and look == LOOKS.hearing then
+    table.insert(rows, { noctalia.tr("tooltip.state"), noctalia.tr("state.conversation_hint") })
+  end
   if snap.approval then
     table.insert(rows, { noctalia.tr("tooltip.approval"), snap.approval.summary or "" })
   elseif snap.heard and snap.heard ~= "" then

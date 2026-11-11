@@ -113,6 +113,9 @@ class NullBus:
     def set_state(self, state):
         pass
 
+    def set_conversation(self, active):
+        pass
+
     def heard(self, text):
         pass
 
@@ -164,6 +167,7 @@ class EventBus(NullBus):
         self.enroll_mode = "new"
         self.reset_requested = threading.Event()
         self.last_error = None
+        self.conversation = False
         self.server = None
         self.running = False
         self.thread = None
@@ -206,7 +210,8 @@ class EventBus(NullBus):
         return {"event": "snapshot", "state": self.state, "paused": self.paused,
                 "heard": self.last_heard, "answer": " ".join(self.answer),
                 "approval": self.approval.public() if self.approval else None,
-                "error": self.last_error, "reset_pending": self.reset_pending()}
+                "error": self.last_error, "reset_pending": self.reset_pending(),
+                "conversation": self.conversation}
 
     def publish(self, event):
         line = (json.dumps(event, ensure_ascii=False) + "\n").encode()
@@ -224,6 +229,12 @@ class EventBus(NullBus):
         if state != self.state:
             self.state = state
             self.publish({"event": "state", "state": state})
+
+    def set_conversation(self, active):
+        active = bool(active)
+        if self.conversation != active:
+            self.conversation = active
+            self.publish({"event": "conversation", "active": active})
 
     def heard(self, text):
         self.last_heard = text

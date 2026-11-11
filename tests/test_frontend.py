@@ -30,7 +30,9 @@ class RecordingBus(NullBus):
         self.finished = []
 
     def set_state(self, state):
-        self.events.append(("state", state))
+        if state != getattr(self, "state", None):
+            self.state = state
+            self.events.append(("state", state))
 
     def heard(self, text):
         self.events.append(("heard", text))
@@ -108,7 +110,10 @@ class ConversationEventsTests(unittest.TestCase):
             self.assertIn(("heard", "qué hora es"), bus.events)
             self.assertIn(("say", "Son las cinco."), bus.events)
             states = [value for kind, value in bus.events if kind == "state"]
-            self.assertEqual(states[:4], ["listening", "thinking", "speaking", "listening"])
+            # El saludo también habla; la respuesta pasa a voz cuando empieza
+            # la reproducción y vuelve a pensar mientras termina la tarea.
+            self.assertEqual(states, ["thinking", "speaking", "thinking", "listening",
+                                      "thinking", "speaking", "thinking", "listening", "stopped"])
             self.assertEqual(states[-1], "stopped")
             entry = history.recent()[0]
             self.assertEqual((entry["you"], entry["torvis"], entry["ok"]),

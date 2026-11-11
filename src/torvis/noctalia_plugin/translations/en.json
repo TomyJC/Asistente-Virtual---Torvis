@@ -59,7 +59,7 @@
   "home.body": "Talk to Torvis to navigate your desktop, listen to music or find what you need.",
   "home.hint.offline": "Start the assistant to begin. You can edit preferences while it is off.",
   "home.hint.paused": "Listening is paused and the microphone is closed.",
-  "home.hint.ready": "Say “Torvis” to begin.",
+  "home.hint.ready": "Microphone active. Say “Torvis” to begin.",
   "home.mail_configured": "Domains configured",
   "home.mail_setup": "Choose what it can read",
   "home.try": "Try saying…",
@@ -193,7 +193,7 @@
   "home.example.music": "“Torvis, pause the music.”",
   "home.example.mail": "“Torvis, summarize today’s emails.”",
   "home.hint.hearing": "I can hear you. Continue your request.",
-  "home.hint.thinking": "I’m working on your request.",
+  "home.hint.thinking": "I’m processing your request.",
   "home.hint.speaking": "The response also appears in Conversation.",
   "home.hint.error": "Something went wrong. Check the message below.",
   "home.hint.starting": "Preparing voice and listening.",
@@ -210,5 +210,7 @@
   "chat.reset_done": "New conversation ready. Your memory and history are preserved.",
   "chat.new_hint": "Reset context while Torvis is standing by with listening enabled. Memory and history are preserved.",
   "chat.future": "Type to Torvis · coming later",
-  "history.failed": "Could not refresh history. Try Refresh again."
+  "history.failed": "Could not refresh history. Try Refresh again.",
+  "home.hint.conversation": "You can continue without saying “Torvis”.",
+  "state.conversation_hint": "Conversation active"
 }

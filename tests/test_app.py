@@ -18,15 +18,22 @@ class FakeEars:
         self.spoken = []
         self.timeouts = []
         self.stopped = False
+        self.on_playback = None
 
     def say(self, text):
-        self.spoken.append(text)
+        self.play(text)
 
     def render(self, text):
         return text
 
     def play(self, audio):
-        self.spoken.append(audio)
+        if self.on_playback:
+            self.on_playback(True)
+        try:
+            self.spoken.append(audio)
+        finally:
+            if self.on_playback:
+                self.on_playback(False)
 
     def hear(self, timeout=None, max_seconds=20, stop=None):
         self.timeouts.append(timeout)

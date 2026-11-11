@@ -161,7 +161,7 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
   pidiendo autorización, apagado). Clic: abre el panel. Clic derecho: pausa.
 - **Inicio**: el robot original completo y animado, estado real y última respuesta,
   pausa/reanudación y controles para iniciar, reiniciar y detener el servicio.
-  Distingue reposo, captura de voz, procesamiento, habla, pausa, error y autorización.
+  Distingue espera, escucha, procesamiento, habla, pausa, error y autorización.
   La composición azul oscuro con acentos turquesa tiene una variante clara; los
   controles conservan el tema nativo de Noctalia.
 - **Conversación**: petición y respuesta progresiva, historial por fecha y búsqueda
@@ -179,6 +179,16 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
   inicio/pausa/reanudación y vuelta al panel completo. Crece cuando hay una
   autorización para mantener disponibles ambas respuestas. El borrador del panel
   completo se conserva mientras no se recargue el plugin.
+
+Los estados normales se reducen a cuatro: **En espera** (micrófono activo esperando
+«Torvis»), **Escuchando** (captando voz o esperando una continuación), **Pensando**
+(reconocimiento, transcripción y resolución) y **Hablando** (reproducción efectiva,
+también en streaming). La ventana tras «Torvis» o una respuesta muestra
+«Escuchando» con la indicación de que puedes continuar sin repetir el nombre;
+cuando vence vuelve a «En espera». La transcripción no vuelve a espera ni una
+síntesis fallida se muestra como habla. Pausa, desconexión, error y autorización
+siguen teniendo su indicación propia; una autorización permanece visible aunque
+Torvis pronuncie la pregunta.
 
 El campo para escribir órdenes permanece deshabilitado y marcado «próximamente».
 No se añaden medidores de micrófono ficticios, diagnósticos de GPU, portapapeles,

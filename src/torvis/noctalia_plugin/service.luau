@@ -146,13 +146,16 @@ local function onLine(line)
     snap.approval = event.approval
     snap.error = event.error
     snap.reset_pending = event.reset_pending == true
+    snap.conversation = event.conversation == true
     refreshHistory()
   elseif kind == "state" then
-    local finished = snap.state == "speaking" and event.state == "listening"
+    local finished = (snap.state == "speaking" or snap.state == "thinking") and event.state == "listening"
     snap.state = event.state
     if finished then
       refreshHistory() -- una orden terminó: ya está en el historial
     end
+  elseif kind == "conversation" then
+    snap.conversation = event.active == true
   elseif kind == "paused" then
     snap.paused = event.paused == true
   elseif kind == "heard" then
@@ -183,6 +186,7 @@ local function onLine(line)
   elseif kind == "disconnected" or kind == "unavailable" then
     streaming = false
     snap.connected = false
+    snap.conversation = false
     snap.state = "offline"
     snap.approval = nil
     snap.reset_pending = false

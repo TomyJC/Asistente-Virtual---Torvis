@@ -20,7 +20,10 @@ El frontend de [Torvis](../../../README.md) para Noctalia 5, API 42 o posterior
 La identidad del panel usa azul oscuro y turquesa, con variante clara. Los campos
 siguen el tema nativo del escritorio. Las imágenes originales no se modifican.
 Los fotogramas avanzan mientras el panel está abierto; la barra mantiene su
-animación independiente.
+animación independiente. Los cuatro estados normales son En espera, Escuchando,
+Pensando y Hablando. La conversación activa es una indicación de Escuchando,
+no otro estado. El audio publica el inicio de procesamiento y de reproducción,
+y la interfaz consume además `conversation` en los eventos y el snapshot.
 
 El chat escrito aparece deshabilitado como función futura. Siguen pendientes el
 medidor de micrófono, diagnóstico completo de GPU, copiar respuestas, detalle exacto

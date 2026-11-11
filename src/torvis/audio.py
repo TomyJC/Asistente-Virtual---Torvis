@@ -111,6 +111,8 @@ class Voice:
         # Aviso al empezar y al terminar de captar una frase (True / False): la
         # barra muestra que Torvis te está oyendo mientras hablas.
         self.on_phrase = None
+        self.on_processing = None
+        self.on_playback = None
         # Detector de voz humana: sin él, cualquier sonido fuerte abre una frase.
         self.vad = None
         if vad:
@@ -152,7 +154,19 @@ class Voice:
                 raise RuntimeError(f"Formato de audio de {self.speaker.name} inesperado.")
             samples = self._np.frombuffer(wav.readframes(wav.getnframes()), dtype=self._np.int16)
             self._sd.play(samples.reshape(-1, wav.getnchannels()), wav.getframerate())
-            self._sd.wait()
+            self._playback(True)
+            try:
+                self._sd.wait()
+            finally:
+                self._playback(False)
+
+    def _playback(self, active):
+        callback = getattr(self, "on_playback", None)
+        if callback:
+            try:
+                callback(active)
+            except Exception:
+                pass  # el frontend nunca impide reproducir o liberar el audio
 
     def _capture(self, indata, frames, time_info, status):
         """Hilo de PortAudio: guarda el bloque y descarta el más viejo si sobra."""
@@ -259,7 +273,16 @@ class Voice:
                             self.ducker.restore()   # era ruido: la música vuelve
                         self._phrase(False)
                         continue
-                    return np.concatenate(frames)
+                    audio = np.concatenate(frames)
+                    # La fase de cálculo empieza antes de anunciar el fin de
+                    # captura, para que la UI no vuelva a espera entre ambas.
+                    callback = getattr(self, "on_processing", None)
+                    if callback:
+                        try:
+                            callback()
+                        except Exception:
+                            pass
+                    return audio
         finally:
             if self.ducker:
                 self.ducker.restore()   # la música vuelve siempre, pase lo que pase

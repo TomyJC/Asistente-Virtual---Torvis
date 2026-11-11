@@ -1,6 +1,7 @@
 """Bucle de conversación: escucha, delega en el agente y responde."""
 import json
 import os
+import threading
 import time
 import traceback
 from functools import partial
@@ -47,6 +48,14 @@ class Assistant:
         self.out = out
         self.narrator = None   # solo mientras se ejecuta una orden con voz
         self.bus = bus or NullBus()   # estado para el frontend
+        # La tarea principal y la reproducción en streaming avanzan en hilos
+        # distintos. La reproducción real tiene prioridad sobre «Pensando».
+        self.phase = "starting"
+        self.playing = False
+        self.state_lock = threading.RLock()
+        if ears.is_voice:
+            ears.on_processing = self.processing_voice
+            ears.on_playback = self.playback_changed
         self.history = history
         # Modo conversación: segundos que sigue escuchando sin «Torvis» tras
         # cada respuesta. 0 lo desactiva. Solo tiene sentido con voz.
@@ -58,14 +67,37 @@ class Assistant:
         # None si no está instalado el extra.
         self.voiceprint = voiceprint
         self.notices = list(notices)   # avisos que se dicen al arrancar (el correo caducó…)
-        # «Te oigo» en la barra mientras captas una frase; al acabar, el estado de antes.
+        # Captura y procesamiento comparten la misma secuencia, sin volver a espera
+        # mientras se reconoce la voz o se transcribe una frase válida.
         if hasattr(ears, "on_phrase"):
             ears.on_phrase = self.phrase_heard
         self.before_hearing = None
 
+    def set_state(self, phase):
+        with self.state_lock:
+            self.phase = phase
+            self.publish_state()
+
+    def publish_state(self):
+        # Una autorización nunca desaparece mientras se pronuncia la pregunta.
+        protected = self.phase in {"approval", "enrolling", "stopped"}
+        state = "speaking" if self.playing and not protected else self.phase
+        self.bus.set_state(state)
+
+    def playback_changed(self, active):
+        with self.state_lock:
+            self.playing = active
+            self.publish_state()
+
+    def processing_voice(self):
+        if self.phase not in {"approval", "enrolling"}:
+            self.set_state("thinking")
+
     def say(self, text):
         self.out("Torvis: " + text)
         self.bus.say(text)
+        if self.ears.is_voice and self.phase not in {"approval", "enrolling"}:
+            self.set_state("thinking")
         self.ears.say(text)
 
     def summary(self, tool, data):
@@ -103,7 +135,7 @@ class Assistant:
         # primera gana. hear() deja de escuchar en cuanto llega el clic.
         request = self.bus.request_approval(tool, summary)
         clicked = request.done.is_set if request else None
-        self.bus.set_state("approval")
+        self.set_state("approval")
         decision = False
         try:
             self.say("Necesito tu autorización para: " + summary + ". ¿Lo hago?")
@@ -135,7 +167,7 @@ class Assistant:
             return decision
         finally:
             self.bus.finish_approval(request, decision)
-            self.bus.set_state("thinking")
+            self.set_state("thinking")
 
     def heard(self, followup_until):
         """Devuelve la orden sin el «Torvis» inicial, o None si no hay nada que hacer."""
@@ -144,11 +176,14 @@ class Assistant:
             self.out("Escuchando…" if not remaining else "Escuchando; no hace falta decir «Torvis»…")
         # Con una ventana abierta Torvis espera tu orden: ahí sí baja la música.
         self.ears.duck_now = bool(remaining)
+        self.bus.set_conversation(bool(remaining))
+        self.set_state("listening")
         try:
             raw = self.ears.hear(timeout=remaining or None,
                                  stop=lambda: self.bus.enroll_pending() or self.bus.reset_pending())
         finally:
             self.ears.duck_now = False
+            self.bus.set_conversation(False)
         if raw is None:
             return None
         if self.show_transcripts and self.ears.is_voice:
@@ -219,7 +254,7 @@ class Assistant:
             add = False   # sin huella previa, «añadir» es configurarla desde cero
         phrases = huella.PHRASES[:3] if add else huella.PHRASES
         total = len(phrases)
-        self.bus.set_state("enrolling")
+        self.set_state("enrolling")
         self.bus.enroll_progress({"step": 0, "total": total})
         previous, self.ears.owner = self.ears.owner, None   # mientras se graba, se oye a cualquiera
         self.ears.duck_now = True   # cada frase de la configuración es para Torvis
@@ -279,14 +314,17 @@ class Assistant:
         finally:
             self.ears.owner = previous
             self.ears.duck_now = False
-            self.bus.set_state("listening")
+            self.set_state("listening")
 
     def phrase_heard(self, started):
+        if self.phase in {"approval", "enrolling"}:
+            return
         if started:
-            self.before_hearing = getattr(self.bus, "state", None) or "listening"
-            self.bus.set_state("hearing")
+            self.before_hearing = self.phase
+            self.set_state("hearing")
         elif self.before_hearing:
-            self.bus.set_state(self.before_hearing)
+            if self.phase == "hearing":
+                self.set_state(self.before_hearing)
             self.before_hearing = None
 
     def try_quick(self, command):
@@ -304,7 +342,6 @@ class Assistant:
         if self.verbose:
             self.out(f"Orden rápida: {time.perf_counter() - start:.2f} s")
         self.remember(command, reply)
-        self.bus.set_state("speaking")
         self.say(reply)
         return True
 
@@ -315,7 +352,7 @@ class Assistant:
         escucha sí lo cierra, porque llega a converse()."""
         start = time.perf_counter()
         self.bus.heard(command)
-        self.bus.set_state("thinking")
+        self.set_state("thinking")
         narrator = Narrator(self.ears, self.out, on_sentence=self.bus.say) if self.ears.is_voice else None
         self.narrator = narrator
         try:
@@ -339,7 +376,6 @@ class Assistant:
         finally:
             self.narrator = None
         self.remember(command, answer)
-        self.bus.set_state("speaking")
         if self.verbose:
             self.out(f"Tiempo del agente: {time.perf_counter() - start:.2f} s")
         try:
@@ -398,7 +434,6 @@ class Assistant:
                 if mode:
                     self.enroll(add=mode == "add")
                 self.offer_position()
-                self.bus.set_state("listening")
                 previous_window, was_called = followup_until, called
                 command = self.heard(followup_until)
                 followup_until, called = 0, False
@@ -445,6 +480,6 @@ class Assistant:
                 if self.conversation:
                     followup_until = time.monotonic() + self.conversation
         except (KeyboardInterrupt, EOFError):
-            self.bus.set_state("stopped")
+            self.set_state("stopped")
             self.ears.stop()
             self.out("\nTorvis detenido. Las acciones ya ejecutadas no se deshacen.")

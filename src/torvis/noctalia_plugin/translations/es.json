@@ -3,7 +3,7 @@
   "settings.show_label.description": "Muestra el texto del estado junto al icono.",
   "state.offline": "Apagado",
   "state.starting": "Arrancando",
-  "state.listening": "En reposo",
+  "state.listening": "En espera",
   "state.paused": "En pausa",
   "state.thinking": "Pensando",
   "state.speaking": "Hablando",
@@ -59,7 +59,7 @@
   "home.body": "Habla con Torvis para moverte por tu escritorio, escuchar música o encontrar lo que necesitas.",
   "home.hint.offline": "Arranca el asistente para comenzar. Puedes ajustar tus preferencias mientras está apagado.",
   "home.hint.paused": "La escucha está en pausa y el micrófono, cerrado.",
-  "home.hint.ready": "Di «Torvis» para empezar.",
+  "home.hint.ready": "Micrófono activo. Di «Torvis» para empezar.",
   "home.mail_configured": "Dominios configurados",
   "home.mail_setup": "Configura qué puede leer",
   "home.try": "Prueba a decir…",
@@ -193,7 +193,7 @@
   "home.example.music": "«Torvis, pausa la música.»",
   "home.example.mail": "«Torvis, resume mis correos de hoy.»",
   "home.hint.hearing": "Te estoy oyendo. Continúa con tu petición.",
-  "home.hint.thinking": "Estoy trabajando en tu petición.",
+  "home.hint.thinking": "Estoy procesando tu petición.",
   "home.hint.speaking": "La respuesta aparece también en Conversación.",
   "home.hint.error": "Algo falló. Revisa el mensaje que aparece abajo.",
   "home.hint.starting": "Preparando la voz y la escucha.",
@@ -210,5 +210,7 @@
   "chat.reset_done": "Conversación nueva lista. Tu memoria y el historial se conservan.",
   "chat.new_hint": "Reinicia el contexto cuando Torvis está en reposo y la escucha está activa. Conserva la memoria y el historial.",
   "chat.future": "Escribir a Torvis · próximamente",
-  "history.failed": "No se pudo actualizar el historial. Vuelve a intentarlo con Actualizar."
+  "history.failed": "No se pudo actualizar el historial. Vuelve a intentarlo con Actualizar.",
+  "home.hint.conversation": "Puedes continuar sin decir «Torvis».",
+  "state.conversation_hint": "Conversación activa"
 }

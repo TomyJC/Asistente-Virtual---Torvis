@@ -35,6 +35,7 @@ local function current()
   if snap.paused and (snap.state == "listening" or snap.state == "starting") then
     return LOOKS.paused
   end
+  if snap.state == "listening" and snap.conversation then return LOOKS.hearing end
   return LOOKS[snap.state] or LOOKS.listening
 end
 
@@ -74,6 +75,9 @@ render = function()
       ui.column({ gap = 4, flexGrow = 1 }, {
         ui.label({ text = tr("app.name"), fontSize = 18, fontWeight = "bold" }),
         ui.label({ text = tr(look.text), color = look.color, fontSize = 12 }),
+        look == LOOKS.hearing and snap.conversation and
+          ui.label({ text = tr("state.conversation_hint"), fontSize = 10, color = "on_surface_variant" }) or
+          ui.label({ text = "", fontSize = 10 }),
       }),
       ui.button({ glyph = (not snap.connected or snap.paused) and "player-play" or "player-pause",
         variant = "outline", enabled = not busy,

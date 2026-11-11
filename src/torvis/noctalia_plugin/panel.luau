@@ -68,6 +68,7 @@ local function current()
   if snap.paused and (snap.state == "listening" or snap.state == "starting") then
     return LOOKS.paused
   end
+  if snap.state == "listening" and snap.conversation then return LOOKS.hearing end
   return LOOKS[snap.state] or LOOKS.listening
 end
 
@@ -267,7 +268,7 @@ local function homeTab()
       ui.column({ width = 190, gap = 12, align = "center" }, {
         avatar(look, 168, true),
         ui.label({ text = tr(look.text), fontSize = 18, fontWeight = "bold", color = look.color }),
-        ui.label({ text = tr(hints[look.anim]), fontSize = 12, maxWidth = 184, textAlign = "center", color = "on_surface_variant" }),
+        ui.label({ text = tr(look == LOOKS.hearing and snap.conversation and "home.hint.conversation" or hints[look.anim]), fontSize = 12, maxWidth = 184, textAlign = "center", color = "on_surface_variant" }),
         not snap.connected and ui.button({ text = tr("action.start"), glyph = "player-play", variant = "primary",
           enabled = not serviceBusy, onClick = function() serviceAction("start") end }) or pauseButton(false),
         ui.button({ text = tr("home.privacy"), variant = "ghost", controlSize = "sm",

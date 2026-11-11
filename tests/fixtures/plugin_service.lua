@@ -151,3 +151,17 @@ assert(#jobs == beforeResetIpc)
 handle({ action = "history" })
 jobs[#jobs].callback({ exitCode = 1, stderr = "fallo" })
 assert(state["torvis.history_error"])
+
+-- El modo conversación llega del núcleo, también al reconectar.
+incoming.window = { event = "conversation", active = true }
+streamed("window")
+assert(state["torvis.snap"].conversation)
+incoming.window.active = false
+streamed("window")
+assert(not state["torvis.snap"].conversation)
+incoming.snapshot.conversation = true
+streamed("snapshot")
+assert(state["torvis.snap"].conversation)
+incoming.offline = { event = "disconnected" }
+streamed("offline")
+assert(not state["torvis.snap"].conversation)
