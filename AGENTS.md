@@ -44,7 +44,9 @@ errores. Cada cambio de comportamiento lleva su prueba.
 
 ## Git
 
-- Trabaja en una rama por tarea (`ui/fase-1`…), nunca directamente en `main`.
+- El proyecto tiene un solo desarrollador: se trabaja en `main`, con commits
+  pequeños que pasen ruff y las pruebas. Usa una rama (`ui/fase-1`…) solo para
+  un experimento que quizá se descarte o si otro agente trabaja a la vez.
 - Commits sin líneas `Co-Authored-By` ni firmas de herramientas.
 - No hagas `push` ni abras PR salvo que el usuario lo pida en ese momento: él
   revisa el diff y lo decide. Un permiso para subir no vale para la siguiente vez.
