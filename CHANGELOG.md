@@ -14,6 +14,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   se guarda solo un vector en `huella.json`, nunca las grabaciones. El umbral
   depende de la exigencia (baja, media, alta) y se adapta a cuánto se parece la
   voz a sí misma. Solo el panel o la voz pueden pedir una huella nueva.
+- **Bajar la música mientras hablas** (`audio.duck`): en cuanto el detector oye
+  voz, el reproductor que suena baja al 30 % de su volumen (MPRIS) y vuelve al
+  terminar la frase, siempre, aunque fuera ruido o se agote la espera. Si el
+  usuario cambia el volumen mientras tanto, se respeta.
 - **Modo conversación**: tras cada respuesta Torvis escucha unos segundos sin
   «Torvis» (`audio.conversation`, 8 s; 0 lo desactiva); «gracias, eso es todo»
   lo cierra. El silencio que termina una frase se ajusta (`audio.silence`). Se

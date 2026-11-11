@@ -464,6 +464,13 @@ local function settingsFields()
         end }),
       }),
       note(tr("settings.vad_hint")),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.duck"), flexGrow = 1 }),
+        ui.toggle({ checked = value("audio.duck") ~= false, onChange = function(checked)
+          change("audio.duck", checked == true or checked == "true")
+        end }),
+      }),
+      note(tr("settings.duck_hint")),
       voiceprintCard(),
     }, {
       input("audio.silence", "settings.silence"), note(tr("settings.silence_hint")),

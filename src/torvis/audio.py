@@ -81,7 +81,7 @@ class Voice:
 
     def __init__(self, speaker, threshold=0.008, device=None, out=partial(print, flush=True),
                  whisper_model="small", whisper_device="cuda", silence=1.0, echo=None, vad=True,
-                 owner=None):
+                 owner=None, ducker=None):
         import numpy as np
         import sounddevice as sd
         from faster_whisper import WhisperModel
@@ -99,6 +99,8 @@ class Voice:
         self.echo = echo
         # Huella de voz (huella.Verifier): solo se transcribe lo que dice el usuario.
         self.owner = owner
+        # Baja la música mientras hablas (multimedia.Ducker).
+        self.ducker = ducker
         # Detector de voz humana: sin él, cualquier sonido fuerte abre una frase.
         self.vad = None
         if vad:
@@ -202,45 +204,53 @@ class Voice:
         self._overflow = False
         if self.vad:
             self.vad.reset()
-        while True:
-            if self.pause.is_paused():
-                self.close()
-                return None   # pausa a mitad de frase: se descarta
-            if stop and stop():
-                return None   # clic en el panel
-            if deadline and time.monotonic() >= deadline and not active:
-                return None
-            try:
-                chunk = self._blocks.get(timeout=0.1)
-            except queue.Empty:
-                if not self._stream.active:
-                    self._open()   # se cayó el flujo: se reabre y se sigue
-                continue
-            if self._overflow:
-                self._overflow = False
-                self.out("Aviso: se perdió un fragmento de audio.")
-            loud = self.voice_in(chunk, active)
-            if not active:
-                pre.append(chunk)
-                if loud:
-                    active = True
-                    frames = list(pre)
-                    voiced = 1
-                continue
-            frames.append(chunk)
-            if loud:
-                voiced += 1
-                quiet = 0
-            else:
-                quiet += 1
-            if quiet >= self.silence_blocks or len(frames) * 0.03 >= max_seconds:
-                if voiced < self.MIN_VOICED_BLOCKS:
-                    active = False
-                    pre.clear()
-                    frames = []
-                    quiet = voiced = 0
+        try:
+            while True:
+                if self.pause.is_paused():
+                    self.close()
+                    return None   # pausa a mitad de frase: se descarta
+                if stop and stop():
+                    return None   # clic en el panel
+                if deadline and time.monotonic() >= deadline and not active:
+                    return None
+                try:
+                    chunk = self._blocks.get(timeout=0.1)
+                except queue.Empty:
+                    if not self._stream.active:
+                        self._open()   # se cayó el flujo: se reabre y se sigue
                     continue
-                return np.concatenate(frames)
+                if self._overflow:
+                    self._overflow = False
+                    self.out("Aviso: se perdió un fragmento de audio.")
+                loud = self.voice_in(chunk, active)
+                if not active:
+                    pre.append(chunk)
+                    if loud:
+                        active = True
+                        frames = list(pre)
+                        voiced = 1
+                        if self.ducker:
+                            self.ducker.duck()   # empezaste a hablar: baja la música
+                    continue
+                frames.append(chunk)
+                if loud:
+                    voiced += 1
+                    quiet = 0
+                else:
+                    quiet += 1
+                if quiet >= self.silence_blocks or len(frames) * 0.03 >= max_seconds:
+                    if voiced < self.MIN_VOICED_BLOCKS:
+                        active = False
+                        pre.clear()
+                        frames = []
+                        quiet = voiced = 0
+                        if self.ducker:
+                            self.ducker.restore()   # era ruido: la música vuelve
+                        continue
+                    return np.concatenate(frames)
+        finally:
+            if self.ducker:
+                self.ducker.restore()   # la música vuelve siempre, pase lo que pase
 
     def voice_in(self, chunk, active):
         """¿Este bloque es voz? Con detector: voz humana y no casi silencio

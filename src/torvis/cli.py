@@ -15,7 +15,7 @@ from .app import Assistant, echo
 from .audio import Console, Voice
 from .eco import EchoCancel
 from .history import History
-from .multimedia import Media
+from .multimedia import Ducker, Media
 from .rapidas import Quick
 from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
 
@@ -394,7 +394,8 @@ def build_voice(args):
             filtro = None
     return Voice(speaker, threshold=args.threshold, device=device,
                  whisper_model=args.whisper_model, whisper_device=args.whisper_device,
-                 silence=args.silence, echo=filtro, vad=args.vad, owner=build_owner(args))
+                 silence=args.silence, echo=filtro, vad=args.vad, owner=build_owner(args),
+                 ducker=Ducker() if args.duck and shutil.which("busctl") else None)
 
 
 def voiceprint_file():

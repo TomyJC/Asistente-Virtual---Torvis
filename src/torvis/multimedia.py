@@ -102,6 +102,10 @@ class Bus:
     def call(self, name, method):
         return run(["busctl", "--user", "call", name, PATH, PLAYER, method]).returncode == 0
 
+    def set_volume(self, name, volume):
+        return run(["busctl", "--user", "set-property", name, PATH, PLAYER, "Volume", "d",
+                    f"{volume:.3f}"]).returncode == 0
+
 
 def key(name):
     """«org.mpris.MediaPlayer2.firefox.instance_1_2» → «firefox»."""
@@ -276,3 +280,46 @@ class Media:
     def track(self, name):
         meta = self.bus.get(name, PLAYER, "Metadata") or {}
         return _text(meta.get("mpris:trackid")) or _text(meta.get("xesam:url"))
+
+
+class Ducker:
+    """Baja la música mientras el usuario habla y la devuelve al terminar,
+    como un altavoz inteligente: tu voz llega al micrófono con menos música.
+
+    Solo toca los reproductores que están sonando y su volumen propio (MPRIS),
+    no el del sistema: la voz de Torvis no cambia. Si el usuario cambió el
+    volumen mientras tanto, se respeta su cambio.
+    """
+
+    FACTOR = 0.3
+
+    def __init__(self, bus=None, factor=FACTOR):
+        self.bus = bus or Bus()
+        self.factor = factor
+        self.saved = {}   # reproductor → (volumen original, volumen bajado)
+
+    def duck(self):
+        if self.saved:
+            return
+        try:
+            for name in [n for n in self.bus.names() if n.startswith(PREFIX)]:
+                if self.bus.get(name, PLAYER, "PlaybackStatus") != "Playing":
+                    continue
+                volume = self.bus.get(name, PLAYER, "Volume")
+                if not isinstance(volume, (int, float)) or volume <= 0:
+                    continue
+                low = volume * self.factor
+                if self.bus.set_volume(name, low):
+                    self.saved[name] = (float(volume), low)
+        except MediaError:
+            pass   # bajar la música es un extra: nunca impide escuchar
+
+    def restore(self):
+        saved, self.saved = self.saved, {}
+        for name, (volume, low) in saved.items():
+            try:
+                current = self.bus.get(name, PLAYER, "Volume")
+                if isinstance(current, (int, float)) and abs(current - low) < 0.02:
+                    self.bus.set_volume(name, volume)
+            except MediaError:
+                pass

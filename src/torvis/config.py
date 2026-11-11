@@ -79,6 +79,7 @@ SETTINGS = [
     Setting("silence", "audio.silence", float, 1.0),
     Setting("echo_cancel", "audio.echo_cancel", bool, True),
     Setting("vad", "audio.vad", bool, True),
+    Setting("duck", "audio.duck", bool, True),
     Setting("voiceprint", "audio.voiceprint", bool, True),
     Setting("voiceprint_strictness", "audio.voiceprint_strictness", str, "media",
             choices=("baja", "media", "alta")),
@@ -221,6 +222,8 @@ system = {system}
 # echo_cancel = true
 # Graba solo cuando oye voz humana (Silero VAD), no cualquier sonido fuerte.
 # vad = true
+# Baja la música mientras hablas y la devuelve al terminar la frase.
+# duck = true
 # Reconocer tu voz e ignorar otras (requiere: uv sync --inexact --extra huella).
 # Se configura diciendo «Torvis, configura mi voz» o desde el panel. Exigencia:
 # baja te acepta aunque estés lejos o resfriado; alta rechaza más voces ajenas.

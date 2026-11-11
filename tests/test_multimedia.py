@@ -182,3 +182,54 @@ class HonestReplyTests(unittest.TestCase):
     def test_the_same_song_already_playing_is_fine(self):
         self.assertTrue(multimedia.matches("pictures of you", "Pictures Of You - Remastered"))
         self.assertFalse(multimedia.matches("pictures of you", "Luna - En Vivo"))
+
+
+class DuckerTests(unittest.TestCase):
+    def bus(self, players):
+        bus = FakeBus(players)
+        bus.volumes = {n: p.get("volume", 0.6) for n, p in players.items()}
+        orig = bus.get
+        bus.get = lambda name, iface, prop: bus.volumes[name] if prop == "Volume" else orig(name, iface, prop)
+        bus.set_volume = lambda name, v: bus.volumes.__setitem__(name, v) or True
+        return bus
+
+    def test_only_playing_players_are_lowered_and_restored(self):
+        bus = self.bus({SPOT: {"status": "Playing"}, VLC: {"status": "Paused"}})
+        ducker = multimedia.Ducker(bus=bus)
+        ducker.duck()
+        self.assertAlmostEqual(bus.volumes[SPOT], 0.18)
+        self.assertEqual(bus.volumes[VLC], 0.6)
+        ducker.duck()   # dos veces no lo baja más
+        self.assertAlmostEqual(bus.volumes[SPOT], 0.18)
+        ducker.restore()
+        self.assertEqual(bus.volumes[SPOT], 0.6)
+
+    def test_a_change_by_the_user_is_respected(self):
+        bus = self.bus({SPOT: {"status": "Playing"}})
+        ducker = multimedia.Ducker(bus=bus)
+        ducker.duck()
+        bus.volumes[SPOT] = 0.9   # «sube el volumen» mientras tanto
+        ducker.restore()
+        self.assertEqual(bus.volumes[SPOT], 0.9)
+
+
+class RecordDuckingTests(unittest.TestCase):
+    def test_the_music_comes_back_even_after_noise_or_timeout(self):
+        from tests.test_escucha import LOUD, QUIET, speak_later, voice
+        events = []
+
+        class Spy:
+            def duck(self):
+                events.append("baja")
+
+            def restore(self):
+                events.append("sube")
+        v = voice()
+        v.ducker = Spy()
+        speak_later(v, [(LOUD, 10), (QUIET, 12)])
+        self.assertIsNotNone(v.record(timeout=3))
+        self.assertEqual(events[:1], ["baja"])
+        self.assertEqual(events[-1], "sube")
+        events.clear()
+        self.assertIsNone(v.record(timeout=0.2))   # nadie habla: no se toca nada salvo el seguro final
+        self.assertNotIn("baja", events)
