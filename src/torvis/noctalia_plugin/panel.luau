@@ -430,6 +430,13 @@ local function settingsFields()
         end }),
       }),
       note(tr("settings.echo_hint")),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.vad"), flexGrow = 1 }),
+        ui.toggle({ checked = value("audio.vad") ~= false, onChange = function(checked)
+          change("audio.vad", checked == true or checked == "true")
+        end }),
+      }),
+      note(tr("settings.vad_hint")),
     }, {
       input("audio.silence", "settings.silence"), note(tr("settings.silence_hint")),
       input("audio.threshold", "settings.threshold"), note(tr("settings.threshold_hint")),

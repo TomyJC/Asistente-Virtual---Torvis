@@ -385,7 +385,7 @@ def build_voice(args):
             filtro = None
     return Voice(speaker, threshold=args.threshold, device=device,
                  whisper_model=args.whisper_model, whisper_device=args.whisper_device,
-                 silence=args.silence, echo=filtro)
+                 silence=args.silence, echo=filtro, vad=args.vad)
 
 
 def run(argv=None):

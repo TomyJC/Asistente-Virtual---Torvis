@@ -80,7 +80,7 @@ class Voice:
     BACKLOG = 340             # bloques (~10 s) que se guardan sin nadie escuchando
 
     def __init__(self, speaker, threshold=0.008, device=None, out=partial(print, flush=True),
-                 whisper_model="small", whisper_device="cuda", silence=1.0, echo=None):
+                 whisper_model="small", whisper_device="cuda", silence=1.0, echo=None, vad=True):
         import numpy as np
         import sounddevice as sd
         from faster_whisper import WhisperModel
@@ -96,6 +96,14 @@ class Voice:
         self._stream = None
         # Micrófono sin eco ni ruido (eco.EchoCancel), si está activado.
         self.echo = echo
+        # Detector de voz humana: sin él, cualquier sonido fuerte abre una frase.
+        self.vad = None
+        if vad:
+            try:
+                from .vad import SpeechDetector
+                self.vad = SpeechDetector()
+            except Exception as exc:
+                out(f"Aviso: sin detector de voz ({type(exc).__name__}); uso solo el volumen.")
         self._blocks = queue.Queue()
         self._overflow = False
         self.device = device
@@ -189,6 +197,8 @@ class Voice:
         self._open()
         self._flush()
         self._overflow = False
+        if self.vad:
+            self.vad.reset()
         while True:
             if self.pause.is_paused():
                 self.close()
@@ -206,7 +216,7 @@ class Voice:
             if self._overflow:
                 self._overflow = False
                 self.out("Aviso: se perdió un fragmento de audio.")
-            loud = float(np.sqrt(np.mean(chunk * chunk))) >= self.threshold
+            loud = self.is_voice(chunk, active)
             if not active:
                 pre.append(chunk)
                 if loud:
@@ -228,6 +238,16 @@ class Voice:
                     quiet = voiced = 0
                     continue
                 return np.concatenate(frames)
+
+    def is_voice(self, chunk, active):
+        """¿Este bloque es voz? Con detector: voz humana y no casi silencio
+        (una cuarta parte del umbral, por si el filtro de ruido baja la voz).
+        Sin detector: solo el volumen, como antes."""
+        rms = float(self._np.sqrt(self._np.mean(chunk * chunk)))
+        if self.vad is None:
+            return rms >= self.threshold
+        speech = self.vad.is_speech(chunk, active)
+        return speech and rms >= self.threshold / 4
 
     def transcribe(self, audio):
         segments, _ = self.whisper.transcribe(

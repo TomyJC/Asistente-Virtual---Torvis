@@ -78,6 +78,7 @@ SETTINGS = [
     Setting("threshold", "audio.threshold", float, 0.008),
     Setting("silence", "audio.silence", float, 1.0),
     Setting("echo_cancel", "audio.echo_cancel", bool, True),
+    Setting("vad", "audio.vad", bool, True),
     Setting("conversation", "audio.conversation", int, 8),
     Setting("device", "audio.device", str, None),
     Setting("whisper_model", "whisper.model", str, "small"),
@@ -215,6 +216,8 @@ system = {system}
 # Quita del micrófono lo que suena por los altavoces y el ruido de fondo, con
 # el filtro de eco de PipeWire. Solo afecta a Torvis, no a otras apps.
 # echo_cancel = true
+# Graba solo cuando oye voz humana (Silero VAD), no cualquier sonido fuerte.
+# vad = true
 # device = "3"
 
 [whisper]
