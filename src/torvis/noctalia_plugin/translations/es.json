@@ -46,6 +46,7 @@
   "action.refresh": "Actualizar",
   "notify.approval": "Torvis necesita tu autorización",
   "notify.failed": "La orden falló.",
+  "notify.timeout": "La orden tardó demasiado y Noctalia la detuvo.",
   "notify.not_installed": "No encuentro Torvis. Reinstala el plugin con torvis --install-noctalia.",
   "app.name": "Torvis",
   "tab.home": "Inicio",

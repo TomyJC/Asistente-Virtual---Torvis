@@ -95,10 +95,19 @@ local function refreshConfig()
   end)
 end
 
+-- Lanza un proceso y dice si arrancó. Noctalia no documenta qué devuelve
+-- runAsync y puede no devolver nada al arrancar bien: solo un error al
+-- llamarla o un false explícito cuentan como fallo. Tratar nil como fallo
+-- avisaba de un error mientras la orden se ejecutaba con normalidad.
+local function launch(args, callback)
+  local called, started = pcall(noctalia.runAsync, args, callback)
+  return called and started ~= false
+end
+
 local function refreshOptions()
   if command == nil or discovering then return end
   discovering = true
-  local started = noctalia.runAsync(argv({ "--get-options" }), function(result)
+  local started = launch(argv({ "--get-options" }), function(result)
     discovering = false
     local values = decode(result.stdout)
     noctalia.state.set("torvis.options", result.exitCode == 0 and values or { error = true })
@@ -174,8 +183,12 @@ end
 
 local function report(action, result)
   local reply = decode(result.stdout)
-  local ok = result.exitCode == 0
+  local ok = result.exitCode == 0 and not result.timedOut
   local message = (reply and reply.error) or noctalia.string.trim(result.stderr or "")
+  if result.timedOut then
+    -- Noctalia corta las órdenes largas: decirlo, no un «falló» sin motivo.
+    message = noctalia.tr("notify.timeout")
+  end
   noctalia.state.set("torvis.result", { action = action, ok = ok, error = (not ok) and message or nil })
   if not ok and action ~= "save" then
     noctalia.notifyError("Torvis", message ~= "" and message or noctalia.tr("notify.failed"))
@@ -241,7 +254,7 @@ local function handle(request)
     refreshOptions()
   elseif action == "preview" and type(request.changes) == "table" and not previewing then
     previewing = true
-    local started = noctalia.runAsync(argv({ "--preview-voice", noctalia.json.encode(request.changes) }), function(result)
+    local started = launch(argv({ "--preview-voice", noctalia.json.encode(request.changes) }), function(result)
       previewing = false
       report(action, result)
     end)

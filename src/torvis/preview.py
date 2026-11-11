@@ -1,5 +1,6 @@
 """Muestra de voz sin guardar ajustes, cargar Whisper ni abrir el micrófono."""
 import io
+import os
 import wave
 
 from . import config
@@ -40,8 +41,34 @@ def play(audio):
         sd.wait()
 
 
-def speak(changes, path=None):
-    """Prueba el motor elegido sin respaldo silencioso que falsee la muestra."""
+def play_detached(audio):
+    """Reproduce en un proceso hijo y vuelve en seguida.
+
+    Noctalia corta las órdenes a los pocos segundos (su resultado trae
+    timedOut), y síntesis más reproducción pasan de 5 s: la voz sonaba y el
+    panel avisaba de un fallo. El hijo suelta la salida estándar, para que
+    Noctalia no espere a que termine de sonar, y abre el audio después del
+    fork, nunca antes.
+    """
+    if os.fork():
+        return
+    try:
+        os.setsid()
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        play(audio)
+        code = 0
+    except BaseException:
+        code = 1
+    os._exit(code)
+
+
+def speak(changes, path=None, detach=False):
+    """Prueba el motor elegido sin respaldo silencioso que falsee la muestra.
+
+    Los errores de configuración y de síntesis llegan aquí siempre; con
+    detach solo la reproducción queda en segundo plano."""
     values = settings(changes, path)
     engine = values["tts"]
     if engine == "auto":
@@ -54,5 +81,6 @@ def speak(changes, path=None):
     else:
         from .cli import find_voice
         speaker = PiperSpeaker(find_voice(values["voice"]))
-    play(speaker.synthesize(SAMPLE))
+    audio = speaker.synthesize(SAMPLE)
+    (play_detached if detach else play)(audio)
     return engine

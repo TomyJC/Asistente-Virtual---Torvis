@@ -158,7 +158,7 @@ def frontend_command(early):
         from .preview import speak
         try:
             changes = json.loads(early.preview_voice)
-            engine = speak(changes, early.config)
+            engine = speak(changes, early.config, detach=True)
         except (config.ConfigError, json.JSONDecodeError) as exc:
             print_json({"ok": False, "error": str(exc)})
             raise SystemExit(1) from None

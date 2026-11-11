@@ -71,8 +71,31 @@ class VoicePreviewTests(unittest.TestCase):
             code, result = self.run_cli("--preview-voice", "{}")
         self.assertEqual(code, 1)
         self.assertNotIn("secreto-de-prueba", json.dumps(result))
-        with patch.object(preview, "speak", return_value="azure"):
+        with patch.object(preview, "speak", return_value="azure") as speak:
             self.assertEqual(self.run_cli("--preview-voice", "{}"), (0, {"ok": True, "engine": "azure"}))
+        # Desde el panel la reproducción va en segundo plano: Noctalia corta
+        # las órdenes a los pocos segundos y la muestra pasa de 5 s.
+        self.assertTrue(speak.call_args.kwargs["detach"])
+
+    def test_detached_playback_returns_at_once_and_plays_in_the_child(self):
+        with patch.object(preview.os, "fork", return_value=1234), patch.object(preview, "play") as play:
+            preview.play_detached(b"wav")
+        play.assert_not_called()
+        with patch.object(preview.os, "fork", return_value=0), patch.object(preview.os, "setsid"), \
+                patch.object(preview.os, "dup2") as dup2, patch.object(preview, "play") as play, \
+                patch.object(preview.os, "_exit", side_effect=SystemExit) as leave:
+            with self.assertRaises(SystemExit):
+                preview.play_detached(b"wav")
+        self.assertEqual({c.args[1] for c in dup2.call_args_list}, {0, 1, 2})
+        play.assert_called_once_with(b"wav")
+        leave.assert_called_once_with(0)
+
+    def test_synthesis_errors_reach_the_panel_even_when_detached(self):
+        with patch.object(preview, "AzureSpeaker") as speaker, patch.object(preview, "play_detached") as later:
+            speaker.return_value.synthesize.side_effect = RuntimeError("red caída")
+            with self.assertRaises(RuntimeError):
+                preview.speak({"voice.engine": "azure"}, self.path, detach=True)
+        later.assert_not_called()
 
     def test_get_options_does_not_start_the_assistant(self):
         with patch("torvis.discovery.options", return_value={"browsers": {"items": []}}), \
