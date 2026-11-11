@@ -17,6 +17,15 @@ class PolicyTests(unittest.TestCase):
         for text in ("si no sé", "tal vez confirmo", "no sé si confirmo", ""):
             self.assertIsNone(confirmation(text))
 
+    def test_the_name_before_the_answer_does_not_count(self):
+        """Lo que dijo el usuario en la prueba real: «Torvis, si hazlo» y «Torvis sí»."""
+        for text in ("Torvis, si hazlo.", "Torvis sí.", "Torbis, dale", "Torvis, sí, por favor"):
+            self.assertIs(confirmation(text), True, text)
+        for text in ("Torvis, no.", "Torvis, no lo hagas", "Torvis cancelar"):
+            self.assertIs(confirmation(text), False, text)
+        for text in ("Torvis, sí pero luego", "Torvis", "Torvis, abre el navegador"):
+            self.assertIsNone(confirmation(text), text)
+
     def test_reading(self):
         for tool in ("Read", "Glob", "Grep"):
             self.assertTrue(automatic(tool, {}))

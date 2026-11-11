@@ -76,11 +76,14 @@ def reset_requested(text):
 
 
 def confirmation(text):
-    """Solo una frase inequívoca; nunca aprobar por contener 'sí' como subcadena."""
-    value = normalized(text)
-    if value in {"si", "adelante", "hazlo", "confirmo", "si confirmo", "torvis confirmo", "si hazlo"}:
+    """Solo una frase inequívoca; nunca aprobar por contener 'sí' como subcadena.
+    El «Torvis» del principio no cuenta: «Torvis, sí, hazlo» es un sí."""
+    command = extract_command(text)
+    value = normalized(command if command is not None else text)
+    if value in {"si", "adelante", "hazlo", "confirmo", "si confirmo", "si hazlo", "dale", "si dale",
+                 "si por favor", "si adelante"}:
         return True
-    if value in {"cancelar", "cancela", "no", "no confirmo", "torvis cancelar"}:
+    if value in {"cancelar", "cancela", "no", "no confirmo", "no lo hagas", "no gracias", "no cancela"}:
         return False
     return None
 

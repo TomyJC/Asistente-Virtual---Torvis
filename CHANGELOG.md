@@ -47,6 +47,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- Las autorizaciones por voz aceptan el nombre delante: «Torvis, sí, hazlo» o
+  «Torvis, no» ya no se rechazan por no entenderse. También «dale» y «no lo
+  hagas». Sigue sin aprobarse una frase que solo contenga «sí» de pasada.
 - El modelo de Whisper por defecto es `auto`: `medium` con una GPU NVIDIA de al
   menos 6 GB y `small` en los demás casos. Con voz real desde la cama, `small`
   falló 3 de 6 frases (una sin oír «Torvis») y `medium` ninguna, por unos 120 ms
