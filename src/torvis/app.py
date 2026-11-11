@@ -58,6 +58,10 @@ class Assistant:
         # None si no está instalado el extra.
         self.voiceprint = voiceprint
         self.notices = list(notices)   # avisos que se dicen al arrancar (el correo caducó…)
+        # «Te oigo» en la barra mientras captas una frase; al acabar, el estado de antes.
+        if hasattr(ears, "on_phrase"):
+            ears.on_phrase = self.phrase_heard
+        self.before_hearing = None
 
     def say(self, text):
         self.out("Torvis: " + text)
@@ -275,6 +279,14 @@ class Assistant:
             self.ears.owner = previous
             self.ears.duck_now = False
             self.bus.set_state("listening")
+
+    def phrase_heard(self, started):
+        if started:
+            self.before_hearing = getattr(self.bus, "state", None) or "listening"
+            self.bus.set_state("hearing")
+        elif self.before_hearing:
+            self.bus.set_state(self.before_hearing)
+            self.before_hearing = None
 
     def try_quick(self, command):
         """True si era una orden rápida y ya se respondió."""

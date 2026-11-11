@@ -25,7 +25,8 @@ local function clone(t)
 end
 table.clone = clone
 ui = {}
-for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "input", "select", "toggle", "scroll", "slider" }) do
+widgetConfig, robotFiles = {}, false
+for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "image", "input", "select", "toggle", "scroll", "slider" }) do
   ui[kind] = function(props, children)
     if kind == "input" then
       -- Noctalia conserva el texto de un input mientras no cambie su key.
@@ -41,7 +42,9 @@ end
 panel = { render = function(t) tree = t end, close = function() end }
 noctalia = {
   tr = function(key, _subst) used[key] = true; return key end,
-  getConfig = function() return false end,
+  getConfig = function(key) return widgetConfig[key] end,
+  expandPath = function(path) return path end,
+  fileExists = function() return robotFiles end,
   setUpdateInterval = function() end,
   state = {
     get = function(key) return state[key] end,
@@ -293,17 +296,45 @@ assert(last().action == "mail_status")
 watchers["torvis.mail"]({ available = false, state = "disconnected" })
 assert(text("mail.missing"))
 
-local label, glyph
+-- Widget de la barra: sin las imágenes del robot, los iconos de siempre.
+local bar
 barWidget = {
-  setGlyph = function(g) glyph = g end,
-  setGlyphColor = function() end,
-  setText = function(t) label = t end,
+  render = function(t) bar = t end,
+  isVertical = function() return false end,
   setTooltip = function() end,
 }
+local function inBar(kind, predicate)
+  return find(function(n) return n.kind == kind and (predicate == nil or predicate(n)) end, bar)
+end
+local function face() local n = inBar("image"); return n and n.props.path end
 dofile(plugin .. "/widget.luau")
-assert(label == "")
+assert(inBar("glyph") and not inBar("image"))
+assert(not inBar("label"))   -- sin etiqueta salvo en una autorización
 send({ connected = true, state = "approval", approval = { id = "a2" } })
-assert(label == "state.approval" and glyph == "alert-triangle")
+assert(inBar("glyph", function(n) return n.props.name == "alert-triangle" end))
+assert(inBar("label", function(n) return n.props.text == "state.approval" end))
 send({ connected = true, state = "starting", paused = true })
-assert(glyph == "microphone-off")
+assert(inBar("glyph", function(n) return n.props.name == "microphone-off" end))
+
+-- Con las imágenes instaladas: el robot, con su cara y su movimiento por estado.
+robotFiles = true
+dofile(plugin .. "/widget.luau")
+send({ connected = true, state = "listening" })
+assert(face() == "assets/torvis-normal.png")
+send({ connected = true, state = "hearing" })
+assert(face() == "assets/torvis-oyendo.png")
+assert(inBar("row", function(n) return n.props.border == "primary" end))   -- aro: te está oyendo
+send({ connected = true, state = "speaking" })
+local seen = {}
+for _ = 1, 4 do update(); seen[face()] = true end
+assert(seen["assets/torvis-hablando.png"] and seen["assets/torvis-normal.png"])   -- abre y cierra la boca
+send({ connected = false })
+assert(face() == "assets/torvis-gris.png")
+send({ connected = true, state = "thinking" })
+update(); local a = inBar("image").props.rotation
+update(); assert(inBar("image").props.rotation ~= a)   -- se inclina
+-- Desactivado en los ajustes del widget: vuelven los iconos.
+widgetConfig.robot = false
+send({ connected = true, state = "listening" })
+assert(inBar("glyph") and not inBar("image"))
 for key in pairs(used) do print(key) end

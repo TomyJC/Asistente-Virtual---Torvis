@@ -108,6 +108,9 @@ class Voice:
         # una frase cualquiera no se sabe aún si es para Torvis: cantar o
         # hablar con alguien bajaría la música cada vez.
         self.duck_now = False
+        # Aviso al empezar y al terminar de captar una frase (True / False): la
+        # barra muestra que Torvis te está oyendo mientras hablas.
+        self.on_phrase = None
         # Detector de voz humana: sin él, cualquier sonido fuerte abre una frase.
         self.vad = None
         if vad:
@@ -236,6 +239,7 @@ class Voice:
                         active = True
                         frames = list(pre)
                         voiced = 1
+                        self._phrase(True)
                         if self.ducker and self.duck_now:
                             self.ducker.duck()   # le estás hablando a Torvis: baja la música
                     continue
@@ -253,11 +257,21 @@ class Voice:
                         quiet = voiced = 0
                         if self.ducker:
                             self.ducker.restore()   # era ruido: la música vuelve
+                        self._phrase(False)
                         continue
                     return np.concatenate(frames)
         finally:
             if self.ducker:
                 self.ducker.restore()   # la música vuelve siempre, pase lo que pase
+            if active:
+                self._phrase(False)
+
+    def _phrase(self, started):
+        if self.on_phrase:
+            try:
+                self.on_phrase(started)
+            except Exception:
+                pass   # el aviso a la barra nunca impide escuchar
 
     def voice_in(self, chunk, active):
         """¿Este bloque es voz? Con detector: voz humana y no casi silencio

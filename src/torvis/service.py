@@ -148,6 +148,10 @@ def plugin_source():
     return Path(__file__).resolve().parent / "noctalia_plugin"
 
 
+def robot_source():
+    return Path(__file__).with_name("robot")
+
+
 def noctalia_plugin_dir():
     base = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
     # Noctalia busca <plugin> = la parte del id tras la barra.
@@ -177,6 +181,10 @@ def install_noctalia(dest=None, python=None):
         shutil.rmtree(staging)
     shutil.copytree(plugin_source(), staging,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    # El robot es de Torvis, no del plugin: cualquier interfaz usa las mismas
+    # imágenes y reglas (robot/robot.json). Noctalia recibe una copia.
+    shutil.copytree(robot_source(), staging / "assets",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.py"))
     # sys.executable sin resolver: el python del entorno virtual de Torvis.
     command = [python or sys.executable, "-m", "torvis"]
     (staging / "torvis-command.json").write_text(json.dumps(command) + "\n")

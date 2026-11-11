@@ -1,0 +1,23 @@
+{
+  "_comment": "Contrato del robot de Torvis para cualquier interfaz (barra de Noctalia, una app de Windows, una extensión de GNOME…). Para cada estado que publica Torvis: qué cara mostrar (imagen torvis-<cara>.png; «talk» alterna «normal» y «hablando»), cómo se mueve y, si lleva, el color del aro (un rol de la paleta). blink: el aro parpadea.",
+  "faces": ["normal", "oyendo", "hablando", "gris"],
+  "motions": {
+    "still": "quieto",
+    "breathe": "crece y encoge muy suave, como respirando",
+    "bounce": "da saltitos",
+    "tilt": "se inclina de un lado a otro",
+    "bob": "rebota al ritmo de la voz"
+  },
+  "states": {
+    "offline":   {"face": "gris",   "motion": "still"},
+    "starting":  {"face": "gris",   "motion": "breathe"},
+    "listening": {"face": "normal", "motion": "breathe"},
+    "hearing":   {"face": "oyendo", "motion": "bounce",  "ring": "primary"},
+    "paused":    {"face": "gris",   "motion": "still"},
+    "thinking":  {"face": "normal", "motion": "tilt"},
+    "speaking":  {"face": "talk",   "motion": "bob"},
+    "approval":  {"face": "oyendo", "motion": "still",   "ring": "error", "blink": true},
+    "enrolling": {"face": "oyendo", "motion": "breathe", "ring": "primary"},
+    "stopped":   {"face": "gris",   "motion": "still"}
+  }
+}

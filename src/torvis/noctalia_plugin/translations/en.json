@@ -180,5 +180,8 @@
   "mail.reconnect": "Connect again",
   "mail.disconnect": "Disconnect",
   "mail.refresh": "Refresh status",
-  "mail.privacy": "Read-only and only from your domains. The session is kept in the system keyring; the panel never sees it."
+  "mail.privacy": "Read-only and only from your domains. The session is kept in the system keyring; the panel never sees it.",
+  "state.hearing": "Hearing you",
+  "settings.robot.label": "Animated robot",
+  "settings.robot.description": "Shows Torvis as a robot that moves with what it's doing (hearing, thinking, speaking). Turn it off for the classic icons."
 }

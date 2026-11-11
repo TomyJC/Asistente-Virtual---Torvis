@@ -31,6 +31,13 @@ entry = "widget.luau"
   description_key = "settings.show_label.description"
   default = true
 
+  [[widget.setting]]
+  key = "robot"
+  type = "bool"
+  label_key = "settings.robot.label"
+  description_key = "settings.robot.description"
+  default = true
+
 [[panel]]
 id = "panel"
 entry = "panel.luau"

@@ -14,6 +14,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   se guarda solo un vector en `huella.json`, nunca las grabaciones. El umbral
   depende de la exigencia (baja, media, alta) y se adapta a cuánto se parece la
   voz a sí misma. Solo el panel o la voz pueden pedir una huella nueva.
+- **Robot animado de Torvis**: la barra muestra al robot de Torvis, que cambia
+  de cara y se mueve según el estado: respira esperando, da saltitos con aro de
+  color mientras **te oye** (estado nuevo `hearing`, que se publica en cuanto
+  empiezas a hablar), se inclina pensando, abre y cierra la boca al hablar, y
+  queda gris en pausa o sin conexión. Las imágenes y las reglas son de Torvis
+  (`src/torvis/robot/`, contrato `robot.json`) para que cualquier interfaz las
+  use; el plugin de Noctalia recibe una copia. Sin imágenes o con el ajuste
+  «Robot animado» desactivado, los iconos de siempre.
 - **Estado del correo en el panel**: conectado, caducado o sin conectar, con la
   cuenta, y botones para conectar, volver a conectar o desconectar. Conectar abre
   el navegador en segundo plano (Noctalia corta las órdenes a los ~5 s).

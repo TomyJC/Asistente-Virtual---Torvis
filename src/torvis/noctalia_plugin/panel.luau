@@ -38,15 +38,16 @@ end
 
 -- Apariencia por estado: glifo, color (rol de la paleta) y clave de texto.
 local LOOKS = {
-  offline = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline" },
-  starting = { glyph = "loader-2", color = "on_surface_variant", text = "state.starting" },
-  listening = { glyph = "microphone", color = "on_surface", text = "state.listening" },
-  paused = { glyph = "microphone-off", color = "on_surface_variant", text = "state.paused" },
-  thinking = { glyph = "brain", color = "primary", text = "state.thinking" },
-  speaking = { glyph = "volume", color = "primary", text = "state.speaking" },
-  approval = { glyph = "alert-triangle", color = "error", text = "state.approval" },
-  enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling" },
-  stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline" },
+  offline = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", face = "gris", motion = "still" },
+  starting = { glyph = "loader-2", color = "on_surface_variant", text = "state.starting", face = "gris", motion = "breathe" },
+  listening = { glyph = "microphone", color = "on_surface", text = "state.listening", face = "normal", motion = "breathe" },
+  hearing = { glyph = "wave-sine", color = "primary", text = "state.hearing", face = "oyendo", motion = "bounce", ring = "primary" },
+  paused = { glyph = "microphone-off", color = "on_surface_variant", text = "state.paused", face = "gris", motion = "still" },
+  thinking = { glyph = "brain", color = "primary", text = "state.thinking", face = "normal", motion = "tilt" },
+  speaking = { glyph = "volume", color = "primary", text = "state.speaking", face = "talk", motion = "bob" },
+  approval = { glyph = "alert-triangle", color = "error", text = "state.approval", face = "oyendo", motion = "still", ring = "error", blink = true },
+  enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling", face = "oyendo", motion = "breathe", ring = "primary" },
+  stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", face = "gris", motion = "still" },
 }
 
 local function current()

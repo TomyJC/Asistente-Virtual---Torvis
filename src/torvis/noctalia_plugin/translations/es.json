@@ -180,5 +180,8 @@
   "mail.reconnect": "Volver a conectar",
   "mail.disconnect": "Desconectar",
   "mail.refresh": "Actualizar el estado",
-  "mail.privacy": "Solo lectura y solo de tus dominios. La sesión se guarda en el llavero del sistema; el panel nunca la ve."
+  "mail.privacy": "Solo lectura y solo de tus dominios. La sesión se guarda en el llavero del sistema; el panel nunca la ve.",
+  "state.hearing": "Te oigo",
+  "settings.robot.label": "Robot animado",
+  "settings.robot.description": "Muestra a Torvis como un robot que se mueve según lo que hace (te oye, piensa, habla). Desactívalo para ver los iconos de siempre."
 }
