@@ -10,6 +10,7 @@ playerctl ni una biblioteca de D-Bus en Python.
 """
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import time
@@ -151,25 +152,42 @@ class Media:
                 return name, adapter
         return None, None
 
+    def installed_player(self, wanted):
+        """Un reproductor instalado sin adaptador, por su .desktop: el
+        preferido del usuario aunque Torvis no lo conozca (vlc, rhythmbox…)."""
+        from . import apps
+        for item in apps.by_kind(apps.installed(), "reproductores"):
+            program = os.path.basename(shlex.split(item["command"])[0])
+            if wanted in {item["id"].removesuffix(".desktop").split(".")[-1].lower(), program.lower()}:
+                return Adapter(item["name"], program, launch=shlex.split(item["command"]))
+        return None
+
     def launch(self, wanted=None):
-        """Abre un reproductor conocido y espera a que aparezca en D-Bus."""
-        if wanted:
-            adapter = self.adapters.get(wanted)
-            if not (adapter and adapter.launch and adapter.installed()):
-                return None
-        else:
+        """Abre un reproductor y espera a que aparezca en D-Bus."""
+        if not wanted:
             wanted, adapter = self.launchable()
-            if not adapter:
-                return None
+            if not adapter and self.preferred:
+                wanted, adapter = self.preferred, self.installed_player(self.preferred)
+        else:
+            adapter = self.adapters.get(wanted) or self.installed_player(wanted)
+        if not (adapter and adapter.launch and (adapter.installed() or wanted not in self.adapters)):
+            return None
+        before = set(self.players())
         subprocess.Popen(adapter.launch, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True, env=session_env())
         deadline = time.monotonic() + self.launch_wait
         while time.monotonic() < deadline:
-            for name in self.players():
+            current = self.players()
+            for name in current:
                 if key(name) == wanted:
                     return name
+            # Un reproductor puede registrarse en D-Bus con otro nombre.
+            new = [n for n in current if n not in before]
+            if new:
+                return new[0]
             self.sleep(0.3)
-        raise MediaError(f"Abrí {adapter.name}, pero no terminó de arrancar.")
+        raise MediaError(f"Abrí {adapter.name}, pero no apareció como reproductor. "
+                         "Puede que no admita control remoto (MPRIS).")
 
     # Lo que ven las herramientas -----------------------------------------
 

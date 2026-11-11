@@ -14,7 +14,8 @@ import time
 import uuid
 from pathlib import Path
 
-from . import memory
+from . import apps as installed_apps
+from . import learned, memory
 from .policy import DEFAULT_APPS, TOOLS, describe
 from .storage import atomic_json
 
@@ -222,6 +223,7 @@ class Agent:
         self.session_file = self.state_dir / "session.json"
         # La memoria sobrevive a reset(): «nueva conversación» no es «olvídame».
         self.memory_file = memory.ensure(self.state_dir / memory.FILENAME)
+        self.skills_file = learned.ensure(self.state_dir / learned.FILENAME)
         self.model = model
         self.timeout = timeout
         self.manual = manual
@@ -256,6 +258,14 @@ class Agent:
         if self.media:
             prompt += MEDIA
         return prompt
+
+    def installed_summary(self):
+        """Las apps instaladas en este momento: se leen en cada orden (unos
+        30 ms), así una app recién instalada ya cuenta. Nunca impide trabajar."""
+        try:
+            return installed_apps.summary()
+        except Exception:
+            return ""
 
     def mcp_config(self):
         """Los conectores de Torvis. --strict-mcp-config hace que sean los
@@ -320,7 +330,8 @@ class Agent:
                    "--permission-mode", "manual" if self.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config", self.mcp_config(),
-                   "--append-system-prompt", self.system_prompt() + memory.section(self.memory_file),
+                   "--append-system-prompt", self.system_prompt() + memory.section(self.memory_file)
+                   + learned.section(self.skills_file, self.installed_summary()),
                    "--system-prompt-snapshot", "off",
                    "--max-turns", "30"]
             if previous:
