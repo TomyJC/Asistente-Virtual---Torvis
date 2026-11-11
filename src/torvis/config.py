@@ -77,6 +77,7 @@ SETTINGS = [
     Setting("apps", "desktop.apps", list, DEFAULT_APPS),
     Setting("threshold", "audio.threshold", float, 0.008),
     Setting("silence", "audio.silence", float, 1.0),
+    Setting("echo_cancel", "audio.echo_cancel", bool, True),
     Setting("conversation", "audio.conversation", int, 8),
     Setting("device", "audio.device", str, None),
     Setting("whisper_model", "whisper.model", str, "small"),
@@ -211,6 +212,9 @@ system = {system}
 # Segundos que Torvis sigue escuchando tras responder sin que digas «Torvis»
 # (0 lo desactiva, hasta 60). «Gracias, eso es todo» la cierra antes.
 # conversation = 8
+# Quita del micrófono lo que suena por los altavoces y el ruido de fondo, con
+# el filtro de eco de PipeWire. Solo afecta a Torvis, no a otras apps.
+# echo_cancel = true
 # device = "3"
 
 [whisper]

@@ -1,5 +1,6 @@
 """Línea de órdenes: argumentos, arranque y cableado de las piezas."""
 import argparse
+import atexit
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ from .agent import Agent, check_version
 from .app import Assistant, echo
 from .audio import Console, Voice
 from .history import History
+from .eco import EchoCancel
 from .multimedia import Media
 from .rapidas import Quick
 from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
@@ -373,9 +375,17 @@ def build_voice(args):
     device = args.device
     if device is not None:
         device = int(device) if device.isdigit() else device
+    filtro = None
+    # Con un micrófono elegido a mano se respeta esa elección tal cual.
+    if args.echo_cancel and device is None:
+        filtro = EchoCancel(out=echo)
+        if filtro.start():
+            atexit.register(filtro.stop)
+        else:
+            filtro = None
     return Voice(speaker, threshold=args.threshold, device=device,
                  whisper_model=args.whisper_model, whisper_device=args.whisper_device,
-                 silence=args.silence)
+                 silence=args.silence, echo=filtro)
 
 
 def run(argv=None):

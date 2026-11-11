@@ -423,6 +423,13 @@ local function settingsFields()
         end }),
       }),
       note(tr("settings.quick_hint")),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.echo"), flexGrow = 1 }),
+        ui.toggle({ checked = value("audio.echo_cancel") ~= false, onChange = function(checked)
+          change("audio.echo_cancel", checked == true or checked == "true")
+        end }),
+      }),
+      note(tr("settings.echo_hint")),
     }, {
       input("audio.silence", "settings.silence"), note(tr("settings.silence_hint")),
       input("audio.threshold", "settings.threshold"), note(tr("settings.threshold_hint")),

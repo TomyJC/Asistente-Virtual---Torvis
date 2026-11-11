@@ -80,7 +80,7 @@ class Voice:
     BACKLOG = 340             # bloques (~10 s) que se guardan sin nadie escuchando
 
     def __init__(self, speaker, threshold=0.008, device=None, out=partial(print, flush=True),
-                 whisper_model="small", whisper_device="cuda", silence=1.0):
+                 whisper_model="small", whisper_device="cuda", silence=1.0, echo=None):
         import numpy as np
         import sounddevice as sd
         from faster_whisper import WhisperModel
@@ -94,6 +94,8 @@ class Voice:
         # cada frase reconfigura el audio y da un tirón (en juegos se nota).
         # Lo que llega mientras nadie escucha se descarta al empezar a escuchar.
         self._stream = None
+        # Micrófono sin eco ni ruido (eco.EchoCancel), si está activado.
+        self.echo = echo
         self._blocks = queue.Queue()
         self._overflow = False
         self.device = device
@@ -149,6 +151,8 @@ class Voice:
                                           callback=self._capture)
             stream.start()
             self._stream = stream
+            if self.echo and not self.echo.attach():
+                self.out("Aviso: no pude pasar al micrófono sin eco; uso el micrófono tal cual.")
 
     def close(self):
         """Cierra el micrófono de verdad (pausa o salida)."""
