@@ -152,6 +152,21 @@ def robot_source():
     return Path(__file__).with_name("robot")
 
 
+def robot_lua():
+    """La tabla ROBOT de los scripts de Noctalia, generada de robot.json: los
+    scripts no pueden leer el JSON, así que la llevan escrita y una prueba
+    comprueba que es esta. Para regenerarla tras cambiar el contrato:
+    python -c "from torvis import service; print(service.robot_lua())" """
+    spec = json.loads((robot_source() / "robot.json").read_text())
+    lines = ["local ROBOT = {"]
+    for state, rule in spec["states"].items():
+        loop = ", ".join(f'{{ "{frame}", {ms} }}' for frame, ms in rule["loop"])
+        ring = f'ring = "{rule["ring"]}", ' if rule.get("ring") else ""
+        lines.append(f"  {state} = {{ {ring}loop = {{ {loop} }} }},")
+    lines.append("}")
+    return "\n".join(lines)
+
+
 def noctalia_plugin_dir():
     base = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
     # Noctalia busca <plugin> = la parte del id tras la barra.

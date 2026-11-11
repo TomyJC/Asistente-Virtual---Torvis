@@ -134,10 +134,11 @@ Para quitar el servicio: `systemctl --user disable --now torvis` y borra
 
 ## Frontend en Noctalia
 
-En la barra, Torvis aparece como un robot que se mueve según lo que hace: te
-oye (saltitos y aro de color), piensa, habla o está en pausa. El ajuste del
-widget «Robot animado» vuelve a los iconos. Las imágenes y sus reglas están en
-`src/torvis/robot/` (`robot.json`), pensadas para cualquier otra interfaz.
+En la barra, Torvis aparece como un robot animado: parpadea en reposo, muestra
+una onda de sonido mientras te oye, piensa, habla, duda al pedirte permiso y
+duerme en pausa. El ajuste del widget «Robot animado» vuelve a los iconos. Los
+fotogramas y sus secuencias están en `src/torvis/robot/` (`robot.json`),
+pensados para cualquier otra interfaz.
 
 Si usas [Noctalia 5](https://github.com/noctalia-dev/noctalia), Torvis tiene un
 plugin para tu barra:

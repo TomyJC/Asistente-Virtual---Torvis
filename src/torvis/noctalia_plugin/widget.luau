@@ -7,27 +7,41 @@ local PANEL = "tomyjc/torvis:panel"
 local showLabel = noctalia.getConfig("show_label")
 local snap = noctalia.state.get("torvis.snap") or { connected = false, state = "offline" }
 
--- Robot animado (robot.json de Torvis: cara, movimiento y aro por estado).
+-- Robot animado: fotogramas de Torvis (robot/robot.json), como un personaje.
 -- Las imágenes las copia --install-noctalia a assets/; si faltan o el robot
 -- está desactivado, el icono de siempre.
 local SIZE = 22
-local FAST, SLOW = 120, 1000   -- ms entre fotogramas: animando o quieto
-local frame = 0
+local IDLE = 5000   -- ms entre repasos cuando el fotograma es fijo
+local step, playing = 1, nil
 local robotFiles = noctalia.fileExists(noctalia.expandPath(
-  "~/.local/share/noctalia/plugins/torvis/assets/torvis-normal.png"))
+  "~/.local/share/noctalia/plugins/torvis/assets/cabeza/torvis-reposo.png"))
+
+-- Generada de robot.json con service.robot_lua(); la prueba test_robot la vigila.
+local ROBOT = {
+  offline = { loop = { { "dormido", 0 } } },
+  starting = { loop = { { "parpadeo", 0 } } },
+  listening = { loop = { { "reposo", 3600 }, { "parpadeo", 140 }, { "reposo", 2600 }, { "mira-izq", 520 }, { "reposo", 320 }, { "mira-der", 520 }, { "reposo", 3000 }, { "parpadeo", 140 } } },
+  hearing = { loop = { { "escucha-1", 230 }, { "escucha-2", 230 } } },
+  paused = { loop = { { "dormido", 0 } } },
+  thinking = { loop = { { "pensando-1", 520 }, { "pensando-2", 520 } } },
+  speaking = { loop = { { "habla-1", 170 }, { "habla-2", 190 } } },
+  approval = { ring = "error", loop = { { "duda", 0 } } },
+  enrolling = { loop = { { "escucha-1", 230 }, { "escucha-2", 230 } } },
+  stopped = { loop = { { "dormido", 0 } } },
+}
 
 -- Apariencia por estado: glifo, color (rol de la paleta) y clave de texto.
 local LOOKS = {
-  offline = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", face = "gris", motion = "still" },
-  starting = { glyph = "loader-2", color = "on_surface_variant", text = "state.starting", face = "gris", motion = "breathe" },
-  listening = { glyph = "microphone", color = "on_surface", text = "state.listening", face = "normal", motion = "breathe" },
-  hearing = { glyph = "wave-sine", color = "primary", text = "state.hearing", face = "oyendo", motion = "bounce", ring = "primary" },
-  paused = { glyph = "microphone-off", color = "on_surface_variant", text = "state.paused", face = "gris", motion = "still" },
-  thinking = { glyph = "brain", color = "primary", text = "state.thinking", face = "normal", motion = "tilt" },
-  speaking = { glyph = "volume", color = "primary", text = "state.speaking", face = "talk", motion = "bob" },
-  approval = { glyph = "alert-triangle", color = "error", text = "state.approval", face = "oyendo", motion = "still", ring = "error", blink = true },
-  enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling", face = "oyendo", motion = "breathe", ring = "primary" },
-  stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", face = "gris", motion = "still" },
+  offline = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", anim = "offline" },
+  starting = { glyph = "loader-2", color = "on_surface_variant", text = "state.starting", anim = "starting" },
+  listening = { glyph = "microphone", color = "on_surface", text = "state.listening", anim = "listening" },
+  hearing = { glyph = "wave-sine", color = "primary", text = "state.hearing", anim = "hearing" },
+  paused = { glyph = "microphone-off", color = "on_surface_variant", text = "state.paused", anim = "paused" },
+  thinking = { glyph = "brain", color = "primary", text = "state.thinking", anim = "thinking" },
+  speaking = { glyph = "volume", color = "primary", text = "state.speaking", anim = "speaking" },
+  approval = { glyph = "alert-triangle", color = "error", text = "state.approval", anim = "approval" },
+  enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling", anim = "enrolling" },
+  stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", anim = "stopped" },
 }
 
 local function current()
@@ -48,37 +62,24 @@ local function useRobot()
   return robotFiles and enabled ~= false
 end
 
-local function faceOf(look)
-  if look.face == "talk" then
-    return frame % 4 < 2 and "hablando" or "normal"   -- boca abierta y cerrada
+-- El fotograma que toca: al cambiar de estado la secuencia empieza de nuevo.
+local function frameOf(look)
+  local anim = ROBOT[look.anim] or ROBOT.listening
+  if playing ~= look.anim then
+    playing, step = look.anim, 1
   end
-  return look.face or "normal"
-end
-
--- Transformaciones que solo pintan (no recolocan la barra): ver la API de UI.
-local function motionOf(look)
-  local t = frame
-  if look.motion == "breathe" then
-    return { scale = 1 + 0.04 * math.sin(t * 0.35) }
-  elseif look.motion == "bounce" then
-    return { translateY = -2.5 * math.abs(math.sin(t * 0.9)) }
-  elseif look.motion == "tilt" then
-    return { rotation = 9 * math.sin(t * 0.45) }
-  elseif look.motion == "bob" then
-    return { translateY = -1.5 * math.abs(math.sin(t * 1.4)), scale = 1 + 0.03 * math.sin(t * 1.4) }
-  end
-  return {}
+  local entry = anim.loop[step] or anim.loop[1]
+  return anim, entry[1], entry[2]
 end
 
 local function robotNode(look)
-  local props = motionOf(look)
-  props.path = "assets/torvis-" .. faceOf(look) .. ".png"
-  props.width, props.height, props.fit = SIZE, SIZE, "contain"
-  local image = ui.image(props)
-  if not look.ring or (look.blink and frame % 6 >= 3) then
+  local anim, frame = frameOf(look)
+  local image = ui.image({ path = "assets/cabeza/torvis-" .. frame .. ".png",
+    width = SIZE, height = SIZE, fit = "contain" })
+  if not anim.ring then
     return ui.row({ padding = 2 }, { image })
   end
-  return ui.row({ padding = 1, radius = SIZE, border = look.ring, borderWidth = 1 }, { image })
+  return ui.row({ padding = 1, radius = SIZE, border = anim.ring, borderWidth = 1 }, { image })
 end
 
 local function render()
@@ -108,14 +109,30 @@ noctalia.state.watch("torvis.snap", function(value)
   if type(value) == "table" then
     snap = value
     render()
+    -- Estado nuevo: su primer fotograma ya está puesto; que el siguiente
+    -- repaso llegue cuando toque y no tras la espera del estado anterior.
+    if useRobot() then
+      local _, _, ms = frameOf(current())
+      noctalia.setUpdateInterval(ms > 0 and ms or IDLE)
+    end
   end
 end)
 
+-- Cada repaso avanza un fotograma y pide el siguiente justo cuando toca:
+-- en reposo son pocos repasos; al hablar o escuchar, unos cinco por segundo.
 function update()
   local look = current()
-  local moving = useRobot() and (look.motion ~= "still" or look.blink)
-  noctalia.setUpdateInterval(moving and FAST or SLOW * 5)
-  frame = frame + 1
+  if not useRobot() then
+    noctalia.setUpdateInterval(IDLE)
+    render()
+    return
+  end
+  local anim = ROBOT[look.anim] or ROBOT.listening
+  if playing == look.anim then
+    step = step % #anim.loop + 1
+  end
+  local _, _, ms = frameOf(look)
+  noctalia.setUpdateInterval(ms > 0 and ms or IDLE)
   render()
 end
 

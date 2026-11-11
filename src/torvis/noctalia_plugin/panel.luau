@@ -38,16 +38,16 @@ end
 
 -- Apariencia por estado: glifo, color (rol de la paleta) y clave de texto.
 local LOOKS = {
-  offline = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", face = "gris", motion = "still" },
-  starting = { glyph = "loader-2", color = "on_surface_variant", text = "state.starting", face = "gris", motion = "breathe" },
-  listening = { glyph = "microphone", color = "on_surface", text = "state.listening", face = "normal", motion = "breathe" },
-  hearing = { glyph = "wave-sine", color = "primary", text = "state.hearing", face = "oyendo", motion = "bounce", ring = "primary" },
-  paused = { glyph = "microphone-off", color = "on_surface_variant", text = "state.paused", face = "gris", motion = "still" },
-  thinking = { glyph = "brain", color = "primary", text = "state.thinking", face = "normal", motion = "tilt" },
-  speaking = { glyph = "volume", color = "primary", text = "state.speaking", face = "talk", motion = "bob" },
-  approval = { glyph = "alert-triangle", color = "error", text = "state.approval", face = "oyendo", motion = "still", ring = "error", blink = true },
-  enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling", face = "oyendo", motion = "breathe", ring = "primary" },
-  stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", face = "gris", motion = "still" },
+  offline = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", anim = "offline" },
+  starting = { glyph = "loader-2", color = "on_surface_variant", text = "state.starting", anim = "starting" },
+  listening = { glyph = "microphone", color = "on_surface", text = "state.listening", anim = "listening" },
+  hearing = { glyph = "wave-sine", color = "primary", text = "state.hearing", anim = "hearing" },
+  paused = { glyph = "microphone-off", color = "on_surface_variant", text = "state.paused", anim = "paused" },
+  thinking = { glyph = "brain", color = "primary", text = "state.thinking", anim = "thinking" },
+  speaking = { glyph = "volume", color = "primary", text = "state.speaking", anim = "speaking" },
+  approval = { glyph = "alert-triangle", color = "error", text = "state.approval", anim = "approval" },
+  enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling", anim = "enrolling" },
+  stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", anim = "stopped" },
 }
 
 local function current()
@@ -111,19 +111,32 @@ local function openSettings(id)
   render()
 end
 
--- El robot de Torvis (robot/robot.json) con la cara del estado, sin
--- movimiento: animar obligaría a redibujar todo el panel varias veces por
--- segundo. Sin las imágenes instaladas, el icono de siempre.
+-- El robot de Torvis (robot/robot.json) con la cara del estado: el primer
+-- fotograma de su secuencia. Sin las imágenes instaladas, el icono de siempre.
 local robotFiles = noctalia.fileExists(noctalia.expandPath(
-  "~/.local/share/noctalia/plugins/torvis/assets/torvis-normal.png"))
+  "~/.local/share/noctalia/plugins/torvis/assets/cabeza/torvis-reposo.png"))
+
+-- Generada de robot.json con service.robot_lua(); la prueba test_robot la vigila.
+local ROBOT = {
+  offline = { loop = { { "dormido", 0 } } },
+  starting = { loop = { { "parpadeo", 0 } } },
+  listening = { loop = { { "reposo", 3600 }, { "parpadeo", 140 }, { "reposo", 2600 }, { "mira-izq", 520 }, { "reposo", 320 }, { "mira-der", 520 }, { "reposo", 3000 }, { "parpadeo", 140 } } },
+  hearing = { loop = { { "escucha-1", 230 }, { "escucha-2", 230 } } },
+  paused = { loop = { { "dormido", 0 } } },
+  thinking = { loop = { { "pensando-1", 520 }, { "pensando-2", 520 } } },
+  speaking = { loop = { { "habla-1", 170 }, { "habla-2", 190 } } },
+  approval = { ring = "error", loop = { { "duda", 0 } } },
+  enrolling = { loop = { { "escucha-1", 230 }, { "escucha-2", 230 } } },
+  stopped = { loop = { { "dormido", 0 } } },
+}
 
 local function avatar(look)
   if not robotFiles then
     return card({ padding = 10 }, { ui.glyph({ name = look.glyph, size = 24, color = look.color }) })
   end
-  local face = look.face == "talk" and "hablando" or (look.face or "normal")
-  return card({ padding = 4, border = look.ring, borderWidth = look.ring and 2 or nil }, {
-    ui.image({ path = "assets/torvis-" .. face .. ".png", width = 40, height = 40, fit = "contain" }),
+  local anim = ROBOT[look.anim] or ROBOT.listening
+  return card({ padding = 4, border = anim.ring, borderWidth = anim.ring and 2 or nil }, {
+    ui.image({ path = "assets/cabeza/torvis-" .. anim.loop[1][1] .. ".png", width = 44, height = 44, fit = "contain" }),
   })
 end
 

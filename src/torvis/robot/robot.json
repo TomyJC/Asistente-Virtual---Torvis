@@ -1,23 +1,18 @@
 {
-  "_comment": "Contrato del robot de Torvis para cualquier interfaz (barra de Noctalia, una app de Windows, una extensión de GNOME…). Para cada estado que publica Torvis: qué cara mostrar (imagen torvis-<cara>.png; «talk» alterna «normal» y «hablando»), cómo se mueve y, si lleva, el color del aro (un rol de la paleta). blink: el aro parpadea.",
-  "faces": ["normal", "oyendo", "hablando", "gris"],
-  "motions": {
-    "still": "quieto",
-    "breathe": "crece y encoge muy suave, como respirando",
-    "bounce": "da saltitos",
-    "tilt": "se inclina de un lado a otro",
-    "bob": "rebota al ritmo de la voz"
-  },
+  "_comment": "Contrato del robot de Torvis para cualquier interfaz (barra de Noctalia, una app de Windows, una extensión de GNOME…). Hay dos juegos de fotogramas con los mismos nombres: cabeza/torvis-<nombre>.png (128 px, para iconos) y cuerpo/torvis-<nombre>.png (256 px, robot entero con bocadillos). Para cada estado que publica Torvis, «loop» es la secuencia que se repite: [fotograma, milisegundos]; 0 ms significa fijo. «ring», si está, es el color del aro alrededor del icono (un rol de la paleta).",
+  "frames": ["reposo", "parpadeo", "mira-izq", "mira-der", "escucha-1", "escucha-2",
+             "pensando-1", "pensando-2", "habla-1", "habla-2", "duda", "dormido"],
   "states": {
-    "offline":   {"face": "gris",   "motion": "still"},
-    "starting":  {"face": "gris",   "motion": "breathe"},
-    "listening": {"face": "normal", "motion": "breathe"},
-    "hearing":   {"face": "oyendo", "motion": "bounce",  "ring": "primary"},
-    "paused":    {"face": "gris",   "motion": "still"},
-    "thinking":  {"face": "normal", "motion": "tilt"},
-    "speaking":  {"face": "talk",   "motion": "bob"},
-    "approval":  {"face": "oyendo", "motion": "still",   "ring": "error", "blink": true},
-    "enrolling": {"face": "oyendo", "motion": "breathe", "ring": "primary"},
-    "stopped":   {"face": "gris",   "motion": "still"}
+    "offline":   {"loop": [["dormido", 0]]},
+    "starting":  {"loop": [["parpadeo", 0]]},
+    "listening": {"loop": [["reposo", 3600], ["parpadeo", 140], ["reposo", 2600], ["mira-izq", 520],
+                           ["reposo", 320], ["mira-der", 520], ["reposo", 3000], ["parpadeo", 140]]},
+    "hearing":   {"loop": [["escucha-1", 230], ["escucha-2", 230]]},
+    "paused":    {"loop": [["dormido", 0]]},
+    "thinking":  {"loop": [["pensando-1", 520], ["pensando-2", 520]]},
+    "speaking":  {"loop": [["habla-1", 170], ["habla-2", 190]]},
+    "approval":  {"ring": "error", "loop": [["duda", 0]]},
+    "enrolling": {"loop": [["escucha-1", 230], ["escucha-2", 230]]},
+    "stopped":   {"loop": [["dormido", 0]]}
   }
 }

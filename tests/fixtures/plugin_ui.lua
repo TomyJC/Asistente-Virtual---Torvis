@@ -296,13 +296,13 @@ assert(last().action == "mail_status")
 watchers["torvis.mail"]({ available = false, state = "disconnected" })
 assert(text("mail.missing"))
 
--- Panel con las imágenes del robot: su cara según el estado, en la cabecera.
+-- Panel con las imágenes del robot: la cara del estado en la cabecera.
 robotFiles = true
 dofile(plugin .. "/panel.luau")
 send({ connected = true, state = "hearing" })
-assert(find(function(n) return n.kind == "image" and n.props.path == "assets/torvis-oyendo.png" end))
+assert(find(function(n) return n.kind == "image" and n.props.path == "assets/cabeza/torvis-escucha-1.png" end))
 send({ connected = true, state = "speaking" })
-assert(find(function(n) return n.kind == "image" and n.props.path == "assets/torvis-hablando.png" end))
+assert(find(function(n) return n.kind == "image" and n.props.path == "assets/cabeza/torvis-habla-1.png" end))
 robotFiles = false
 
 -- Widget de la barra: sin las imágenes del robot, los iconos de siempre.
@@ -325,23 +325,31 @@ assert(inBar("label", function(n) return n.props.text == "state.approval" end))
 send({ connected = true, state = "starting", paused = true })
 assert(inBar("glyph", function(n) return n.props.name == "microphone-off" end))
 
--- Con las imágenes instaladas: el robot, con su cara y su movimiento por estado.
+-- Con las imágenes instaladas: el robot, animado por fotogramas según el estado.
 robotFiles = true
+local interval
+noctalia.setUpdateInterval = function(ms) interval = ms end
 dofile(plugin .. "/widget.luau")
 send({ connected = true, state = "listening" })
-assert(face() == "assets/torvis-normal.png")
-send({ connected = true, state = "hearing" })
-assert(face() == "assets/torvis-oyendo.png")
-assert(inBar("row", function(n) return n.props.border == "primary" end))   -- aro: te está oyendo
+assert(face() == "assets/cabeza/torvis-reposo.png")
+assert(interval == 3600)                       -- quieto hasta el parpadeo
+update(); assert(face() == "assets/cabeza/torvis-parpadeo.png" and interval == 140)
+update(); assert(face() == "assets/cabeza/torvis-reposo.png")
+send({ connected = true, state = "hearing" })  -- estado nuevo: su secuencia empieza de cero
+assert(face() == "assets/cabeza/torvis-escucha-1.png" and interval == 230)
+update(); assert(face() == "assets/cabeza/torvis-escucha-2.png")
+update(); assert(face() == "assets/cabeza/torvis-escucha-1.png")   -- y se repite
 send({ connected = true, state = "speaking" })
 local seen = {}
 for _ = 1, 4 do update(); seen[face()] = true end
-assert(seen["assets/torvis-hablando.png"] and seen["assets/torvis-normal.png"])   -- abre y cierra la boca
-send({ connected = false })
-assert(face() == "assets/torvis-gris.png")
+assert(seen["assets/cabeza/torvis-habla-1.png"] and seen["assets/cabeza/torvis-habla-2.png"])
 send({ connected = true, state = "thinking" })
-update(); local a = inBar("image").props.rotation
-update(); assert(inBar("image").props.rotation ~= a)   -- se inclina
+assert(face() == "assets/cabeza/torvis-pensando-1.png")
+send({ connected = false })
+assert(face() == "assets/cabeza/torvis-dormido.png" and interval == 5000)   -- fijo: pocos repasos
+send({ connected = true, state = "approval", approval = { id = "a5" } })
+assert(face() == "assets/cabeza/torvis-duda.png")
+assert(inBar("row", function(n) return n.props.border == "error" end))     -- aro rojo: te pide permiso
 -- Desactivado en los ajustes del widget: vuelven los iconos.
 widgetConfig.robot = false
 send({ connected = true, state = "listening" })
