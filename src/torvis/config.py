@@ -79,6 +79,9 @@ SETTINGS = [
     Setting("silence", "audio.silence", float, 1.0),
     Setting("echo_cancel", "audio.echo_cancel", bool, True),
     Setting("vad", "audio.vad", bool, True),
+    Setting("voiceprint", "audio.voiceprint", bool, True),
+    Setting("voiceprint_strictness", "audio.voiceprint_strictness", str, "media",
+            choices=("baja", "media", "alta")),
     Setting("conversation", "audio.conversation", int, 8),
     Setting("device", "audio.device", str, None),
     Setting("whisper_model", "whisper.model", str, "small"),
@@ -218,6 +221,11 @@ system = {system}
 # echo_cancel = true
 # Graba solo cuando oye voz humana (Silero VAD), no cualquier sonido fuerte.
 # vad = true
+# Reconocer tu voz e ignorar otras (requiere: uv sync --inexact --extra huella).
+# Se configura diciendo «Torvis, configura mi voz» o desde el panel. Exigencia:
+# baja te acepta aunque estés lejos o resfriado; alta rechaza más voces ajenas.
+# voiceprint = true
+# voiceprint_strictness = "media"
 # device = "3"
 
 [whisper]

@@ -36,6 +36,13 @@ correo = [
     "mcp==2.3.0",
 ]
 
+# Reconocer la voz del usuario (huella de voz) para ignorar otras voces.
+# Opcional: sin él, Torvis escucha a cualquiera, como antes. El modelo
+# (~25 MB) se descarga al configurar la voz, no al instalar.
+huella = [
+    "sherpa-onnx==1.13.8",
+]
+
 [project.scripts]
 torvis = "torvis.cli:main"
 

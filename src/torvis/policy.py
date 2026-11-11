@@ -59,6 +59,11 @@ def hallucinated(text):
     return normalized(text) in HALLUCINATIONS
 
 
+def enroll_requested(text):
+    return normalized(text) in {"configura mi voz", "configurar mi voz", "reconoce mi voz", "aprende mi voz",
+                                "graba mi voz", "vuelve a grabar mi voz", "configura tu reconocimiento de voz"}
+
+
 def reset_requested(text):
     return normalized(text) in {"nueva conversacion", "reinicia la conversacion"}
 

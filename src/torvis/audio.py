@@ -80,7 +80,8 @@ class Voice:
     BACKLOG = 340             # bloques (~10 s) que se guardan sin nadie escuchando
 
     def __init__(self, speaker, threshold=0.008, device=None, out=partial(print, flush=True),
-                 whisper_model="small", whisper_device="cuda", silence=1.0, echo=None, vad=True):
+                 whisper_model="small", whisper_device="cuda", silence=1.0, echo=None, vad=True,
+                 owner=None):
         import numpy as np
         import sounddevice as sd
         from faster_whisper import WhisperModel
@@ -96,6 +97,8 @@ class Voice:
         self._stream = None
         # Micrófono sin eco ni ruido (eco.EchoCancel), si está activado.
         self.echo = echo
+        # Huella de voz (huella.Verifier): solo se transcribe lo que dice el usuario.
+        self.owner = owner
         # Detector de voz humana: sin él, cualquier sonido fuerte abre una frase.
         self.vad = None
         if vad:
@@ -259,7 +262,18 @@ class Voice:
     def hear(self, timeout=None, max_seconds=20, stop=None):
         """Escucha una frase y la transcribe. None si se agota la espera."""
         audio = self.record(timeout=timeout, max_seconds=max_seconds, stop=stop)
-        return None if audio is None else self.transcribe(audio)
+        if audio is None:
+            return None
+        if self.owner is not None:
+            try:
+                accepted, score = self.owner.accepts(audio)
+            except Exception as exc:   # un fallo del modelo no deja a Torvis sordo
+                self.out(f"Aviso: no pude comprobar la voz ({type(exc).__name__}).")
+                accepted, score = True, 1.0
+            if not accepted:
+                self.out(f"Voz no reconocida (parecido {score:.2f}): no la transcribo.")
+                return None
+        return self.transcribe(audio)
 
     def stop(self):
         self._sd.stop()

@@ -128,6 +128,15 @@ class NullBus:
     def finish_approval(self, approval, answer):
         pass
 
+    def enroll_pending(self):
+        return False
+
+    def take_enroll(self):
+        return False
+
+    def enroll_progress(self, info):
+        pass
+
 
 class EventBus(NullBus):
     def __init__(self, path=None, pause=None, forbidden=lambda: (), out=partial(print, flush=True)):
@@ -142,6 +151,7 @@ class EventBus(NullBus):
         self.answer = []                   # frases de la respuesta en curso
         self.approval = None
         self.paused = False
+        self.enroll = threading.Event()   # el panel pidió configurar la voz
         self.server = None
         self.running = False
         self.thread = None
@@ -230,6 +240,17 @@ class EventBus(NullBus):
 
     # Servidor -----------------------------------------------------------------
 
+    def enroll_pending(self):
+        return self.enroll.is_set()
+
+    def take_enroll(self):
+        pending = self.enroll.is_set()
+        self.enroll.clear()
+        return pending
+
+    def enroll_progress(self, info):
+        self.publish({"event": "enroll", **info})
+
     def _serve(self):
         while self.running:
             self._watch_pause()
@@ -273,6 +294,14 @@ class EventBus(NullBus):
             elif command == "toggle_pause" and self.pause:
                 self.pause.toggle()
                 self._reply(conn, {"ok": True})
+            elif command == "enroll":
+                # Grabar la huella cambia a quién escucha Torvis: solo desde el
+                # panel, nunca desde Claude (igual que aprobar).
+                if approval_allowed(pid, set(self.forbidden())):
+                    self.enroll.set()
+                    self._reply(conn, {"ok": True})
+                else:
+                    self._reply(conn, {"ok": False, "error": "solo desde el panel de Noctalia o por voz"})
             else:
                 self._reply(conn, {"ok": False, "error": "orden desconocida"})
         except OSError:

@@ -136,4 +136,13 @@ def options():
         "microphones": microphones(),
         "piper": piper_models(),
         "azure_voices": [{"value": value, "label": name, "locale": locale} for value, name, locale in AZURE_VOICES],
+        "voiceprint": voiceprint_status(),
     }
+
+
+def voiceprint_status():
+    """Si la huella de voz se puede usar y si ya está configurada."""
+    from . import huella
+    state = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "torvis"
+    vector = huella.load(state / huella.FILENAME) if huella.available() else None
+    return {"available": huella.available(), "configured": vector is not None}

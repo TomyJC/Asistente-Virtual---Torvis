@@ -44,6 +44,7 @@ local LOOKS = {
   thinking = { glyph = "brain", color = "primary", text = "state.thinking" },
   speaking = { glyph = "volume", color = "primary", text = "state.speaking" },
   approval = { glyph = "alert-triangle", color = "error", text = "state.approval" },
+  enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling" },
   stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline" },
 }
 
@@ -335,6 +336,32 @@ local function percentSlider(key, label)
   }))
 end
 
+-- Huella de voz: estado, botón para configurarla y cuánto se exige.
+local function voiceprintCard()
+  local status = options and options.voiceprint or {}
+  local children = { ui.label({ text = tr("settings.voiceprint"), fontWeight = "bold" }) }
+  if not status.available then
+    table.insert(children, note(tr("settings.voiceprint_missing")))
+    return card({}, children)
+  end
+  table.insert(children, note(tr(status.configured and "settings.voiceprint_ready" or "settings.voiceprint_none")))
+  table.insert(children, ui.button({
+    text = tr(status.configured and "action.voiceprint_redo" or "action.voiceprint_setup"),
+    glyph = "fingerprint", variant = "outline",
+    onClick = function() request({ action = "enroll" }) end }))
+  table.insert(children, note(tr("settings.voiceprint_how")))
+  table.insert(children, ui.row({ gap = 8, align = "center" }, {
+    ui.label({ text = tr("settings.voiceprint_use"), flexGrow = 1 }),
+    ui.toggle({ checked = value("audio.voiceprint") ~= false, onChange = function(checked)
+      change("audio.voiceprint", checked == true or checked == "true")
+    end }),
+  }))
+  table.insert(children, selectField("audio.voiceprint_strictness", "settings.voiceprint_strictness",
+    { "baja", "media", "alta" }, { tr("strictness.low"), tr("strictness.medium"), tr("strictness.high") }))
+  table.insert(children, note(tr("settings.voiceprint_strictness_hint")))
+  return card({}, children)
+end
+
 local function moreFields(rows, fields)
   table.insert(rows, ui.button({ text = tr(advanced[section] and "settings.less" or "settings.advanced"),
     variant = "ghost", controlSize = "sm", onClick = function()
@@ -437,6 +464,7 @@ local function settingsFields()
         end }),
       }),
       note(tr("settings.vad_hint")),
+      voiceprintCard(),
     }, {
       input("audio.silence", "settings.silence"), note(tr("settings.silence_hint")),
       input("audio.threshold", "settings.threshold"), note(tr("settings.threshold_hint")),

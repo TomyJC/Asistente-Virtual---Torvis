@@ -242,6 +242,10 @@ local function handle(request)
     noctalia.runAsync(argv({ "--toggle-pause" }), function(result)
       report(action, result)
     end)
+  elseif action == "enroll" then
+    noctalia.runAsync(argv({ "--enroll" }), function(result)
+      report(action, result)
+    end)
   elseif action == "refresh" then
     refreshHistory()
     refreshConfig()

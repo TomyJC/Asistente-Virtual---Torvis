@@ -14,6 +14,7 @@ from .agent import Agent, check_version
 from .app import Assistant, echo
 from .audio import Console, Voice
 from .history import History
+from . import huella
 from .eco import EchoCancel
 from .multimedia import Media
 from .rapidas import Quick
@@ -40,6 +41,8 @@ def parse_args(argv=None, environ=None):
                           help="Escribir los eventos del Torvis en marcha, uno JSON por línea")
     frontend.add_argument("--approve", nargs=2, metavar=("ID", "si|no"),
                           help="Responder una autorización pendiente (solo desde el panel)")
+    frontend.add_argument("--enroll", action="store_true",
+                          help="Pedir al Torvis en marcha que configure tu voz (solo desde el panel)")
     frontend.add_argument("--history", nargs="?", const=50, type=int, metavar="N",
                           help="Las últimas N órdenes del historial, en JSON")
     frontend.add_argument("--get-config", action="store_true",
@@ -146,6 +149,13 @@ def frontend_command(early):
             raise SystemExit("La respuesta es «si» o «no».")
         try:
             reply = events.request({"cmd": "approve", "id": approval_id, "answer": answer != "no"})
+        except OSError:
+            raise SystemExit("Torvis no está en marcha.") from None
+        print_json(reply)
+        raise SystemExit(0 if reply.get("ok") else 1)
+    if early.enroll:
+        try:
+            reply = events.request({"cmd": "enroll"})
         except OSError:
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)
@@ -385,7 +395,27 @@ def build_voice(args):
             filtro = None
     return Voice(speaker, threshold=args.threshold, device=device,
                  whisper_model=args.whisper_model, whisper_device=args.whisper_device,
-                 silence=args.silence, echo=filtro, vad=args.vad)
+                 silence=args.silence, echo=filtro, vad=args.vad, owner=build_owner(args))
+
+
+def voiceprint_file():
+    return state_dir() / huella.FILENAME
+
+
+def build_owner(args):
+    """El verificador de voz, si hay huella guardada y está activado."""
+    if not (args.voiceprint and huella.available()):
+        return None
+    record = huella.load_record(voiceprint_file())
+    if record is None or not huella.model_path().exists():
+        return None
+    try:
+        verifier = huella.Verifier(record[0], huella.Extractor(), args.voiceprint_strictness, record[1])
+    except Exception as exc:
+        echo(f"Aviso: no pude cargar tu huella de voz ({type(exc).__name__}); escucho a cualquiera.")
+        return None
+    echo("Reconozco tu voz: ignoro otras voces.")
+    return verifier
 
 
 def run(argv=None):
@@ -432,7 +462,10 @@ def run(argv=None):
                   text_approvals=args.text_approvals,
                   show_transcripts=args.show_transcripts, bus=bus, history=history,
                   conversation=args.conversation,
-                  quick=Quick(Media(preferred=args.media_player)) if args.quick else None).converse()
+                  quick=Quick(Media(preferred=args.media_player)) if args.quick else None,
+                  voiceprint={"file": voiceprint_file(), "enabled": args.voiceprint,
+                              "strictness": args.voiceprint_strictness} if huella.available() else None
+                  ).converse()
     finally:
         bus.stop()
 

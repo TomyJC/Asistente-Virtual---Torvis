@@ -16,6 +16,7 @@ local LOOKS = {
   thinking = { glyph = "brain", color = "primary", text = "state.thinking" },
   speaking = { glyph = "volume", color = "primary", text = "state.speaking" },
   approval = { glyph = "alert-triangle", color = "error", text = "state.approval" },
+  enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling" },
   stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline" },
 }
 
