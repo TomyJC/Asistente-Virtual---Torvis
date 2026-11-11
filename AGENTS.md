@@ -27,8 +27,8 @@ tuya.
 
 ## Órdenes
 
-El entorno tiene los extras `cuda` y `correo` instalados. **`uv sync` y
-`uv run` sin `--no-sync` los desinstalan**, así que:
+El entorno tiene los extras `cuda`, `correo` y `huella` instalados. **`uv sync`
+y `uv run` sin `--no-sync` los desinstalan**, así que:
 
 ```sh
 uv run --no-sync ruff check
@@ -37,7 +37,7 @@ uv run --no-sync python -m unittest discover    # no hay pytest
 ```
 
 Para añadir una dependencia: `uv add --no-sync …` y después
-`uv sync --inexact --extra cuda --extra correo`.
+`uv sync --inexact --extra cuda --extra correo --extra huella`.
 
 Antes de dar una tarea por terminada, ruff y las pruebas deben pasar sin
 errores. Cada cambio de comportamiento lleva su prueba.

@@ -37,9 +37,10 @@ volver al comportamiento anterior con `--manual`.
 ```sh
 git clone https://github.com/TomyJC/Torvis-AsistenteVirtual-Linux-Niri.git
 cd Torvis-AsistenteVirtual-Linux-Niri
-uv sync --extra cuda --extra correo   # sin GPU, quita --extra cuda;
-                                      # sin correo, quita --extra correo
-                                      # instala el comando `torvis`
+uv sync --extra cuda --extra correo --extra huella
+                                      # sin GPU, quita --extra cuda; sin correo,
+                                      # --extra correo; sin reconocer tu voz,
+                                      # --extra huella. Instala el comando `torvis`
 .venv/bin/python -m piper.download_voices --data-dir ~/.local/share/torvis es_ES-sharvard-medium
 ```
 
@@ -347,6 +348,18 @@ Di «Torvis» al principio de cada orden, o di solo «Torvis», espera «Te escu
 y continúa. `Ctrl+C` durante una tarea la cancela y Torvis sigue escuchando;
 mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 
+Tras cada respuesta sigue escuchando unos segundos sin que repitas «Torvis»
+(modo conversación); «gracias, eso es todo» lo cierra antes.
+
+**Órdenes rápidas.** «Torvis, pausa», «siguiente», «sube el volumen», «volumen
+al 40», «escritorio 3», «pantalla completa», «qué hora es» o «pon Pictures of
+You» se resuelven al instante, sin consultar a Claude. Siempre piden «Torvis».
+
+**Escucha.** Torvis quita del micrófono lo que suena por tus altavoces y el
+ruido de fondo (filtro de eco de PipeWire), graba solo cuando oye voz humana y,
+si configuras tu voz («Torvis, configura mi voz»), ignora otras voces como la
+tele. Cada capa se desactiva en el panel, en Ajustes → Escucha.
+
 ### Opciones
 
 | Opción | Efecto |
@@ -372,6 +385,9 @@ mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 | `--new-session` | Empezar otra conversación sin borrar historiales de Claude. |
 | `--workdir RUTA` | Carpeta de trabajo (por defecto, tu carpeta personal). |
 | `--model sonnet` | Alias o modelo compatible con el modo automático. |
+| `--silence 0.7` | Segundos de silencio que terminan una frase (predeterminado `1`). |
+| `--conversation 0` | Desactivar el modo conversación (predeterminado, `8` segundos). |
+| `--enroll` | Pedir al Torvis en marcha que configure tu voz (lo usa el panel). |
 | `--threshold 0.004` | Mayor sensibilidad de micrófono (predeterminado `0.008`). |
 | `--threshold 0.015` | Menor sensibilidad si hay ruido. |
 | `--device 3` | Entrada de sounddevice número 3. |
@@ -429,6 +445,11 @@ El archivo entero se envía a Claude en cada petición, así que no guardes ahí
 contraseñas ni nada que no quieras enviar. Si pasa de 8000 caracteres, Torvis
 avisa al arrancar y lo envía recortado: conviene podarlo.
 
+Junto a ella, `habilidades.md` guarda cómo usar las apps de tu equipo: cuando
+Claude tiene que investigar una (su `--help`, su manual), apunta lo que funcionó
+para no repetirlo. Cada orden lleva también la lista de apps instaladas por tipo,
+leída de sus entradas `.desktop`.
+
 ## Datos
 
 No se guardan grabaciones. El historial de órdenes y respuestas para el panel
@@ -442,8 +463,11 @@ el asunto, la fecha y el extracto de los correos que liste, y el texto de los
 que abra, solo de tus dominios; el token de Google se queda en el llavero del
 sistema. Torvis guarda
 el identificador de sesión en `~/.local/state/torvis/session.json` (respeta
-`XDG_STATE_HOME`), de modo que la conversación persiste entre reinicios. «Nueva
-conversación» cambia esa asociación. No se usa una API key directa ni se modifican
+`XDG_STATE_HOME`), de modo que la conversación persiste entre reinicios; se
+empieza una nueva tras 30 minutos sin órdenes o cuando el contexto crece mucho.
+«Nueva conversación» cambia esa asociación. La huella de voz
+(`huella.json`, `0600`) es un vector de números, no una grabación, y no sale del
+equipo; el modelo que la calcula se descarga de GitHub al configurarla. No se usa una API key directa ni se modifican
 los ajustes globales de Claude Code.
 
 ## Alcance

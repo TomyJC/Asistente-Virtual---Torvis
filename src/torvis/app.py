@@ -9,8 +9,16 @@ from pathlib import Path
 from .agent import AutoModeUnavailable
 from .events import NullBus
 from .narrator import Narrator
-from .policy import (confirmation, describe, end_requested, enroll_requested, extract_command,
-                     hallucinated, reset_requested, stop_requested)
+from .policy import (
+    confirmation,
+    describe,
+    end_requested,
+    enroll_requested,
+    extract_command,
+    hallucinated,
+    reset_requested,
+    stop_requested,
+)
 from .storage import atomic_json
 
 FOLLOWUP_SECONDS = 8      # ventana para continuar tras un «Torvis» a secas

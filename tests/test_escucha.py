@@ -1,7 +1,7 @@
 """Escucha sólida: micrófono abierto una sola vez, modo conversación y ruido."""
+import queue
 import tempfile
 import threading
-import queue
 import types
 import unittest
 from unittest.mock import patch

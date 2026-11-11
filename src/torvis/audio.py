@@ -219,7 +219,7 @@ class Voice:
             if self._overflow:
                 self._overflow = False
                 self.out("Aviso: se perdió un fragmento de audio.")
-            loud = self.is_voice(chunk, active)
+            loud = self.voice_in(chunk, active)
             if not active:
                 pre.append(chunk)
                 if loud:
@@ -242,7 +242,7 @@ class Voice:
                     continue
                 return np.concatenate(frames)
 
-    def is_voice(self, chunk, active):
+    def voice_in(self, chunk, active):
         """¿Este bloque es voz? Con detector: voz humana y no casi silencio
         (una cuarta parte del umbral, por si el filtro de ruido baja la voz).
         Sin detector: solo el volumen, como antes."""

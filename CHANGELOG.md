@@ -6,6 +6,40 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Escucha en tres capas**: micrófono sin eco ni ruido (un proceso de PipeWire
+  aparte, `eco.conf`, crea `torvis_mic` sin cambiar el micrófono de otras apps),
+  detector de voz humana (Silero VAD, incluido en faster-whisper) y, con el extra
+  opcional `huella`, reconocimiento de la voz del usuario. La huella se configura
+  diciendo «Torvis, configura mi voz» o desde el panel: se repiten cinco frases y
+  se guarda solo un vector en `huella.json`, nunca las grabaciones. El umbral
+  depende de la exigencia (baja, media, alta) y se adapta a cuánto se parece la
+  voz a sí misma. Solo el panel o la voz pueden pedir una huella nueva.
+- **Modo conversación**: tras cada respuesta Torvis escucha unos segundos sin
+  «Torvis» (`audio.conversation`, 8 s; 0 lo desactiva); «gracias, eso es todo»
+  lo cierra. El silencio que termina una frase se ajusta (`audio.silence`). Se
+  ignoran las frases que Whisper inventa con ruido y se aceptan las variantes
+  del nombre («Torbis», «Thorvis»…).
+- **Órdenes rápidas sin Claude** (`quick.enabled`): música, volumen, escritorios
+  de Niri, hora y fecha se resuelven en milisegundos. Piden «Torvis» también en
+  modo conversación; lo compuesto, lo vago o lo que falle va a Claude.
+- **Conector de multimedia** (`torvis.multimedia_mcp`): qué suena, controlar la
+  reproducción y poner música en cualquier reproductor por MPRIS; buscar lo añade
+  un adaptador por reproductor (hoy Spotifast). `media.player` elige el preferido.
+- **Apps instaladas y habilidades aprendidas**: cada orden lleva las apps del
+  equipo por tipo (de sus `.desktop`) y `habilidades.md`, donde Claude apunta cómo
+  usar una app que tuvo que investigar. Sobrevive a la renovación de sesión.
+
+### Cambiado
+
+- La sesión de Claude se renueva tras 30 min sin órdenes, al pasar de 40 000
+  tokens tras una pausa de 2 min o al llegar a 120 000: reanudar siempre la misma
+  duplicaba el tiempo hasta el primer texto. La memoria sigue en `memoria.md`.
+- La voz ya no lee el formato Markdown (asteriscos, listas, enlaces, código); el
+  texto en pantalla no cambia. Los correos se resumen sin perder fechas, horas,
+  lugares, montos ni lo que se pide al usuario.
+- El micrófono se abre una sola vez y queda abierto: abrirlo en cada frase
+  reconfiguraba el audio y daba un tirón en los juegos. La pausa lo cierra.
+
 - **Ajustes seleccionables en Noctalia (1.2.0)**: navegador predeterminado y
   aplicaciones registradas, entradas de audio, modelos locales de Piper, voces
   sugeridas de Azure y perfiles de Whisper; siempre con opción personalizada.

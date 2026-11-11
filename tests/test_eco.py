@@ -6,7 +6,8 @@ from torvis import eco
 
 
 def node(name, **extra):
-    return {"type": "PipeWire:Interface:Node", "id": extra.pop("id", 1), "info": {"props": {"node.name": name, **extra}}}
+    node_id = extra.pop("id", 1)
+    return {"type": "PipeWire:Interface:Node", "id": node_id, "info": {"props": {"node.name": name, **extra}}}
 
 
 class EchoCancelTests(unittest.TestCase):

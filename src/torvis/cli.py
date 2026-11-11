@@ -8,14 +8,13 @@ import signal
 import sys
 from pathlib import Path
 
-from . import __version__, config, events, memory, service
+from . import __version__, config, events, huella, memory, service
 from . import history as history_module
 from .agent import Agent, check_version
 from .app import Assistant, echo
 from .audio import Console, Voice
-from .history import History
-from . import huella
 from .eco import EchoCancel
+from .history import History
 from .multimedia import Media
 from .rapidas import Quick
 from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
