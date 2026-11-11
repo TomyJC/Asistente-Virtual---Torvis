@@ -395,7 +395,7 @@ def run(argv=None):
     agent = Agent(cli, args.workdir, state_dir(), args.model, args.timeout,
                   manual=args.manual, verbose=args.verbose, name=args.name,
                   system=args.system, browser=args.browser, apps=args.apps,
-                  mail_domains=args.mail_domains)
+                  mail_domains=args.mail_domains, media_player=args.media_player)
     if args.new_session:
         agent.reset()
     if args.verbose:

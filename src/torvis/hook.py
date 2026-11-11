@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .policy import ALLOWED, CONNECTOR_READS, DEFAULT_APPS, automatic
+from .policy import ALLOWED, CONNECTOR_AUTO, DEFAULT_APPS, automatic
 from .storage import atomic_json
 
 
@@ -45,10 +45,10 @@ def main():
             return
         request_id = uuid.uuid4().hex
         atomic_json(directory / (request_id + ".event"), {"tool": tool, "input": params})
-        if tool in CONNECTOR_READS:
-            # Lectura de un conector de Torvis: la política es de Torvis, no
-            # del modo de permisos del motor.
-            output("allow", "Lectura de un conector de Torvis.", event)
+        if tool in CONNECTOR_AUTO:
+            # Lectura o acción de bajo riesgo de un conector de Torvis: la
+            # política es de Torvis, no del modo de permisos del motor.
+            output("allow", "Herramienta de bajo riesgo de un conector de Torvis.", event)
             return
         if mode == "auto" and event == "PreToolUse":
             # No aprobar aquí: la decisión corresponde al modo auto de Claude Code.

@@ -1,0 +1,73 @@
+"""Conector de multimedia: servidor MCP que lanza el motor (Claude Code hoy).
+
+    python -m torvis.multimedia_mcp [--preferido spotifast]
+
+Controla cualquier reproductor por MPRIS y busca música con el reproductor
+que sepa hacerlo (multimedia.ADAPTERS). Son acciones de bajo riesgo: Torvis
+las aprueba sin preguntar.
+"""
+import argparse
+import json
+
+from mcp.server import MCPServer
+from mcp.types import ToolAnnotations
+
+from . import multimedia
+
+SERVER_NAME = "torvis-multimedia"
+
+
+def answer(function, *args):
+    try:
+        result = function(*args)
+    except multimedia.MediaError as exc:
+        result = {"error": str(exc)}
+    return json.dumps(result, ensure_ascii=False)
+
+
+def build(preferred=None):
+    media = multimedia.Media(preferred=preferred)
+    server = MCPServer(
+        SERVER_NAME,
+        instructions="Música y vídeo del usuario en cualquier reproductor de Linux. Úsalo en vez de Bash.")
+
+    @server.tool(
+        name="que_suena",
+        description="Dice qué reproductor hay abierto, si está sonando o en pausa, y la canción: título, "
+                    "artista y álbum.",
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
+    def que_suena() -> str:
+        return answer(media.now_playing)
+
+    @server.tool(
+        name="controlar_musica",
+        description="Controla el reproductor que suena (o el último usado). accion: "
+                    + ", ".join(multimedia.ACTIONS) + ". «reproducir» abre el reproductor si no hay "
+                    "ninguno. Devuelve lo que suena después.",
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
+    def controlar_musica(accion: str) -> str:
+        return answer(media.control, accion)
+
+    @server.tool(
+        name="poner_musica",
+        description="Busca y reproduce música; abre el reproductor si hace falta. buscar: lo que pidió el "
+                    "usuario, como «pictures of you the cure» o «soda stereo». tipo: "
+                    + ", ".join(multimedia.KINDS) + " (por defecto cancion; un artista, álbum o lista se "
+                    "reproduce desde el principio). Si el usuario no dice qué, no la uses: usa "
+                    "controlar_musica con reproducir. Devuelve lo que suena.",
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
+    def poner_musica(buscar: str, tipo: str = "cancion") -> str:
+        return answer(media.play, buscar, tipo)
+
+    return server
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="torvis.multimedia_mcp")
+    parser.add_argument("--preferido", help="Reproductor preferido (por ejemplo spotifast)")
+    args = parser.parse_args(argv)
+    build(args.preferido).run("stdio")
+
+
+if __name__ == "__main__":
+    main()

@@ -10,8 +10,13 @@ TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch
 # motor (mcp__<servidor>__<herramienta>). Solo lecturas: se aprueban sin
 # preguntar en cualquier modo. Una herramienta de escritura de un conector
 # irá en otro conjunto, con aprobación.
-CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer_correo"}
-ALLOWED = TOOLS | CONNECTOR_READS
+CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer_correo",
+                   "mcp__torvis-multimedia__que_suena"}
+# Acciones de conectores de bajo riesgo, que se deshacen solas: pausar o poner
+# una canción. También se aprueban sin preguntar.
+CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-multimedia__poner_musica"}
+CONNECTOR_AUTO = CONNECTOR_READS | CONNECTOR_ACTIONS
+ALLOWED = TOOLS | CONNECTOR_AUTO
 
 # Programas que en modo --manual se abren sin confirmación. La configuración
 # (desktop.apps) los cambia; el hook los recibe como argumento.
@@ -70,7 +75,7 @@ def confirmation(text):
 def automatic(tool, data, apps=DEFAULT_APPS):
     if tool not in ALLOWED or not isinstance(data, dict):
         return False
-    if tool in CONNECTOR_READS:
+    if tool in CONNECTOR_AUTO:
         return True
     # WebSearch es una consulta a un buscador: una lectura más. WebFetch pide
     # una dirección concreta, que puede venir de un archivo o de otra página,
@@ -123,4 +128,10 @@ def describe(tool, data):
         return "Leer el correo", ", ".join(detail)
     if tool == "mcp__torvis-correo__leer_correo":
         return "Abrir un correo", "Texto completo de un correo"
+    if tool == "mcp__torvis-multimedia__que_suena":
+        return "Ver qué suena", "Reproductor y canción actuales"
+    if tool == "mcp__torvis-multimedia__controlar_musica":
+        return "Controlar la música", str(data.get("accion", ""))
+    if tool == "mcp__torvis-multimedia__poner_musica":
+        return "Poner música", f"{data.get('tipo', 'cancion')}: «{data.get('buscar', '')}»"
     return "Usar herramienta " + tool, str(data)

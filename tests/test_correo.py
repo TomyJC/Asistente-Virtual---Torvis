@@ -205,12 +205,12 @@ class WiringTests(unittest.TestCase):
 
     def test_without_domains_there_is_no_connector(self):
         agent = self.agent([])
-        self.assertEqual(json.loads(agent.mcp_config()), {"mcpServers": {}})
+        self.assertNotIn("torvis-correo", json.loads(agent.mcp_config())["mcpServers"])
         self.assertNotIn("leer_correos", agent.system_prompt())
 
     def test_without_the_extra_there_is_no_connector(self):
         agent = self.agent(["a.edu"], available=False)
-        self.assertEqual(json.loads(agent.mcp_config()), {"mcpServers": {}})
+        self.assertNotIn("torvis-correo", json.loads(agent.mcp_config())["mcpServers"])
 
     def test_domains_reach_the_connector_and_the_prompt(self):
         agent = self.agent(["a.edu", "b.com"])

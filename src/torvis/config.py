@@ -95,6 +95,7 @@ SETTINGS = [
             pattern=r"[+-]?\d{1,2}%", example="-5%"),
     Setting("history", "history.enabled", bool, True),
     Setting("mail_domains", "mail.domains", list, []),
+    Setting("media_player", "media.player", str, None, pattern=r"[A-Za-z0-9_-]+", example="spotifast"),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 
@@ -242,6 +243,11 @@ system = {system}
 # Los demás correos del buzón no se leen. Conecta la cuenta con
 # «torvis --correo-login»; requiere el extra: uv sync --inexact --extra correo
 # domains = ["universidad.edu"]
+
+[media]
+# Reproductor que se prefiere al poner música o si no hay ninguno abierto.
+# Sin indicarlo, se usa el que esté sonando o el primero que sepa buscar.
+# player = "spotifast"
 """
 
 

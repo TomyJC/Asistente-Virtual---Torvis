@@ -1,0 +1,165 @@
+"""Multimedia por MPRIS: elegir reproductor, controlar, buscar y permisos."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from torvis import multimedia
+from torvis.agent import Agent
+from torvis.multimedia import Adapter, Media, MediaError
+from torvis.policy import automatic, describe
+
+SPOT = "org.mpris.MediaPlayer2.spotifast"
+VLC = "org.mpris.MediaPlayer2.vlc"
+
+
+class FakeBus:
+    def __init__(self, players):
+        self.players = players      # nombre → {"status":…, "title":…, "track":…}
+        self.calls = []
+
+    def names(self):
+        return ["org.freedesktop.DBus", "dev.noctalia.Mpris", *self.players]
+
+    def get(self, name, interface, prop):
+        p = self.players[name]
+        if prop == "PlaybackStatus":
+            return p["status"]
+        if prop == "Identity":
+            return p.get("identity")
+        return {"xesam:title": {"type": "s", "data": p.get("title", "")},
+                "xesam:artist": {"type": "as", "data": p.get("artist", [])},
+                "mpris:trackid": {"type": "o", "data": p.get("track", "")}}
+
+    def call(self, name, method):
+        self.calls.append((name, method))
+        if method == "Pause":
+            self.players[name]["status"] = "Paused"
+        if method in {"Play", "PlayPause"}:
+            self.players[name]["status"] = "Playing"
+        return True
+
+
+def media(players, adapters=None, **kw):
+    return Media(bus=FakeBus(players), adapters=adapters if adapters is not None else {},
+                 sleep=lambda s: None, **kw)
+
+
+class ChooseTests(unittest.TestCase):
+    def test_the_playing_one_wins(self):
+        m = media({SPOT: {"status": "Paused"}, VLC: {"status": "Playing"}}, preferred="spotifast")
+        self.assertEqual(m.choose(), VLC)
+
+    def test_then_the_preferred_one(self):
+        m = media({VLC: {"status": "Paused"}, SPOT: {"status": "Paused"}}, preferred="spotifast")
+        self.assertEqual(m.choose(), SPOT)
+
+    def test_non_mpris_names_are_ignored(self):
+        self.assertEqual(media({}).players(), [])
+
+    def test_instance_suffix(self):
+        self.assertEqual(multimedia.key("org.mpris.MediaPlayer2.firefox.instance_1_2"), "firefox")
+
+
+class ControlTests(unittest.TestCase):
+    def test_now_playing_reads_metadata(self):
+        m = media({SPOT: {"status": "Playing", "identity": "Spotifast", "title": "Pictures of You",
+                          "artist": ["The Cure"]}})
+        self.assertEqual(m.now_playing(), {"reproductor": "Spotifast", "estado": "reproduciendo",
+                                           "titulo": "Pictures of You", "artista": "The Cure"})
+
+    def test_pause(self):
+        m = media({SPOT: {"status": "Playing"}})
+        self.assertEqual(m.control("pausar")["estado"], "en pausa")
+        self.assertEqual(m.bus.calls, [(SPOT, "Pause")])
+
+    def test_unknown_action(self):
+        with self.assertRaises(MediaError):
+            media({SPOT: {"status": "Playing"}}).control("rm -rf")
+
+    def test_nothing_open_and_nothing_to_open(self):
+        self.assertEqual(media({}).control("pausar"), {"estado": "No hay ningún reproductor abierto."})
+        with self.assertRaises(MediaError):
+            media({}).control("reproducir")
+
+
+class PlayTests(unittest.TestCase):
+    def adapter(self, installed=True):
+        a = Adapter("Spotifast", "spotifast", launch=["spotifast", "--start-hidden"],
+                    search=multimedia._spotifast_search)
+        a.installed = lambda: installed
+        return a
+
+    def test_searches_with_the_adapter_and_reports_the_new_track(self):
+        players = {SPOT: {"status": "Paused", "title": "Bodysnatchers", "track": "/a"}}
+        m = media(players, adapters={"spotifast": self.adapter()})
+
+        def fake_run(cmd, timeout=5):
+            self.assertEqual(cmd, ["spotifast", "play-search", "--kind", "track", "--",
+                                   "pictures", "of", "you"])
+            players[SPOT].update(status="Playing", title="Pictures of You", track="/b")
+            return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+        with patch("torvis.multimedia.run", fake_run):
+            self.assertEqual(m.play("pictures  of you")["titulo"], "Pictures of You")
+
+    def test_launches_the_player_when_closed(self):
+        players = {}
+        m = media(players, adapters={"spotifast": self.adapter()})
+
+        def popen(cmd, **kw):
+            self.assertEqual(cmd, ["spotifast", "--start-hidden"])
+            players[SPOT] = {"status": "Stopped"}
+
+        ok = type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        with patch("torvis.multimedia.subprocess.Popen", popen), \
+                patch("torvis.multimedia.run", lambda *a, **k: ok):
+            m.play("soda stereo", "artista")
+        self.assertIn(SPOT, players)
+
+    def test_no_player_can_search(self):
+        with self.assertRaises(MediaError):
+            media({VLC: {"status": "Paused"}}).play("algo")
+
+    def test_bad_kind_and_empty_text(self):
+        m = media({}, adapters={"spotifast": self.adapter()})
+        with self.assertRaises(MediaError):
+            m.play("algo", "podcast")
+        with self.assertRaises(MediaError):
+            m.play("   ")
+
+    def test_search_failure_is_explained(self):
+        m = media({SPOT: {"status": "Paused"}}, adapters={"spotifast": self.adapter()})
+        bad = type("R", (), {"returncode": 1, "stdout": "", "stderr": "No results for query"})()
+        with patch("torvis.multimedia.run", lambda *a, **k: bad), self.assertRaises(MediaError) as ctx:
+            m.play("zzzz")
+        self.assertIn("No results", str(ctx.exception))
+
+
+class PolicyAndWiringTests(unittest.TestCase):
+    def test_media_tools_are_approved_without_asking(self):
+        for tool in ("mcp__torvis-multimedia__que_suena", "mcp__torvis-multimedia__controlar_musica",
+                     "mcp__torvis-multimedia__poner_musica"):
+            self.assertTrue(automatic(tool, {}), tool)
+        self.assertEqual(describe("mcp__torvis-multimedia__poner_musica", {"buscar": "the cure"})[0],
+                         "Poner música")
+
+    def test_the_connector_reaches_the_engine_and_the_prompt(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                patch("torvis.agent.media_available", return_value=True):
+            agent = Agent("claude", Path(temp), Path(temp) / "s", media_player="spotifast")
+            server = json.loads(agent.mcp_config())["mcpServers"]["torvis-multimedia"]
+            self.assertEqual(server["args"], ["-m", "torvis.multimedia_mcp", "--preferido", "spotifast"])
+            self.assertIn("poner_musica", agent.system_prompt())
+
+    def test_without_busctl_or_mcp_there_is_no_connector(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                patch("torvis.agent.media_available", return_value=False):
+            agent = Agent("claude", Path(temp), Path(temp) / "s")
+            self.assertNotIn("torvis-multimedia", json.loads(agent.mcp_config())["mcpServers"])
+            self.assertNotIn("poner_musica", agent.system_prompt())
+
+
+if __name__ == "__main__":
+    unittest.main()

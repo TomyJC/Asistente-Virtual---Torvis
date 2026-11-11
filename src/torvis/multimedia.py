@@ -1,0 +1,244 @@
+"""Multimedia: cualquier reproductor de Linux por MPRIS, el estándar de D-Bus.
+
+Reproducir, pausar, pasar de canción y saber qué suena funciona igual con
+Spotifast, Spotify, VLC, mpv o el navegador. Lo que MPRIS no ofrece, como
+buscar una canción, lo da un adaptador del reproductor (ADAPTERS), solo
+cuando lo tiene.
+
+Se habla con D-Bus mediante busctl, que viene con systemd: no hace falta
+playerctl ni una biblioteca de D-Bus en Python.
+"""
+import json
+import os
+import shutil
+import subprocess
+import time
+
+PREFIX = "org.mpris.MediaPlayer2."
+PATH = "/org/mpris/MediaPlayer2"
+PLAYER = "org.mpris.MediaPlayer2.Player"
+
+ACTIONS = {
+    "reproducir": "Play", "pausar": "Pause", "alternar": "PlayPause",
+    "siguiente": "Next", "anterior": "Previous", "detener": "Stop",
+}
+STATES = {"Playing": "reproduciendo", "Paused": "en pausa", "Stopped": "detenido"}
+KINDS = {"cancion": "track", "album": "album", "artista": "artist", "lista": "playlist"}
+
+
+class Adapter:
+    """Lo que un reproductor concreto añade a MPRIS."""
+
+    def __init__(self, name, executable, launch=(), search=None):
+        self.name = name
+        self.executable = executable
+        self.launch = list(launch)   # cómo abrirlo sin ventana, si se puede
+        self.search = search         # (texto, tipo) → orden; None si no busca
+
+    def installed(self):
+        return shutil.which(self.executable) is not None
+
+
+def _spotifast_search(text, kind):
+    return ["spotifast", "play-search", "--kind", KINDS[kind], "--", *text.split()]
+
+
+# Clave: lo que sigue a org.mpris.MediaPlayer2. en el nombre del bus.
+ADAPTERS = {
+    "spotifast": Adapter("Spotifast", "spotifast", launch=["spotifast", "--start-hidden"],
+                         search=_spotifast_search),
+}
+
+
+class MediaError(Exception):
+    """Un fallo que se explica al usuario con palabras sencillas."""
+
+
+def session_env():
+    """El entorno con el bus de la sesión. Un servidor MCP puede arrancar con
+    un entorno mínimo, sin XDG_RUNTIME_DIR: sin él, busctl --user no
+    encuentra el bus ni los reproductores."""
+    env = os.environ.copy()
+    runtime = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    env["XDG_RUNTIME_DIR"] = runtime
+    if "DBUS_SESSION_BUS_ADDRESS" not in env and os.path.exists(os.path.join(runtime, "bus")):
+        env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(runtime, "bus")
+    return env
+
+
+def run(cmd, timeout=5):
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                                env=session_env(), stdin=subprocess.DEVNULL)
+    except FileNotFoundError:
+        raise MediaError(f"No encuentro {cmd[0]} en el equipo.") from None
+    except subprocess.TimeoutExpired:
+        raise MediaError("El reproductor no respondió a tiempo.") from None
+    return result
+
+
+class Bus:
+    """D-Bus de la sesión, mediante busctl. Aparte para poder simularlo."""
+
+    def _json(self, *args):
+        result = run(["busctl", "--user", "--json=short", *args])
+        if result.returncode:
+            return None
+        try:
+            return json.loads(result.stdout)
+        except ValueError:
+            return None
+
+    def names(self):
+        value = self._json("call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                           "org.freedesktop.DBus", "ListNames")
+        return list(value["data"][0]) if value else []
+
+    def get(self, name, interface, prop):
+        value = self._json("get-property", name, PATH, interface, prop)
+        return value.get("data") if value else None
+
+    def call(self, name, method):
+        return run(["busctl", "--user", "call", name, PATH, PLAYER, method]).returncode == 0
+
+
+def key(name):
+    """«org.mpris.MediaPlayer2.firefox.instance_1_2» → «firefox»."""
+    return name[len(PREFIX):].split(".")[0]
+
+
+def _text(entry):
+    value = (entry or {}).get("data")
+    if isinstance(value, list):
+        return ", ".join(str(v) for v in value if v)
+    return str(value) if value else ""
+
+
+class Media:
+    def __init__(self, bus=None, preferred=None, adapters=None, launch_wait=8.0, sleep=time.sleep):
+        self.bus = bus or Bus()
+        self.preferred = preferred      # clave del reproductor preferido, si se configuró
+        self.adapters = ADAPTERS if adapters is None else adapters
+        self.launch_wait = launch_wait
+        self.sleep = sleep
+
+    # Reproductores --------------------------------------------------------
+
+    def players(self):
+        return [n for n in self.bus.names() if n.startswith(PREFIX)]
+
+    def status_of(self, name):
+        return self.bus.get(name, PLAYER, "PlaybackStatus")
+
+    def choose(self, players=None):
+        """El que suena; si no, el preferido; si no, el primero."""
+        players = self.players() if players is None else players
+        if not players:
+            return None
+        for name in players:
+            if self.status_of(name) == "Playing":
+                return name
+        for name in players:
+            if key(name) == self.preferred:
+                return name
+        return players[0]
+
+    def launchable(self):
+        """El adaptador que conviene abrir si no hay ningún reproductor."""
+        order = sorted(self.adapters.items(), key=lambda item: item[0] != self.preferred)
+        for name, adapter in order:
+            if adapter.launch and adapter.installed():
+                return name, adapter
+        return None, None
+
+    def launch(self, wanted=None):
+        """Abre un reproductor conocido y espera a que aparezca en D-Bus."""
+        if wanted:
+            adapter = self.adapters.get(wanted)
+            if not (adapter and adapter.launch and adapter.installed()):
+                return None
+        else:
+            wanted, adapter = self.launchable()
+            if not adapter:
+                return None
+        subprocess.Popen(adapter.launch, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True, env=session_env())
+        deadline = time.monotonic() + self.launch_wait
+        while time.monotonic() < deadline:
+            for name in self.players():
+                if key(name) == wanted:
+                    return name
+            self.sleep(0.3)
+        raise MediaError(f"Abrí {adapter.name}, pero no terminó de arrancar.")
+
+    # Lo que ven las herramientas -----------------------------------------
+
+    def describe(self, name):
+        meta = self.bus.get(name, PLAYER, "Metadata") or {}
+        identity = self.bus.get(name, "org.mpris.MediaPlayer2", "Identity") or key(name)
+        result = {"reproductor": identity,
+                  "estado": STATES.get(self.status_of(name), "desconocido")}
+        for field, label in (("xesam:title", "titulo"), ("xesam:artist", "artista"),
+                             ("xesam:album", "album")):
+            text = _text(meta.get(field))
+            if text:
+                result[label] = text
+        return result
+
+    def now_playing(self):
+        name = self.choose()
+        if not name:
+            return {"estado": "No hay ningún reproductor abierto."}
+        result = self.describe(name)
+        others = [key(n) for n in self.players() if n != name]
+        if others:
+            result["otros_reproductores"] = others
+        return result
+
+    def control(self, action):
+        if action not in ACTIONS:
+            raise MediaError("Acción desconocida. Usa: " + ", ".join(ACTIONS) + ".")
+        name = self.choose()
+        if not name:
+            if action not in {"reproducir", "alternar"}:
+                return {"estado": "No hay ningún reproductor abierto."}
+            name = self.launch()
+            if not name:
+                raise MediaError("No hay ningún reproductor abierto ni sé abrir uno.")
+        if not self.bus.call(name, ACTIONS[action]):
+            raise MediaError(f"{key(name)} no aceptó la orden «{action}».")
+        self.sleep(0.4)   # el estado tarda un instante en cambiar
+        return self.describe(name)
+
+    def play(self, text, kind="cancion"):
+        """Busca y reproduce con el reproductor que sepa buscar."""
+        text = " ".join(str(text or "").split())[:200]
+        if not text:
+            raise MediaError("Dime qué quieres escuchar.")
+        if kind not in KINDS:
+            raise MediaError("Tipo desconocido. Usa: " + ", ".join(KINDS) + ".")
+        running = {key(n): n for n in self.players()}
+        searchers = [k for k, a in self.adapters.items() if a.search and a.installed()]
+        if not searchers:
+            raise MediaError("Ningún reproductor instalado sabe buscar canciones. "
+                             "Puedo pausar, reanudar o pasar de canción.")
+        searchers.sort(key=lambda k: (k not in running, k != self.preferred))
+        wanted = searchers[0]
+        name = running.get(wanted) or self.launch(wanted)
+        before = self.track(name)
+        result = run(self.adapters[wanted].search(text, kind), timeout=15)
+        if result.returncode:
+            detail = (result.stderr or result.stdout).strip().splitlines()
+            raise MediaError(f"{self.adapters[wanted].name} no pudo ponerlo"
+                             + (f": {detail[-1][:200]}" if detail else "."))
+        # Esperar a que cambie la pista para decir lo que de verdad suena, y
+        # no la canción que había antes.
+        for _ in range(12):
+            self.sleep(0.3)
+            if self.status_of(name) == "Playing" and self.track(name) != before:
+                break
+        return self.describe(name)
+
+    def track(self, name):
+        meta = self.bus.get(name, PLAYER, "Metadata") or {}
+        return _text(meta.get("mpris:trackid")) or _text(meta.get("xesam:url"))

@@ -5,6 +5,7 @@ import os
 import re
 import select
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -111,6 +112,19 @@ un correo concreto, resúmelo igual; léelo completo solo si el usuario lo pide.
 """
 
 
+# Solo si el conector de multimedia puede arrancar (mcp y busctl).
+MEDIA = """Para música y vídeo usa las herramientas de multimedia, no Bash ni la ventana del
+reproductor: que_suena, controlar_musica (reproducir, pausar, siguiente…) y poner_musica
+para buscar y reproducir lo que pida el usuario. Abren el reproductor si hace falta.
+Si piden «una canción» sin decir cuál, reanuda con controlar_musica. Al terminar di
+solo lo que suena, por ejemplo «Puse Pictures of You, de The Cure».
+"""
+
+
+def media_available():
+    return importlib.util.find_spec("mcp") is not None and shutil.which("busctl") is not None
+
+
 def mail_available():
     return all(importlib.util.find_spec(name) for name in ("mcp", "googleapiclient", "keyring"))
 
@@ -197,7 +211,8 @@ def check_version(cli):
 
 class Agent:
     def __init__(self, cli, workdir, state_dir, model=None, timeout=600, manual=False, verbose=False,
-                 name="usuario", system="Linux", browser=None, apps=None, mail_domains=None):
+                 name="usuario", system="Linux", browser=None, apps=None, mail_domains=None,
+                 media_player=None):
         self.cli = str(cli)
         self.workdir = Path(workdir).expanduser().resolve()
         if not self.workdir.is_dir():
@@ -219,6 +234,8 @@ class Agent:
         # Sin el extra de correo instalado no se ofrece el conector: el motor
         # vería una herramienta que falla al arrancar.
         self.mail_domains = list(mail_domains or []) if mail_available() else []
+        self.media = media_available()
+        self.media_player = media_player
         self.env = os.environ.copy()
         for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
             self.env.pop(key, None)
@@ -236,6 +253,8 @@ class Agent:
         prompt = SYSTEM.format(name=self.name, system=self.system, browser=browser)
         if self.mail_domains:
             prompt += MAIL.format(domains=", ".join(self.mail_domains))
+        if self.media:
+            prompt += MEDIA
         return prompt
 
     def mcp_config(self):
@@ -247,6 +266,11 @@ class Agent:
                 "command": sys.executable,
                 "args": ["-m", "torvis.correo_mcp", "--dominios", ",".join(self.mail_domains)],
             }
+        if self.media:
+            args = ["-m", "torvis.multimedia_mcp"]
+            if self.media_player:
+                args += ["--preferido", self.media_player]
+            servers["torvis-multimedia"] = {"command": sys.executable, "args": args}
         return json.dumps({"mcpServers": servers})
 
     def reset(self):
