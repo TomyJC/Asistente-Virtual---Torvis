@@ -14,6 +14,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   se guarda solo un vector en `huella.json`, nunca las grabaciones. El umbral
   depende de la exigencia (baja, media, alta) y se adapta a cuánto se parece la
   voz a sí misma. Solo el panel o la voz pueden pedir una huella nueva.
+- **Huella desde varias posiciones**: «Torvis, aprende mi voz desde aquí» (o el
+  botón del panel) suma tres frases desde otro punto del cuarto; basta con
+  parecerse a una de las posiciones (hasta cuatro). Si una frase con «Torvis» se
+  rechaza por poco, Torvis pregunta si debe aprender esa posición: nunca aprende
+  sin preguntar, para que la tele no se cuele en la huella.
 - **Bajar la música mientras hablas** (`audio.duck`): en cuanto el detector oye
   voz, el reproductor que suena baja al 30 % de su volumen (MPRIS) y vuelve al
   terminar la frase, siempre, aunque fuera ruido o se agote la espera. Si el

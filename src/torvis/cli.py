@@ -40,8 +40,9 @@ def parse_args(argv=None, environ=None):
                           help="Escribir los eventos del Torvis en marcha, uno JSON por línea")
     frontend.add_argument("--approve", nargs=2, metavar=("ID", "si|no"),
                           help="Responder una autorización pendiente (solo desde el panel)")
-    frontend.add_argument("--enroll", action="store_true",
-                          help="Pedir al Torvis en marcha que configure tu voz (solo desde el panel)")
+    frontend.add_argument("--enroll", nargs="?", const="new", choices=("new", "add"),
+                          help="Pedir al Torvis en marcha que configure tu voz; «add» suma otra "
+                               "posición del cuarto (solo desde el panel)")
     frontend.add_argument("--history", nargs="?", const=50, type=int, metavar="N",
                           help="Las últimas N órdenes del historial, en JSON")
     frontend.add_argument("--get-config", action="store_true",
@@ -154,7 +155,7 @@ def frontend_command(early):
         raise SystemExit(0 if reply.get("ok") else 1)
     if early.enroll:
         try:
-            reply = events.request({"cmd": "enroll"})
+            reply = events.request({"cmd": "enroll", "mode": early.enroll})
         except OSError:
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)

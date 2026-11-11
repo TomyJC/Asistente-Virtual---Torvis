@@ -349,7 +349,12 @@ local function voiceprintCard()
     text = tr(status.configured and "action.voiceprint_redo" or "action.voiceprint_setup"),
     glyph = "fingerprint", variant = "outline",
     onClick = function() request({ action = "enroll" }) end }))
+  if status.configured then
+    table.insert(children, ui.button({ text = tr("action.voiceprint_add"), glyph = "map-pin", variant = "ghost",
+      onClick = function() request({ action = "enroll", mode = "add" }) end }))
+  end
   table.insert(children, note(tr("settings.voiceprint_how")))
+  if status.configured then table.insert(children, note(tr("settings.voiceprint_positions"))) end
   table.insert(children, ui.row({ gap = 8, align = "center" }, {
     ui.label({ text = tr("settings.voiceprint_use"), flexGrow = 1 }),
     ui.toggle({ checked = value("audio.voiceprint") ~= false, onChange = function(checked)

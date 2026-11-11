@@ -12,6 +12,7 @@ import time
 import wave
 from functools import partial
 
+from .policy import extract_command
 from .voz import para_voz
 
 
@@ -101,6 +102,7 @@ class Voice:
         self.owner = owner
         # Baja la música mientras hablas (multimedia.Ducker).
         self.ducker = ducker
+        self.near_miss = None   # parecido de una frase con «Torvis» rechazada por poco
         # Detector de voz humana: sin él, cualquier sonido fuerte abre una frase.
         self.vad = None
         if vad:
@@ -281,7 +283,12 @@ class Voice:
                 self.out(f"Aviso: no pude comprobar la voz ({type(exc).__name__}).")
                 accepted, score = True, 1.0
             if not accepted:
-                self.out(f"Voz no reconocida (parecido {score:.2f}): no la transcribo.")
+                if self.owner.near_miss(audio, score):
+                    # Quizá eres tú desde otro sitio: se transcribe para ver si
+                    # decía «Torvis», pero no se obedece.
+                    if extract_command(self.transcribe(audio)) is not None:
+                        self.near_miss = score
+                self.out(f"Voz no reconocida (parecido {score:.2f}): no la obedezco.")
                 return None
         return self.transcribe(audio)
 

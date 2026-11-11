@@ -10,6 +10,7 @@ from .agent import AutoModeUnavailable
 from .events import NullBus
 from .narrator import Narrator
 from .policy import (
+    add_position_requested,
     confirmation,
     describe,
     end_requested,
@@ -163,14 +164,44 @@ class Assistant:
         self.say("Consejo: puedo aprender tu voz para no hacer caso a la tele ni a otras personas. "
                  "Cuando quieras, di «Torvis, configura mi voz».")
 
-    def enroll(self):
-        """Configura la huella de voz: el usuario repite unas frases."""
+    POSITION_COOLDOWN = 600   # no volver a ofrecer aprender una posición antes de 10 min
+
+    def offer_position(self):
+        """Si se rechazó una frase con «Torvis» que se parecía casi lo bastante
+        a tu voz, probablemente eres tú desde otro sitio: se ofrece aprenderla.
+        Nunca se aprende sin preguntar: así la tele no se cuela en la huella."""
+        miss = getattr(self.ears, "near_miss", None)
+        if not miss:
+            return
+        self.ears.near_miss = None
+        now = time.monotonic()
+        if now - getattr(self, "last_offer", -self.POSITION_COOLDOWN) < self.POSITION_COOLDOWN:
+            return
+        self.last_offer = now
+        self.say("Creo que eres tú, pero desde ahí no te reconozco bien. "
+                 "¿Quieres que aprenda tu voz desde aquí?")
+        owner, self.ears.owner = self.ears.owner, None   # desde ahí la huella aún no te reconoce
+        try:
+            answer = self.ears.hear(timeout=APPROVAL_TIMEOUT, max_seconds=APPROVAL_SECONDS)
+        finally:
+            self.ears.owner = owner
+        if answer and confirmation(answer):
+            self.enroll(add=True)
+        else:
+            self.say("De acuerdo.")
+
+    def enroll(self, add=False):
+        """Configura la huella de voz: el usuario repite unas frases. Con add,
+        suma la posición actual (cama, sofá…) a las que ya había."""
         from . import huella
         if not (self.ears.is_voice and self.voiceprint and hasattr(self.ears, "record")):
             self.say("Para reconocer tu voz hace falta el modo de voz y el complemento de huella "
                      "(uv sync --inexact --extra huella).")
             return
-        total = len(huella.PHRASES)
+        if add and huella.load(self.voiceprint["file"]) is None:
+            add = False   # sin huella previa, «añadir» es configurarla desde cero
+        phrases = huella.PHRASES[:3] if add else huella.PHRASES
+        total = len(phrases)
         self.bus.set_state("enrolling")
         self.bus.enroll_progress({"step": 0, "total": total})
         previous, self.ears.owner = self.ears.owner, None   # mientras se graba, se oye a cualquiera
@@ -181,11 +212,13 @@ class Assistant:
             except huella.VoiceprintError as exc:
                 self.say(str(exc))
                 return
-            self.say(f"Vamos a configurar tu voz. Te diré {total} frases; repite cada una después "
+            self.say(f"Vamos a aprender tu voz desde aquí. Te diré {total} frases; repítelas desde "
+                     "donde estás, con tu voz de siempre." if add else
+                     f"Vamos a configurar tu voz. Te diré {total} frases; repite cada una después "
                      "de mí, con tu voz de siempre y a la distancia habitual.")
 
             def record(index):
-                phrase = huella.PHRASES[index]
+                phrase = phrases[index]
                 for attempt in range(3):
                     self.bus.enroll_progress({"step": index + 1, "total": total, "phrase": phrase})
                     self.say(("Frase " + str(index + 1) + ": " if attempt == 0 else "Otra vez: ") + phrase)
@@ -215,13 +248,14 @@ class Assistant:
                     embeddings[odd] = vector
                     voiceprint, odd = huella.enroll(embeddings)
             own = sorted(huella.self_scores(embeddings))[1]   # la segunda peor: típica, no un descuido
-            huella.save(self.voiceprint["file"], voiceprint, len(embeddings), own)
+            huella.save(self.voiceprint["file"], voiceprint, len(embeddings), own, add=add)
+            vectors, own = huella.load_record(self.voiceprint["file"])
             self.out(f"Huella guardada: tu voz se parece a sí misma {own:.2f}; umbral "
                      f"{huella.threshold(self.voiceprint.get('strictness', 'media'), own):.2f}.")
             if self.voiceprint.get("enabled", True):
-                previous = huella.Verifier(voiceprint, extractor, self.voiceprint.get("strictness", "media"), own)
+                previous = huella.Verifier(vectors, extractor, self.voiceprint.get("strictness", "media"), own)
             self.bus.enroll_progress({"step": total, "total": total, "done": True})
-            self.say("Listo, ya reconozco tu voz." + (
+            self.say(("Listo, ahora también te reconozco desde aquí." if add else "Listo, ya reconozco tu voz.") + (
                 " Una frase sonó algo distinta: si alguna vez no te hago caso, vuelve a configurarla."
                 if odd is not None else ""))
         finally:
@@ -323,8 +357,10 @@ class Assistant:
         called = False   # la ventana abierta viene de un «Torvis» a secas
         try:
             while True:
-                if self.bus.take_enroll():
-                    self.enroll()
+                mode = self.bus.take_enroll()
+                if mode:
+                    self.enroll(add=mode == "add")
+                self.offer_position()
                 self.bus.set_state("listening")
                 previous_window, was_called = followup_until, called
                 command = self.heard(followup_until)
@@ -346,6 +382,9 @@ class Assistant:
                 if stop_requested(command):
                     self.say(f"Hasta luego, {self.name}.")
                     break
+                if add_position_requested(command):
+                    self.enroll(add=True)
+                    continue
                 if enroll_requested(command):
                     self.enroll()
                     continue

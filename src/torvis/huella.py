@@ -142,31 +142,60 @@ def enroll(embeddings):
     return unit(np.mean([unit(e) for e in embeddings], axis=0)), (worst if scores[worst] < CONSISTENCY else None)
 
 
-def save(path, vector, samples, own=None):
-    """own: el parecido típico de la voz del usuario consigo misma."""
-    atomic_json(path, {"model": MODEL, "vector": [round(float(v), 6) for v in vector],
-                       "samples": samples, "own": None if own is None else round(float(own), 4),
-                       "created": int(time.time())})
+MAX_POSITIONS = 4   # escritorio, cama, sofá…: con más, la más antigua se olvida
+
+
+def save(path, vector, samples, own=None, add=False):
+    """Guarda la huella de una posición. Con add, se suma a las que ya había
+    (tu voz desde otro punto del cuarto); si no, las reemplaza.
+    own: el parecido típico de la voz del usuario consigo misma."""
+    position = {"vector": [round(float(v), 6) for v in vector], "samples": samples,
+                "own": None if own is None else round(float(own), 4), "created": int(time.time())}
+    positions = (load_raw(path) if add else []) + [position]
+    atomic_json(path, {"model": MODEL, "positions": positions[-MAX_POSITIONS:]})
     os.chmod(path, 0o600)
 
 
+def load_raw(path):
+    """Las posiciones guardadas tal cual, también del formato de una sola."""
+    try:
+        value = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return []
+    if not isinstance(value, dict) or value.get("model") != MODEL:
+        return []
+    if "positions" in value:
+        return [p for p in value["positions"] if isinstance(p, dict)]
+    return [{k: value.get(k) for k in ("vector", "samples", "own", "created")}] if "vector" in value else []
+
+
+def load_positions(path):
+    """[(huella, parecido propio o None), …], o None si no hay ninguna válida."""
+    positions = []
+    for raw in load_raw(path):
+        try:
+            vector = unit(raw["vector"])
+            own = raw.get("own")
+            if vector.shape == (256,):
+                positions.append((vector, float(own) if own is not None else None))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return positions or None
+
+
 def load(path):
-    """La huella guardada, o None si no hay o no vale para este modelo."""
-    record = load_record(path)
-    return None if record is None else record[0]
+    """La huella de la primera posición, o None si no hay o no vale para este modelo."""
+    positions = load_positions(path)
+    return None if positions is None else positions[0][0]
 
 
 def load_record(path):
-    """(huella, parecido propio o None), o None."""
-    try:
-        value = json.loads(Path(path).read_text())
-        if value.get("model") != MODEL:
-            return None
-        vector = unit(value["vector"])
-        own = value.get("own")
-        return (vector, float(own) if own is not None else None) if vector.shape == (256,) else None
-    except (OSError, ValueError, KeyError, TypeError):
+    """([huellas], parecido propio más bajo o None), o None."""
+    positions = load_positions(path)
+    if positions is None:
         return None
+    owns = [own for _, own in positions if own is not None]
+    return [vector for vector, _ in positions], (min(owns) if owns else None)
 
 
 def threshold(strictness, own=None):
@@ -176,19 +205,31 @@ def threshold(strictness, own=None):
     return max(FLOOR, min(base, own - MARGIN))
 
 
-class Verifier:
-    """Decide si una frase grabada es del usuario."""
+NEAR = 0.15   # parecido hasta este margen por debajo del umbral: quizá eres tú desde otro sitio
 
-    def __init__(self, voiceprint, extractor, strictness="media", own=None):
-        self.voiceprint = unit(voiceprint)
+
+class Verifier:
+    """Decide si una frase grabada es del usuario. Con varias posiciones,
+    basta con parecerse a una: cada sitio del cuarto suena distinto."""
+
+    def __init__(self, voiceprints, extractor, strictness="media", own=None):
+        voiceprints = np.asarray(voiceprints, dtype="float32")
+        self.voiceprints = [unit(v) for v in (voiceprints if voiceprints.ndim == 2 else [voiceprints])]
         self.extractor = extractor
         self.threshold = threshold(strictness, own)
 
     def score(self, audio):
-        return float(self.extractor(audio) @ self.voiceprint)
+        vector = self.extractor(audio)
+        return max(float(vector @ v) for v in self.voiceprints)
+
+    def needed(self, audio):
+        return self.threshold - (SHORT_RELIEF if len(audio) < SHORT_SECONDS * RATE else 0)
 
     def accepts(self, audio):
         """(aceptada, parecido)."""
         score = self.score(audio)
-        needed = self.threshold - (SHORT_RELIEF if len(audio) < SHORT_SECONDS * RATE else 0)
-        return score >= needed, score
+        return score >= self.needed(audio), score
+
+    def near_miss(self, audio, score):
+        """¿Rechazada pero cerca? Probablemente el usuario desde otra posición."""
+        return self.needed(audio) - NEAR <= score < self.needed(audio)

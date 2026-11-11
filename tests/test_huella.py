@@ -49,7 +49,9 @@ class EnrollTests(unittest.TestCase):
             path = Path(temp) / huella.FILENAME
             huella.save(path, ME, 5)
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
-            self.assertEqual(set(json.loads(path.read_text())), {"model", "vector", "samples", "own", "created"})
+            saved = json.loads(path.read_text())
+            self.assertEqual(set(saved), {"model", "positions"})
+            self.assertEqual(set(saved["positions"][0]), {"vector", "samples", "own", "created"})
             self.assertGreater(float(huella.load(path) @ ME), 0.999)
 
     def test_a_voiceprint_from_another_model_is_ignored(self):
@@ -181,11 +183,91 @@ class PanelRequestTests(unittest.TestCase):
                     patch.object(bus, "_read_request", return_value={"cmd": "enroll"}), \
                     patch("torvis.events.approval_allowed", return_value=allowed):
                 bus._handle(conn)
-            self.assertEqual(bus.take_enroll(), allowed)
+            self.assertEqual(bus.take_enroll(), "new" if allowed else None)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PositionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.file = Path(self.temp.name) / huella.FILENAME
+
+    def test_adding_keeps_the_previous_positions(self):
+        huella.save(self.file, ME, 5, own=0.85)
+        huella.save(self.file, OTHER, 3, own=0.7, add=True)
+        vectors, own = huella.load_record(self.file)
+        self.assertEqual(len(vectors), 2)
+        self.assertEqual(own, 0.7)   # el umbral se adapta a la posición más difícil
+
+    def test_a_new_setup_replaces_them(self):
+        huella.save(self.file, ME, 5)
+        huella.save(self.file, OTHER, 5, add=True)
+        huella.save(self.file, ME, 5)
+        self.assertEqual(len(huella.load_record(self.file)[0]), 1)
+
+    def test_only_the_latest_positions_are_kept(self):
+        for _ in range(huella.MAX_POSITIONS + 2):
+            huella.save(self.file, ME, 3, add=True)
+        self.assertEqual(len(huella.load_record(self.file)[0]), huella.MAX_POSITIONS)
+
+    def test_the_old_single_format_still_loads(self):
+        self.file.write_text(json.dumps({"model": huella.MODEL, "vector": ME.tolist(), "own": 0.85}))
+        vectors, own = huella.load_record(self.file)
+        self.assertEqual((len(vectors), own), (1, 0.85))
+
+    def test_matching_any_position_is_enough(self):
+        verifier = huella.Verifier([ME, OTHER], FakeExtractor())
+        self.assertTrue(verifier.accepts(clip(near(OTHER)))[0])
+
+    def test_a_near_miss_is_recognized(self):
+        verifier = huella.Verifier(ME, FakeExtractor())
+        audio = clip(ME)
+        self.assertTrue(verifier.near_miss(audio, 0.50))
+        self.assertFalse(verifier.near_miss(audio, 0.30))   # demasiado lejos: otra persona
+        self.assertFalse(verifier.near_miss(audio, 0.65))   # aceptada, no es un casi-acierto
+
+
+class OfferTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.file = Path(self.temp.name) / huella.FILENAME
+        huella.save(self.file, ME, 5, own=0.85)
+        for name, value in (("ensure_model", lambda out: None), ("Extractor", FakeExtractor)):
+            patcher = patch.object(huella, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def run_with(self, heard, recordings=()):
+        ears = EnrollEars(recordings, heard)
+        ears.near_miss = 0.5   # una frase con «Torvis» rechazada por poco
+        assistant = Assistant(FakeAgent(self.temp.name), ears, "Andre", out=lambda *_: None,
+                              voiceprint={"file": self.file, "enabled": True, "strictness": "media"})
+        assistant.converse()
+        return ears
+
+    def test_saying_yes_learns_this_position(self):
+        ears = self.run_with(["sí"], [clip(near(OTHER, seed=i)) for i in range(3)])
+        self.assertTrue(any("¿Quieres que aprenda tu voz desde aquí?" in s for s in ears.spoken))
+        self.assertIn("Listo, ahora también te reconozco desde aquí.", ears.spoken)
+        self.assertEqual(len(huella.load_record(self.file)[0]), 2)
+
+    def test_saying_no_changes_nothing(self):
+        ears = self.run_with(["no"])
+        self.assertIn("De acuerdo.", ears.spoken)
+        self.assertEqual(len(huella.load_record(self.file)[0]), 1)
+
+    def test_the_phrase_adds_a_position_by_hand(self):
+        ears = EnrollEars([clip(near(OTHER, seed=i)) for i in range(3)], ["Torvis, aprende mi voz desde aquí"])
+        Assistant(FakeAgent(self.temp.name), ears, "Andre", out=lambda *_: None,
+                  voiceprint={"file": self.file, "enabled": True}).converse()
+        self.assertEqual(len(huella.load_record(self.file)[0]), 2)
+        self.assertTrue(any(s.startswith("Frase 3:") for s in ears.spoken))
+        self.assertFalse(any(s.startswith("Frase 4:") for s in ears.spoken))   # tres frases, no cinco
 
 
 class SuggestionTests(unittest.TestCase):

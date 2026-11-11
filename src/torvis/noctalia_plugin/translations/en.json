@@ -120,6 +120,8 @@
   "settings.voiceprint_ready": "Your voice is set up: Torvis ignores other voices, like the TV or other people.",
   "action.voiceprint_setup": "Set up my voice",
   "action.voiceprint_redo": "Record my voice again",
+  "action.voiceprint_add": "Add my voice from another spot",
+  "settings.voiceprint_positions": "If you move around the room, add your voice from the bed or the sofa: Torvis recognizes you from any of those spots. You can also say «Torvis, aprende mi voz desde aquí», and it will offer this itself when it thinks it's you but can't recognize you well.",
   "settings.voiceprint_how": "Torvis will say five phrases and you repeat them. About 30 seconds. You can also say «Torvis, configura mi voz». Only a numeric voiceprint is stored on your computer, not the recordings.",
   "settings.voiceprint_use": "Ignore other voices",
   "settings.voiceprint_strictness": "Strictness",

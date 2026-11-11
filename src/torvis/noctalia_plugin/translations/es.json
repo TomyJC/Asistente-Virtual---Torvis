@@ -120,6 +120,8 @@
   "settings.voiceprint_ready": "Tu voz está configurada: Torvis ignora otras voces, como la tele u otras personas.",
   "action.voiceprint_setup": "Configurar mi voz",
   "action.voiceprint_redo": "Volver a grabar mi voz",
+  "action.voiceprint_add": "Añadir mi voz desde otro sitio",
+  "settings.voiceprint_positions": "Si te mueves por el cuarto, añade tu voz desde la cama o el sofá: Torvis te reconoce desde cualquiera de esos sitios. También puedes decir «Torvis, aprende mi voz desde aquí», y él mismo te lo ofrecerá si cree que eres tú pero no te reconoce bien.",
   "settings.voiceprint_how": "Torvis te dirá cinco frases y tú las repites. Unos 30 segundos. También puedes decir «Torvis, configura mi voz». Solo se guarda una huella numérica en tu equipo, no las grabaciones.",
   "settings.voiceprint_use": "Ignorar otras voces",
   "settings.voiceprint_strictness": "Exigencia",

@@ -132,7 +132,7 @@ class NullBus:
         return False
 
     def take_enroll(self):
-        return False
+        return None
 
     def enroll_progress(self, info):
         pass
@@ -152,6 +152,7 @@ class EventBus(NullBus):
         self.approval = None
         self.paused = False
         self.enroll = threading.Event()   # el panel pidió configurar la voz
+        self.enroll_mode = "new"
         self.server = None
         self.running = False
         self.thread = None
@@ -244,9 +245,11 @@ class EventBus(NullBus):
         return self.enroll.is_set()
 
     def take_enroll(self):
-        pending = self.enroll.is_set()
+        """El modo pedido («new» o «add»), o None si no hay petición."""
+        if not self.enroll.is_set():
+            return None
         self.enroll.clear()
-        return pending
+        return self.enroll_mode
 
     def enroll_progress(self, info):
         self.publish({"event": "enroll", **info})
@@ -298,6 +301,7 @@ class EventBus(NullBus):
                 # Grabar la huella cambia a quién escucha Torvis: solo desde el
                 # panel, nunca desde Claude (igual que aprobar).
                 if approval_allowed(pid, set(self.forbidden())):
+                    self.enroll_mode = "add" if request.get("mode") == "add" else "new"
                     self.enroll.set()
                     self._reply(conn, {"ok": True})
                 else:

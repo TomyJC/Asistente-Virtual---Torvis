@@ -55,6 +55,7 @@ def voice(silence=0.3):
     v.echo = None
     v.vad = None
     v.ducker = None
+    v.near_miss = None
     v._blocks = queue.Queue()
     v._overflow = False
     v.pause = PauseSwitch(out=lambda *_: None, notify=lambda *_: None)

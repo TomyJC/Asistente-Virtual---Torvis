@@ -243,7 +243,7 @@ local function handle(request)
       report(action, result)
     end)
   elseif action == "enroll" then
-    noctalia.runAsync(argv({ "--enroll" }), function(result)
+    noctalia.runAsync(argv({ "--enroll", request.mode == "add" and "add" or "new" }), function(result)
       report(action, result)
     end)
   elseif action == "refresh" then

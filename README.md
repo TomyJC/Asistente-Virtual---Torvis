@@ -358,7 +358,9 @@ You» se resuelven al instante, sin consultar a Claude. Siempre piden «Torvis»
 **Escucha.** Torvis quita del micrófono lo que suena por tus altavoces y el
 ruido de fondo (filtro de eco de PipeWire), graba solo cuando oye voz humana y,
 si configuras tu voz («Torvis, configura mi voz»), ignora otras voces como la
-tele. Cada capa se desactiva en el panel, en Ajustes → Escucha.
+tele. Si te mueves por el cuarto, «Torvis, aprende mi voz desde aquí» añade la
+posición en la que estás; mientras hablas, la música baja y vuelve al terminar.
+Cada capa se desactiva en el panel, en Ajustes → Escucha.
 
 ### Opciones
 

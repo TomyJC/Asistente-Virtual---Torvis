@@ -64,6 +64,13 @@ def enroll_requested(text):
                                 "graba mi voz", "vuelve a grabar mi voz", "configura tu reconocimiento de voz"}
 
 
+def add_position_requested(text):
+    """«Aprende mi voz desde aquí»: suma una posición sin borrar las demás."""
+    value = normalized(text)
+    return bool(re.fullmatch(r"(?:aprende|anade|agrega|graba|reconoce) (?:mi voz|como hablo) "
+                             r"(?:desde aqui|desde aca|desde este sitio|aqui|tambien desde aqui)", value))
+
+
 def reset_requested(text):
     return normalized(text) in {"nueva conversacion", "reinicia la conversacion"}
 
