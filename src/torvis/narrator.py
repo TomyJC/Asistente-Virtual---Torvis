@@ -9,6 +9,8 @@ import queue
 import re
 import threading
 
+from .voz import Limpiador
+
 # Un final de frase seguido de espacio. «2.5» o «v2.1» no cortan: les sigue
 # un dígito, no un espacio.
 BOUNDARY = re.compile(r"[.!?…;:](?=\s)|\n")
@@ -39,6 +41,7 @@ class Narrator:
         self.limit = limit
         self.on_sentence = on_sentence   # el frontend recibe cada frase
         self.buffer = ""
+        self.clean = Limpiador()   # el formato no se dice; en pantalla, sí
         self.spoken_chars = 0
         self.truncated = False
         self.started = False
@@ -97,6 +100,9 @@ class Narrator:
         self.started = True
         if self.truncated:
             return   # en pantalla, sí; en voz, ya se avisó
+        text = self.clean(text)
+        if not text:
+            return   # una línea de solo formato o dentro de un bloque de código
         if self.spoken_chars + len(text) > self.limit:
             self.truncated = True
             text = self.TAIL

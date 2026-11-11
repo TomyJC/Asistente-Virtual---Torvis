@@ -11,6 +11,8 @@ import time
 import wave
 from functools import partial
 
+from .voz import para_voz
+
 
 def notify(text):
     """Notificación de escritorio, si hay notify-send. Como servicio no hay
@@ -94,7 +96,11 @@ class Voice:
         self.pause = PauseSwitch(out)
 
     def say(self, text):
-        # Se limita solo la lectura hablada; el texto completo ya está en pantalla.
+        # Se limita y se limpia solo la lectura hablada; el texto completo ya
+        # está en pantalla.
+        text = para_voz(text)
+        if not text:
+            return
         spoken = text if len(text) <= self.SPOKEN_LIMIT else \
             text[:self.SPOKEN_LIMIT - 200] + ". El resto está en la terminal."
         self.play(self.render(spoken))
