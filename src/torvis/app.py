@@ -106,8 +106,12 @@ class Assistant:
                 if clicked and clicked():
                     break
                 self.out("Esperando confirmación por voz…")
-                answer = self.ears.hear(timeout=APPROVAL_TIMEOUT, max_seconds=APPROVAL_SECONDS,
-                                        stop=clicked)
+                self.ears.duck_now = True   # esperamos tu «sí» o «no»
+                try:
+                    answer = self.ears.hear(timeout=APPROVAL_TIMEOUT, max_seconds=APPROVAL_SECONDS,
+                                            stop=clicked)
+                finally:
+                    self.ears.duck_now = False
                 if clicked and clicked():
                     break
                 if answer is None:
@@ -133,7 +137,12 @@ class Assistant:
         remaining = max(0, followup_until - time.monotonic())
         if self.ears.is_voice:
             self.out("Escuchando…" if not remaining else "Escuchando; no hace falta decir «Torvis»…")
-        raw = self.ears.hear(timeout=remaining or None, stop=self.bus.enroll_pending)
+        # Con una ventana abierta Torvis espera tu orden: ahí sí baja la música.
+        self.ears.duck_now = bool(remaining)
+        try:
+            raw = self.ears.hear(timeout=remaining or None, stop=self.bus.enroll_pending)
+        finally:
+            self.ears.duck_now = False
         if raw is None:
             return None
         if self.show_transcripts and self.ears.is_voice:
@@ -181,10 +190,12 @@ class Assistant:
         self.say("Creo que eres tú, pero desde ahí no te reconozco bien. "
                  "¿Quieres que aprenda tu voz desde aquí?")
         owner, self.ears.owner = self.ears.owner, None   # desde ahí la huella aún no te reconoce
+        self.ears.duck_now = True
         try:
             answer = self.ears.hear(timeout=APPROVAL_TIMEOUT, max_seconds=APPROVAL_SECONDS)
         finally:
             self.ears.owner = owner
+            self.ears.duck_now = False
         if answer and confirmation(answer):
             self.enroll(add=True)
         else:
@@ -205,6 +216,7 @@ class Assistant:
         self.bus.set_state("enrolling")
         self.bus.enroll_progress({"step": 0, "total": total})
         previous, self.ears.owner = self.ears.owner, None   # mientras se graba, se oye a cualquiera
+        self.ears.duck_now = True   # cada frase de la configuración es para Torvis
         try:
             try:
                 huella.ensure_model(out=self.out)
@@ -260,6 +272,7 @@ class Assistant:
                 if odd is not None else ""))
         finally:
             self.ears.owner = previous
+            self.ears.duck_now = False
             self.bus.set_state("listening")
 
     def try_quick(self, command):

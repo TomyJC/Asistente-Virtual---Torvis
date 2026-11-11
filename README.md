@@ -359,7 +359,9 @@ You» se resuelven al instante, sin consultar a Claude. Siempre piden «Torvis»
 ruido de fondo (filtro de eco de PipeWire), graba solo cuando oye voz humana y,
 si configuras tu voz («Torvis, configura mi voz»), ignora otras voces como la
 tele. Si te mueves por el cuarto, «Torvis, aprende mi voz desde aquí» añade la
-posición en la que estás; mientras hablas, la música baja y vuelve al terminar.
+posición en la que estás. Cuando Torvis espera tu orden (tras «Torvis» a secas o
+en modo conversación), la música baja mientras hablas y vuelve al terminar; con
+música alta, di «Torvis», espera «Te escucho» y da la orden.
 Cada capa se desactiva en el panel, en Ajustes → Escucha.
 
 ### Opciones

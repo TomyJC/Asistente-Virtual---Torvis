@@ -113,7 +113,7 @@
   "settings.vad": "Escuchar solo voz humana",
   "settings.vad_hint": "Torvis empieza a grabar cuando oye a alguien hablar, no con cualquier sonido fuerte (teclado, golpes, música). Si a veces no te oye, desactívalo y ajusta el umbral.",
   "settings.duck": "Bajar la música mientras hablas",
-  "settings.duck_hint": "En cuanto empiezas a hablar, Torvis baja el volumen del reproductor que suena y lo devuelve al terminar la frase. Así te oye mejor aunque estés lejos. No cambia el volumen del sistema.",
+  "settings.duck_hint": "Cuando Torvis espera tu orden (tras «Torvis» a secas, en modo conversación o en una autorización), baja el volumen del reproductor que suena mientras hablas y lo devuelve al terminar. Con la música alta, di «Torvis», espera «Te escucho» y da la orden. No cambia el volumen del sistema.",
   "settings.voiceprint": "Reconocer mi voz",
   "settings.voiceprint_missing": "Falta el complemento de huella de voz. Instálalo con: uv sync --inexact --extra huella",
   "settings.voiceprint_none": "Todavía no configuraste tu voz: Torvis hace caso a cualquier voz.",

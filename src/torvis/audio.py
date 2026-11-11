@@ -103,6 +103,11 @@ class Voice:
         # Baja la música mientras hablas (multimedia.Ducker).
         self.ducker = ducker
         self.near_miss = None   # parecido de una frase con «Torvis» rechazada por poco
+        # Solo se baja la música cuando Torvis espera que le hables (modo
+        # conversación, tras «Torvis» a secas, una autorización…). Al empezar
+        # una frase cualquiera no se sabe aún si es para Torvis: cantar o
+        # hablar con alguien bajaría la música cada vez.
+        self.duck_now = False
         # Detector de voz humana: sin él, cualquier sonido fuerte abre una frase.
         self.vad = None
         if vad:
@@ -231,8 +236,8 @@ class Voice:
                         active = True
                         frames = list(pre)
                         voiced = 1
-                        if self.ducker:
-                            self.ducker.duck()   # empezaste a hablar: baja la música
+                        if self.ducker and self.duck_now:
+                            self.ducker.duck()   # le estás hablando a Torvis: baja la música
                     continue
                 frames.append(chunk)
                 if loud:

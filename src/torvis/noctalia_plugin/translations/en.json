@@ -113,7 +113,7 @@
   "settings.vad": "Listen only to human speech",
   "settings.vad_hint": "Torvis starts recording when it hears someone speak, not on any loud sound (typing, knocks, music). If it sometimes misses you, turn it off and adjust the threshold.",
   "settings.duck": "Lower the music while you speak",
-  "settings.duck_hint": "As soon as you start speaking, Torvis lowers the playing player's volume and restores it when the phrase ends, so it hears you better from afar. The system volume is untouched.",
+  "settings.duck_hint": "When Torvis is waiting for your command (after a bare «Torvis», in conversation mode or during an approval), it lowers the playing player's volume while you speak and restores it afterwards. With loud music, say «Torvis», wait for «Te escucho» and give the command. The system volume is untouched.",
   "settings.voiceprint": "Recognize my voice",
   "settings.voiceprint_missing": "The voiceprint add-on is missing. Install it with: uv sync --inexact --extra huella",
   "settings.voiceprint_none": "Your voice isn't set up yet: Torvis listens to any voice.",

@@ -226,6 +226,7 @@ class RecordDuckingTests(unittest.TestCase):
                 events.append("sube")
         v = voice()
         v.ducker = Spy()
+        v.duck_now = True
         speak_later(v, [(LOUD, 10), (QUIET, 12)])
         self.assertIsNotNone(v.record(timeout=3))
         self.assertEqual(events[:1], ["baja"])
@@ -233,3 +234,46 @@ class RecordDuckingTests(unittest.TestCase):
         events.clear()
         self.assertIsNone(v.record(timeout=0.2))   # nadie habla: no se toca nada salvo el seguro final
         self.assertNotIn("baja", events)
+
+
+class DuckOnlyWhenExpectedTests(unittest.TestCase):
+    def spy_voice(self):
+        from tests.test_escucha import voice
+        self.events = []
+
+        class Spy:
+            def duck(inner):
+                self.events.append("baja")
+
+            def restore(inner):
+                pass
+        v = voice()
+        v.ducker = Spy()
+        return v
+
+    def test_any_voice_outside_a_window_does_not_lower_the_music(self):
+        from tests.test_escucha import LOUD, QUIET, speak_later
+        v = self.spy_voice()
+        speak_later(v, [(LOUD, 10), (QUIET, 12)])   # cantas o hablas con alguien
+        v.record(timeout=3)
+        self.assertEqual(self.events, [])
+
+    def test_the_assistant_lowers_it_only_while_waiting_for_you(self):
+        import tempfile
+
+        from tests.test_app import FakeAgent, FakeEars
+        from torvis.app import Assistant
+        seen = []
+
+        class Ears(FakeEars):
+            duck_now = False
+
+            def hear(self, timeout=None, max_seconds=20, stop=None):
+                seen.append(self.duck_now)
+                return super().hear(timeout, max_seconds, stop)
+        with tempfile.TemporaryDirectory() as temp:
+            ears = Ears(["Torvis", "pon música", "otra frase"])
+            Assistant(FakeAgent(temp), ears, "Andre", out=lambda *_: None).converse()
+        # 1.ª escucha: nadie te llamó → no baja. 2.ª: tras «Torvis» a secas → baja.
+        # 3.ª: la ventana se consumió → no baja.
+        self.assertEqual(seen[:3], [False, True, False])

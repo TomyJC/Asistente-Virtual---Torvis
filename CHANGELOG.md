@@ -19,10 +19,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   parecerse a una de las posiciones (hasta cuatro). Si una frase con «Torvis» se
   rechaza por poco, Torvis pregunta si debe aprender esa posición: nunca aprende
   sin preguntar, para que la tele no se cuele en la huella.
-- **Bajar la música mientras hablas** (`audio.duck`): en cuanto el detector oye
-  voz, el reproductor que suena baja al 30 % de su volumen (MPRIS) y vuelve al
-  terminar la frase, siempre, aunque fuera ruido o se agote la espera. Si el
-  usuario cambia el volumen mientras tanto, se respeta.
+- **Bajar la música mientras hablas** (`audio.duck`): cuando Torvis espera tu
+  orden (modo conversación, tras «Torvis» a secas, una autorización o al
+  configurar la voz) y el detector oye voz, el reproductor que suena baja al 30 %
+  de su volumen (MPRIS) y vuelve al terminar la frase, siempre. Fuera de esas
+  ventanas no se toca: cantar o hablar con alguien no la bajaría y subiría cada
+  vez. Si el usuario cambia el volumen mientras tanto, se respeta.
 - **Modo conversación**: tras cada respuesta Torvis escucha unos segundos sin
   «Torvis» (`audio.conversation`, 8 s; 0 lo desactiva); «gracias, eso es todo»
   lo cierra. El silencio que termina una frase se ajusta (`audio.silence`). Se
