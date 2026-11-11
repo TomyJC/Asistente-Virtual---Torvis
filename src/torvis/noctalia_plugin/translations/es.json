@@ -131,7 +131,7 @@
   "settings.voiceprint_strictness_hint": "Baja te reconoce aunque estés lejos o resfriado; alta rechaza más voces ajenas, pero a veces también a ti.",
   "state.enrolling": "Configurando tu voz",
   "settings.whisper_model": "Calidad de transcripción",
-  "settings.whisper_hint": "Un modelo mayor consume más memoria y puede tardar más. Se descarga al arrancar si aún no está en el equipo. La transcripción es local.",
+  "settings.whisper_hint": "«Valor predeterminado» elige Precisa (medium) con una GPU NVIDIA de 6 GB o más, que entiende mucho mejor la voz lejana, y Equilibrada (small) en los demás casos. Un modelo mayor consume más memoria y tarda algo más. Se descarga al arrancar si aún no está en el equipo. La transcripción es local.",
   "settings.model": "Modelo del agente",
   "settings.workdir": "Carpeta de trabajo",
   "settings.timeout": "Tiempo máximo por tarea (segundos)",

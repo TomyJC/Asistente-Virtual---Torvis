@@ -85,7 +85,7 @@ SETTINGS = [
             choices=("baja", "media", "alta")),
     Setting("conversation", "audio.conversation", int, 8),
     Setting("device", "audio.device", str, None),
-    Setting("whisper_model", "whisper.model", str, "small"),
+    Setting("whisper_model", "whisper.model", str, "auto"),
     Setting("whisper_device", "whisper.device", str, "cuda", choices=("cuda", "cpu")),
     Setting("tts", "voice.engine", str, "auto", choices=("auto", "piper", "azure")),
     Setting("voice", "voice.piper_model", str, None),
@@ -233,8 +233,10 @@ system = {system}
 
 [whisper]
 # Modelo de transcripción (tiny, base, small, medium) y dónde se ejecuta.
-# Con "cpu" no hace falta GPU NVIDIA, pero transcribe más despacio.
-# model = "small"
+# Con "cpu" no hace falta GPU NVIDIA, pero transcribe más despacio. "auto"
+# elige medium con una GPU NVIDIA de al menos 6 GB (entiende mucho mejor la
+# voz lejana) y small en los demás casos.
+# model = "auto"
 # device = "cuda"
 
 [voice]

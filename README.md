@@ -394,7 +394,7 @@ Cada capa se desactiva en el panel, en Ajustes → Escucha.
 | `--threshold 0.015` | Menor sensibilidad si hay ruido. |
 | `--device 3` | Entrada de sounddevice número 3. |
 | `--whisper-device cpu` | Transcribir sin GPU NVIDIA, más despacio. |
-| `--whisper-model base` | Modelo de Whisper más ligero (o `medium`, más preciso). |
+| `--whisper-model base` | Modelo de Whisper más ligero (o `medium`, más preciso). Por defecto, `auto`: `medium` con GPU NVIDIA de 6 GB o más, `small` si no. |
 | `--show-transcripts` | Mostrar también las frases locales que no activan Torvis. |
 | `--timeout 900` | Hasta quince minutos por tarea (predeterminado, diez). |
 

@@ -15,6 +15,7 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual(args.name, "Ana")
         self.assertEqual(args.timeout, 600)
         self.assertEqual(args.whisper_device, "cuda")
+        self.assertEqual(args.whisper_model, "auto")
 
     def test_rejects_out_of_range_values(self):
         for argv in (["--threshold", "0"], ["--threshold", "1.5"], ["--timeout", "5"]):
@@ -56,3 +57,25 @@ class VoiceLookupTests(unittest.TestCase):
     def test_an_explicit_path_must_exist(self):
         with self.assertRaises(SystemExit):
             cli.find_voice(str(self.root / "no-existe.onnx"))
+
+
+class AutoWhisperModelTests(unittest.TestCase):
+    def test_a_big_gpu_gets_medium(self):
+        with patch("torvis.cli.echo"):
+            self.assertEqual(cli.whisper_model("auto", "cuda", memory=lambda: 8188), "medium")
+
+    def test_a_small_gpu_or_the_cpu_get_small(self):
+        with patch("torvis.cli.echo"):
+            self.assertEqual(cli.whisper_model("auto", "cuda", memory=lambda: 4096), "small")
+            self.assertEqual(cli.whisper_model("auto", "cuda", memory=lambda: None), "small")
+            self.assertEqual(cli.whisper_model("auto", "cpu", memory=lambda: 24000), "small")
+
+    def test_a_chosen_model_is_respected(self):
+        self.assertEqual(cli.whisper_model("base", "cuda", memory=lambda: 24000), "base")
+
+    def test_reading_the_gpu_memory(self):
+        ok = type("R", (), {"returncode": 0, "stdout": "8188\n"})()
+        with patch("torvis.cli.shutil.which", return_value="/usr/bin/nvidia-smi"):
+            self.assertEqual(cli.gpu_memory_mib(run=lambda *a, **k: ok), 8188)
+        with patch("torvis.cli.shutil.which", return_value=None):
+            self.assertIsNone(cli.gpu_memory_mib())

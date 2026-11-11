@@ -40,6 +40,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- El modelo de Whisper por defecto es `auto`: `medium` con una GPU NVIDIA de al
+  menos 6 GB y `small` en los demás casos. Con voz real desde la cama, `small`
+  falló 3 de 6 frases (una sin oír «Torvis») y `medium` ninguna, por unos 120 ms
+  más por frase. Un modelo elegido a mano se respeta.
 - La sesión de Claude se renueva tras 30 min sin órdenes, al pasar de 40 000
   tokens tras una pausa de 2 min o al llegar a 120 000: reanudar siempre la misma
   duplicaba el tiempo hasta el primer texto. La memoria sigue en `memoria.md`.

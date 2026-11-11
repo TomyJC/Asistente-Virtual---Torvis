@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -93,7 +94,8 @@ def parse_args(argv=None, environ=None):
     parser.add_argument("--conversation", type=int,
                         help="Segundos de escucha sin «Torvis» tras cada respuesta; 0 la desactiva")
     parser.add_argument("--device")
-    parser.add_argument("--whisper-model", help="Modelo de Whisper: tiny, base, small, medium…")
+    parser.add_argument("--whisper-model", help="Modelo de Whisper: tiny, base, small, medium… o auto "
+                                               "(medium con GPU NVIDIA de 6 GB o más; si no, small)")
     parser.add_argument("--whisper-device", choices=("cuda", "cpu"),
                         help="cpu transcribe sin GPU NVIDIA, más despacio")
     parser.add_argument("--voice", help=f"Ruta del modelo de Piper; por defecto, {VOICE_MODEL} "
@@ -394,9 +396,38 @@ def build_voice(args):
         else:
             filtro = None
     return Voice(speaker, threshold=args.threshold, device=device,
-                 whisper_model=args.whisper_model, whisper_device=args.whisper_device,
+                 whisper_model=whisper_model(args.whisper_model, args.whisper_device),
+                 whisper_device=args.whisper_device,
                  silence=args.silence, echo=filtro, vad=args.vad, owner=build_owner(args),
                  ducker=Ducker() if args.duck and shutil.which("busctl") else None)
+
+
+AUTO_GPU_MIB = 6000   # memoria de GPU desde la que «auto» elige medium
+
+
+def gpu_memory_mib(run=subprocess.run):
+    """Memoria total de la GPU NVIDIA en MiB, o None si no hay o no se sabe."""
+    if not shutil.which("nvidia-smi"):
+        return None
+    try:
+        result = run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                     capture_output=True, text=True, timeout=5)
+        return max(int(line) for line in result.stdout.split()) if result.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def whisper_model(name, device, memory=gpu_memory_mib):
+    """«auto»: medium si la GPU puede con él, que entiende mucho mejor la voz
+    lejana por unos 120 ms más por frase; small en CPU o con poca memoria."""
+    if name != "auto":
+        return name
+    if device == "cuda" and (memory() or 0) >= AUTO_GPU_MIB:
+        chosen = "medium"
+    else:
+        chosen = "small"
+    echo(f"Modelo de Whisper: {chosen} (automático).")
+    return chosen
 
 
 def voiceprint_file():

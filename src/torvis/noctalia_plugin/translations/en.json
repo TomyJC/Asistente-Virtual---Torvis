@@ -131,7 +131,7 @@
   "settings.voiceprint_strictness_hint": "Low recognizes you even from afar or with a cold; high rejects more voices, but sometimes you too.",
   "state.enrolling": "Setting up your voice",
   "settings.whisper_model": "Transcription quality",
-  "settings.whisper_hint": "Larger models use more memory and may take longer. The model downloads at startup if it is not on your computer yet. Transcription runs locally.",
+  "settings.whisper_hint": "«Default» picks Precise (medium) with an NVIDIA GPU of 6 GB or more, which understands distant speech much better, and Balanced (small) otherwise. A larger model uses more memory and is a bit slower. It downloads at startup if it isn't on the computer yet. Transcription is local.",
   "settings.model": "Agent model",
   "settings.workdir": "Working directory",
   "settings.timeout": "Maximum task duration (seconds)",
