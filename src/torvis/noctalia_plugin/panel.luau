@@ -111,10 +111,26 @@ local function openSettings(id)
   render()
 end
 
+-- El robot de Torvis (robot/robot.json) con la cara del estado, sin
+-- movimiento: animar obligaría a redibujar todo el panel varias veces por
+-- segundo. Sin las imágenes instaladas, el icono de siempre.
+local robotFiles = noctalia.fileExists(noctalia.expandPath(
+  "~/.local/share/noctalia/plugins/torvis/assets/torvis-normal.png"))
+
+local function avatar(look)
+  if not robotFiles then
+    return card({ padding = 10 }, { ui.glyph({ name = look.glyph, size = 24, color = look.color }) })
+  end
+  local face = look.face == "talk" and "hablando" or (look.face or "normal")
+  return card({ padding = 4, border = look.ring, borderWidth = look.ring and 2 or nil }, {
+    ui.image({ path = "assets/torvis-" .. face .. ".png", width = 40, height = 40, fit = "contain" }),
+  })
+end
+
 local function header()
   local look = current()
   return ui.row({ gap = 10, align = "center" }, {
-    card({ padding = 10 }, { ui.glyph({ name = look.glyph, size = 24, color = look.color }) }),
+    avatar(look),
     ui.column({ gap = 2, flexGrow = 1 }, {
       ui.label({ text = tr("app.name"), fontSize = 18, fontWeight = "bold" }),
       ui.label({ text = tr(look.text), fontSize = 12, color = look.color }),

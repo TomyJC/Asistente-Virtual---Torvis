@@ -296,6 +296,15 @@ assert(last().action == "mail_status")
 watchers["torvis.mail"]({ available = false, state = "disconnected" })
 assert(text("mail.missing"))
 
+-- Panel con las imágenes del robot: su cara según el estado, en la cabecera.
+robotFiles = true
+dofile(plugin .. "/panel.luau")
+send({ connected = true, state = "hearing" })
+assert(find(function(n) return n.kind == "image" and n.props.path == "assets/torvis-oyendo.png" end))
+send({ connected = true, state = "speaking" })
+assert(find(function(n) return n.kind == "image" and n.props.path == "assets/torvis-hablando.png" end))
+robotFiles = false
+
 -- Widget de la barra: sin las imágenes del robot, los iconos de siempre.
 local bar
 barWidget = {
