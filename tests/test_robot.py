@@ -30,7 +30,7 @@ class RobotSpecTests(unittest.TestCase):
 
     def test_noctalia_carries_the_generated_table(self):
         table = service.robot_lua()
-        for script in ("widget.luau", "panel.luau"):
+        for script in ("widget.luau", "panel.luau", "compact.luau"):
             self.assertIn(table, (PLUGIN / script).read_text(), script)
 
     def test_every_state_of_the_plugin_has_its_animation(self):

@@ -26,7 +26,7 @@ end
 table.clone = clone
 ui = {}
 widgetConfig, robotFiles = {}, false
-for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "image", "input", "select", "toggle", "scroll", "slider" }) do
+for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "image", "input", "select", "toggle", "scroll", "slider", "separator" }) do
   ui[kind] = function(props, children)
     if kind == "input" then
       -- Noctalia conserva el texto de un input mientras no cambie su key.
@@ -39,8 +39,10 @@ for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "image", "i
     return { kind = kind, props = props, children = children or {} }
   end
 end
-panel = { render = function(t) tree = t end, close = function() end }
+panel = { render = function(t) tree = t end, close = function() end, setNeedsFrameTick = function() end }
 noctalia = {
+  isDarkMode = function() return true end,
+  togglePanel = function(id) state.openPanel = id end,
   tr = function(key, _subst) used[key] = true; return key end,
   getConfig = function(key) return widgetConfig[key] end,
   expandPath = function(path) return path end,
@@ -77,8 +79,9 @@ local function edit(key, value)
 end
 local function category(index)
   onIpc("tab", "settings")
-  local node = assert(find(function(n) return n.props.key == "settings-section" end))
-  node.props.onChange(index)
+  local names = { "personal", "voice", "listen", "agent", "mail", "privacy" }
+  local node = assert(find(function(n) return n.props.key == "section-" .. names[index + 1] end))
+  node.props.onClick()
 end
 local function choose(key, index)
   local node = assert(find(function(n) return n.props.key == "select-" .. key end), key)
@@ -99,6 +102,7 @@ assert(last().action == "refresh")
 assert(text("home.title"))
 click("action.start")
 assert(last().action == "systemd" and last().verb == "start")
+result("systemd", true)
 for _, status in ipairs({ "offline", "starting", "listening", "paused", "thinking", "speaking", "approval", "stopped" }) do
   send({ connected = status ~= "offline", state = status })
 end
@@ -296,13 +300,59 @@ assert(last().action == "mail_status")
 watchers["torvis.mail"]({ available = false, state = "disconnected" })
 assert(text("mail.missing"))
 
+-- Nueva conversación: petición real y confirmación solo tras el evento del núcleo.
+onIpc("tab", "chat")
+send({ connected = true, state = "listening" })
+click("chat.new")
+assert(last().action == "reset_conversation")
+result("reset_conversation", true)
+assert(not text("chat.reset_done"))
+result("session_reset", true)
+assert(text("chat.reset_done"))
+send({ connected = true, state = "thinking" })
+assert(not text("chat.new").props.enabled)
+send({ connected = true, state = "listening", paused = true })
+assert(not text("chat.new").props.enabled)
+send({ connected = false })
+assert(not text("chat.new").props.enabled)
+assert(find(function(n) return n.props.key == "future-chat" and n.props.enabled == false end))
+
 -- Panel con las imágenes del robot: la cara del estado en la cabecera.
 robotFiles = true
 dofile(plugin .. "/panel.luau")
 send({ connected = true, state = "hearing" })
-assert(find(function(n) return n.kind == "image" and n.props.path == "assets/cabeza/torvis-escucha-1.png" end))
+assert(find(function(n) return n.kind == "image" and n.props.path == "assets/cuerpo/torvis-escucha-1.png" end))
 send({ connected = true, state = "speaking" })
-assert(find(function(n) return n.kind == "image" and n.props.path == "assets/cabeza/torvis-habla-1.png" end))
+assert(find(function(n) return n.kind == "image" and n.props.path == "assets/cuerpo/torvis-habla-1.png" end))
+onFrameTick("200")
+assert(find(function(n) return n.kind == "image" and n.props.path == "assets/cuerpo/torvis-habla-2.png" end))
+send({ connected = true, state = "listening", error = "fallo real" })
+assert(text("state.error") and text("fallo real"))
+onIpc("tab", "home")
+send({ connected = true, state = "listening", answer = "respuesta del núcleo" })
+assert(text("respuesta del núcleo"))
+click("service.stop")
+assert(last().action == "systemd" and last().verb == "stop")
+result("systemd", false)
+assert(text("fallo simulado"))
+click("action.compact")
+assert(state.openPanel == "tomyjc/torvis:compact")
+
+-- La superficie compacta mantiene visibles las decisiones y permite reintentos.
+dofile(plugin .. "/compact.luau")
+onOpen()
+send({ connected = true, state = "approval", approval = { id = "compact-a", summary = "operación" } })
+assert(text("approval.title"))
+click("approval.no")
+assert(last().answer == false and last().id == "compact-a")
+assert(not text("approval.yes").props.enabled)
+result("approve", false)
+assert(text("approval.yes").props.enabled)
+send({ connected = true, state = "listening", paused = true })
+click("action.resume")
+assert(last().action == "pause")
+click("action.expand")
+assert(state.openPanel == "tomyjc/torvis:panel")
 robotFiles = false
 
 -- Widget de la barra: sin las imágenes del robot, los iconos de siempre.

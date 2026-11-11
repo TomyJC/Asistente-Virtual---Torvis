@@ -6,6 +6,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Rediseño del panel**: Inicio con robot completo original, animación por estado,
+  última respuesta real y controles del servicio; Conversación con búsqueda y nueva
+  sesión; Ajustes con navegación lateral, borrador, validación y descarte. Diseño
+  azul/turquesa con variante clara y controles nativos de Noctalia.
+- **Modo compacto**: mascota, estado, inicio/pausa/reanudación y acceso al panel;
+  las autorizaciones siguen visibles y se pueden aprobar o rechazar. Requiere API
+  de plugins 42 por la altura ajustada al contenido, validado en Noctalia 5.4.0.
+- **Nueva conversación desde el panel**: petición autenticada y procesada por el
+  bucle del asistente en reposo, conservando memoria e historial. El evento
+  `session_reset` confirma el resultado; enviar la petición no implica éxito.
+- **Estado de error persistente en el snapshot** y apariencia coherente entre
+  panel, compacto y barra. Fallos de historial y correo visibles, reintento de
+  autorizaciones fallidas y manejo de fallos al lanzar controles del servicio.
+- **Detener el servicio desde Inicio**, sin cambiar la configuración de arranque.
+  Las funciones futuras permanecen pendientes; el chat escrito está deshabilitado.
+
 - **Escucha en tres capas**: micrófono sin eco ni ruido (un proceso de PipeWire
   aparte, `eco.conf`, crea `torvis_mic` sin cambiar el micrófono de otras apps),
   detector de voz humana (Silero VAD, incluido en faster-whisper) y, con el extra

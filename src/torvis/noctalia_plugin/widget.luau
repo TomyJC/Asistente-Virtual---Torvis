@@ -27,6 +27,7 @@ local ROBOT = {
   speaking = { loop = { { "habla-1", 170 }, { "habla-2", 190 } } },
   approval = { ring = "error", loop = { { "duda", 0 } } },
   enrolling = { loop = { { "escucha-1", 230 }, { "escucha-2", 230 } } },
+  error = { ring = "error", loop = { { "duda", 0 } } },
   stopped = { loop = { { "dormido", 0 } } },
 }
 
@@ -41,16 +42,16 @@ local LOOKS = {
   speaking = { glyph = "volume", color = "primary", text = "state.speaking", anim = "speaking" },
   approval = { glyph = "alert-triangle", color = "error", text = "state.approval", anim = "approval" },
   enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling", anim = "enrolling" },
+  error = { glyph = "alert-circle", color = "error", text = "state.error", anim = "error" },
   stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", anim = "stopped" },
 }
 
 local function current()
-  if not snap.connected then
-    return LOOKS.offline
-  end
-  if snap.approval then
+  if snap.connected and snap.approval then
     return LOOKS.approval
   end
+  if snap.error then return LOOKS.error end
+  if not snap.connected then return LOOKS.offline end
   if snap.paused and (snap.state == "listening" or snap.state == "starting") then
     return LOOKS.paused
   end

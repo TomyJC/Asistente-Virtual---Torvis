@@ -13,6 +13,7 @@
     "speaking":  {"loop": [["habla-1", 170], ["habla-2", 190]]},
     "approval":  {"ring": "error", "loop": [["duda", 0]]},
     "enrolling": {"loop": [["escucha-1", 230], ["escucha-2", 230]]},
+    "error":     {"ring": "error", "loop": [["duda", 0]]},
     "stopped":   {"loop": [["dormido", 0]]}
   }
 }

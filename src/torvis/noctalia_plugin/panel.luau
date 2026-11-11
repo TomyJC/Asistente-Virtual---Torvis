@@ -5,11 +5,12 @@
 local ENGINES = { "auto", "piper", "azure" }
 local DEVICES = { "cuda", "cpu" }
 local SECTIONS = { "personal", "voice", "listen", "agent", "mail", "privacy" }
-local TEXT_WIDTH = 364
+local TEXT_WIDTH = 448
 local tab = "home"
 local section = "personal"
 local search = ""
 local snap = noctalia.state.get("torvis.snap") or { connected = false, state = "offline" }
+local historyError = false
 local history = noctalia.state.get("torvis.history") or {}
 local cfg = noctalia.state.get("torvis.config")
 local draft = {}
@@ -25,6 +26,13 @@ local saveResult = nil
 local needsRestart = false
 local answeredId = nil
 local actionError = nil
+local sessionNotice = nil
+local serviceBusy = false
+local frame, elapsed, playing = 1, 0, nil
+-- La identidad azul/turquesa solicitada se limita al panel; los controles
+-- conservan el tema nativo y el modo claro tiene contraste propio.
+local function accent() return noctalia.isDarkMode() and "#58e0d2" or "#006b65" end
+local function backdrop() return noctalia.isDarkMode() and "#111c28" or "#edf5f8" end
 local render
 
 local function request(payload)
@@ -47,16 +55,16 @@ local LOOKS = {
   speaking = { glyph = "volume", color = "primary", text = "state.speaking", anim = "speaking" },
   approval = { glyph = "alert-triangle", color = "error", text = "state.approval", anim = "approval" },
   enrolling = { glyph = "fingerprint", color = "primary", text = "state.enrolling", anim = "enrolling" },
+  error = { glyph = "alert-circle", color = "error", text = "state.error", anim = "error" },
   stopped = { glyph = "plug-connected-x", color = "on_surface_variant", text = "state.offline", anim = "stopped" },
 }
 
 local function current()
-  if not snap.connected then
-    return LOOKS.offline
-  end
-  if snap.approval then
+  if snap.connected and snap.approval then
     return LOOKS.approval
   end
+  if snap.error then return LOOKS.error end
+  if not snap.connected then return LOOKS.offline end
   if snap.paused and (snap.state == "listening" or snap.state == "starting") then
     return LOOKS.paused
   end
@@ -127,32 +135,59 @@ local ROBOT = {
   speaking = { loop = { { "habla-1", 170 }, { "habla-2", 190 } } },
   approval = { ring = "error", loop = { { "duda", 0 } } },
   enrolling = { loop = { { "escucha-1", 230 }, { "escucha-2", 230 } } },
+  error = { ring = "error", loop = { { "duda", 0 } } },
   stopped = { loop = { { "dormido", 0 } } },
 }
 
-local function avatar(look)
+local function avatar(look, size, body)
+  size = size or 38
+  if playing ~= look.anim then playing, frame, elapsed = look.anim, 1, 0 end
   if not robotFiles then
-    return card({ padding = 10 }, { ui.glyph({ name = look.glyph, size = 24, color = look.color }) })
+    return ui.glyph({ name = look.glyph, size = size, color = look.color })
   end
   local anim = ROBOT[look.anim] or ROBOT.listening
-  return card({ padding = 4, border = anim.ring, borderWidth = anim.ring and 2 or nil }, {
-    ui.image({ path = "assets/cabeza/torvis-" .. anim.loop[1][1] .. ".png", width = 44, height = 44, fit = "contain" }),
-  })
+  local name = anim.loop[frame][1]
+  return ui.image({ key = body and "robot-body" or "robot-head",
+    path = "assets/" .. (body and "cuerpo" or "cabeza") .. "/torvis-" .. name .. ".png",
+    width = size, height = size, fit = "contain" })
+end
+
+local function serviceAction(verb)
+  serviceBusy = true
+  actionError = nil
+  request({ action = "systemd", verb = verb })
+  render()
+end
+
+local function pauseButton(small)
+  return ui.button({ text = not small and tr(snap.paused and "action.resume" or "action.pause") or nil,
+    glyph = snap.paused and "player-play" or "player-pause", variant = "outline",
+    enabled = snap.connected and not serviceBusy,
+    tooltip = tr(snap.paused and "action.resume" or "action.pause"),
+    onClick = function() request({ action = "pause" }) end })
 end
 
 local function header()
-  local look = current()
-  return ui.row({ gap = 10, align = "center" }, {
-    avatar(look),
-    ui.column({ gap = 2, flexGrow = 1 }, {
-      ui.label({ text = tr("app.name"), fontSize = 18, fontWeight = "bold" }),
-      ui.label({ text = tr(look.text), fontSize = 12, color = look.color }),
-    }),
-    ui.button({ glyph = snap.paused and "player-play" or "player-pause", variant = "ghost",
-      enabled = snap.connected, tooltip = snap.paused and tr("action.resume") or tr("action.pause"),
-      onClick = function() request({ action = "pause" }) end }),
+  return ui.row({ gap = 8, align = "center" }, {
+    ui.label({ text = tr("brand.name"), fontSize = 24, fontWeight = "bold", color = accent(), flexGrow = 1 }),
+    ui.label({ text = tr("brand.platform"), fontSize = 11, color = "on_surface_variant" }),
+    ui.button({ glyph = "arrows-minimize", variant = "ghost", tooltip = tr("action.compact"),
+      onClick = function() panel.close(); noctalia.togglePanel("tomyjc/torvis:compact") end }),
     ui.button({ glyph = "x", variant = "ghost", tooltip = tr("action.close"),
       onClick = function() panel.close() end }),
+  })
+end
+
+local function serviceFooter()
+  return ui.row({ gap = 6, align = "center" }, {
+    ui.glyph({ name = current().glyph, color = current().color, size = 15 }),
+    ui.label({ text = tr(serviceBusy and "service.pending" or current().text), fontSize = 11, flexGrow = 1 }),
+    ui.button({ text = tr(snap.connected and "service.restart" or "service.start"), variant = "ghost", controlSize = "sm",
+      enabled = not serviceBusy and not snap.approval,
+      onClick = function() serviceAction(snap.connected and "restart" or "start") end }),
+    ui.button({ text = tr("service.stop"), variant = "ghost", controlSize = "sm",
+      enabled = snap.connected and not serviceBusy,
+      onClick = function() serviceAction("stop") end }),
   })
 end
 
@@ -160,13 +195,15 @@ local function tabs()
   local buttons = {}
   for _, item in ipairs({ { "home", "robot" }, { "chat", "message-circle" }, { "settings", "settings" } }) do
     local id = item[1]
-    table.insert(buttons, ui.button({ text = tr("tab." .. id), glyph = item[2],
-      variant = tab == id and "primary" or "ghost", selected = tab == id,
-      flexGrow = 1, controlSize = "sm", onClick = function()
+    table.insert(buttons, ui.column({ flexGrow = 1, radius = 10,
+      fill = tab == id and (noctalia.isDarkMode() and "#203d40" or "#ccece7") or backdrop() }, {
+      ui.button({ text = tr("tab." .. id), glyph = item[2], variant = "ghost",
+      controlSize = "sm", onClick = function()
         tab = id
         if id == "settings" then request({ action = "config" }) end
         render()
-      end }))
+      end }),
+    }))
   end
   return ui.row({ gap = 4 }, buttons)
 end
@@ -194,67 +231,67 @@ local function approvalCard()
   })
 end
 
-local function shortcut(id, glyph, detail)
-  return card({ flexGrow = 1 }, {
-    ui.row({ gap = 6, align = "center" }, {
-      ui.glyph({ name = glyph, size = 18, color = "primary" }),
-      ui.label({ text = tr("section." .. id), fontWeight = "bold" }),
+local function homeTab()
+  local look = current()
+  local last = snap.answer
+  if not last or last == "" then
+    for i = #history, 1, -1 do
+      if history[i].torvis and history[i].torvis ~= "" then last = history[i].torvis; break end
+    end
+  end
+  local hints = {
+    offline = "home.hint.offline", stopped = "home.hint.offline", paused = "home.hint.paused",
+    hearing = "home.hint.hearing", thinking = "home.hint.thinking", speaking = "home.hint.speaking",
+    error = "home.hint.error", approval = "approval.hint", starting = "home.hint.starting",
+    enrolling = "home.hint.enrolling", listening = "home.hint.ready",
+  }
+  local intro = {
+    ui.label({ text = tr("home.eyebrow"), fontSize = 12, color = accent() }),
+    ui.label({ text = tr("home.title"), fontSize = 24, fontWeight = "bold", maxWidth = TEXT_WIDTH }),
+    note(tr("home.body")),
+  }
+  for _, example in ipairs({ { "layout", "desktop" }, { "music", "music" }, { "mail", "mail" } }) do
+    table.insert(intro, ui.separator({ color = "outline_variant" }))
+    table.insert(intro, ui.row({ gap = 10, align = "center" }, {
+      ui.glyph({ name = example[1], color = accent(), size = 20 }),
+      ui.label({ text = tr("home.example." .. example[2]), fontSize = 13, maxWidth = TEXT_WIDTH - 38 }),
+    }))
+  end
+  table.insert(intro, ui.separator({ color = "outline_variant" }))
+  table.insert(intro, ui.label({ text = tr("home.last_answer"), fontSize = 11, color = accent() }))
+  table.insert(intro, ui.label({ text = last or tr("home.no_answer"), maxWidth = TEXT_WIDTH, maxLines = 5 }))
+  table.insert(intro, ui.button({ text = tr("home.open_chat"), variant = "ghost", controlSize = "sm",
+    onClick = function() tab = "chat"; render() end }))
+  return ui.scroll({ flexGrow = 1, gap = 12 }, {
+    ui.row({ gap = 22 }, {
+      ui.column({ width = 190, gap = 12, align = "center" }, {
+        avatar(look, 168, true),
+        ui.label({ text = tr(look.text), fontSize = 18, fontWeight = "bold", color = look.color }),
+        ui.label({ text = tr(hints[look.anim]), fontSize = 12, maxWidth = 184, textAlign = "center", color = "on_surface_variant" }),
+        not snap.connected and ui.button({ text = tr("action.start"), glyph = "player-play", variant = "primary",
+          enabled = not serviceBusy, onClick = function() serviceAction("start") end }) or pauseButton(false),
+        ui.button({ text = tr("home.privacy"), variant = "ghost", controlSize = "sm",
+          onClick = function() openSettings("privacy") end }),
+      }),
+      ui.separator({ orientation = "vertical", color = "outline_variant" }),
+      ui.column({ flexGrow = 1, gap = 14 }, intro),
     }),
-    ui.label({ text = detail, fontSize = 12, maxWidth = 156, maxLines = 2, color = "on_surface_variant" }),
-    ui.button({ text = tr("action.configure"), variant = "ghost", controlSize = "sm",
-      onClick = function() openSettings(id) end }),
   })
 end
 
-local function homeTab()
-  local look = current()
-  local children = {
-    card({ fill = "primary_container", padding = 16 }, {
-      ui.label({ text = tr("home.title"), fontSize = 20, fontWeight = "bold", color = "on_primary_container" }),
-      ui.label({ text = tr("home.body"), color = "on_primary_container", maxWidth = TEXT_WIDTH - 8 }),
-      ui.button({ text = not snap.connected and tr("action.start")
-          or (snap.paused and tr("action.resume") or tr("action.pause")),
-        glyph = (not snap.connected or snap.paused) and "player-play" or "player-pause",
-        variant = "primary", onClick = function()
-          request(not snap.connected and { action = "systemd", verb = "start" } or { action = "pause" })
-        end }),
-    }),
-    note(tr("home.hint." .. (look == LOOKS.offline and "offline" or (snap.paused and "paused" or "ready")))),
-  }
-  if cfg and not cfg.error then
-    table.insert(children, ui.row({ gap = 8 }, {
-      shortcut("voice", "volume", tr("engine." .. tostring(cfg["voice.engine"]))),
-      shortcut("listen", "microphone", tostring(cfg["whisper.model"]) .. " · " .. tostring(cfg["whisper.device"])),
-    }))
-    table.insert(children, ui.row({ gap = 8 }, {
-      shortcut("agent", "brain", tostring(cfg.model)),
-      shortcut("mail", "message-circle", tr(#(cfg["mail.domains"] or {}) > 0 and "home.mail_configured" or "home.mail_setup")),
-    }))
-  else
-    table.insert(children, note(cfg and cfg.error or tr("settings.loading")))
-  end
-  table.insert(children, ui.label({ text = tr("home.try"), fontWeight = "bold" }))
-  table.insert(children, card({}, {
-    note(tr("home.example.desktop")), note(tr("home.example.files")),
-    note(tr("home.example.memory")), note(tr("home.example.session")),
-  }))
-  table.insert(children, ui.button({ text = tr("home.privacy"), variant = "ghost",
-    onClick = function() openSettings("privacy") end }))
-  return ui.scroll({ flexGrow = 1, gap = 10 }, children)
-end
-
 local function message(who, text, own, failed)
-  return card({ fill = own and "primary_container" or "surface_container",
+  return card({ fill = own and "surface_container_high" or "surface",
     border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, {
     ui.label({ text = who, fontSize = 11, fontWeight = "bold",
-      color = own and "on_primary_container" or "primary" }),
+      color = own and "on_surface_variant" or accent() }),
     ui.label({ text = text, maxWidth = TEXT_WIDTH,
-      color = failed and "error" or (own and "on_primary_container" or "on_surface") }),
+      color = failed and "error" or "on_surface" }),
   })
 end
 
 local function chatTab()
   local rows = {}
+  if historyError then table.insert(rows, note(tr("history.failed"))) end
   if snap.approval then
     table.insert(rows, card({ border = "error", borderWidth = 1 }, {
       ui.label({ text = tr("approval.details"), fontWeight = "bold" }),
@@ -298,9 +335,21 @@ local function chatTab()
   end
   if count == 0 then table.insert(rows, note(tr(search == "" and "history.empty" or "history.no_results"))) end
   return ui.column({ gap = 8, flexGrow = 1 }, {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("tab.chat"), fontSize = 18, fontWeight = "bold", flexGrow = 1 }),
+      ui.button({ text = tr(snap.reset_pending and "chat.reset_pending" or "chat.new"), glyph = "plus", variant = "outline",
+        enabled = snap.connected and snap.state == "listening" and not snap.paused and not snap.approval and not snap.reset_pending,
+        tooltip = tr("chat.new_hint"), onClick = function()
+          sessionNotice = nil
+          request({ action = "reset_conversation" })
+        end }),
+    }),
+    note(tr("chat.new_hint")),
+    sessionNotice and note(sessionNotice) or ui.separator({ color = "outline_variant" }),
     ui.input({ key = "history-search", value = search, placeholder = tr("history.search"),
       onChange = function(text) search = text; render() end }),
     ui.scroll({ flexGrow = 1, gap = 8 }, rows),
+    ui.input({ key = "future-chat", placeholder = tr("chat.future"), enabled = false }),
   })
 end
 
@@ -382,8 +431,9 @@ local function mailCard()
     table.insert(children, note(tr("settings.loading")))
     return card({}, children)
   end
-  if mail.error or mail.available == false then
-    table.insert(children, note(tr(mail.error and "notify.failed" or "mail.missing")))
+  if mail.available == false then
+    table.insert(children, note(tr("mail.missing")))
+    table.insert(children, ui.button({ text = tr("mail.connect"), enabled = false }))
     return card({}, children)
   end
   local look = MAIL_LOOKS[mail.state] or MAIL_LOOKS.unknown
@@ -394,11 +444,11 @@ local function mailCard()
   if mail.account then table.insert(children, note(tr("mail.account", { account = mail.account }))) end
   if mail.state == "expired" then table.insert(children, note(tr("mail.expired_hint"))) end
   if mail.login == "en curso" then table.insert(children, note(tr("mail.login_pending"))) end
-  if mail.error then table.insert(children, ui.label({ text = mail.error, color = "error", maxWidth = TEXT_WIDTH })) end
+  if mail.error then table.insert(children, ui.label({ text = type(mail.error) == "string" and mail.error or tr("notify.failed"), color = "error", maxWidth = TEXT_WIDTH })) end
   local buttons = {}
   if mail.state ~= "connected" then
     table.insert(buttons, ui.button({ text = tr(mail.state == "expired" and "mail.reconnect" or "mail.connect"),
-      glyph = "login", variant = "primary", flexGrow = 1,
+      glyph = "login", variant = "primary", flexGrow = 1, enabled = mail.login ~= "en curso",
       onClick = function() request({ action = "mail_login" }) end }))
   else
     table.insert(buttons, ui.button({ text = tr("mail.disconnect"), glyph = "logout", variant = "outline", flexGrow = 1,
@@ -422,10 +472,10 @@ local function voiceprintCard()
   table.insert(children, note(tr(status.configured and "settings.voiceprint_ready" or "settings.voiceprint_none")))
   table.insert(children, ui.button({
     text = tr(status.configured and "action.voiceprint_redo" or "action.voiceprint_setup"),
-    glyph = "fingerprint", variant = "outline",
+    glyph = "fingerprint", variant = "outline", enabled = snap.connected and snap.state == "listening" and not snap.paused and not snap.approval,
     onClick = function() request({ action = "enroll" }) end }))
   if status.configured then
-    table.insert(children, ui.button({ text = tr("action.voiceprint_add"), glyph = "map-pin", variant = "ghost",
+    table.insert(children, ui.button({ text = tr("action.voiceprint_add"), glyph = "map-pin", variant = "ghost", enabled = snap.connected and snap.state == "listening" and not snap.paused and not snap.approval,
       onClick = function() request({ action = "enroll", mode = "add" }) end }))
   end
   table.insert(children, note(tr("settings.voiceprint_how")))
@@ -585,10 +635,15 @@ local function settingsTab()
   if not cfg then return note(tr("settings.loading")) end
   if cfg.error then return note(cfg.error) end
   local sections = {}
-  for _, id in ipairs(SECTIONS) do table.insert(sections, tr("section." .. id)) end
+  for _, id in ipairs(SECTIONS) do
+    table.insert(sections, ui.column({ radius = 10,
+      fill = section == id and (noctalia.isDarkMode() and "#203d40" or "#ccece7") or backdrop() }, {
+      ui.button({ key = "section-" .. id, text = tr("section." .. id), variant = "ghost", contentAlign = "start",
+        onClick = function() section = id; render() end }),
+    }))
+  end
   local form = {
-    ui.select({ key = "settings-section", options = sections, selectedIndex = indexOf(SECTIONS, section),
-      onChange = function(index) section = SECTIONS[(tonumber(index) or 0) + 1]; render() end }),
+    ui.label({ text = tr("section." .. section), fontSize = 18, fontWeight = "bold" }),
     ui.row({ align = "center", gap = 6 }, {
       ui.label({ text = tr("settings.apply_hint"), fontSize = 12, flexGrow = 1, color = "on_surface_variant" }),
       ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("discovery.refresh"),
@@ -655,18 +710,27 @@ local function settingsTab()
   }))
   table.insert(form, saving and note(tr("settings.saving")) or ui.scroll({ flexGrow = 1, gap = 14 }, settingsFields()))
   table.insert(form, ui.column({ gap = 6 }, footer))
-  return ui.column({ flexGrow = 1, gap = 10 }, form)
+  return ui.row({ gap = 18, flexGrow = 1 }, {
+    ui.column({ width = 130, gap = 5, justify = "start" }, sections),
+    ui.separator({ orientation = "vertical", color = "outline_variant" }),
+    ui.column({ flexGrow = 1, gap = 10 }, form),
+  })
 end
 
 render = function()
-  local children = { header(), tabs() }
+  local children = { header(), tabs(), ui.separator({ color = "outline_variant" }) }
   -- La autorización sigue visible aunque se estén editando los ajustes.
   if snap.connected and snap.approval then table.insert(children, approvalCard()) end
   if actionError then
     table.insert(children, ui.label({ text = actionError, color = "error", maxLines = 2, maxWidth = TEXT_WIDTH }))
   end
   table.insert(children, tab == "home" and homeTab() or (tab == "chat" and chatTab() or settingsTab()))
-  panel.render(ui.column({ gap = 12, flexGrow = 1 }, children))
+  if snap.error and tab ~= "chat" then
+    table.insert(children, ui.label({ text = snap.error, color = "error", maxLines = 2, maxWidth = 660 }))
+  end
+  table.insert(children, ui.separator({ color = "outline_variant" }))
+  table.insert(children, serviceFooter())
+  panel.render(ui.column({ gap = 12, padding = 16, fill = backdrop(), radius = 16, flexGrow = 1 }, children))
 end
 
 noctalia.state.watch("torvis.snap", function(next)
@@ -676,6 +740,8 @@ noctalia.state.watch("torvis.snap", function(next)
     render()
   end
 end)
+
+noctalia.state.watch("torvis.history_error", function(value) historyError = value == true; render() end)
 
 noctalia.state.watch("torvis.history", function(next)
   if type(next) == "table" then history = next; render() end
@@ -709,15 +775,37 @@ noctalia.state.watch("torvis.result", function(result)
     -- conserva ante errores para corregirlo y volver a intentarlo.
     needsRestart = true
     if result.ok then draft = {}; inputRevision = inputRevision + 1 end
+  elseif result.action == "session_reset" then
+    sessionNotice = result.ok and tr("chat.reset_done") or nil
+    actionError = not result.ok and (result.error or tr("notify.failed")) or nil
   else
     actionError = not result.ok and (result.error or tr("notify.failed")) or nil
     if result.action == "approve" and not result.ok then answeredId = nil end
-    if result.action == "systemd" and result.ok then needsRestart = false end
+    if result.action == "systemd" then
+      serviceBusy = false
+      if result.ok then needsRestart = false end
+    end
   end
   render()
 end)
 
+-- Los fotogramas solo avanzan mientras el panel está visible.
+function onFrameTick(deltaMs)
+  -- Noctalia 5.4 entrega los argumentos de callbacks como texto.
+  local delta = math.min(tonumber(deltaMs) or 0, 1000)
+  local look = current()
+  if playing ~= look.anim then playing, frame, elapsed = look.anim, 1, 0 end
+  local anim = ROBOT[look.anim] or ROBOT.listening
+  elapsed = elapsed + delta
+  local ms = anim.loop[frame][2]
+  if ms > 0 and elapsed >= ms then
+    frame, elapsed = frame % #anim.loop + 1, 0
+    render()
+  end
+end
+
 function onOpen(_context)
+  panel.setNeedsFrameTick(true)
   request({ action = "refresh" })
   render()
 end

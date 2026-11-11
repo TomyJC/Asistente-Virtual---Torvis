@@ -140,7 +140,7 @@ duerme en pausa. El ajuste del widget «Robot animado» vuelve a los iconos. Los
 fotogramas y sus secuencias están en `src/torvis/robot/` (`robot.json`),
 pensados para cualquier otra interfaz.
 
-Si usas [Noctalia 5](https://github.com/noctalia-dev/noctalia), Torvis tiene un
+Si usas [Noctalia 5](https://github.com/noctalia-dev/noctalia) con API de plugins 42 o posterior (validado en 5.4.0), Torvis tiene un
 plugin para tu barra:
 
 ```sh
@@ -159,21 +159,35 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
 
 - **Widget**: el estado de un vistazo (escuchando, pensando, hablando, en pausa,
   pidiendo autorización, apagado). Clic: abre el panel. Clic derecho: pausa.
-- **Inicio**: estado, arranque y pausa, accesos a voz, escucha, asistente y correo,
-  y ejemplos de peticiones. Los resúmenes muestran la configuración del archivo,
-  que puede diferir de una sesión iniciada con otras opciones.
-- **Conversación**: orden y respuesta en tarjetas diferenciadas, historial por
-  fecha y búsqueda en las últimas 40 conversaciones. Las autorizaciones se ven
-  desde cualquier pestaña; el botón de detalle abre la descripción completa.
-- **Ajustes**: seis categorías —Personal, Voz, Escucha, Asistente, Correo y
-  Privacidad— con todas las preferencias públicas de `config.toml`, incluidos
-  micrófono, umbral, modelo de Whisper, modelo del agente, carpeta de trabajo,
-  tiempo máximo y dominios de correo. Puedes descartar los cambios pendientes.
-  Se guardan conservando los comentarios y se aplican al reiniciar Torvis desde
-  el panel; las opciones de arranque y el entorno siguen teniendo prioridad.
-  La clave de Azure se configura fuera del panel. La conexión y desconexión del
-  correo siguen usando `--correo-login` y `--correo-logout` en la terminal;
-  el panel todavía no consulta el estado de la sesión de Google.
+- **Inicio**: el robot original completo y animado, estado real y última respuesta,
+  pausa/reanudación y controles para iniciar, reiniciar y detener el servicio.
+  Distingue reposo, captura de voz, procesamiento, habla, pausa, error y autorización.
+  La composición azul oscuro con acentos turquesa tiene una variante clara; los
+  controles conservan el tema nativo de Noctalia.
+- **Conversación**: petición y respuesta progresiva, historial por fecha y búsqueda
+  literal en las últimas 40 entradas. **Nueva conversación** reinicia el contexto
+  conservando la memoria y el historial. Solo está disponible con la escucha activa
+  y Torvis en reposo: el panel espera la confirmación del núcleo. No cancela tareas.
+- **Ajustes**: navegación lateral por Personal, Voz, Escucha, Asistente, Correo y
+  Privacidad, con borradores, validación, contador de cambios, guardado y descarte.
+  Los cambios se guardan conservando los comentarios y se aplican al reiniciar.
+  Correo consulta la sesión de Google y permite conectar o desconectar desde el
+  panel. La clave de Azure sigue configurándose fuera de la interfaz.
+- **Autorizaciones**: visibles desde cualquier pestaña, con descripción, aprobación
+  y rechazo; un fallo permite reintentar y una desconexión retira la solicitud.
+- **Modo compacto**: botón de contraer en la cabecera; muestra mascota, estado,
+  inicio/pausa/reanudación y vuelta al panel completo. Crece cuando hay una
+  autorización para mantener disponibles ambas respuestas. El borrador del panel
+  completo se conserva mientras no se recargue el plugin.
+
+El campo para escribir órdenes permanece deshabilitado y marcado «próximamente».
+No se añaden medidores de micrófono ficticios, diagnósticos de GPU, portapapeles,
+Outlook ni una aplicación independiente. El detalle exacto y la cuenta atrás de
+las autorizaciones siguen pendientes: se muestra la descripción que publica el núcleo.
+
+Después de actualizar, reinicia Torvis desde el panel para cargar los cambios del
+núcleo y habilitar la nueva acción de conversación. Instalar el plugin solo recarga
+la interfaz, no reinicia el asistente ni cambia la pausa del micrófono.
 
 En **Personal**, el navegador se elige entre las aplicaciones registradas del
 escritorio (incluidas las exportadas por Flatpak), o se usa el predeterminado del
@@ -212,7 +226,16 @@ por `noctalia msg plugin`; solo un clic en el panel o tu voz.
 
 `noctalia msg plugin tomyjc/torvis:panel all tab settings` abre el panel en los
 ajustes, por si quieres asignarlo a una tecla.
-También acepta `home` (Inicio) y `chat` (Conversación).
+También acepta `home` (Inicio) y `chat` (Conversación). Para abrir directamente:
+
+```sh
+noctalia msg panel-open tomyjc/torvis:panel
+noctalia msg panel-open tomyjc/torvis:compact
+```
+
+El puente `torvis --reset-conversation` solo acepta solicitudes descendientes de
+Noctalia y ajenas a Claude. Encola el reinicio para el bucle del asistente; el evento
+`session_reset` confirma su ejecución o el error. No ofrece envío de órdenes escritas.
 
 ### Compatibilidad prevista
 

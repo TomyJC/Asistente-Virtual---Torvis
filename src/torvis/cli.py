@@ -38,6 +38,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--toggle-pause", action="store_true",
                      help="Pausar o reanudar la escucha del Torvis en marcha (para una tecla de Niri)")
     frontend = pre.add_argument_group("frontend (lo usa el plugin de Noctalia)")
+    frontend.add_argument("--reset-conversation", action="store_true",
+                          help="Pedir una conversación nueva al asistente en reposo (solo desde el panel)")
     frontend.add_argument("--subscribe", action="store_true",
                           help="Escribir los eventos del Torvis en marcha, uno JSON por línea")
     frontend.add_argument("--approve", nargs=2, metavar=("ID", "si|no"),
@@ -143,6 +145,13 @@ def print_json(value):
 
 def frontend_command(early):
     """Órdenes cortas para el plugin: hacen una cosa, escriben JSON y salen."""
+    if early.reset_conversation:
+        try:
+            reply = events.request({"cmd": "reset_conversation"})
+        except OSError:
+            raise SystemExit("Torvis no está en marcha.") from None
+        print_json(reply)
+        raise SystemExit(0 if reply.get("ok") else 1)
     if early.subscribe:
         try:
             events.subscribe(print_json_line)

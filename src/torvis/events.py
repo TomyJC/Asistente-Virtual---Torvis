@@ -137,6 +137,15 @@ class NullBus:
     def enroll_progress(self, info):
         pass
 
+    def reset_pending(self):
+        return False
+
+    def take_reset(self):
+        return False
+
+    def session_reset(self, error=None):
+        pass
+
 
 class EventBus(NullBus):
     def __init__(self, path=None, pause=None, forbidden=lambda: (), out=partial(print, flush=True)):
@@ -153,6 +162,8 @@ class EventBus(NullBus):
         self.paused = False
         self.enroll = threading.Event()   # el panel pidió configurar la voz
         self.enroll_mode = "new"
+        self.reset_requested = threading.Event()
+        self.last_error = None
         self.server = None
         self.running = False
         self.thread = None
@@ -194,7 +205,8 @@ class EventBus(NullBus):
     def snapshot(self):
         return {"event": "snapshot", "state": self.state, "paused": self.paused,
                 "heard": self.last_heard, "answer": " ".join(self.answer),
-                "approval": self.approval.public() if self.approval else None}
+                "approval": self.approval.public() if self.approval else None,
+                "error": self.last_error, "reset_pending": self.reset_pending()}
 
     def publish(self, event):
         line = (json.dumps(event, ensure_ascii=False) + "\n").encode()
@@ -216,6 +228,7 @@ class EventBus(NullBus):
     def heard(self, text):
         self.last_heard = text
         self.answer = []
+        self.last_error = None
         self.publish({"event": "heard", "text": text})
 
     def say(self, text):
@@ -223,7 +236,24 @@ class EventBus(NullBus):
         self.publish({"event": "say", "text": text})
 
     def error(self, text):
+        self.last_error = text
         self.publish({"event": "error", "text": text})
+
+    def reset_pending(self):
+        return self.reset_requested.is_set()
+
+    def take_reset(self):
+        if not self.reset_pending():
+            return False
+        self.reset_requested.clear()
+        return True
+
+    def session_reset(self, error=None):
+        if error is None:
+            self.last_heard = ""
+            self.answer = []
+            self.last_error = None
+        self.publish({"event": "session_reset", "ok": error is None, "error": error})
 
     def request_approval(self, tool, summary):
         approval = Approval(tool, summary)
@@ -306,6 +336,18 @@ class EventBus(NullBus):
                     self._reply(conn, {"ok": True})
                 else:
                     self._reply(conn, {"ok": False, "error": "solo desde el panel de Noctalia o por voz"})
+            elif command == "reset_conversation":
+                if not approval_allowed(pid, set(self.forbidden())):
+                    reply = {"ok": False, "error": "solo desde el panel de Noctalia o por voz"}
+                elif (self.state != "listening" or self.paused or self.approval or self.enroll_pending()
+                      or (self.pause and self.pause.is_paused())):
+                    reply = {"ok": False, "error": "Espera a que Torvis esté en reposo y reanuda la escucha."}
+                elif self.reset_pending():
+                    reply = {"ok": False, "error": "Ya hay una conversación nueva pendiente."}
+                else:
+                    self.reset_requested.set()
+                    reply = {"ok": True, "pending": True}
+                self._reply(conn, reply)
             else:
                 self._reply(conn, {"ok": False, "error": "orden desconocida"})
         except OSError:

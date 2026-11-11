@@ -6,6 +6,8 @@ local launch = true
 -- no devolver nada (nil). "throw" simula que la llamada falla.
 local returns = true
 local payload = nil
+local streamed
+local incoming = {}
 table.clone = function(t)
   local out = {}
   for k, v in pairs(t) do out[k] = v end
@@ -14,7 +16,10 @@ end
 noctalia = {
   readFile = function() return "command" end,
   commandExists = function() return true end,
-  runStream = function() return true end,
+  runStream = function(_, callback) streamed = callback; return true end,
+  expandPath = function(path) return path end,
+  fileExists = function() return true end,
+  notify = function() end,
   tr = function(key) return key end,
   notifyError = function() end,
   string = { trim = function(s) return s end },
@@ -23,7 +28,7 @@ noctalia = {
       if text == "command" then return { "python", "-m", "torvis" } end
       if text == "options" then return { browsers = { items = {} } } end
       if text == "ok" then return { ok = true } end
-      return nil
+      return incoming[text]
     end,
     encode = function(value) payload = value; return "json-as-one-argument" end,
   },
@@ -103,3 +108,46 @@ assert(#jobs == 7, "reintento tras un error al lanzar")
 jobs[7].callback({ exitCode = 0, timedOut = true, stdout = "" })
 assert(not state["torvis.result"].ok, "timedOut no es un éxito")
 assert(state["torvis.result"].error == "notify.timeout", "se explica que tardó demasiado")
+
+-- Detener no instala ni activa el servicio, y no se expone por IPC.
+handle({ action = "systemd", verb = "stop" })
+local stopJob = jobs[#jobs]
+assert(table.concat(stopJob.args, " ") == "systemctl --user stop torvis")
+stopJob.callback({ exitCode = 1, stderr = "fallo de servicio" })
+assert(not state["torvis.result"].ok)
+local beforeStopIpc = #jobs
+onIpc("systemd", "stop")
+assert(#jobs == beforeStopIpc)
+
+-- Un fallo al lanzar también resuelve la espera y permite repetir.
+launch = false
+handle({ action = "systemd", verb = "stop" })
+assert(not state["torvis.result"].ok)
+launch = true
+
+-- Nueva conversación: aceptar la cola nunca borra antes el turno visible.
+incoming.snapshot = { event = "snapshot", state = "listening", answer = "respuesta anterior", error = "error anterior" }
+streamed("snapshot")
+assert(state["torvis.snap"].error == "error anterior")
+handle({ action = "reset_conversation" })
+local resetJob = jobs[#jobs]
+assert(resetJob.args[4] == "--reset-conversation")
+assert(state["torvis.snap"].reset_pending and state["torvis.snap"].answer == "respuesta anterior")
+resetJob.callback({ exitCode = 0, stdout = "ok" })
+assert(state["torvis.snap"].reset_pending)
+incoming.reset = { event = "session_reset", ok = true }
+streamed("reset")
+assert(not state["torvis.snap"].reset_pending and state["torvis.snap"].answer == "")
+assert(state["torvis.result"].action == "session_reset")
+handle({ action = "reset_conversation" })
+incoming.refused = { ok = false, error = "ocupado" }
+jobs[#jobs].callback({ exitCode = 0, stdout = "refused" })
+assert(not state["torvis.result"].ok and not state["torvis.snap"].reset_pending)
+local beforeResetIpc = #jobs
+onIpc("reset_conversation", "")
+assert(#jobs == beforeResetIpc)
+
+-- El historial fallido se señala sin reemplazar los datos por una lista vacía.
+handle({ action = "history" })
+jobs[#jobs].callback({ exitCode = 1, stderr = "fallo" })
+assert(state["torvis.history_error"])

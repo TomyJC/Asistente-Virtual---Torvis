@@ -52,8 +52,10 @@ class PanelInteractionTests(unittest.TestCase):
             self.assertEqual(set(result.stdout.splitlines()) - set(translations), set(), lang)
 
     def test_panel_and_widget_agree_on_state(self):
-        sources = [(PLUGIN / file).read_text() for file in ("panel.luau", "widget.luau")]
+        sources = [(PLUGIN / file).read_text() for file in ("panel.luau", "widget.luau", "compact.luau")]
         looks = [text.split("local LOOKS =", 1)[1].split("local function current", 1)[0] for text in sources]
-        current = [text.split("local function current()", 1)[1].split("\nlocal function", 1)[0] for text in sources]
+        current = [text.split("local function current()", 1)[1].split("\nend", 1)[0] for text in sources]
         self.assertEqual(looks[0], looks[1])
         self.assertEqual(current[0], current[1])
+        self.assertEqual(looks[0], looks[2])
+        self.assertEqual(current[0], current[2])

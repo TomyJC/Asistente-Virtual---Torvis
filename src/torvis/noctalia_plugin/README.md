@@ -1,20 +1,30 @@
 # Torvis para Noctalia
 
-El frontend de [Torvis](../../../README.md) en tu barra de Noctalia 5:
+El frontend de [Torvis](../../../README.md) para Noctalia 5, API 42 o posterior
+(validado en Noctalia 5.4.0). Conserva el núcleo Python y el puente de eventos.
 
-- **Widget** con el estado: escuchando, pensando, hablando, en pausa, o pidiendo
-  autorización. Clic: abre el panel. Clic derecho: pausa o reanuda la escucha.
-- **Panel → Inicio**: arranque y pausa, resumen de las preferencias del archivo,
-  accesos a voz, escucha, asistente y correo, y ejemplos para empezar.
-- **Panel → Conversación**: orden y respuesta diferenciadas, historial por fecha
-  y búsqueda local en las últimas 40 conversaciones. Una autorización permanece
-  visible desde cualquier pestaña; su detalle se abre en Conversación.
-- **Panel → Ajustes**: Personal, Voz, Escucha, Asistente, Correo y Privacidad.
-  Incluye todas las preferencias públicas del núcleo, sin mostrar secretos.
-  Indica los cambios pendientes y permite descartarlos. Se guardan en
-  `config.toml` conservando comentarios; se aplican al reiniciar Torvis.
-  La clave de Azure se configura fuera del panel. Correo permite editar dominios
-  y explica cómo conectar/desconectar desde la terminal; no comprueba la sesión.
+- **Inicio**: robot original completo y animado, estado real, última respuesta,
+  pausa/reanudación y controles para iniciar, reiniciar y detener el servicio.
+- **Conversación**: turno actual, historial por fecha, búsqueda literal y nueva
+  conversación. Esta última espera confirmación del núcleo y solo se puede pedir
+  en reposo, con escucha activa; conserva historial y memoria.
+- **Ajustes**: Personal, Voz, Escucha, Asistente, Correo y Privacidad en una
+  navegación lateral. Borrador, validación, cambios pendientes, guardar y descartar.
+  Correo muestra el estado y permite conectar, desconectar y actualizar la sesión.
+- **Autorizaciones**: solicitud y decisiones visibles desde cualquier pestaña,
+  también en compacto; no se aceptan por IPC.
+- **Compacto**: segunda superficie que se ajusta al contenido, con mascota,
+  estado y controles esenciales. Accesible desde el botón de contraer; el botón
+  de ampliar vuelve al panel completo. Una autorización amplía su altura.
+
+La identidad del panel usa azul oscuro y turquesa, con variante clara. Los campos
+siguen el tema nativo del escritorio. Las imágenes originales no se modifican.
+Los fotogramas avanzan mientras el panel está abierto; la barra mantiene su
+animación independiente.
+
+El chat escrito aparece deshabilitado como función futura. Siguen pendientes el
+medidor de micrófono, diagnóstico completo de GPU, copiar respuestas, detalle exacto
+con cuenta atrás de permisos, Outlook y la aplicación independiente de Noctalia.
 
 Navegador y micrófono ofrecen **Predeterminado del sistema**, opciones detectadas
 y **Personalizado**. Voz ofrece modelos locales de Piper, sugerencias de Azure,
@@ -35,7 +45,7 @@ las órdenes del núcleo Python.
 
 ```sh
 torvis --install-noctalia
-noctalia msg plugins enable tomyjc/torvis
+noctalia msg panel-open tomyjc/torvis:panel
 ```
 
 El widget no aparece solo: declara la instancia y añádela a una zona de tu barra
@@ -45,6 +55,25 @@ El widget no aparece solo: declara la instancia y añádela a una zona de tu bar
 noctalia msg config-set widget.torvis.type "'tomyjc/torvis:status'"
 noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu lista, con 'torvis' donde lo quieras
 ```
+
+Para abrir la vista compacta: `noctalia msg panel-open tomyjc/torvis:compact`.
+La instalación recarga el plugin; reinicia el asistente desde el panel para cargar
+las novedades del núcleo. La instalación no cambia la pausa del micrófono.
+
+## Comprobaciones
+
+```sh
+uv run --no-sync ruff check
+uv run --no-sync python -m unittest discover
+noctalia plugins lint src/torvis/noctalia_plugin
+```
+
+Las pruebas incluyen navegación, borradores, validación, fallos, solicitudes de
+servicio, autorizaciones, animación, compacto y nueva conversación autenticada.
+Las pruebas con UI simulada no sustituyen las pruebas de audio y cuentas reales.
+API contrastada con la [documentación de Noctalia](https://docs.noctalia.dev/noctalia/plugins/development/declarative-ui/)
+y comprobada en la instalación local; los tiempos de `onFrameTick` se convierten
+a número porque Noctalia 5.4 los entrega como texto.
 
 ## Seguridad
 

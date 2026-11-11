@@ -77,6 +77,9 @@ local function refreshHistory()
     local list = noctalia.json.decode(result.stdout or "")
     if result.exitCode == 0 and type(list) == "table" then
       noctalia.state.set("torvis.history", list)
+      noctalia.state.set("torvis.history_error", false)
+    else
+      noctalia.state.set("torvis.history_error", true)
     end
   end)
 end
@@ -141,7 +144,8 @@ local function onLine(line)
     snap.heard = event.heard or ""
     snap.answer = event.answer or ""
     snap.approval = event.approval
-    snap.error = nil
+    snap.error = event.error
+    snap.reset_pending = event.reset_pending == true
     refreshHistory()
   elseif kind == "state" then
     local finished = snap.state == "speaking" and event.state == "listening"
@@ -170,11 +174,18 @@ local function onLine(line)
     end
   elseif kind == "error" then
     snap.error = event.text
+  elseif kind == "session_reset" then
+    snap.reset_pending = false
+    if event.ok then
+      snap.heard, snap.answer, snap.error = "", "", nil
+    end
+    noctalia.state.set("torvis.result", { action = "session_reset", ok = event.ok, error = event.error })
   elseif kind == "disconnected" or kind == "unavailable" then
     streaming = false
     snap.connected = false
     snap.state = "offline"
     snap.approval = nil
+    snap.reset_pending = false
   end
   publish()
 end
@@ -193,7 +204,7 @@ end
 
 local function report(action, result)
   local reply = decode(result.stdout)
-  local ok = result.exitCode == 0 and not result.timedOut
+  local ok = result.exitCode == 0 and not result.timedOut and not (reply and reply.ok == false)
   local message = (reply and reply.error) or noctalia.string.trim(result.stderr or "")
   if result.timedOut then
     -- Noctalia corta las órdenes largas: decirlo, no un «falló» sin motivo.
@@ -205,19 +216,32 @@ local function report(action, result)
   end
 end
 
+-- Si el proceso no puede arrancar, resolver también la espera del panel.
+local function run(args, callback)
+  if not launch(args, callback) then
+    callback({ exitCode = 1, stderr = noctalia.tr("notify.failed") })
+  end
+end
+
 local function handle(request)
   if type(request) ~= "table" then
     return
   end
   local action = request.action
+  if action == "systemd" and request.verb == "stop" then
+    run({ "systemctl", "--user", "stop", "torvis" }, function(result)
+      report(action, result)
+    end)
+    return
+  end
   if action == "systemd" and (request.verb == "start" or request.verb == "restart") then
     -- reset-failed antes: systemd cuenta también los reinicios manuales para
     -- StartLimitBurst, y varios «Reiniciar» seguidos lo dejarían bloqueado
     -- («start of the service was attempted too often»). Los fallos en bucle
     -- siguen limitados, porque esos reinicios no pasan por aquí.
     local function systemctl()
-      noctalia.runAsync({ "systemctl", "--user", "reset-failed", "torvis" }, function(_)
-        noctalia.runAsync({ "systemctl", "--user", request.verb, "torvis" }, function(result)
+      run({ "systemctl", "--user", "reset-failed", "torvis" }, function(_)
+        run({ "systemctl", "--user", request.verb, "torvis" }, function(result)
           report(action, result)
         end)
       end)
@@ -226,12 +250,12 @@ local function handle(request)
     -- no debe fallar con «Unit torvis.service not found».
     local unit = noctalia.expandPath("~/.config/systemd/user/torvis.service")
     if not noctalia.fileExists(unit) and command ~= nil then
-      noctalia.runAsync(argv({ "--install-service" }), function(result)
+      run(argv({ "--install-service" }), function(result)
         if result.exitCode ~= 0 then
           report(action, result)
           return
         end
-        noctalia.runAsync({ "systemctl", "--user", "enable", "torvis" }, function(_)
+        run({ "systemctl", "--user", "enable", "torvis" }, function(_)
           systemctl()
         end)
       end)
@@ -242,18 +266,30 @@ local function handle(request)
   end
   if command == nil then
     noctalia.notifyError("Torvis", noctalia.tr("notify.not_installed"))
+    noctalia.state.set("torvis.result", { action = action, ok = false, error = noctalia.tr("notify.not_installed") })
     return
   end
   if action == "approve" and type(request.id) == "string" then
-    noctalia.runAsync(argv({ "--approve", request.id, request.answer == true and "si" or "no" }), function(result)
+    run(argv({ "--approve", request.id, request.answer == true and "si" or "no" }), function(result)
       report(action, result)
     end)
+  elseif action == "reset_conversation" then
+    snap.reset_pending = true
+    publish()
+    run(argv({ "--reset-conversation" }), function(result)
+      report(action, result)
+      local reply = decode(result.stdout)
+      if result.exitCode ~= 0 or result.timedOut or not reply or not reply.ok then
+        snap.reset_pending = false
+        publish()
+      end
+    end)
   elseif action == "pause" then
-    noctalia.runAsync(argv({ "--toggle-pause" }), function(result)
+    run(argv({ "--toggle-pause" }), function(result)
       report(action, result)
     end)
   elseif action == "enroll" then
-    noctalia.runAsync(argv({ "--enroll", request.mode == "add" and "add" or "new" }), function(result)
+    run(argv({ "--enroll", request.mode == "add" and "add" or "new" }), function(result)
       report(action, result)
     end)
   elseif action == "refresh" then
@@ -266,12 +302,12 @@ local function handle(request)
   elseif action == "mail_login" then
     -- Vuelve en seguida y deja el inicio de sesión abierto en el navegador:
     -- runAsync corta las órdenes a los ~5 s.
-    noctalia.runAsync(argv({ "--correo-login", "--segundo-plano" }), function(result)
+    run(argv({ "--correo-login", "--segundo-plano" }), function(result)
       report(action, result)
       refreshMail()
     end)
   elseif action == "mail_logout" then
-    noctalia.runAsync(argv({ "--correo-logout" }), function(result)
+    run(argv({ "--correo-logout" }), function(result)
       report(action, result)
       refreshMail()
     end)
@@ -301,7 +337,7 @@ local function handle(request)
     if #args == 0 then
       return
     end
-    noctalia.runAsync(argv(args), function(result)
+    run(argv(args), function(result)
       report(action, result)
       refreshConfig()
     end)

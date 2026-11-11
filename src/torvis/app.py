@@ -145,7 +145,8 @@ class Assistant:
         # Con una ventana abierta Torvis espera tu orden: ahí sí baja la música.
         self.ears.duck_now = bool(remaining)
         try:
-            raw = self.ears.hear(timeout=remaining or None, stop=self.bus.enroll_pending)
+            raw = self.ears.hear(timeout=remaining or None,
+                                 stop=lambda: self.bus.enroll_pending() or self.bus.reset_pending())
         finally:
             self.ears.duck_now = False
         if raw is None:
@@ -385,6 +386,14 @@ class Assistant:
         called = False   # la ventana abierta viene de un «Torvis» a secas
         try:
             while True:
+                if self.bus.take_reset():
+                    try:
+                        self.agent.reset()
+                    except OSError:
+                        self.bus.session_reset("No se pudo iniciar una conversación nueva.")
+                    else:
+                        self.bus.session_reset()
+                        followup_until, called = 0, False
                 mode = self.bus.take_enroll()
                 if mode:
                     self.enroll(add=mode == "add")
@@ -393,6 +402,8 @@ class Assistant:
                 previous_window, was_called = followup_until, called
                 command = self.heard(followup_until)
                 followup_until, called = 0, False
+                if self.bus.reset_pending():
+                    continue
                 if command is None:
                     continue
                 if not command:
@@ -418,6 +429,7 @@ class Assistant:
                     continue
                 if reset_requested(command):
                     self.agent.reset()
+                    self.bus.session_reset()
                     self.say("Empezamos una conversación nueva.")
                     continue
                 if self.quick and not (self.woke or was_called) and self.quick.recognizes(command):

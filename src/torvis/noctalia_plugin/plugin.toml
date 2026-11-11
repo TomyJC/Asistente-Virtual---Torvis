@@ -7,8 +7,8 @@
 
 id = "tomyjc/torvis"
 name = "Torvis"
-version = "1.2.0"
-plugin_api = 32
+version = "1.3.0"
+plugin_api = 42
 author = "TomyJC"
 icon = "microphone"
 description = "Estado, conversación, autorizaciones e historial del asistente de voz Torvis."
@@ -41,8 +41,19 @@ entry = "widget.luau"
 [[panel]]
 id = "panel"
 entry = "panel.luau"
-width = 440
-height = 620
+width = 760
+height = 680
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+# Segunda superficie: el tamaño sigue al contenido y crece ante autorizaciones.
+[[panel]]
+id = "compact"
+entry = "compact.luau"
+width = 430
+height = "content"
+max_height = 420
 placement = "attached"
 position = "auto"
 open_near_click = true
