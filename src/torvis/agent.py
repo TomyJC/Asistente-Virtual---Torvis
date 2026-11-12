@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import apps as installed_apps
 from . import learned, memory
-from .policy import DEFAULT_APPS, TOOLS, describe
+from .policy import CONNECTOR_CONFIRM, DEFAULT_APPS, TOOLS, describe
 from .storage import atomic_json
 
 MIN_VERSION = (2, 1, 295)
@@ -312,6 +312,20 @@ class Agent:
             }
         return json.dumps({"mcpServers": servers})
 
+    @staticmethod
+    def decide(request, approve, granted):
+        """Pregunta al usuario, salvo que en esta misma orden ya aprobara esa
+        acción de un conector con los mismos datos: una descarga larga se hace
+        por tandas y cada tanda no debe volver a preguntar. Solo vale dentro de
+        una orden; la siguiente vuelve a preguntar."""
+        key = json.dumps([request["tool"], request["input"]], sort_keys=True)
+        if key in granted:
+            return True
+        allowed = approve(request["tool"], request["input"])
+        if allowed is True and request["tool"] in CONNECTOR_CONFIRM:
+            granted.add(key)
+        return allowed
+
     def reset(self):
         self.session_file.unlink(missing_ok=True)
 
@@ -367,7 +381,7 @@ class Agent:
                 cmd.extend(["--resume", previous])
             if self.model:
                 cmd.extend(["--model", self.model])
-            seen_requests, seen_events = set(), set()
+            seen_requests, seen_events, granted = set(), set(), set()
             with tempfile.TemporaryFile(mode="w+t") as err:
                 process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
                     text=True, cwd=self.workdir, env=self.env, start_new_session=True)
@@ -390,7 +404,7 @@ class Agent:
                             if path.name in seen_requests:
                                 continue
                             request = json.loads(path.read_text())
-                            allowed = approve(request["tool"], request["input"])
+                            allowed = self.decide(request, approve, granted)
                             atomic_json(path.with_suffix(".response"), {"approved": allowed is True})
                             seen_requests.add(path.name)
                         if time.monotonic() > deadline:

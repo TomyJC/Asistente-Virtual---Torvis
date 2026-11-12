@@ -281,6 +281,33 @@ class MoodlePolicyTests(unittest.TestCase):
             self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
+class OneApprovalPerOrderTests(unittest.TestCase):
+    TOOL = "mcp__torvis-moodle__descargar_material"
+
+    def test_the_next_batch_of_the_same_download_does_not_ask_again(self):
+        asked, granted = [], set()
+
+        def approve(tool, data):
+            asked.append(tool)
+            return True
+        for _ in range(3):
+            self.assertTrue(Agent.decide({"tool": self.TOOL, "input": {"cursos": [5]}}, approve, granted))
+        self.assertEqual(len(asked), 1)
+
+    def test_other_data_other_tools_and_refusals_ask_again(self):
+        asked, granted = [], set()
+
+        def approve(tool, data):
+            asked.append((tool, data))
+            return tool != "Bash"
+        Agent.decide({"tool": self.TOOL, "input": {"cursos": [5]}}, approve, granted)
+        Agent.decide({"tool": self.TOOL, "input": {"cursos": [6]}}, approve, granted)
+        for _ in range(2):
+            Agent.decide({"tool": "Bash", "input": {"command": "rm x"}}, approve, granted)
+            Agent.decide({"tool": "Write", "input": {"file_path": "x"}}, approve, granted)
+        self.assertEqual(len(asked), 6)
+
+
 class MoodleWiringTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
