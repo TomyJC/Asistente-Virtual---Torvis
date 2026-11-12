@@ -216,7 +216,5 @@
   "mic.none": "Sin micrófono: revisa que esté conectado.",
   "mic.tooltip": "Nivel del micrófono. La marca es el umbral: por encima, Torvis lo toma como voz.",
   "mic.label": "Micrófono",
-  "mic.device": "En uso: {name}",
-  "home.more": "Ver más",
-  "home.less": "Ver menos"
+  "mic.device": "En uso: {name}"
 }
