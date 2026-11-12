@@ -6,6 +6,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Clave de Azure en el llavero de Linux**: `--set azure.key -` usa Secret Service
+  y verifica la lectura antes de guardar la referencia en `config.toml`.
+  `--migrate-azure-key` traslada la clave antigua y elimina el texto plano del
+  archivo, incluidos sus comentarios. Errores sin secretos y sin respaldo en
+  archivos. El panel solo consulta la presencia de la referencia, sin abrir el
+  llavero. `keyring` pasa a ser una dependencia básica, independiente del correo.
+
 - **Servicio de Noctalia**: el resumen de respuestas largas respeta los caracteres
   UTF-8, también al reconectar. Evita el error del callback que dejaba de actualizar
   el panel al recortar una tilde o un emoji.

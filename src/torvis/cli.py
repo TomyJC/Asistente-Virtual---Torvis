@@ -33,6 +33,8 @@ def parse_args(argv=None, environ=None):
                      help=f"Archivo de configuración; por defecto, {config.config_path()}")
     pre.add_argument("--init-config", action="store_true",
                      help="Crear un archivo de configuración comentado y salir")
+    pre.add_argument("--migrate-azure-key", action="store_true",
+                     help="Pasar la clave de Azure del archivo al llavero, verificarla y retirar el texto plano")
     pre.add_argument("--install-service", action="store_true",
                      help="Instalar el servicio de systemd que arranca Torvis con la sesión y salir")
     pre.add_argument("--toggle-pause", action="store_true",
@@ -58,7 +60,7 @@ def parse_args(argv=None, environ=None):
     frontend.add_argument("--set", nargs=2, action="append", metavar=("CLAVE", "VALOR"),
                           help="Cambiar un ajuste del archivo, por ejemplo --set azure.rate -8%%; "
                                "se puede repetir. Con «-» como valor se lee de la entrada "
-                               "estándar: así se guarda azure.key sin dejarla a la vista")
+                               "estándar: azure.key se guarda en el llavero")
     frontend.add_argument("--install-noctalia", action="store_true",
                           help="Instalar el plugin de Noctalia y salir")
     mail = pre.add_argument_group("correo (solo lectura, dominios de mail.domains)")
@@ -145,6 +147,14 @@ def print_json(value):
 
 def frontend_command(early):
     """Órdenes cortas para el plugin: hacen una cosa, escriben JSON y salen."""
+    if early.migrate_azure_key:
+        try:
+            changed = config.migrate_azure_key(early.config)
+        except config.ConfigError as exc:
+            print_json({"ok": False, "error": str(exc)})
+            raise SystemExit(1) from None
+        print_json({"ok": True, "migrated": changed})
+        raise SystemExit(0)
     if early.reset_conversation:
         try:
             reply = events.request({"cmd": "reset_conversation"})
@@ -212,7 +222,12 @@ def frontend_command(early):
             if from_stdin:
                 # La clave de Azure llega así: nunca en los argumentos, que
                 # cualquiera puede leer en /proc/*/cmdline.
-                value = sys.stdin.readline().strip()
+                line = sys.stdin.readline()
+                if not line:
+                    print_json({"ok": False, "key": key, "error": "No se recibió ningún valor. "
+                                "Para retirar un ajuste, envía una línea vacía."})
+                    raise SystemExit(1)
+                value = line.strip()
             try:
                 config.set_value(key, value, early.config, from_stdin=from_stdin)
             except config.ConfigError as exc:

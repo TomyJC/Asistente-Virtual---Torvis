@@ -224,8 +224,11 @@ class SetValueTests(unittest.TestCase):
             config.set_value("azure.key", "secreta", self.path)
 
     def test_the_key_can_come_from_stdin(self):
-        config.set_value("azure.key", "secreta", self.path, from_stdin=True)
-        self.assertEqual(self.values()["azure_key"], "secreta")
+        with patch("torvis.credentials.save") as save:
+            config.set_value("azure.key", "secreta", self.path, from_stdin=True)
+        save.assert_called_once_with(self.path, "secreta")
+        self.assertEqual(self.values()["azure_key"], "@keyring")
+        self.assertNotIn("secreta", self.path.read_text())
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
     def test_odd_text_is_escaped(self):
@@ -289,7 +292,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual((values["name"], values["azure.rate"]), ("Ana", "-8%"))
 
     def test_set_reads_a_secret_from_stdin(self):
-        with patch("sys.stdin", io.StringIO("clave-de-prueba\n")):
+        with patch("sys.stdin", io.StringIO("clave-de-prueba\n")), patch("torvis.credentials.save"):
             code, output = self.run_cli("--set", "azure.key", "-")
         self.assertEqual(code, 0)
         self.assertNotIn("clave-de-prueba", output)

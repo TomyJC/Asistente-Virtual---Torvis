@@ -60,7 +60,7 @@ class PreflightTests(unittest.TestCase):
         env = {"AZURE_SPEECH_KEY": "clave-real", "AZURE_SPEECH_VOICE": "en-GB-OllieMultilingualNeural"}
         missing = service.preflight({}, env)
         lines = [line for _, _, line in missing]
-        self.assertIn('key = "tu-clave"', lines)
+        self.assertIn('# Guarda la clave en el llavero con: torvis --set azure.key -', lines)
         self.assertIn('voice = "en-GB-OllieMultilingualNeural"', lines)
         self.assertFalse(any("clave-real" in line for line in lines), "la clave nunca se muestra")
 
@@ -173,7 +173,7 @@ class CommandLineTests(unittest.TestCase):
              patch.object(cli, "echo", printed.append), self.assertRaises(SystemExit):
             cli.parse_args(["--install-service"])
         output = "\n".join(printed)
-        self.assertIn('key = "tu-clave"', output)
+        self.assertIn('torvis --set azure.key -', output)
         self.assertNotIn("secreta", output)
 
     def test_toggle_without_an_instance_says_so(self):

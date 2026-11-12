@@ -93,14 +93,14 @@ como servicio de usuario de systemd:
 systemctl --user enable --now torvis
 ```
 
-Para pasar a `config.toml` la clave que tienes en fish sin que quede a la vista:
+Para pasar al llavero una clave que ya está en `config.toml`:
 
-```fish
-printf "%s\n" $AZURE_SPEECH_KEY | .venv/bin/torvis --set azure.key -
+```sh
+.venv/bin/torvis --migrate-azure-key
 ```
 
-**El servicio no ve las variables de tu terminal**, así que la clave y la región
-de Azure, y la voz si la cambiaste, tienen que estar en `config.toml`.
+**El servicio no ve las variables de tu terminal**: la clave se guarda en el
+llavero de la sesión; la región de Azure y la voz van en `config.toml`.
 `--install-service` revisa tu terminal y te dice exactamente qué líneas añadir,
 sin mostrar la clave. Las opciones que acompañen a `--install-service`
 (`--verbose`, `--model opus`…) pasan al servicio.
@@ -259,16 +259,30 @@ por plataforma. El [plan de interfaz](docs/guia-interfaz-codex.md) detalla esa r
 
 ## Voz de Azure (opcional)
 
-Piper funciona sin internet. Azure Speech suena más natural. Para usarlo, define
-la clave y la región de tu recurso de Azure Speech (en el portal, «Claves y punto
-de conexión»):
+Piper funciona sin internet. Azure Speech suena más natural. Guarda la clave de
+tu recurso de Azure Speech en el llavero de Linux (Secret Service, como
+GNOME Keyring o KWallet con ese servicio activo) y configura la región:
 
 ```sh
-# fish
-set -Ux AZURE_SPEECH_KEY tu-clave
-set -Ux AZURE_SPEECH_REGION westeurope
-set -Ux AZURE_SPEECH_VOICE es-ES-AlvaroNeural   # opcional
+.venv/bin/python -c 'import getpass; print(getpass.getpass("Clave de Azure: "))' | .venv/bin/torvis --set azure.key -
+.venv/bin/torvis --set azure.region westeurope
+.venv/bin/torvis --set azure.voice es-ES-AlvaroNeural
 ```
+
+La entrada de la clave queda oculta y no pasa por los argumentos ni por el historial
+de la terminal. `config.toml` guarda únicamente `key = "@keyring"`. Cada archivo
+de configuración tiene una entrada distinta, identificada por su ruta absoluta;
+si lo cambias de ubicación, vuelve a guardar la clave. El llavero debe estar
+disponible y desbloqueado en la sesión. No se usan backends de archivos como respaldo.
+
+Para migrar una clave antigua: `.venv/bin/torvis --migrate-azure-key` (acepta
+`--config RUTA`). Comprueba que el secreto se guardó antes de retirar el texto plano.
+Reescribe el TOML conservando los valores de los ajustes y quitando los comentarios,
+que también podrían contener la clave. Si falla el llavero, conserva el original.
+Para retirar la clave, envía una línea vacía a `--set azure.key -`.
+Las variables de entorno siguen teniendo prioridad por compatibilidad; si antes
+guardaste la clave como variable universal de fish, retírala con
+`set -eU AZURE_SPEECH_KEY` después de migrar y abre una terminal nueva.
 
 Con la clave definida, Torvis usa Azure automáticamente. **Piper sigue cargado
 como respaldo:** si Azure no responde, esa frase se dice con Piper y se vuelve a

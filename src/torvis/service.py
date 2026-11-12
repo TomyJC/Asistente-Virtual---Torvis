@@ -134,8 +134,9 @@ def preflight(file_values, environ=None):
     for setting in SETTINGS:
         if setting.env and environ.get(setting.env) and setting.dest not in file_values:
             section, key = setting.key.split(".")
-            value = "tu-clave" if setting.secret else environ[setting.env]
-            missing.append((setting.env, section, f"{key} = {json.dumps(value, ensure_ascii=False)}"))
+            line = ("# Guarda la clave en el llavero con: torvis --set azure.key -" if setting.secret
+                    else f"{key} = {json.dumps(environ[setting.env], ensure_ascii=False)}")
+            missing.append((setting.env, section, line))
     return missing
 
 

@@ -12,11 +12,12 @@ import json
 import os
 import pwd
 import re
+import tempfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import policy
+from . import credentials, policy
 
 FILENAME = "config.toml"
 APP_NAME = policy.APP_NAME
@@ -62,7 +63,7 @@ class Setting:
     default: object = None
     env: str | None = None
     choices: tuple = ()
-    secret: bool = False      # no se muestra y exige un archivo privado
+    secret: bool = False      # no se muestra; las escrituras van al llavero
     pattern: str | None = None  # formato obligatorio de un texto
     example: str = ""
 
@@ -165,16 +166,17 @@ def read_file(path):
             raise ConfigError(f"{path}: clave desconocida «{key}». Las válidas están en "
                               f"«torvis --init-config».")
         values[setting.dest] = check(setting, value, str(path))
-        if setting.secret and path.stat().st_mode & 0o077:
+        if setting.secret and value != credentials.REFERENCE and path.stat().st_mode & 0o077:
             warnings.append(f"Aviso: {path} guarda «{key}» y otros usuarios pueden leerlo. "
                             f"Ejecuta: chmod 600 {path}")
     return values, warnings
 
 
-def resolve(path=None, environ=None):
+def resolve(path=None, environ=None, *, load_secrets=True):
     """Valores definitivos sin contar la línea de órdenes, y los avisos."""
     environ = os.environ if environ is None else environ
-    from_file, warnings = read_file(path or config_path())
+    path = Path(path or config_path())
+    from_file, warnings = read_file(path)
     values = {}
     for setting in SETTINGS:
         if setting.env and environ.get(setting.env):
@@ -184,6 +186,11 @@ def resolve(path=None, environ=None):
         else:
             default = setting.default
             values[setting.dest] = default() if callable(default) else default
+    if load_secrets and values.get("azure_key") == credentials.REFERENCE:
+        try:
+            values["azure_key"] = credentials.read(path)
+        except credentials.CredentialError as exc:
+            raise ConfigError(str(exc)) from None
     return values, warnings
 
 
@@ -245,9 +252,9 @@ system = {system}
 # piper_model = "~/.local/share/torvis/es_ES-sharvard-medium.onnx"
 
 [azure]
-# La clave es mejor dejarla en la variable AZURE_SPEECH_KEY. Si la pones aquí,
-# protege el archivo con: chmod 600 {path}
-# key = ""
+# Guarda la clave con «torvis --set azure.key -»; se guarda en el llavero.
+# La referencia se añade automáticamente. No escribas aquí la clave real.
+# key = "@keyring"
 # region = "eastus"
 # voice = "en-GB-OllieMultilingualNeural"
 # language = "es-ES"
@@ -342,8 +349,10 @@ def set_value(key, text, path=None, from_stdin=False):
         # procesos (/proc/*/cmdline). Solo se acepta por la entrada estándar.
         raise ConfigError(f"«{key}» no se pasa como argumento: usa «--set {key} -» y escríbela "
                           f"por la entrada estándar.")
-    path = Path(path or config_path())
+    path = Path(path or config_path()).resolve()
     value = None if text == "" else check(setting, parse_value(setting, text), "--set")
+    if setting.secret:
+        return set_secret(path, value)
     section, _, name = key.rpartition(".")
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
@@ -407,10 +416,75 @@ def set_value(key, text, path=None, from_stdin=False):
     return value
 
 
+def set_secret(path, value):
+    """Verifica el llavero antes de reemplazar el archivo, sin copias del secreto.
+
+    Se conservan los valores de los ajustes. Se reescribe el TOML para retirar
+    también comentarios y variantes de sintaxis que pudieran contener la clave.
+    """
+    path = Path(path).resolve()
+    values, _ = read_file(path)
+    if value == credentials.REFERENCE:
+        raise ConfigError("@keyring es una referencia reservada, no una clave de Azure.")
+    values.pop("azure_key", None)
+    if value:
+        values["azure_key"] = credentials.REFERENCE
+    sections = {}
+    for setting in SETTINGS:
+        if setting.dest in values:
+            section, _, name = setting.key.rpartition(".")
+            sections.setdefault(section, []).append(f"{name} = {toml_value(values[setting.dest])}")
+    lines = ["# Configuración de Torvis. La clave de Azure se guarda en el llavero."]
+    for section, entries in sections.items():
+        lines += (["", f"[{section}]"] if section else []) + entries
+    text_out = "\n".join(lines) + "\n"
+    try:
+        if value:
+            credentials.save(path, value)
+        else:
+            credentials.delete(path)
+    except credentials.CredentialError as exc:
+        raise ConfigError(str(exc)) from None
+    temporary = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".torvis-", delete=False) as file:
+            temporary = Path(file.name)
+            file.write(text_out)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    except OSError:
+        raise ConfigError("El llavero se actualizó, pero no se pudo actualizar el archivo "
+                          "de configuración. Revisa sus permisos y repite la operación.") from None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return value
+
+
+def migrate_azure_key(path=None):
+    """Migra la clave antigua sin mostrarla; repetir la operación es seguro."""
+    path = Path(path or config_path())
+    values, _ = read_file(path)
+    value = values.get("azure_key")
+    if value == credentials.REFERENCE:
+        try:
+            credentials.read(path)
+        except credentials.CredentialError as exc:
+            raise ConfigError(str(exc)) from None
+        return False
+    if not value:
+        raise ConfigError("No hay una clave de Azure en este archivo para migrar.")
+    set_secret(path, value)
+    return True
+
+
 def public_values(path=None):
     """Lo que el frontend puede mostrar: archivo y valores por defecto, sin el
     entorno (el servicio no lo ve) y sin secretos (solo si están puestos)."""
-    values, _ = resolve(path, environ={})
+    values, _ = resolve(path, environ={}, load_secrets=False)
     out = {}
     for setting in SETTINGS:
         if setting.secret:

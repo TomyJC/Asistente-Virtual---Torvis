@@ -1,0 +1,163 @@
+"""Migración de secretos: verificar antes de retirar el original y no filtrarlo."""
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from torvis import cli, config, credentials
+
+
+class CredentialTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "config.toml"
+        self.original = '# secreto-antiguo\nname = "Ana"\n[azure]\nkey = "secreto-antiguo"\nregion = "eastus"\n'
+        self.path.write_text(self.original)
+        self.entries = {}
+        self.store = Mock()
+        self.store.get_password.side_effect = lambda service, user: self.entries.get((service, user))
+        self.store.set_password.side_effect = (
+            lambda service, user, value: self.entries.__setitem__((service, user), value))
+        self.store.delete_password.side_effect = lambda service, user: self.entries.pop((service, user), None)
+        backend = patch("torvis.credentials.backend", return_value=self.store)
+        backend.start()
+        self.addCleanup(backend.stop)
+
+    def test_migration_verifies_and_removes_plaintext_including_comments(self):
+        self.assertTrue(config.migrate_azure_key(self.path))
+        self.assertNotIn("secreto-antiguo", self.path.read_text())
+        values, _ = config.resolve(self.path, environ={})
+        self.assertEqual(values["azure_key"], "secreto-antiguo")
+        self.assertEqual(values["azure_region"], "eastus")
+        self.assertEqual(values["name"], "Ana")
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_migration_is_idempotent(self):
+        config.migrate_azure_key(self.path)
+        self.assertFalse(config.migrate_azure_key(self.path))
+        self.store.set_password.assert_called_once()
+
+    def test_write_failure_does_not_remove_original_or_expose_backend_error(self):
+        self.store.set_password.side_effect = RuntimeError("secreto-antiguo")
+        with self.assertRaises(config.ConfigError) as error:
+            config.migrate_azure_key(self.path)
+        self.assertNotIn("secreto-antiguo", str(error.exception))
+        self.assertEqual(self.path.read_text(), self.original)
+
+    def test_verification_mismatch_preserves_original(self):
+        self.store.get_password.side_effect = lambda *_: "otro"
+        with self.assertRaisesRegex(config.ConfigError, "verificar"):
+            config.migrate_azure_key(self.path)
+        self.assertEqual(self.path.read_text(), self.original)
+
+    def test_atomic_replace_failure_preserves_original_and_cleans_temporary(self):
+        with patch("torvis.config.os.replace", side_effect=OSError), \
+                self.assertRaisesRegex(config.ConfigError, "llavero se actualizó"):
+            config.migrate_azure_key(self.path)
+        self.assertEqual(self.path.read_text(), self.original)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+        self.assertEqual(credentials.read(self.path), "secreto-antiguo")
+
+    def test_public_config_does_not_open_the_keyring(self):
+        config.migrate_azure_key(self.path)
+        self.store.get_password.side_effect = AssertionError("no abrir el llavero")
+        values = config.public_values(self.path)
+        self.assertTrue(values["azure_key_set"])
+        self.assertNotIn("secreto-antiguo", json.dumps(values))
+
+    def test_unavailable_keyring_never_returns_reference_as_password(self):
+        config.migrate_azure_key(self.path)
+        self.store.get_password.side_effect = RuntimeError("secreto-antiguo")
+        with self.assertRaisesRegex(config.ConfigError, "Desbloquea") as error:
+            config.resolve(self.path, environ={})
+        self.assertNotIn("secreto-antiguo", str(error.exception))
+
+    def test_missing_entry_is_not_a_success(self):
+        config.migrate_azure_key(self.path)
+        self.entries.clear()
+        with self.assertRaisesRegex(config.ConfigError, "no está en el llavero"):
+            config.resolve(self.path, environ={})
+
+    def test_environment_override_still_works_without_opening_keyring(self):
+        config.migrate_azure_key(self.path)
+        self.store.get_password.side_effect = AssertionError("no abrir")
+        values, _ = config.resolve(self.path, {"AZURE_SPEECH_KEY": "temporal"})
+        self.assertEqual(values["azure_key"], "temporal")
+
+    def test_stdin_save_replaces_secret_and_clear_removes_it(self):
+        config.set_value("azure.key", "nueva", self.path, from_stdin=True)
+        self.assertEqual(credentials.read(self.path), "nueva")
+        self.assertNotIn("nueva", self.path.read_text())
+        config.set_value("azure.key", "", self.path, from_stdin=True)
+        self.assertEqual(self.entries, {})
+        self.assertFalse(config.public_values(self.path)["azure_key_set"])
+        self.assertNotIn("secreto-antiguo", self.path.read_text())
+
+    def test_failed_delete_does_not_claim_secret_removed(self):
+        config.migrate_azure_key(self.path)
+        before = self.path.read_text()
+        self.store.delete_password.side_effect = RuntimeError("privado")
+        with self.assertRaises(config.ConfigError):
+            config.set_value("azure.key", "", self.path, from_stdin=True)
+        self.assertEqual(self.path.read_text(), before)
+
+    def test_config_files_have_distinct_keyring_entries(self):
+        config.migrate_azure_key(self.path)
+        other = self.path.with_name("otro.toml")
+        config.set_value("azure.key", "otra", other, from_stdin=True)
+        self.assertEqual(credentials.read(self.path), "secreto-antiguo")
+        self.assertEqual(credentials.read(other), "otra")
+
+    def test_dotted_and_quoted_toml_keys_do_not_leave_a_plaintext_copy(self):
+        self.path.write_text('"azure"."key" = "secreto-antiguo"\n')
+        config.migrate_azure_key(self.path)
+        self.assertNotIn("secreto-antiguo", self.path.read_text())
+
+    def test_symlink_keeps_the_reference_and_removes_plaintext_in_the_target(self):
+        link = self.path.with_name("enlace.toml")
+        link.symlink_to(self.path)
+        config.migrate_azure_key(link)
+        self.assertTrue(link.is_symlink())
+        self.assertNotIn("secreto-antiguo", self.path.read_text())
+        config.set_value("azure.region", "westeurope", link)
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(config.resolve(link, environ={})[0]["azure_key"], "secreto-antiguo")
+
+    def test_invalid_config_is_not_written_to_keyring(self):
+        self.path.write_text('unknown = "x"\n')
+        with self.assertRaises(config.ConfigError):
+            config.migrate_azure_key(self.path)
+        self.store.set_password.assert_not_called()
+
+    def test_cli_migration_output_contains_no_secret(self):
+        output = io.StringIO()
+        with redirect_stdout(output), self.assertRaises(SystemExit) as done:
+            cli.parse_args(["--config", str(self.path), "--migrate-azure-key"])
+        self.assertEqual(done.exception.code, 0)
+        self.assertEqual(json.loads(output.getvalue()), {"ok": True, "migrated": True})
+
+    def test_reserved_reference_cannot_be_saved_as_a_secret(self):
+        with self.assertRaises(config.ConfigError):
+            config.set_value("azure.key", credentials.REFERENCE, self.path, from_stdin=True)
+        self.store.set_password.assert_not_called()
+
+    def test_cancelled_secret_input_does_not_delete_the_existing_key(self):
+        output = io.StringIO()
+        with patch("sys.stdin", io.StringIO("")), redirect_stdout(output), \
+                self.assertRaises(SystemExit) as done:
+            cli.parse_args(["--config", str(self.path), "--set", "azure.key", "-"])
+        self.assertEqual(done.exception.code, 1)
+        self.assertEqual(self.path.read_text(), self.original)
+        self.store.delete_password.assert_not_called()
+
+
+class BackendTests(unittest.TestCase):
+    def test_backend_is_secret_service_even_if_default_is_unsafe(self):
+        with patch("keyring.get_keyring") as autodetect:
+            self.assertEqual(type(credentials.backend()).__module__, "keyring.backends.SecretService")
+        autodetect.assert_not_called()

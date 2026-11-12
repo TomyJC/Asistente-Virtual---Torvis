@@ -1574,6 +1574,7 @@ name = "torvis"
 source = { editable = "." }
 dependencies = [
     { name = "faster-whisper" },
+    { name = "keyring" },
     { name = "numpy" },
     { name = "piper-tts" },
     { name = "sounddevice" },
@@ -1583,7 +1584,6 @@ dependencies = [
 correo = [
     { name = "google-api-python-client" },
     { name = "google-auth-oauthlib" },
-    { name = "keyring" },
     { name = "mcp" },
 ]
 cuda = [
@@ -1605,7 +1605,7 @@ requires-dist = [
     { name = "faster-whisper", specifier = "==1.2.1" },
     { name = "google-api-python-client", marker = "extra == 'correo'", specifier = "==2.202.0" },
     { name = "google-auth-oauthlib", marker = "extra == 'correo'", specifier = "==1.5.0" },
-    { name = "keyring", marker = "extra == 'correo'", specifier = "==25.7.0" },
+    { name = "keyring", specifier = "==25.7.0" },
     { name = "mcp", marker = "extra == 'correo'", specifier = "==2.3.0" },
     { name = "numpy", specifier = "==2.5.4" },
     { name = "nvidia-cublas-cu12", marker = "extra == 'cuda'", specifier = "==12.9.2.10" },

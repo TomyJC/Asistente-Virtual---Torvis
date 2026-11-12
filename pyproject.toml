@@ -15,6 +15,7 @@ dependencies = [
     "piper-tts==1.8.0",
     "sounddevice==0.5.6",
     "numpy==2.5.4",
+    "keyring==25.7.0",
 ]
 
 [project.optional-dependencies]
@@ -32,7 +33,6 @@ cuda = [
 correo = [
     "google-api-python-client==2.202.0",
     "google-auth-oauthlib==1.5.0",
-    "keyring==25.7.0",
     "mcp==2.3.0",
 ]
 
