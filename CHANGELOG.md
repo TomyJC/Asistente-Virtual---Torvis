@@ -9,7 +9,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - **Detalles del panel (Inicio)**: «Privacidad» ya no se corta; el botón de pausa
   usa el turquesa de Torvis en vez del color del tema; el pie no repite el estado
   que ya se ve bajo el robot; el contenido se centra en vertical y la última
-  respuesta va en una tarjeta con borde.
+  respuesta va en una tarjeta con borde. Al volver de Ajustes, Inicio ya no se
+  descoloca: cada pestaña se construye de nuevo en lugar de heredar los controles
+  de la anterior.
 
 - **Nombre mal transcrito**: «Torris» y «Tolvis» también activan a Torvis, y el texto
   inicial de Whisper ya no es una frase completa («Torvis es mi asistente»), que se

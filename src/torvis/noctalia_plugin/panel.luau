@@ -740,7 +740,12 @@ render = function()
   if actionError then
     table.insert(children, ui.label({ text = actionError, color = "error", maxLines = 2, maxWidth = TEXT_WIDTH }))
   end
-  table.insert(children, tab == "home" and homeTab() or (tab == "chat" and chatTab() or settingsTab()))
+  -- Noctalia reutiliza los controles por posición y no borra las propiedades
+  -- que desaparecen: al volver de Ajustes, Inicio heredaba su disposición.
+  -- Con una clave por pestaña, cada una se construye de nuevo al cambiar.
+  table.insert(children, ui.column({ key = "tab-" .. tab, flexGrow = 1 }, {
+    tab == "home" and homeTab() or (tab == "chat" and chatTab() or settingsTab()),
+  }))
   if snap.error and tab ~= "chat" then
     table.insert(children, ui.label({ text = snap.error, color = "error", maxLines = 2, maxWidth = 660 }))
   end
