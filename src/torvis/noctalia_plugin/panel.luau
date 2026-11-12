@@ -161,11 +161,15 @@ local function serviceAction(verb)
 end
 
 local function pauseButton(small)
-  return ui.button({ text = not small and tr(snap.paused and "action.resume" or "action.pause") or nil,
-    glyph = snap.paused and "player-play" or "player-pause", variant = "outline",
-    enabled = snap.connected and not serviceBusy,
-    tooltip = tr(snap.paused and "action.resume" or "action.pause"),
-    onClick = function() request({ action = "pause" }) end })
+  -- ui.button no admite color: el variant «outline» tomaría el del tema del
+  -- sistema. El borde lo pone un contenedor con el acento de Torvis.
+  return ui.column({ radius = 10, border = accent(), borderWidth = 1 }, {
+    ui.button({ text = not small and tr(snap.paused and "action.resume" or "action.pause") or nil,
+      glyph = snap.paused and "player-play" or "player-pause", variant = "ghost",
+      enabled = snap.connected and not serviceBusy,
+      tooltip = tr(snap.paused and "action.resume" or "action.pause"),
+      onClick = function() request({ action = "pause" }) end }),
+  })
 end
 
 local function header()
@@ -180,9 +184,13 @@ local function header()
 end
 
 local function serviceFooter()
+  -- En Inicio el estado ya está bajo el robot: el pie no lo repite.
+  local showState = tab ~= "home" or serviceBusy
+  local look = current()
   return ui.row({ gap = 6, align = "center" }, {
-    ui.glyph({ name = current().glyph, color = current().color, size = 15 }),
-    ui.label({ text = tr(serviceBusy and "service.pending" or current().text), fontSize = 11, flexGrow = 1 }),
+    ui.glyph({ name = look.glyph, color = showState and look.color or backdrop(), size = 15 }),
+    ui.label({ text = showState and tr(serviceBusy and "service.pending" or look.text) or "",
+      fontSize = 11, flexGrow = 1 }),
     ui.button({ text = tr(snap.connected and "service.restart" or "service.start"), variant = "ghost", controlSize = "sm",
       enabled = not serviceBusy and not snap.approval,
       onClick = function() serviceAction(snap.connected and "restart" or "start") end }),
@@ -258,13 +266,16 @@ local function homeTab()
       ui.label({ text = tr("home.example." .. example[2]), fontSize = 13, maxWidth = TEXT_WIDTH - 38 }),
     }))
   end
-  table.insert(intro, ui.separator({ color = "outline_variant" }))
-  table.insert(intro, ui.label({ text = tr("home.last_answer"), fontSize = 11, color = accent() }))
-  table.insert(intro, ui.label({ text = last or tr("home.no_answer"), maxWidth = TEXT_WIDTH, maxLines = 5 }))
-  table.insert(intro, ui.button({ text = tr("home.open_chat"), variant = "ghost", controlSize = "sm",
-    onClick = function() tab = "chat"; render() end }))
-  return ui.scroll({ flexGrow = 1, gap = 12 }, {
-    ui.row({ gap = 22 }, {
+  table.insert(intro, card({ border = accent(), borderWidth = 1, padding = 14, gap = 6,
+    fill = noctalia.isDarkMode() and "#152a33" or "#e0f2ef" }, {
+    ui.label({ text = tr("home.last_answer"), fontSize = 11, color = accent() }),
+    ui.label({ text = last or tr("home.no_answer"), maxWidth = TEXT_WIDTH - 28, maxLines = 5 }),
+    ui.row({ justify = "end" }, {
+      ui.button({ text = tr("home.open_chat"), glyph = "message-circle", variant = "ghost", controlSize = "sm",
+        onClick = function() tab = "chat"; render() end }),
+    }),
+  }))
+  local content = ui.row({ gap = 22 }, {
       ui.column({ width = 190, gap = 12, align = "center" }, {
         avatar(look, 168, true),
         ui.label({ text = tr(look.text), fontSize = 18, fontWeight = "bold", color = look.color }),
@@ -276,8 +287,12 @@ local function homeTab()
       }),
       ui.separator({ orientation = "vertical", color = "outline_variant" }),
       ui.column({ flexGrow = 1, gap = 14 }, intro),
-    }),
   })
+  -- Con una autorización arriba puede no caber: entonces se desplaza.
+  if snap.connected and snap.approval then
+    return ui.scroll({ flexGrow = 1, gap = 12 }, { content })
+  end
+  return ui.column({ flexGrow = 1, justify = "center" }, { content })
 end
 
 local function message(who, text, own, failed)
