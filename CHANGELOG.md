@@ -11,8 +11,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   Moodle tiene en secciones distintas. El plan se guarda en el manifiesto de cada
   curso, ligado al id del elemento de Moodle, y lo siguen todas las descargas
   siguientes, también `torvis md pull`. Una descarga normal solo elige carpeta para
-  lo nuevo. `ordenar_material` reorganiza lo ya bajado, siempre con aprobación y
-  sin mover archivos tuyos ni los que hayas tocado. Lo que entra sin plan se anota
+  lo nuevo. `ordenar_material` reorganiza lo ya bajado sin mover archivos tuyos ni
+  los que hayas tocado; pregunta salvo con `moodle.auto`, que ahora vale también
+  para ordenar. Lo que entra sin plan se anota
   como «sin ordenar».
 
 - **Retomar tras una pausa**: una conversación ya no se corta a los 30 minutos sin

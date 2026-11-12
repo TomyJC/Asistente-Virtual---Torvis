@@ -21,16 +21,16 @@ CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-mu
 CONNECTOR_AUTO = CONNECTOR_READS | CONNECTOR_ACTIONS
 # Herramientas de conectores que escriben (descargar a tu disco): siempre se
 # pregunta al usuario, también en modo auto. No las decide el clasificador del
-# motor, porque la política de los conectores es de Torvis. Reordenar mueve
-# archivos ya descargados: no puede quedar sin pregunta.
+# motor, porque la política de los conectores es de Torvis.
 CONNECTOR_CONFIRM = {"mcp__torvis-moodle__descargar_material", "mcp__torvis-moodle__ordenar_material"}
 ALLOWED = TOOLS | CONNECTOR_AUTO | CONNECTOR_CONFIRM
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
-# archivos en una carpeta propia, sin pisar nada fuera ni enviar datos. Elegir
-# la carpeta de lo nuevo (orden) sigue siendo crear: el código rechaza mover
-# lo ya descargado desde aquí.
-CONNECTOR_OPT_IN = {"mcp__torvis-moodle__descargar_material"}
+# archivos en una carpeta propia, sin pisar nada fuera ni enviar datos, o que
+# reordenan dentro de ella lo que bajó Torvis: ordenar_material solo mueve
+# archivos suyos que nadie tocó, dentro de la carpeta del curso, sin borrar
+# nada del usuario, y se deshace con otro orden.
+CONNECTOR_OPT_IN = {"mcp__torvis-moodle__descargar_material", "mcp__torvis-moodle__ordenar_material"}
 
 
 def opted_in(text):

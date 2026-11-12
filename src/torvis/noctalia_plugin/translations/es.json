@@ -223,7 +223,7 @@
   "settings.moodle_folder": "Carpeta de descargas",
   "settings.moodle_login_hint": "Para conectarlo, ejecuta «torvis md login» en una terminal: se abre una ventana para iniciar sesión.",
   "settings.moodle_auto": "Descargar sin preguntar",
-  "settings.moodle_auto_hint": "Torvis baja el material sin pedir tu confirmación. Solo crea archivos en la carpeta de descargas y no envía nada.",
+  "settings.moodle_auto_hint": "Torvis baja y ordena el material sin pedir tu confirmación. Solo crea archivos en la carpeta de descargas, mueve los que bajó él sin que los tocaras y no envía nada.",
   "settings.agenda_folder": "Carpeta de tu agenda (.ics)",
   "settings.agenda_hint": "Los .ics de tu horario (campus virtual, Google Calendar u Outlook). Torvis sabe tus clases, laboratorios y exámenes de la semana."
 }

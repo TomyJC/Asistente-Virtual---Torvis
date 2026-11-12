@@ -289,8 +289,9 @@ system = {system}
 # «torvis md pull» o pidiéndoselo. Requiere: uv sync --inexact --extra moodle
 # url = "https://moodle.universidad.edu"
 # folder = "~/Documentos/Universidad"
-# Descargar sin pedir confirmación cada vez. Solo crea archivos dentro de
-# folder y no envía nada; aun así, viene apagado.
+# Descargar y ordenar sin pedir confirmación cada vez. Solo crea archivos
+# dentro de folder y mueve los que bajó Torvis sin tocarlos; no envía nada.
+# Aun así, viene apagado.
 # auto = false
 
 [agenda]

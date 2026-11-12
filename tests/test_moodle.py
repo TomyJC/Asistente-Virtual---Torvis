@@ -613,11 +613,12 @@ class MoodlePolicyTests(unittest.TestCase):
         self.assertFalse(policy.automatic(tool, {"cursos": [5]}))
         self.assertTrue(policy.automatic("mcp__torvis-moodle__por_ordenar", {"cursos": [5]}))
 
-    def test_reordering_always_asks_even_with_unattended_downloads(self):
+    def test_reordering_asks_unless_unattended_moodle_is_on(self):
         tool = "mcp__torvis-moodle__ordenar_material"
         self.assertIn(tool, policy.CONNECTOR_CONFIRM)
         self.assertNotIn(tool, policy.CONNECTOR_AUTO)
-        self.assertEqual(policy.opted_in(tool), set())
+        self.assertFalse(policy.automatic(tool, {"orden": {"11": "x"}}))
+        self.assertEqual(policy.opted_in(tool), {tool})
         title, detail = policy.describe(tool, {"orden": {"11": "Unidad 1", "12": "Unidad 1/Lab"}})
         self.assertEqual(title, "Ordenar el material de Moodle")
         self.assertIn("2 elementos en 2 carpetas", detail)
@@ -664,6 +665,27 @@ class UnattendedDownloadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(self.hook(directory, self.TOOL), "allow")
             self.assertFalse(list(Path(directory).glob("*.request")))
+
+    def test_with_the_setting_reordering_does_not_ask_either(self):
+        root = Path(tempfile.mkdtemp())
+        with patch("torvis.agent.moodle_available", return_value=True):
+            agent = Agent("claude", root, root / "s", moodle_url=BASE, moodle_auto=True)
+        launched = []
+
+        def capture(command, **kwargs):
+            launched.append(command)
+            raise OSError("sin motor en las pruebas")
+        with patch("torvis.agent.subprocess.Popen", side_effect=capture), \
+                patch("torvis.agent.subprocess.run", side_effect=capture):
+            try:
+                agent.run("hola", lambda *a: False, progress=lambda *a: None)
+            except Exception:
+                pass
+        settings = json.dumps(launched)
+        self.assertIn("mcp__torvis-moodle__ordenar_material", settings)
+        self.TOOL = "mcp__torvis-moodle__ordenar_material"
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(self.hook(directory, ",".join(sorted(policy.CONNECTOR_OPT_IN))), "allow")
 
     def test_the_argument_cannot_widen_what_skips_the_question(self):
         self.assertEqual(policy.opted_in("Bash,Write,mcp__torvis-correo__enviar," + self.TOOL), {self.TOOL})

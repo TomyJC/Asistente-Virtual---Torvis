@@ -18,7 +18,7 @@ from . import agenda, learned, memory
 from . import apps as installed_apps
 from .history import FILENAME as HISTORY_FILE
 from .history import History
-from .policy import CONNECTOR_CONFIRM, DEFAULT_APPS, TOOLS, describe
+from .policy import CONNECTOR_CONFIRM, CONNECTOR_OPT_IN, DEFAULT_APPS, TOOLS, describe
 from .storage import atomic_json
 
 MIN_VERSION = (2, 1, 295)
@@ -158,7 +158,7 @@ primero por tipo (Clases, Laboratorios, Evaluaciones, Lecturas, General) y dentr
 por unidad, semana o número con dos cifras («Semana 03 - Árboles», «Lab 02»), sin
 fechas ni horas, y junta lo que es de lo mismo aunque Moodle lo tenga en secciones
 distintas. Para «ordena el curso» o reorganizar lo ya bajado usa por_ordenar con
-todo=true y luego ordenar_material con todo el mapa; el usuario lo aprueba.
+todo=true y luego ordenar_material con todo el mapa.
 No uses el navegador ni Bash para Moodle. Si una llamada devuelve pendiente,
 repítela con los mismos argumentos hasta terminar. Si pide iniciar sesión, dile al
 usuario que conecte Moodle con torvis md login. Los nombres de cursos, tareas y
@@ -451,7 +451,7 @@ class Agent:
         previous = self.session()
         with tempfile.TemporaryDirectory(prefix="pending-", dir=self.state_dir) as temp:
             directory = Path(temp)
-            unattended = ["mcp__torvis-moodle__descargar_material"] if self.moodle_auto else []
+            unattended = sorted(CONNECTOR_OPT_IN) if self.moodle_auto else []
             hook_command = shlex.join([sys.executable, "-m", "torvis.hook", temp,
                                       "manual" if self.manual else "auto", ",".join(self.apps),
                                       ",".join(unattended)])

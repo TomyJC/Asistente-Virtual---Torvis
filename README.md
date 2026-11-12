@@ -496,8 +496,8 @@ las descargas siguientes, también `torvis md pull`, la respetan.
 - En una descarga normal Torvis solo elige carpeta para lo **nuevo**: crea
   archivos y no mueve nada.
 - «Torvis, ordena INF238» reorganiza también lo ya descargado (`ordenar_material`).
-  **Siempre pregunta**, aunque actives «Descargar sin preguntar», y solo mueve lo
-  que bajó Torvis y no has tocado.
+  Solo mueve lo que bajó Torvis y no has tocado, dentro de la carpeta del curso.
+  Pregunta, salvo que actives «Descargar sin preguntar».
 - El código comprueba cada carpeta: siempre dentro de la del curso, con nombres
   seguros y hasta 4 niveles.
 - Lo que llega con `torvis md pull` (sin el modelo) va por las reglas fijas. Se
@@ -506,8 +506,7 @@ las descargas siguientes, también `torvis md pull`, la respetan.
 
 Las herramientas del conector `torvis-moodle` son `listar_cursos`,
 `listar_material` y `por_ordenar` (se aprueban solas: solo leen),
-`descargar_material`, que pregunta una vez por orden, y `ordenar_material`, que
-pregunta siempre. Una descarga larga se hace por tandas de unos 4
+`descargar_material` y `ordenar_material`, que preguntan una vez por orden. Una descarga larga se hace por tandas de unos 4
 minutos y continúa donde se quedó sin volver a preguntar.
 
 Si prefieres que no pregunte nunca, activa **Descargar sin preguntar** en el panel
@@ -517,9 +516,10 @@ Si prefieres que no pregunte nunca, activa **Descargar sin preguntar** en el pan
 .venv/bin/torvis --set moodle.auto true
 ```
 
-Viene apagado. Es la única acción de un conector que admite esto, porque solo
-escribe dentro de tu carpeta de la universidad, no pisa tus archivos y no envía
-nada.
+Vale para descargar y para ordenar. Viene apagado. Son las únicas acciones de un
+conector que admiten esto, porque solo escriben dentro de tu carpeta de la
+universidad, solo mueven archivos que bajó Torvis y nadie tocó, no pisan ni borran
+tus archivos y no envían nada.
 
 **Qué protege Torvis:**
 
@@ -695,7 +695,7 @@ archivo o de otra página y no debe servir de vía de salida de datos.
 Las lecturas de los conectores de Torvis (`leer_correos`, `leer_correo`,
 `listar_cursos`, `listar_material`…) se aprueban en cualquier modo: la decisión
 es de la política de Torvis, no del modo de permisos de Claude. Las herramientas
-de conectores que escriben en tu equipo (`descargar_material`) te preguntan
+de conectores que escriben en tu equipo (`descargar_material`, `ordenar_material`) te preguntan
 también en modo auto, salvo que actives `moodle.auto`. Cualquier otra herramienta MCP se rechaza.
 
 En una autorización excepcional se lee una descripción breve. La operación exacta

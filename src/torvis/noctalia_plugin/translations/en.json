@@ -223,7 +223,7 @@
   "settings.moodle_folder": "Download folder",
   "settings.moodle_login_hint": "To connect it, run «torvis md login» in a terminal: a window opens so you can sign in.",
   "settings.moodle_auto": "Download without asking",
-  "settings.moodle_auto_hint": "Torvis downloads the material without asking for confirmation. It only creates files in the download folder and sends nothing.",
+  "settings.moodle_auto_hint": "Torvis downloads and organizes the material without asking for confirmation. It only creates files in the download folder, moves the ones it downloaded that you have not touched, and sends nothing.",
   "settings.agenda_folder": "Your agenda folder (.ics)",
   "settings.agenda_hint": "The .ics files of your timetable (campus portal, Google Calendar or Outlook). Torvis knows your classes, labs and exams for the week."
 }
