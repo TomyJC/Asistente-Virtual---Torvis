@@ -126,6 +126,25 @@ assert(text("state.paused") and not text("state.hearing"))
 -- Una respuesta de varios párrafos se resume en uno: no desborda la tarjeta.
 send({ connected = true, state = "listening", answer = "Primer párrafo.\n\n¿Segundo   párrafo?\nFin." })
 assert(text("Primer párrafo. ¿Segundo párrafo? Fin.").props.maxLines == 4)
+-- «Ver más» despliega la respuesta entera con sus párrafos y oculta los ejemplos.
+click("home.more")
+local full = assert(find(function(n) return n.props.key == "answer-full" end), "respuesta desplegada")
+assert(full.children[1].props.text == "Primer párrafo.\n\n¿Segundo   párrafo?\nFin.")
+assert(not text("home.example.music") and text("home.less"))
+click("home.less")
+assert(text("home.example.music") and not find(function(n) return n.props.key == "answer-full" end))
+-- Una respuesta nueva llega plegada.
+click("home.more")
+send({ connected = true, state = "listening", answer = "Otra.\nDistinta." })
+assert(text("home.more") and not text("home.less"))
+-- Las cortas no ofrecen «Ver más».
+send({ connected = true, state = "listening", answer = "Hecho." })
+assert(text("Hecho.") and not text("home.more"))
+-- El servicio guarda solo el final («…» + cola): el historial aporta el principio.
+watchers["torvis.history"]({ { time = 5, you = "q", torvis = "Inicio completo de la respuesta y su final.", ok = true } })
+send({ connected = true, state = "listening", answer = "…y su final." })
+assert(text("Inicio completo de la respuesta y su final."))
+watchers["torvis.history"]({})
 
 -- Medidor del micrófono: nombre, nivel con la marca del umbral y aviso sin micrófono.
 local function meter() return find(function(n) return n.kind == "progress" end) end

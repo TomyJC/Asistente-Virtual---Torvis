@@ -216,5 +216,7 @@
   "mic.none": "No microphone: check that it is connected.",
   "mic.tooltip": "Microphone level. The mark is the threshold: above it, Torvis treats sound as voice.",
   "mic.label": "Microphone",
-  "mic.device": "In use: {name}"
+  "mic.device": "In use: {name}",
+  "home.more": "Show more",
+  "home.less": "Show less"
 }

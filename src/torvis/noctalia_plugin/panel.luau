@@ -28,6 +28,8 @@ local answeredId = nil
 local actionError = nil
 local sessionNotice = nil
 local serviceBusy = false
+local answerOpen = false   -- «Ver más» en la última respuesta de Inicio
+local answerShown = nil    -- la respuesta que estaba desplegada
 local level = noctalia.state.get("torvis.level")
 -- El medidor se anima como un vúmetro: cada evento fija el objetivo y
 -- onFrameTick acerca a él lo que se muestra (sube rápido, baja despacio).
@@ -296,10 +298,60 @@ local function micMeter()
   })
 end
 
+-- El servicio guarda solo el final de una respuesta larga («…» + 800 bytes).
+-- Si el historial ya tiene la respuesta entera que termina igual, se usa esa.
+local function fullAnswer(answer)
+  if type(answer) ~= "string" or string.sub(answer, 1, 3) ~= "…" then return answer end
+  local tail = string.sub(answer, 4)
+  for i = #history, 1, -1 do
+    local text = history[i].torvis
+    if type(text) == "string" and #text >= #tail and string.sub(text, -#tail) == tail then return text end
+  end
+  return answer
+end
+
+local ANSWER_PREVIEW = 220   -- a partir de aquí la vista previa ofrece «Ver más»
+local ANSWER_OPEN_HEIGHT = 420
+
+local function answerCard(last)
+  if last ~= answerShown then answerOpen, answerShown = false, last end   -- llegó otra respuesta
+  local long = last ~= nil and (#last > ANSWER_PREVIEW or string.find(last, "\n") ~= nil)
+  local open = answerOpen and long
+  local body
+  if open then
+    -- Desplegada: la respuesta entera con sus párrafos y desplazamiento propio.
+    body = ui.scroll({ key = "answer-full", flexGrow = 1, gap = 4 }, {
+      ui.label({ text = last, maxWidth = TEXT_WIDTH - 44 }),
+    })
+  else
+    -- Vista previa: maxLines cuenta cada párrafo por separado, así que se une
+    -- en uno solo para que no desborde la tarjeta ni tape el pie.
+    body = ui.label({ text = last and (string.gsub(last, "%s+", " ")) or tr("home.no_answer"),
+      maxWidth = TEXT_WIDTH - 28, maxLines = 4 })
+  end
+  local actions = {}
+  if long then
+    table.insert(actions, ui.button({ text = tr(open and "home.less" or "home.more"),
+      glyph = open and "chevron-up" or "chevron-down", variant = "ghost", controlSize = "sm",
+      onClick = function() answerOpen = not answerOpen; render() end }))
+  end
+  table.insert(actions, ui.button({ text = tr("home.open_chat"), glyph = "message-circle", variant = "ghost",
+    controlSize = "sm", onClick = function() tab = "chat"; render() end }))
+  -- Desplegada, la altura la fija la tarjeta (el desplazamiento ocupa el resto):
+  -- con una altura libre, el texto la estiraba hasta tapar el pie.
+  return card({ border = accent(), borderWidth = 1, padding = 14, gap = 6, fill = surfaceAccent(),
+    height = open and ANSWER_OPEN_HEIGHT or nil }, {
+    ui.label({ text = tr("home.last_answer"), fontSize = 11, color = accent() }),
+    body,
+    ui.row({ justify = "end", gap = 4 }, actions),
+  })
+end
+
 local function homeTab()
   local look = current()
-  local last = snap.answer
+  local last = fullAnswer(snap.answer)
   if not last or last == "" then
+    last = nil
     for i = #history, 1, -1 do
       if history[i].torvis and history[i].torvis ~= "" then last = history[i].torvis; break end
     end
@@ -310,31 +362,21 @@ local function homeTab()
     error = "home.hint.error", approval = "approval.hint", starting = "home.hint.starting",
     enrolling = "home.hint.enrolling", listening = "home.hint.ready",
   }
-  local intro = {
+  -- Con la respuesta desplegada, la tarjeta ocupa toda la columna.
+  local long = last ~= nil and (#last > ANSWER_PREVIEW or string.find(last, "\n") ~= nil)
+  local intro = answerOpen and long and {} or {
     ui.label({ text = tr("home.eyebrow"), fontSize = 12, color = accent() }),
     ui.label({ text = tr("home.title"), fontSize = 24, fontWeight = "bold", maxWidth = TEXT_WIDTH }),
     note(tr("home.body")),
   }
-  for _, example in ipairs({ { "layout", "desktop" }, { "music", "music" }, { "mail", "mail" } }) do
+  for _, example in ipairs(#intro > 0 and { { "layout", "desktop" }, { "music", "music" }, { "mail", "mail" } } or {}) do
     table.insert(intro, ui.separator({ color = "outline_variant" }))
     table.insert(intro, ui.row({ gap = 10, align = "center" }, {
       ui.glyph({ name = example[1], color = accent(), size = 20 }),
       ui.label({ text = tr("home.example." .. example[2]), fontSize = 13, maxWidth = TEXT_WIDTH - 38 }),
     }))
   end
-  table.insert(intro, card({ border = accent(), borderWidth = 1, padding = 14, gap = 6,
-    fill = surfaceAccent() }, {
-    ui.label({ text = tr("home.last_answer"), fontSize = 11, color = accent() }),
-    -- Vista previa: maxLines cuenta cada párrafo por separado, así que una
-    -- respuesta con saltos de línea desbordaba la tarjeta y tapaba el pie.
-    -- Se une en un solo párrafo; la respuesta completa está en Conversación.
-    ui.label({ text = last and (string.gsub(last, "%s+", " ")) or tr("home.no_answer"),
-      maxWidth = TEXT_WIDTH - 28, maxLines = 4 }),
-    ui.row({ justify = "end" }, {
-      ui.button({ text = tr("home.open_chat"), glyph = "message-circle", variant = "ghost", controlSize = "sm",
-        onClick = function() tab = "chat"; render() end }),
-    }),
-  }))
+  table.insert(intro, answerCard(last))
   local content = ui.row({ gap = 22 }, {
       ui.column({ width = 190, gap = 12, align = "center" }, {
         avatar(look, 168, true),

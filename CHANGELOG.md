@@ -8,7 +8,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - **Última respuesta en Inicio**: una respuesta de varios párrafos ya no desborda
   la tarjeta ni tapa los botones del pie; se muestra en un solo párrafo de hasta
-  cuatro líneas. La respuesta completa sigue en Conversación.
+  cuatro líneas. «Ver más» la despliega entera, con sus párrafos y desplazamiento
+  propio, en una tarjeta de altura fija que ocupa la columna. Las respuestas largas
+  se toman del historial, así que empiezan por el principio y no a mitad de palabra.
 
 - **Colores del panel**: botones, campos de texto, burbujas y tarjetas usan el
   turquesa y las superficies de Torvis, no el color del tema del sistema (que
