@@ -69,8 +69,9 @@ class FakeMoodle:
     def __init__(self, logged_in=True):
         self.logged_in = logged_in
         self.requests = []
+        self.revision, self.resource = 2, b"%PDF apuntes"   # el profesor puede cambiarlos
+        self.folder = FOLDER
         self.files = {
-            "/pluginfile.php/9/mod_resource/content/2/apuntes%20tema1.pdf": b"%PDF apuntes",
             "/pluginfile.php/10/mod_folder/content/3/enunciado.pdf": b"%PDF enunciado",
             "/pluginfile.php/10/mod_folder/content/3/codigo/main.c": b"int main(){}",
             "/pluginfile.php/10/mod_folder/content/3/..%2F..%2F..%2Fescape.txt": b"fuera",
@@ -90,15 +91,18 @@ class FakeMoodle:
         if path == "/lib/ajax/service.php":
             assert json.loads(request.data)[0]["methodname"].startswith("core_course_")
             assert "sesskey=abc123" in query
-            courses = [{"id": 5, "fullname": "2026-1 Redes   de Computadoras"},
-                       {"id": 6, "fullname": "Programación/Avanzada"}]
+            courses = [{"id": 5, "fullname": "2026-1 REDES   DE COMPUTADORAS (INF238-0783)"},
+                       {"id": 6, "fullname": "2026-1 REDES DE COMPUTADORAS (INF238)"},
+                       {"id": 7, "fullname": "Programación/Avanzada", "startdate": 1773532800}]
             return Response(url, json.dumps([{"error": False, "data": {"courses": courses}}]))
         if path == "/course/resources.php":
             return Response(url, RESOURCES if query == "id=5" else "<table class='generaltable'></table>")
         if path == "/mod/resource/view.php":
-            raise redirect(url, BASE + "/pluginfile.php/9/mod_resource/content/2/apuntes%20tema1.pdf")
+            raise redirect(url, BASE + f"/pluginfile.php/9/mod_resource/content/{self.revision}/apuntes%20tema1.pdf")
+        if path == f"/pluginfile.php/9/mod_resource/content/{self.revision}/apuntes%20tema1.pdf":
+            return Response(url, self.resource, headers={"Content-Length": str(len(self.resource))})
         if path == "/mod/folder/view.php":
-            return Response(url, FOLDER)
+            return Response(url, self.folder)
         if path == "/mod/url/view.php":
             raise redirect(url, "https://videos.example.com/watch?v=clase1")
         if path in self.files:
@@ -109,7 +113,9 @@ class FakeMoodle:
 class MoodleTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name) / "Moodle"
+        self.root = Path(self.temp.name) / "Universidad"
+        self.course = self.root / "2026-1" / "INF238-Redes de Computadoras"
+        self.week1 = self.course / "Semana 01 - Introducción"
         self.server = FakeMoodle()
         self.session = moodle.Session(BASE + "/", {"MoodleSession": "secreta"}, opener=self.server)
 
@@ -128,7 +134,7 @@ class MoodleTests(unittest.TestCase):
 
     def test_courses_come_from_the_json_function(self):
         result = moodle.courses(self.session)
-        self.assertEqual(result["cursos"][0], {"id": 5, "nombre": "2026-1 Redes de Computadoras"})
+        self.assertEqual(result["cursos"][0], {"id": 5, "nombre": "2026-1 REDES DE COMPUTADORAS (INF238-0783)"})
         self.assertIn("datos externos", result["aviso"])
 
     def test_material_is_listed_without_downloading(self):
@@ -136,23 +142,105 @@ class MoodleTests(unittest.TestCase):
         self.assertEqual([m["tipo"] for m in result["material"]], ["archivo", "carpeta", "enlace"])
         self.assertFalse(any("pluginfile" in url for url, _ in self.server.requests))
 
-    def test_download_builds_course_and_section_folders(self):
+    def test_download_builds_cycle_course_and_section_folders(self):
         report = self.download()
-        course = self.root / "2026-1 Redes de Computadoras"
-        self.assertEqual((course / "Semana 1: Introducción" / "apuntes tema1.pdf").read_bytes(), b"%PDF apuntes")
-        self.assertEqual((course / "Semana 1: Introducción" / "Laboratorio 1" / "codigo" / "main.c").read_bytes(),
-                         b"int main(){}")
-        self.assertIn("https://videos.example.com/watch?v=clase1", (course / moodle.LINKS_FILE).read_text())
+        self.assertEqual((self.week1 / "apuntes tema1.pdf").read_bytes(), b"%PDF apuntes")
+        self.assertEqual((self.week1 / "Laboratorio 1" / "codigo" / "main.c").read_bytes(), b"int main(){}")
+        self.assertIn("https://videos.example.com/watch?v=clase1", (self.course / moodle.LINKS_FILE).read_text())
+        self.assertIn("Semana 02", (self.course / moodle.LINKS_FILE).read_text())
         self.assertEqual(report["cursos"][0]["nuevos"], 4)
         self.assertFalse(report["pendiente"])
+        news = (self.root / "2026-1" / moodle.NEWS_FILE).read_text()
+        self.assertIn("INF238-Redes de Computadoras**: 4 nuevos", news)
+
+    def test_both_versions_of_a_course_share_its_folder(self):
+        report = self.download((5, 6))
+        self.assertEqual(len(report["cursos"]), 1)
+        self.assertEqual([p.name for p in (self.root / "2026-1").iterdir() if p.is_dir()],
+                         ["INF238-Redes de Computadoras"])
+
+    def test_the_users_own_course_folder_is_used(self):
+        mine = self.root / "2026-1" / "INF238-Redes (mis cosas)"
+        mine.mkdir(parents=True)
+        (mine / "notas.md").write_text("mías")
+        self.download()
+        self.assertTrue((mine / "Semana 01 - Introducción" / "apuntes tema1.pdf").exists())
+        self.assertEqual((mine / "notas.md").read_text(), "mías")
+
+    def test_a_file_of_the_user_is_never_overwritten(self):
+        self.week1.mkdir(parents=True)
+        (self.week1 / "apuntes tema1.pdf").write_bytes(b"mis apuntes")
+        self.download()
+        self.assertEqual((self.week1 / "apuntes tema1.pdf").read_bytes(), b"mis apuntes")
+        self.assertEqual((self.week1 / "apuntes tema1 (Moodle).pdf").read_bytes(), b"%PDF apuntes")
+
+    def test_an_update_replaces_the_untouched_file(self):
+        self.download()
+        self.server.revision, self.server.resource = 3, b"%PDF corregido"
+        report = self.download()
+        self.assertEqual((self.week1 / "apuntes tema1.pdf").read_bytes(), b"%PDF corregido")
+        self.assertEqual(report["cursos"][0]["actualizados"], 1)
+        self.assertFalse(list(self.week1.glob("*(actualizado)*")))
+        self.assertIn("actualizado: apuntes tema1.pdf", (self.root / "2026-1" / moodle.NEWS_FILE).read_text())
+
+    def test_an_update_never_overwrites_what_the_user_edited(self):
+        self.download()
+        (self.week1 / "apuntes tema1.pdf").write_bytes(b"%PDF con mis anotaciones")
+        self.server.revision, self.server.resource = 3, b"%PDF corregido"
+        self.download()
+        self.assertEqual((self.week1 / "apuntes tema1.pdf").read_bytes(), b"%PDF con mis anotaciones")
+        self.assertEqual((self.week1 / "apuntes tema1 (actualizado).pdf").read_bytes(), b"%PDF corregido")
+
+    def test_what_moodle_removes_is_kept_and_noted(self):
+        self.download()
+        self.server.folder = FOLDER.replace("enunciado.pdf", "otro.pdf")
+        self.server.files["/pluginfile.php/10/mod_folder/content/3/otro.pdf"] = b"otro"
+        report = self.download()
+        self.assertTrue((self.week1 / "Laboratorio 1" / "enunciado.pdf").exists())
+        self.assertEqual(report["cursos"][0]["retirados"], 1)
+        self.assertIn("retirado de Moodle: enunciado.pdf", (self.root / "2026-1" / moodle.NEWS_FILE).read_text())
+
+    def test_a_file_the_user_deleted_does_not_come_back(self):
+        self.download()
+        (self.week1 / "apuntes tema1.pdf").unlink()
+        self.download()
+        self.assertFalse((self.week1 / "apuntes tema1.pdf").exists())
+
+    def test_files_already_downloaded_elsewhere_are_moved_not_fetched(self):
+        old = Path(self.temp.name) / "viejo.pdf"
+        old.write_bytes(b"%PDF apuntes")
+        url = BASE + "/pluginfile.php/9/mod_resource/content/2/apuntes%20tema1.pdf"
+        self.download(adopt={url: old})
+        self.assertFalse(old.exists())
+        self.assertEqual((self.week1 / "apuntes tema1.pdf").read_bytes(), b"%PDF apuntes")
+        self.assertNotIn(url + "?forcedownload=1", [u for u, _ in self.server.requests])
+
+    def test_names_of_cycle_course_and_section(self):
+        self.assertEqual(moodle.identity({"fullname": "2026-2 FUNDAMENTOS DE SISTEMAS DE INFORMACIÓN (1INF28-0583)"}),
+                         {"ciclo": "2026-2", "codigo": "1INF28", "grupo": "0583",
+                          "titulo": "Fundamentos de Sistemas de Información"})
+        self.assertEqual(moodle.identity({"fullname": "Cálculo II", "startdate": 1786942800})["ciclo"], "2026-2")
+        self.assertEqual(moodle.identity({"fullname": "PROGRAMACIÓN 3 (1INF30)"})["titulo"], "Programación 3")
+        cases = {
+            "Clase 3: Llamadas al sistema: manejo de procesos (31 de agosto, 17:00 - 19:00)":
+                "Clase 03 - Llamadas al sistema - manejo de procesos",
+            "Laboratorio 1: el jueves 27 de agosto, de 10:00 a 12:00": "Laboratorio 01",
+            "Unidad 02 - Sistemas de Información Conceptos y Clasificación":
+                "Unidad 02 - Sistemas de Información Conceptos y Clasificación",
+            "Lecturas Complementarias": "Lecturas Complementarias",
+            "Clase 13: Archivos (parte 2) (16 de noviembre, 17:00 - 19:00, no hay clase":
+                "Clase 13 - Archivos (parte 2)",
+            "": "General",
+        }
+        for text, expected in cases.items():
+            self.assertEqual(moodle.short_section(text), expected, text)
 
     def test_files_come_several_at_a_time_but_never_more_than_four(self):
         import threading
         for n in range(12):
             self.server.files[f"/pluginfile.php/10/mod_folder/content/3/extra{n}.pdf"] = b"x"
-        global FOLDER
-        original_folder, original_open = FOLDER, self.server.open
-        FOLDER = FOLDER + "".join(
+        original_open = self.server.open
+        self.server.folder += "".join(
             f'<a href="{BASE}/pluginfile.php/10/mod_folder/content/3/extra{n}.pdf">e</a>' for n in range(12))
         active, peak, lock = [0], [0], threading.Lock()
 
@@ -167,10 +255,7 @@ class MoodleTests(unittest.TestCase):
                 active[0] -= 1
             return original_open(request, timeout)
         self.server.open = slow
-        try:
-            report = self.download()
-        finally:
-            FOLDER = original_folder
+        report = self.download()
         self.assertEqual(report["cursos"][0]["nuevos"], 16)
         self.assertGreater(peak[0], 1)
         self.assertLessEqual(peak[0], moodle.WORKERS)
@@ -191,7 +276,7 @@ class MoodleTests(unittest.TestCase):
         fetched = [url for url, _ in self.server.requests[before:] if "pluginfile" in url]
         self.assertEqual(fetched, [])
         self.assertEqual(report["cursos"][0]["nuevos"], 0)
-        self.assertEqual(report["cursos"][0]["ya_estaban"], 4)
+        self.assertEqual(report["cursos"][0]["sin_cambios"], 4)
 
     def test_the_session_cookie_never_leaves_moodle(self):
         self.download()
@@ -223,8 +308,9 @@ class MoodleTests(unittest.TestCase):
 
     def test_an_empty_list_means_every_current_course(self):
         report = self.download(())
-        self.assertEqual([c["curso"] for c in report["cursos"]],
-                         ["2026-1 Redes de Computadoras", "Programación/Avanzada"])
+        self.assertEqual([c["carpeta"] for c in report["cursos"]],
+                         ["INF238-Redes de Computadoras", "Programación Avanzada"])
+        self.assertTrue((self.root / "2026-1" / "Programación Avanzada").is_dir())
 
     def test_time_runs_out_and_the_rest_is_pending(self):
         ticks = iter([0] + [1000] * 1000)
@@ -257,7 +343,7 @@ class MoodlePolicyTests(unittest.TestCase):
 
     def test_the_panel_describes_the_download(self):
         self.assertEqual(policy.describe("mcp__torvis-moodle__descargar_material", {})[1],
-                         "Todos tus cursos en curso. Solo lo nuevo, a tu carpeta de Moodle")
+                         "Todos tus cursos en curso. Solo lo nuevo, sin tocar tus archivos")
         self.assertIn("2 cursos: 5, 6", policy.describe("mcp__torvis-moodle__descargar_material",
                                                         {"cursos": [5, 6]})[1])
 

@@ -173,5 +173,5 @@ def describe(tool, data):
         cursos = data.get("cursos") or []
         detail = ("Todos tus cursos en curso" if not cursos else
                   f"{len(cursos)} curso{'s' if len(cursos) != 1 else ''}: " + ", ".join(map(str, cursos[:10])))
-        return "Descargar material de Moodle", detail + ". Solo lo nuevo, a tu carpeta de Moodle"
+        return "Actualizar el material de Moodle", detail + ". Solo lo nuevo, sin tocar tus archivos"
     return "Usar herramienta " + tool, str(data)

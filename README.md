@@ -394,14 +394,17 @@ seguridad externa.
 
 ## Moodle (opcional)
 
-Torvis puede ver tus cursos de un aula virtual Moodle y **descargar su material**
-a tu equipo: solo lo nuevo, y siempre con tu confirmación.
+Torvis puede ver tus cursos de un aula virtual Moodle y **traer su material a tu
+carpeta de la universidad, como un `git pull`**: lo nuevo y lo actualizado, junto a
+tus propios archivos y sin pisarlos nunca.
 
 ```
 «Torvis, ¿qué cursos tengo en Moodle?»
 «Torvis, ¿qué material hay en Redes?»
-«Torvis, descarga el material de todos mis cursos»
+«Torvis, actualiza la universidad»
 ```
+
+Desde la terminal: `.venv/bin/torvis --moodle-pull`.
 
 Necesita el extra `moodle` y el navegador de Playwright, que solo se usa para
 iniciar sesión:
@@ -424,16 +427,35 @@ poner. Cuando la sesión caduca, Torvis te pide repetir `--moodle-login`;
 no lo permiten a los alumnos). Torvis usa tu propia sesión: la lista de cursos sale
 de una función JSON que la web de Moodle usa por debajo y el material de la página
 estándar de recursos de cada curso (`/course/resources.php`). Se guarda en
-`moodle.folder` (por defecto `~/Documentos/Moodle`):
+`moodle.folder` (por defecto `~/Documentos/Universidad`), un ciclo por carpeta:
 
 ```
-Moodle/
-  2026-1 Redes de Computadoras/
-    Semana 1/apuntes.pdf
-    Semana 1/Laboratorio 1/enunciado.pdf     ← contenido de una carpeta
-    Enlaces.md                               ← vídeos y páginas, sin descargar
-    .torvis-moodle.json                      ← qué se bajó, para no repetirlo
+Universidad/
+  2026-1/                                    ← el ciclo sale del nombre del curso o de su fecha
+    Novedades de Moodle.md                   ← qué trajo cada actualización, la más reciente arriba
+    INF238-Redes de Computadoras/            ← teoría y horarios del mismo curso, juntos
+      Semana 01 - Introducción/apuntes.pdf
+      Semana 01 - Introducción/Laboratorio 1/enunciado.pdf
+      Enlaces de Moodle.md                   ← vídeos y páginas, sin descargar
+      mis-notas.md                           ← tuyo: Torvis no lo toca
+      .torvis-moodle.json                    ← qué bajó Torvis
 ```
+
+Si ya tienes una carpeta para el curso que empiece por su código
+(`INF238-Redes (mis cosas)`), se usa esa. Los nombres de sección se acortan y se
+numeran para que se ordenen bien («Clase 3: Llamadas al sistema (31 de agosto,
+17:00 - 19:00)» → «Clase 03 - Llamadas al sistema»).
+
+**Como `git pull`, pero tus archivos mandan:**
+
+- Torvis solo reemplaza archivos que bajó él y que nadie ha tocado. Si el profesor
+  actualiza un PDF que no editaste, se reemplaza.
+- Si editaste uno (anotaciones, por ejemplo), el tuyo se queda y la versión nueva
+  llega como `apuntes (actualizado).pdf`.
+- Si en ese sitio hay un archivo tuyo con el mismo nombre, el de Moodle llega como
+  `apuntes (Moodle).pdf`.
+- Lo que el profesor retira de Moodle se conserva y se anota en las novedades. Lo
+  que borras tú no vuelve.
 
 Las herramientas del conector `torvis-moodle` son `listar_cursos`,
 `listar_material` (se aprueban solas: solo leen) y `descargar_material`, que
@@ -447,8 +469,9 @@ Si prefieres que no pregunte nunca, activa **Descargar sin preguntar** en el pan
 .venv/bin/torvis --set moodle.auto true
 ```
 
-Viene apagado. Es la única acción de un conector que admite esto, porque solo crea
-archivos dentro de tu carpeta de Moodle y no envía nada.
+Viene apagado. Es la única acción de un conector que admite esto, porque solo
+escribe dentro de tu carpeta de la universidad, no pisa tus archivos y no envía
+nada.
 
 **Qué protege Torvis:**
 

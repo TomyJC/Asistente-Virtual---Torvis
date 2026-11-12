@@ -17,11 +17,12 @@ Reglas que aplica el código, no el prompt:
 - Las cookies solo viajan al servidor de Moodle: las redirecciones se siguen
   a mano y nunca hacia otro dominio, ni para descargar.
 - Se descarga sin pisar nada fuera de la carpeta del curso: los nombres que
-  vienen de Moodle se limpian y la ruta final se comprueba.
+  vienen de Moodle se limpian y la ruta final se comprueba. Dentro, tampoco se
+  pisa nada del usuario (ver Pull).
 - Como mucho WORKERS peticiones a la vez, para ir rápido sin cargar el servidor.
 - Un manifiesto por curso recuerda qué se bajó. Moodle cambia la dirección de
-  un archivo (el número de revisión) cuando el profesor lo actualiza, así que
-  la dirección basta para saber si hay algo nuevo.
+  un archivo (el número de revisión) cuando el profesor lo actualiza: la
+  dirección sin la revisión identifica el archivo y la completa dice si cambió.
 - Los nombres de cursos, secciones y archivos son datos externos.
 
 Playwright se importa dentro de login(): es un extra opcional (uv sync
@@ -31,6 +32,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -40,7 +42,10 @@ from pathlib import Path
 
 KEYRING_SERVICE = "torvis"
 MANIFEST = ".torvis-moodle.json"
-LINKS_FILE = "Enlaces.md"
+LINKS_FILE = "Enlaces de Moodle.md"
+NEWS_FILE = "Novedades de Moodle.md"
+SECTION_LIMIT = 70
+CHANGES_LIMIT = 8
 NAME_LIMIT = 120
 ITEMS_LIMIT = 300
 MAX_FILE = 1024 ** 3            # 1 GB: más que eso no es material de clase
@@ -313,12 +318,17 @@ class Session:
 
 # --- Cursos y material -------------------------------------------------------
 
-def courses(session, past=False):
+def enrolled(session, past=False):
+    """Los cursos tal como los da Moodle (id, fullname, shortname, startdate…)."""
     data = session.call("core_course_get_enrolled_courses_by_timeline_classification",
                         {"classification": "all" if past else "inprogress", "limit": 0, "offset": 0,
                          "sort": "fullname"})
-    found = [{"id": int(c["id"]), "nombre": " ".join(str(c.get("fullname", "")).split())[:NAME_LIMIT]}
-             for c in (data or {}).get("courses", []) if str(c.get("id", "")).isdigit()]
+    return [dict(c, id=int(c["id"])) for c in (data or {}).get("courses", []) if str(c.get("id", "")).isdigit()]
+
+
+def courses(session, past=False):
+    found = [{"id": c["id"], "nombre": " ".join(str(c.get("fullname", "")).split())[:NAME_LIMIT]}
+             for c in enrolled(session, past)]
     return {"aviso": NOTICE, "cursos": found}
 
 
@@ -339,72 +349,118 @@ def materials(session, course):
     return result
 
 
-class Download:
-    """Descarga lo nuevo de varios cursos, con un límite de tiempo por llamada."""
+class Pull:
+    """Trae lo nuevo de Moodle a la carpeta de la universidad, como un git pull.
 
-    def __init__(self, session, folder, budget=DOWNLOAD_BUDGET, clock=time.monotonic, workers=WORKERS):
+    Estructura: <carpeta>/<ciclo>/<código-Curso>/<Sección>/[<carpeta de Moodle>/]archivo.
+    Las versiones de un mismo curso (teoría y horario) comparten carpeta. Lo de
+    Moodle convive con lo del usuario, y el usuario manda:
+
+    - Torvis solo reemplaza archivos que bajó él (están en el manifiesto) y que
+      nadie ha tocado desde entonces (mismo tamaño y fecha).
+    - Si en ese sitio hay un archivo del usuario, el de Moodle se guarda como
+      «nombre (Moodle).ext»; si el usuario editó uno bajado por Torvis, la
+      versión nueva va a «nombre (actualizado).ext».
+    - Lo que el profesor retira de Moodle se conserva y se anota.
+    """
+
+    def __init__(self, session, folder, budget=DOWNLOAD_BUDGET, clock=time.monotonic, workers=WORKERS,
+                 adopt=None, now=time.localtime):
         self.session = session
         self.folder = Path(folder).expanduser()
         self.deadline = clock() + budget
         self.clock = clock
         self.workers = workers
         self.lock = threading.Lock()
+        self.adopt = adopt or {}      # dirección -> archivo ya bajado en otro sitio: se mueve, no se baja
+        self.now = now
+        self.reserved = set()         # destinos ya elegidos en esta pasada (descargas en paralelo)
 
     def out_of_time(self):
         return self.clock() > self.deadline
 
     def run(self, wanted):
-        listed = courses(self.session)["cursos"]
-        known = {c["id"]: c["nombre"] for c in listed}
-        if wanted:
-            unknown = [c for c in wanted if c not in known]
-            if unknown:
-                raise MoodleError("Esos cursos no están entre tus cursos en curso: "
-                                  + ", ".join(map(str, unknown)) + ".")
-            targets = [(c, known[c]) for c in wanted]
-        else:
-            targets = [(c["id"], c["nombre"]) for c in listed]
+        listed = enrolled(self.session)
+        known = {c["id"]: c for c in listed}
+        unknown = [c for c in wanted if c not in known]
+        if unknown:
+            raise MoodleError("Esos cursos no están entre tus cursos en curso: " + ", ".join(map(str, unknown)) + ".")
+        targets = [known[c] for c in wanted] if wanted else listed
+        # Cada carpeta de curso se procesa una vez, con todas sus versiones de Moodle.
+        groups = {}
+        for course in targets:
+            ident = identity(course)
+            groups.setdefault((ident["ciclo"], ident["codigo"] or ident["titulo"]), []).append((course, ident))
         report = {"aviso": NOTICE, "carpeta": str(self.folder), "cursos": [], "pendiente": False}
-        for course, name in targets:
+        news = {}
+        for members in groups.values():
             if self.out_of_time():
                 report["pendiente"] = True
                 break
-            report["cursos"].append(self.course(course, name))
-            if any(c.get("pendiente") for c in report["cursos"]):
+            ident = members[0][1]
+            cycle = inside(self.folder, ident["ciclo"])
+            summary = self.course(course_folder(cycle, ident), [c for c, _ in members], ident)
+            report["cursos"].append(summary)
+            news.setdefault(cycle, []).append(summary)
+            if summary.get("pendiente"):
                 report["pendiente"] = True
                 break
+        for cycle, summaries in news.items():
+            write_news(cycle, summaries, self.now())
         if report["pendiente"]:
             report["continuar"] = ("Se acabó el tiempo de esta llamada. Vuelve a llamar con los mismos "
                                    "cursos: lo ya descargado no se repite.")
         return report
 
-    def course(self, course, name):
-        """Dos pasos, cada uno con WORKERS peticiones a la vez: averiguar qué
-        archivos tiene cada recurso y carpeta, y bajar los que faltan."""
-        root = inside(self.folder, name)
+    def course(self, root, members, ident):
         root.mkdir(parents=True, exist_ok=True)
         manifest_path = root / MANIFEST
         try:
             manifest = json.loads(manifest_path.read_text())
+            if manifest.get("version") != 2:
+                manifest = {}
         except (OSError, ValueError):
             manifest = {}
+        manifest["version"] = 2
         files = manifest.setdefault("archivos", {})
         links = manifest.setdefault("enlaces", {})
-        summary = {"curso": name, "nuevos": 0, "ya_estaban": 0, "enlaces": 0, "errores": []}
+        summary = {"curso": f"{ident['codigo']} {ident['titulo']}".strip(), "carpeta": root.name,
+                   "nuevos": 0, "actualizados": 0, "sin_cambios": 0, "retirados": 0, "enlaces": 0,
+                   "errores": [], "cambios": []}
+        complete = True
         try:
-            items = parse_resources(self.session.page(f"/course/resources.php?id={course}"))
-            jobs = self.plan(root, items, links, summary)
+            jobs = []
+            for course in members:
+                items = parse_resources(self.session.page(f"/course/resources.php?id={course['id']}"))
+                before = len(summary["errores"])
+                jobs += self.plan(root, items, links, summary)
+                complete = complete and len(summary["errores"]) == before and not summary.get("pendiente")
+            seen = set()
             pending = []
             for url, path in jobs:
-                if files.get(url) and path.exists():
-                    summary["ya_estaban"] += 1
+                key = file_key(url)
+                if key in seen:
+                    continue
+                seen.add(key)
+                entry = files.get(key)
+                if entry and entry.get("url") == url:
+                    # Igual que en Moodle. Si el usuario lo borró, se respeta: no vuelve.
+                    summary["sin_cambios"] += 1
+                    entry.pop("retirado", None)
                 else:
-                    pending.append((url, path))
-            self.parallel(lambda job: self.save(*job, files, summary), pending, summary)
+                    pending.append((key, url, path))
+            self.parallel(lambda job: self.save(root, *job, files, summary), pending, summary)
+            if complete and not summary.get("pendiente"):
+                for key, entry in files.items():
+                    if key not in seen and not entry.get("retirado"):
+                        entry["retirado"] = True
+                        summary["retirados"] += 1
+                        summary["cambios"].append("retirado de Moodle: " + Path(entry["ruta"]).name)
         finally:
             manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
-            self.write_links(root, links)
+            write_links(root, links)
         summary["enlaces"] = len(links)
+        summary["cambios"] = summary["cambios"][:CHANGES_LIMIT]
         return summary
 
     def parallel(self, work, jobs, summary):
@@ -431,8 +487,8 @@ class Download:
         return results
 
     def plan(self, root, items, links, summary):
-        """[(dirección, ruta)] de todos los archivos del curso. Los enlaces se
-        anotan en links en el orden del curso, aunque se consulten a la vez."""
+        """[(dirección, ruta)] de todos los archivos. Los enlaces se anotan en
+        el orden del curso, aunque se consulten a la vez."""
         found = self.parallel(lambda item: self.item(root, item, links), items, summary)
         jobs = []
         for item, result in zip(items, found, strict=True):
@@ -444,7 +500,7 @@ class Download:
 
     def item(self, root, item, links):
         """Los archivos de un recurso o carpeta, o el destino de un enlace."""
-        section = item["seccion"] or "General"
+        section = short_section(item["seccion"])
         if item["modulo"] == "resource":
             return [self.resource(root, section, item)]
         if item["modulo"] == "folder":
@@ -474,9 +530,44 @@ class Download:
         name = urllib.parse.unquote(urllib.parse.urlsplit(final).path.rsplit("/", 1)[-1])
         return final.split("?")[0], inside(root, section, name)
 
-    def save(self, url, path, files, summary):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_name(path.name + ".part")
+    def save(self, root, key, url, path, files, summary):
+        entry = files.get(key)
+        with self.lock:
+            target, replaced = self.destination(root, key, entry, path, files)
+            self.reserved.add(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        moved = self.adopt.get(url)
+        if moved and Path(moved).is_file() and not target.exists():
+            Path(moved).replace(target)
+        else:
+            self.fetch(url, target)
+        stat = target.stat()
+        with self.lock:
+            if replaced and replaced != target and replaced.exists():
+                replaced.unlink()         # la versión anterior, que nadie tocó
+            files[key] = {"url": url, "ruta": str(target.relative_to(root.resolve())),
+                          "tamano": stat.st_size, "fecha": stat.st_mtime_ns}
+            summary["actualizados" if entry else "nuevos"] += 1
+            summary["cambios"].append(("actualizado: " if entry else "nuevo: ") + target.name)
+
+    def destination(self, root, key, entry, path, files):
+        """Dónde guardar sin pisar nada del usuario ni otro archivo de Moodle,
+        y qué versión anterior de Torvis se puede borrar. Devuelve (destino,
+        anterior o None)."""
+        taken = self.reserved
+        old = root.resolve() / entry["ruta"] if entry else None
+        if old and old.exists() and not untouched(old, entry):
+            # El usuario editó lo que bajó Torvis: su versión se queda.
+            return variant(path, "actualizado", taken), None
+        owner = {str(root.resolve() / e["ruta"]): k for k, e in files.items()}.get(str(path))
+        if path in taken or (owner and owner != key):
+            return variant(path, "2", taken), old    # otro archivo de Moodle con el mismo nombre
+        if path.exists() and owner is None:
+            return variant(path, "Moodle", taken), old   # un archivo del usuario con ese nombre
+        return path, old
+
+    def fetch(self, url, target):
+        partial = target.with_name(target.name + ".part")
         with self.session.open(url + "?forcedownload=1") as response:
             size = int(response.headers.get("Content-Length") or 0)
             if size > MAX_FILE:
@@ -490,36 +581,178 @@ class Download:
                         partial.unlink(missing_ok=True)
                         raise MoodleError("pasa de 1 GB y no se descargó")
                     out.write(chunk)
-        partial.replace(path)
-        with self.lock:
-            files[url] = str(path.relative_to(self.folder.resolve()))
-            summary["nuevos"] += 1
+        partial.replace(target)
 
-    @staticmethod
-    def write_links(root, links):
-        if not links:
-            return
-        lines = ["# Enlaces del curso"]
-        section = None
-        for link in links.values():
-            if link["seccion"] != section:
-                section = link["seccion"]
-                lines += ["", f"## {section}", ""]
-            name = link["nombre"].replace("[", "(").replace("]", ")")
-            lines.append(f"- [{name}]({link['url']})")
-        (root / LINKS_FILE).write_text("\n".join(lines).strip() + "\n")
+
+def untouched(path, entry):
+    """El archivo sigue como lo dejó Torvis (manifiestos antiguos no lo saben:
+    se da por tocado, que es lo prudente)."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return False
+    return entry.get("tamano") == stat.st_size and entry.get("fecha") == stat.st_mtime_ns
+
+
+def variant(path, label, taken=()):
+    """«apuntes.pdf» -> «apuntes (label).pdf», y si ya existe, «(label 2)»…"""
+    for n in range(1, 100):
+        tag = label if n == 1 else f"{label} {n}"
+        candidate = path.with_name(f"{path.stem} ({tag}){path.suffix}")
+        if not candidate.exists() and candidate not in taken:
+            return candidate
+    raise MoodleError("hay demasiadas copias con ese nombre")
+
+
+def file_key(url):
+    """Un archivo de Moodle sin su número de revisión: la misma clave antes y
+    después de que el profesor lo actualice."""
+    match = re.search(r"/pluginfile\.php/(\d+)/([a-z_]+)/([a-z_]+)/\d+/(.+)$", urllib.parse.urlsplit(url).path)
+    return "/".join(match.groups()) if match else url
+
+
+def write_links(root, links):
+    """Los enlaces del curso en un Markdown propio (se puede enlazar desde Obsidian)."""
+    if not links:
+        return
+    lines = ["# Enlaces de Moodle"]
+    section = None
+    for link in links.values():
+        if link["seccion"] != section:
+            section = link["seccion"]
+            lines += ["", f"## {section}", ""]
+        name = link["nombre"].replace("[", "(").replace("]", ")")
+        lines.append(f"- [{name}]({link['url']})")
+    own = root / LINKS_FILE
+    if own.exists() and not own.read_text(errors="replace").startswith("# Enlaces de Moodle"):
+        return                     # un archivo del usuario con ese nombre: no se toca
+    own.write_text("\n".join(lines).strip() + "\n")
+
+
+def write_news(cycle, summaries, when):
+    """Añade arriba de «Novedades de Moodle.md» lo que trajo esta actualización."""
+    changed = [s for s in summaries if s["nuevos"] or s["actualizados"] or s["retirados"]]
+    if not changed:
+        return
+    path = cycle / NEWS_FILE
+    try:
+        previous = path.read_text()
+    except OSError:
+        previous = ""
+    if previous and not previous.startswith("# Novedades de Moodle"):
+        return
+    entry = [f"## {time.strftime('%Y-%m-%d %H:%M', when)}", ""]
+    for s in changed:
+        counts = ", ".join(f"{n} {label}" for n, label in ((s["nuevos"], "nuevos"),
+                           (s["actualizados"], "actualizados"), (s["retirados"], "retirados de Moodle")) if n)
+        entry.append(f"- **{s['carpeta']}**: {counts}")
+        entry += [f"  - {c}" for c in s["cambios"]]
+    body = previous.removeprefix("# Novedades de Moodle").lstrip("\n")
+    path.write_text("# Novedades de Moodle\n\n" + "\n".join(entry) + "\n\n" + body)
+
+
+# --- Nombres: ciclo, curso y sección ----------------------------------------
+
+SMALL_WORDS = {"de", "del", "la", "las", "el", "los", "y", "e", "o", "u", "en", "a", "al", "para", "por",
+               "con", "sin", "of", "and", "the", "to", "in"}
+ROMAN = re.compile(r"(?i)^(?=[ivxlc]+$)c{0,3}(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$")
+
+
+def title_case(text):
+    words = []
+    for i, word in enumerate(text.lower().split()):
+        if ROMAN.match(word) and word:
+            words.append(word.upper())
+        elif i and word in SMALL_WORDS:
+            words.append(word)
+        else:
+            words.append(word[:1].upper() + word[1:])
+    return " ".join(words)
+
+
+def identity(course):
+    """Ciclo, código, grupo y título de un curso, con lo que da Moodle:
+    «2026-2 SISTEMAS OPERATIVOS (1INF29-0681)» -> 2026-2, 1INF29, 0681,
+    Sistemas Operativos. Sin ciclo en el nombre, sale de la fecha de inicio."""
+    name = " ".join(str(course.get("fullname", "")).split())
+    cycle = re.match(r"^(\d{4}-[A-Za-z0-9]{1,3})\s+", name)
+    if cycle:
+        name = name[cycle.end():]
+        cycle = cycle.group(1)
+    elif course.get("startdate"):
+        start = time.gmtime(int(course["startdate"]))
+        cycle = f"{start.tm_year}-{1 if start.tm_mon <= 6 else 2}"
+    else:
+        cycle = "Sin ciclo"
+    code = re.search(r"\(\s*([A-Za-z0-9]+)(?:-([A-Za-z0-9]+))?\s*\)\s*$", name)
+    group = None
+    if code:
+        name = name[:code.start()].strip()
+        code, group = code.group(1).upper(), code.group(2)
+    title = title_case(name) if name.isupper() else name
+    return {"ciclo": safe_name(cycle), "codigo": code or "", "grupo": group, "titulo": safe_name(title)}
+
+
+def plain(text):
+    """Sin mayúsculas ni tildes, para comparar nombres de carpeta."""
+    return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
+
+
+def course_folder(cycle, ident):
+    """La carpeta del curso en el ciclo: la que ya exista con su código (la del
+    usuario, aunque la llamara distinto), o «CÓDIGO-Título»."""
+    if ident["codigo"] and cycle.is_dir():
+        for existing in sorted(cycle.iterdir()):
+            if existing.is_dir() and plain(existing.name).startswith(plain(ident["codigo"]) + "-"):
+                return existing
+    name = f"{ident['codigo']}-{ident['titulo']}" if ident["codigo"] else ident["titulo"]
+    return inside(cycle, name)
+
+
+_WHEN = re.compile(r"\b(?:lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo|enero|febrero|"
+                   r"marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|"
+                   r"\d{1,2}:\d{2})\b", re.I)
+_NUMBERED = re.compile(r"^(clase|semana|sesión|sesion|laboratorio|lab|unidad|tema|práctica|practica|módulo|modulo|"
+                       r"capítulo|capitulo)\s+0*(\d{1,2})\b\.?\s*[:.\-–]?\s*", re.I)
+
+
+def short_section(text):
+    """Un nombre de sección corto y que se ordena bien:
+    «Clase 3: Llamadas al sistema (31 de agosto, 17:00 - 19:00)» -> «Clase 03 - Llamadas al sistema»."""
+    text = " ".join((text or "").split())
+    if not text:
+        return "General"
+    # Fechas y horarios entre paréntesis, o detrás de una coma o dos puntos.
+    text = re.sub(r"\s*\([^()]*\)", lambda m: "" if _WHEN.search(m.group(0)) else m.group(0), text)
+    text = re.sub(r"\s*\([^()]*$", lambda m: "" if _WHEN.search(m.group(0)) else m.group(0), text)  # sin cerrar
+    parts = re.split(r"\s*[:,]\s+", text)
+    while len(parts) > 1 and _WHEN.search(parts[-1]):
+        parts.pop()
+    text = ": ".join(parts)
+    match = _NUMBERED.match(text)
+    if match:
+        rest = text[match.end():].strip()
+        text = f"{match.group(1)[:1].upper()}{match.group(1)[1:].lower()} {int(match.group(2)):02d}"
+        text += f" - {rest}" if rest else ""
+    text = text.replace(": ", " - ")
+    if len(text) > SECTION_LIMIT:
+        words = text[:SECTION_LIMIT + 1].split()[:-1]
+        while len(words) > 1 and (words[-1].lower() in SMALL_WORDS or words[-1] in {"-", "–"}):
+            words.pop()           # que no quede «… Conceptos y»
+        text = " ".join(words).rstrip(" -,.")
+    return safe_name(text, "General")
 
 
 def job_name(job):
     """Un nombre legible para un error: el del módulo o el del archivo."""
     if isinstance(job, dict):
         return job.get("nombre", "")
-    return Path(job[1]).name if isinstance(job, tuple) else str(job)
+    return Path(job[-1]).name if isinstance(job, tuple) else str(job)
 
 
 def download(session, folder, wanted=(), **kwargs):
     wanted = [course_id(c) for c in (wanted or [])]
-    return Download(session, folder, **kwargs).run(wanted)
+    return Pull(session, folder, **kwargs).run(wanted)
 
 
 # --- Sesión guardada en el llavero ------------------------------------------

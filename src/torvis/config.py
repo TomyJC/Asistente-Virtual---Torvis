@@ -106,7 +106,7 @@ SETTINGS = [
     Setting("media_player", "media.player", str, None, pattern=r"[A-Za-z0-9_-]+", example="spotifast"),
     Setting("moodle_url", "moodle.url", str, None, pattern=r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?",
             example="https://moodle.universidad.edu"),
-    Setting("moodle_folder", "moodle.folder", str, "~/Documentos/Moodle"),
+    Setting("moodle_folder", "moodle.folder", str, "~/Documentos/Universidad"),
     Setting("moodle_auto", "moodle.auto", bool, False),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
@@ -282,11 +282,12 @@ system = {system}
 # player = "spotifast"
 
 [moodle]
-# Aula virtual Moodle: Torvis lista tus cursos y descarga su material (solo lo
-# nuevo, con tu confirmación). Inicia sesión con «torvis --moodle-login»;
-# requiere el extra: uv sync --inexact --extra moodle
+# Aula virtual Moodle: Torvis trae el material de tus cursos como un git pull,
+# en <folder>/<ciclo>/<curso>/<sección>, junto a tus propios archivos y sin
+# pisarlos. Inicia sesión con «torvis --moodle-login» y actualiza con
+# «torvis --moodle-pull» o pidiéndoselo. Requiere: uv sync --inexact --extra moodle
 # url = "https://moodle.universidad.edu"
-# folder = "~/Documentos/Moodle"
+# folder = "~/Documentos/Universidad"
 # Descargar sin pedir confirmación cada vez. Solo crea archivos dentro de
 # folder y no envía nada; aun así, viene apagado.
 # auto = false

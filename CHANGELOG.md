@@ -6,10 +6,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
-- **Moodle (aula virtual)**: «Torvis, descarga el material de mis cursos» baja a
-  `~/Documentos/Moodle/<curso>/<sección>/` los archivos sueltos y el contenido de
-  las carpetas, y anota los enlaces (vídeos, páginas) en `Enlaces.md`. Solo baja lo
-  nuevo: Moodle cambia la dirección de un archivo cuando el profesor lo actualiza.
+- **Moodle (aula virtual)**: «Torvis, actualiza la universidad» (o
+  `torvis --moodle-pull`) trae el material de tus cursos como un `git pull` a
+  `~/Documentos/Universidad/<ciclo>/<código-Curso>/<Sección>/`: archivos sueltos y
+  contenido de carpetas, con los enlaces en `Enlaces de Moodle.md` y un resumen de
+  cada actualización en `Novedades de Moodle.md`. Teoría y horarios de un curso
+  comparten carpeta, se reutiliza tu carpeta del curso si ya existe y los nombres
+  de sección se acortan y numeran. Trae lo nuevo y lo actualizado, conserva lo que
+  el profesor retira y **nunca pisa tus archivos**: si editaste uno, la versión
+  nueva llega como «(actualizado)», y si el nombre lo ocupa un archivo tuyo, como
+  «(Moodle)».
   Funciona aunque la universidad no deje a los alumnos crear un token de la API:
   inicias sesión una vez en una ventana (`torvis --moodle-login`, sirve con inicio
   de sesión único) y Torvis guarda la sesión en el llavero. Nuevo conector MCP

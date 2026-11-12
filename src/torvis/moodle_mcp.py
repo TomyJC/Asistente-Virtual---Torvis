@@ -60,10 +60,12 @@ def build(url, folder, session=None):
     @server.tool(
         name="descargar_material",
         description=(
-            f"Descarga a {folder} el material nuevo de los cursos indicados (sus números), o de todos "
-            "los cursos en curso si la lista va vacía. Guarda una carpeta por curso y sección; los enlaces "
-            f"(vídeos, páginas) se anotan en {moodle.LINKS_FILE}. Lo que ya se descargó no se repite. "
-            "Si devuelve pendiente, vuelve a llamarla con los mismos cursos para seguir."),
+            f"Actualiza {folder} con el material de Moodle, como un git pull: de los cursos indicados (sus "
+            "números) o de todos los cursos en curso si la lista va vacía. Carpeta por ciclo, curso y "
+            f"sección; los enlaces (vídeos, páginas) van a «{moodle.LINKS_FILE}» y el resumen a "
+            f"«{moodle.NEWS_FILE}». Trae lo nuevo y lo actualizado, conserva lo que el profesor retira y "
+            "nunca reemplaza archivos del usuario. Devuelve, por curso, nuevos, actualizados, retirados y "
+            "los cambios. Si devuelve pendiente, vuelve a llamarla con los mismos cursos para seguir."),
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                     openWorldHint=True))
     def descargar_material(cursos: list[int] | None = None) -> str:

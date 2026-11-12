@@ -79,6 +79,8 @@ def parse_args(argv=None, environ=None):
                       help="Borrar la sesión de Moodle del llavero")
     aula.add_argument("--moodle-status", action="store_true",
                       help="Estado de la sesión de Moodle, en JSON (nunca las cookies)")
+    aula.add_argument("--moodle-pull", action="store_true",
+                      help="Traer el material nuevo de tus cursos a moodle.folder, como un git pull")
     early, rest = pre.parse_known_args(argv)
     frontend_command(early)
     mail_command(early)
@@ -310,11 +312,12 @@ def mail_command(early):
 def moodle_command(early):
     """Conectar, desconectar o consultar Moodle. La lectura y las descargas
     las hace el conector MCP (torvis.moodle_mcp), que lanza el motor."""
-    if not (early.moodle_login or early.moodle_logout or early.moodle_status):
+    if not (early.moodle_login or early.moodle_logout or early.moodle_status or early.moodle_pull):
         return
     from . import moodle
     try:
-        url = config.resolve(early.config, load_secrets=False)[0]["moodle_url"]
+        values = config.resolve(early.config, load_secrets=False)[0]
+        url = values["moodle_url"]
     except config.ConfigError as exc:
         raise SystemExit(f"Configuración no válida: {exc}") from None
     if not url:
@@ -322,6 +325,8 @@ def moodle_command(early):
     try:
         if early.moodle_status:
             print_json({"url": url, "state": moodle.status(url)})
+        elif early.moodle_pull:
+            moodle_pull(moodle, url, values["moodle_folder"])
         elif early.moodle_login:
             echo("Se abre una ventana: inicia sesión en tu Moodle como siempre. Se cierra sola al terminar.")
             site = moodle.login(url)
@@ -331,6 +336,29 @@ def moodle_command(early):
     except moodle.MoodleError as exc:
         raise SystemExit(str(exc)) from None
     raise SystemExit(0)
+
+
+def moodle_pull(moodle, url, folder):
+    """El pull completo desde la terminal: tandas hasta terminar y un resumen."""
+    session = moodle.stored_session(url)
+    echo(f"Actualizando {Path(folder).expanduser()}…")
+    totals = {}
+    while True:
+        report = moodle.download(session, folder)
+        for course in report["cursos"]:
+            seen = totals.setdefault(course["carpeta"], {"nuevos": 0, "actualizados": 0, "retirados": 0,
+                                                          "errores": []})
+            for key in ("nuevos", "actualizados", "retirados"):
+                seen[key] += course[key]
+            seen["errores"] += course["errores"]
+        if not report["pendiente"]:
+            break
+        echo("Sigo con la siguiente tanda…")
+    for name, seen in totals.items():
+        parts = [f"{seen[k]} {k}" for k in ("nuevos", "actualizados", "retirados") if seen[k]]
+        echo(f"  {name}: {', '.join(parts) or 'sin cambios'}")
+        for error in seen["errores"][:3]:
+            echo(f"    no se pudo: {error}")
 
 
 def startup_notices(args):
