@@ -153,6 +153,11 @@ local function onLine(line)
     return
   end
   local kind = event.event
+  if kind == "level" then
+    -- Llega unas cinco veces por segundo: va aparte y no republica el estado.
+    noctalia.state.set("torvis.level", { rms = event.rms, threshold = event.threshold })
+    return
+  end
   if kind == "snapshot" then
     snap.connected = true
     snap.state = event.state or "listening"
@@ -163,13 +168,19 @@ local function onLine(line)
     snap.error = event.error
     snap.reset_pending = event.reset_pending == true
     snap.conversation = event.conversation == true
+    snap.microphone = event.microphone
     refreshHistory()
   elseif kind == "state" then
     local finished = (snap.state == "speaking" or snap.state == "thinking") and event.state == "listening"
     snap.state = event.state
+    if event.state ~= "listening" then
+      noctalia.state.set("torvis.level", nil) -- el micrófono deja de medirse
+    end
     if finished then
       refreshHistory() -- una orden terminó: ya está en el historial
     end
+  elseif kind == "microphone" then
+    snap.microphone = event.name
   elseif kind == "conversation" then
     snap.conversation = event.active == true
   elseif kind == "paused" then
@@ -204,6 +215,8 @@ local function onLine(line)
     snap.state = "offline"
     snap.approval = nil
     snap.reset_pending = false
+    snap.microphone = nil
+    noctalia.state.set("torvis.level", nil)
   end
   publish()
 end

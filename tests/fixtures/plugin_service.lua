@@ -166,6 +166,28 @@ incoming.offline = { event = "disconnected" }
 streamed("offline")
 assert(not state["torvis.snap"].conversation)
 
+-- Medidor del micrófono: el nivel va aparte, sin republicar el estado; el
+-- nombre del micrófono sí forma parte del estado y se borra al desconectar.
+incoming.snapshot = { event = "snapshot", state = "listening", microphone = "Micrófono USB" }
+streamed("snapshot")
+assert(state["torvis.snap"].microphone == "Micrófono USB")
+local snapBefore = state["torvis.snap"]
+state["torvis.snap"] = nil
+incoming.level = { event = "level", rms = 0.02, threshold = 0.005 }
+streamed("level")
+assert(state["torvis.level"].rms == 0.02 and state["torvis.level"].threshold == 0.005)
+assert(state["torvis.snap"] == nil, "el nivel no republica el estado")
+state["torvis.snap"] = snapBefore
+incoming.mic = { event = "microphone", name = nil }
+streamed("mic")
+assert(state["torvis.snap"].microphone == nil)
+incoming.thinking = { event = "state", state = "thinking" }
+streamed("thinking")
+assert(state["torvis.level"] == nil, "fuera de la escucha no hay nivel")
+streamed("level")
+streamed("offline")
+assert(state["torvis.level"] == nil and state["torvis.snap"].microphone == nil)
+
 -- Las respuestas largas nunca parten tildes ni emojis, tampoco al reconectar.
 for _, letter in ipairs({ "á", "€", "🤖" }) do
   for suffix = 0, 4 do

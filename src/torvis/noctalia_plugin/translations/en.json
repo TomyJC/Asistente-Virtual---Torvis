@@ -212,5 +212,7 @@
   "chat.future": "Type to Torvis · coming later",
   "history.failed": "Could not refresh history. Try Refresh again.",
   "home.hint.conversation": "You can continue without saying “Torvis”.",
-  "state.conversation_hint": "Conversation active"
+  "state.conversation_hint": "Conversation active",
+  "mic.none": "No microphone: check that it is connected.",
+  "mic.tooltip": "Microphone level. The mark is the threshold: above it, Torvis treats sound as voice."
 }

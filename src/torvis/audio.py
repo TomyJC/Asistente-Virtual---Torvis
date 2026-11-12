@@ -77,6 +77,7 @@ class Voice:
     BLOCK = 480               # 30 ms por bloque
     PRE_ROLL = 10             # bloques previos que se conservan al detectar voz
     MIN_VOICED_BLOCKS = 6     # por debajo de esto es ruido, no una frase
+    LEVEL_BLOCKS = 6          # el nivel del micrófono se avisa cada ~180 ms
     SPOKEN_LIMIT = 1800       # la pantalla conserva el texto completo
     BACKLOG = 340             # bloques (~10 s) que se guardan sin nadie escuchando
 
@@ -113,6 +114,11 @@ class Voice:
         self.on_phrase = None
         self.on_processing = None
         self.on_playback = None
+        # Nivel del micrófono para el panel: on_level(rms, umbral), el pico de
+        # cada LEVEL_BLOCKS bloques mientras el micrófono está abierto.
+        self.on_level = None
+        self._level_peak = 0.0
+        self._level_blocks = 0
         # Detector de voz humana: sin él, cualquier sonido fuerte abre una frase.
         self.vad = None
         if vad:
@@ -247,6 +253,7 @@ class Voice:
                     self._overflow = False
                     self.out("Aviso: se perdió un fragmento de audio.")
                 loud = self.voice_in(chunk, active)
+                self._level(chunk)
                 if not active:
                     pre.append(chunk)
                     if loud:
@@ -288,6 +295,30 @@ class Voice:
                 self.ducker.restore()   # la música vuelve siempre, pase lo que pase
             if active:
                 self._phrase(False)
+
+    def _level(self, chunk):
+        callback = getattr(self, "on_level", None)
+        if callback is None:
+            return
+        rms = float(self._np.sqrt(self._np.mean(chunk * chunk)))
+        self._level_peak = max(getattr(self, "_level_peak", 0.0), rms)
+        self._level_blocks = getattr(self, "_level_blocks", 0) + 1
+        if self._level_blocks >= self.LEVEL_BLOCKS:
+            peak, self._level_peak, self._level_blocks = self._level_peak, 0.0, 0
+            try:
+                callback(peak, self.threshold)
+            except Exception:
+                pass   # el medidor del panel nunca impide escuchar
+
+    def microphone(self):
+        """Nombre del micrófono real que se está usando, o None si no se sabe.
+        Con el filtro de eco, el que alimenta a «torvis_mic»."""
+        if self.echo is not None:
+            return self.echo.source()
+        try:
+            return self._sd.query_devices(self.device, kind="input")["name"]
+        except Exception:
+            return None
 
     def _phrase(self, started):
         if self.on_phrase:

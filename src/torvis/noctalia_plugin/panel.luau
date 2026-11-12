@@ -28,6 +28,7 @@ local answeredId = nil
 local actionError = nil
 local sessionNotice = nil
 local serviceBusy = false
+local level = noctalia.state.get("torvis.level")
 local frame, elapsed, playing = 1, 0, nil
 -- La identidad azul/turquesa solicitada se limita al panel; los controles
 -- conservan el tema nativo y el modo claro tiene contraste propio.
@@ -262,6 +263,32 @@ local function approvalCard()
   })
 end
 
+-- Medidor del micrófono en decibelios: de -60 dB (silencio) a 0 dB. La marca es
+-- el umbral de voz; por encima, la barra se pinta con el acento.
+local function decibels(rms)
+  if type(rms) ~= "number" or rms <= 0 then return 0 end
+  return math.max(0, math.min(1, (20 * math.log(rms, 10) + 60) / 60))
+end
+
+local function micMeter()
+  if not snap.connected or snap.paused then return nil end
+  local name = snap.microphone
+  local rms = level and level.rms or 0
+  local threshold = level and level.threshold
+  local loud = threshold ~= nil and rms >= threshold
+  return ui.column({ gap = 5, width = 176, tooltip = tr("mic.tooltip") }, {
+    ui.row({ gap = 6, align = "center" }, {
+      ui.glyph({ name = name and "microphone" or "microphone-off", size = 13,
+        color = name and "on_surface_variant" or "error" }),
+      ui.label({ text = name or tr("mic.none"), fontSize = 11, maxWidth = 156, maxLines = 2,
+        color = name and "on_surface_variant" or "error" }),
+    }),
+    ui.progress({ progress = decibels(rms), marker = threshold and decibels(threshold) or nil,
+      fill = loud and accent() or "on_surface_variant", track = surface(), markerColor = "on_surface",
+      width = 176, height = 6, radius = 3 }),
+  })
+end
+
 local function homeTab()
   local look = current()
   local last = snap.answer
@@ -302,6 +329,7 @@ local function homeTab()
         avatar(look, 168, true),
         ui.label({ text = tr(look.text), fontSize = 18, fontWeight = "bold", color = look.color }),
         ui.label({ text = tr(look == LOOKS.hearing and snap.conversation and "home.hint.conversation" or hints[look.anim]), fontSize = 12, maxWidth = 184, textAlign = "center", color = "on_surface_variant" }),
+        micMeter() or ui.label({ text = "", fontSize = 1 }),
         not snap.connected and button({ text = tr("action.start"), glyph = "player-play", variant = "primary",
           enabled = not serviceBusy, onClick = function() serviceAction("start") end }) or pauseButton(false),
         ui.button({ text = tr("home.privacy"), variant = "ghost", controlSize = "sm",
@@ -782,6 +810,11 @@ noctalia.state.watch("torvis.snap", function(next)
     if not snap.approval then answeredId = nil end
     render()
   end
+end)
+
+noctalia.state.watch("torvis.level", function(next)
+  level = type(next) == "table" and next or nil
+  if tab == "home" then render() end -- solo Inicio muestra el medidor
 end)
 
 noctalia.state.watch("torvis.history_error", function(value) historyError = value == true; render() end)

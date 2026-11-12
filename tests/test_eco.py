@@ -51,5 +51,34 @@ class EchoCancelTests(unittest.TestCase):
         self.assertIn("priority.session = 100", text)   # nunca el predeterminado de otras apps
 
 
+class SourceTests(unittest.TestCase):
+    """Qué micrófono real alimenta al filtro: el panel lo muestra."""
+
+    @staticmethod
+    def link(output, input_):
+        return {"type": "PipeWire:Interface:Link", "id": 99,
+                "info": {"output-node-id": output, "input-node-id": input_}}
+
+    def test_the_microphone_linked_to_the_filter_is_named(self):
+        dump = [node("alsa_input.usb-mic", id=5, **{"node.description": "Micrófono USB"}),
+                node(eco.CAPTURE, id=7), self.link(5, 7)]
+        self.assertEqual(eco.EchoCancel().source(dump), "Micrófono USB")
+
+    def test_garbage_bytes_in_the_name_are_removed(self):
+        dump = [node("alsa_input.usb-mic", id=5, **{"node.description": "\u00ff\u00ff\u00ffeiren Mini Mono"}),
+                node(eco.CAPTURE, id=7), self.link(5, 7)]
+        self.assertEqual(eco.EchoCancel().source(dump), "eiren Mini Mono")
+        self.assertIsNone(eco.clean_name("\u00ff\u00ff"))
+
+    def test_without_a_link_there_is_no_microphone(self):
+        dump = [node("alsa_input.usb-mic", id=5), node(eco.CAPTURE, id=7)]
+        self.assertIsNone(eco.EchoCancel().source(dump))
+
+    def test_links_to_other_nodes_are_ignored(self):
+        dump = [node("alsa_input.usb-mic", id=5, **{"node.description": "Micrófono USB"}),
+                node("zoom", id=8), node(eco.CAPTURE, id=7), self.link(5, 8)]
+        self.assertIsNone(eco.EchoCancel().source(dump))
+
+
 if __name__ == "__main__":
     unittest.main()

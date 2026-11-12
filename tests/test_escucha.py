@@ -91,6 +91,23 @@ class PersistentMicTests(unittest.TestCase):
         v.opened[0].push(LOUD, 50)
         self.assertIsNone(v.record(timeout=0.3))
 
+    def test_the_level_meter_gets_the_peak_and_the_threshold(self):
+        v = voice()
+        levels = []
+        v.on_level = lambda rms, threshold: levels.append((rms, threshold))
+        speak_later(v, [(LOUD, 10), (QUIET, 12)])
+        v.record(timeout=3)
+        self.assertTrue(levels)
+        peak = float(np.sqrt(np.mean(LOUD * LOUD)))
+        self.assertAlmostEqual(max(rms for rms, _ in levels), peak, places=4)
+        self.assertEqual({threshold for _, threshold in levels}, {v.threshold})
+
+    def test_a_failing_level_meter_never_stops_listening(self):
+        v = voice()
+        v.on_level = lambda *_: 1 / 0
+        speak_later(v, [(LOUD, 10), (QUIET, 12)])
+        self.assertIsNotNone(v.record(timeout=3))
+
     def test_the_backlog_is_bounded(self):
         v = voice()
         v._open()

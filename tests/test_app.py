@@ -174,6 +174,39 @@ class AssistantTests(unittest.TestCase):
         self.assertTrue(ears.stopped)
 
 
+class MicrophoneWatchTests(unittest.TestCase):
+    def test_the_microphone_in_use_reaches_the_bus(self):
+        import threading
+        stop = threading.Event()
+        seen = []
+
+        class Bus:
+            def set_microphone(self, name):
+                seen.append(name)
+                stop.set()
+
+        ears = FakeEars([])
+        ears.microphone = lambda: "Micrófono USB"
+        with tempfile.TemporaryDirectory() as temp:
+            assistant = Assistant(FakeAgent(temp), ears, "Ana", out=lambda *_: None)
+            assistant.bus = Bus()
+            assistant.watch_microphone(stop)
+        self.assertEqual(seen, ["Micrófono USB"])
+
+    def test_a_failing_lookup_does_not_stop_the_watch(self):
+        import threading
+        stop = threading.Event()
+        ears = FakeEars([])
+
+        def broken():
+            stop.set()
+            raise OSError("pw-dump falló")
+
+        ears.microphone = broken
+        with tempfile.TemporaryDirectory() as temp:
+            Assistant(FakeAgent(temp), ears, "Ana", out=lambda *_: None).watch_microphone(stop)
+
+
 class ApprovalTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

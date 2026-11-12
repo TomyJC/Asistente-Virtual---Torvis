@@ -212,5 +212,7 @@
   "chat.future": "Escribir a Torvis · próximamente",
   "history.failed": "No se pudo actualizar el historial. Vuelve a intentarlo con Actualizar.",
   "home.hint.conversation": "Puedes continuar sin decir «Torvis».",
-  "state.conversation_hint": "Conversación activa"
+  "state.conversation_hint": "Conversación activa",
+  "mic.none": "Sin micrófono: revisa que esté conectado.",
+  "mic.tooltip": "Nivel del micrófono. La marca es el umbral: por encima, Torvis lo toma como voz."
 }

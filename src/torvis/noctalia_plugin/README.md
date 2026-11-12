@@ -4,7 +4,8 @@ El frontend de [Torvis](../../../README.md) para Noctalia 5, API 42 o posterior
 (validado en Noctalia 5.4.0). Conserva el núcleo Python y el puente de eventos.
 
 - **Inicio**: robot original completo y animado, estado real, última respuesta,
-  pausa/reanudación y controles para iniciar, reiniciar y detener el servicio.
+  medidor del micrófono (nombre y nivel frente al umbral), pausa/reanudación y
+  controles para iniciar, reiniciar y detener el servicio.
 - **Conversación**: turno actual, historial por fecha, búsqueda literal y nueva
   conversación. Esta última espera confirmación del núcleo y solo se puede pedir
   en reposo, con escucha activa; conserva historial y memoria.

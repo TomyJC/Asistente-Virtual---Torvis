@@ -162,8 +162,11 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
 - **Inicio**: el robot original completo y animado, estado real y última respuesta,
   pausa/reanudación y controles para iniciar, reiniciar y detener el servicio.
   Distingue espera, escucha, procesamiento, habla, pausa, error y autorización.
+  Un medidor muestra qué micrófono usa Torvis y su nivel, con una marca en el
+  umbral de voz: si el ruido de fondo la supera sin que hables, o aparece «Sin
+  micrófono», Torvis no te va a oír bien.
   La composición azul oscuro con acentos turquesa tiene una variante clara; los
-  controles conservan el tema nativo de Noctalia.
+  desplegables conservan el tema nativo de Noctalia, que no permite colorearlos.
 - **Conversación**: petición y respuesta progresiva, historial por fecha y búsqueda
   literal en las últimas 40 entradas. **Nueva conversación** reinicia el contexto
   conservando la memoria y el historial. Solo está disponible con la escucha activa

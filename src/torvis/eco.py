@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 NODE = "torvis_mic"
+CAPTURE = "torvis_eco_captura"   # entrada del filtro: ahí se conecta el micrófono real (eco.conf)
 CONFIG = Path(__file__).with_name("eco.conf")
 MODULE = "libpipewire-module-echo-cancel.so"
 
@@ -55,6 +56,15 @@ def available():
     return any((root / MODULE).exists() for root in roots)
 
 
+def clean_name(name):
+    """Algunos micrófonos USB envían el nombre con bytes basura (0xFF), que
+    llegan como «ÿ» o «�»: se quitan, igual que los caracteres de control."""
+    if not name:
+        return None
+    text = "".join(c for c in name if c not in "\u00ff\ufffd" and c.isprintable()).strip()
+    return text or None
+
+
 class EchoCancel:
     def __init__(self, out=print, wait=4.0):
         self.out = out
@@ -80,6 +90,25 @@ class EchoCancel:
         self.stop()
         self.out("Aviso: no pude crear el micrófono sin eco; uso el micrófono tal cual.")
         return False
+
+    def source(self, dump=None):
+        """Descripción del micrófono real conectado al filtro, o None si ninguno
+        lo alimenta (por ejemplo, se desconectó el micrófono USB)."""
+        dump = pw_dump() if dump is None else dump
+        nodes = {item.get("id"): props(item) for item in dump
+                 if item.get("type") == "PipeWire:Interface:Node"}
+        capture = {id_ for id_, p in nodes.items() if p.get("node.name") == CAPTURE}
+        for item in dump:
+            if item.get("type") != "PipeWire:Interface:Link":
+                continue
+            info = item.get("info") or {}
+            if info.get("input-node-id") in capture:
+                found = nodes.get(info.get("output-node-id")) or {}
+                name = clean_name(found.get("node.description") or found.get("node.nick")
+                                  or found.get("node.name"))
+                if name:
+                    return name
+        return None
 
     def attach(self, pid=None):
         """Mueve los flujos de entrada de este proceso al micrófono sin eco."""

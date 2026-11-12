@@ -149,6 +149,12 @@ class NullBus:
     def session_reset(self, error=None):
         pass
 
+    def level(self, rms, threshold):
+        pass
+
+    def set_microphone(self, name):
+        pass
+
 
 class EventBus(NullBus):
     def __init__(self, path=None, pause=None, forbidden=lambda: (), out=partial(print, flush=True)):
@@ -168,6 +174,7 @@ class EventBus(NullBus):
         self.reset_requested = threading.Event()
         self.last_error = None
         self.conversation = False
+        self.microphone = None             # micrófono real en uso, si se sabe
         self.server = None
         self.running = False
         self.thread = None
@@ -211,7 +218,7 @@ class EventBus(NullBus):
                 "heard": self.last_heard, "answer": " ".join(self.answer),
                 "approval": self.approval.public() if self.approval else None,
                 "error": self.last_error, "reset_pending": self.reset_pending(),
-                "conversation": self.conversation}
+                "conversation": self.conversation, "microphone": self.microphone}
 
     def publish(self, event):
         line = (json.dumps(event, ensure_ascii=False) + "\n").encode()
@@ -249,6 +256,18 @@ class EventBus(NullBus):
     def error(self, text):
         self.last_error = text
         self.publish({"event": "error", "text": text})
+
+    def level(self, rms, threshold):
+        """Nivel del micrófono para el medidor del panel. Llega unas cinco veces
+        por segundo: sin nadie suscrito no se envía nada."""
+        if not self.subscribers:
+            return
+        self.publish({"event": "level", "rms": round(float(rms), 5), "threshold": threshold})
+
+    def set_microphone(self, name):
+        if name != self.microphone:
+            self.microphone = name
+            self.publish({"event": "microphone", "name": name})
 
     def reset_pending(self):
         return self.reset_requested.is_set()

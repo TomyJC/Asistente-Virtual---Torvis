@@ -26,7 +26,7 @@ end
 table.clone = clone
 ui = {}
 widgetConfig, robotFiles = {}, false
-for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "image", "input", "select", "toggle", "scroll", "slider", "separator" }) do
+for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "image", "input", "select", "toggle", "scroll", "slider", "separator", "progress" }) do
   ui[kind] = function(props, children)
     if kind == "input" then
       -- Noctalia conserva el texto de un input mientras no cambie su key.
@@ -122,6 +122,20 @@ send({ connected = true, state = "speaking", conversation = true })
 assert(text("state.speaking"))
 send({ connected = true, state = "listening", conversation = true, paused = true })
 assert(text("state.paused") and not text("state.hearing"))
+
+-- Medidor del micrófono: nombre, nivel con la marca del umbral y aviso sin micrófono.
+local function meter() return find(function(n) return n.kind == "progress" end) end
+send({ connected = true, state = "listening", microphone = "Micrófono USB" })
+assert(text("Micrófono USB") and meter().props.progress == 0)
+watchers["torvis.level"]({ rms = 0.1, threshold = 0.005 })
+assert(meter().props.progress > meter().props.marker, "la voz supera el umbral")
+watchers["torvis.level"]({ rms = 0.001, threshold = 0.005 })
+assert(meter().props.progress < meter().props.marker, "el silencio queda por debajo")
+send({ connected = true, state = "listening", microphone = nil })
+assert(text("mic.none"))
+send({ connected = true, state = "listening", paused = true })
+assert(not meter(), "en pausa el micrófono está cerrado: sin medidor")
+watchers["torvis.level"](nil)
 
 -- Cada preferencia pública aparece en alguna categoría; ningún secreto.
 local inputs = {}

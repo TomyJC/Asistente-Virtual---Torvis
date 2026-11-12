@@ -56,6 +56,8 @@ class Assistant:
         if ears.is_voice:
             ears.on_processing = self.processing_voice
             ears.on_playback = self.playback_changed
+            if hasattr(ears, "on_level"):
+                ears.on_level = self.bus.level
         self.history = history
         # Modo conversación: segundos que sigue escuchando sin «Torvis» tras
         # cada respuesta. 0 lo desactiva. Solo tiene sentido con voz.
@@ -417,7 +419,22 @@ class Assistant:
         else:
             self.say("No pude terminar la tarea. Puede haber cambios ya realizados.")
 
+    MIC_CHECK_SECONDS = 15
+
+    def watch_microphone(self, stop):
+        """Publica qué micrófono se usa y lo vuelve a mirar cada poco: un
+        micrófono USB puede desconectarse y PipeWire pasar a otro sin avisar."""
+        while not stop.is_set():
+            try:
+                self.bus.set_microphone(self.ears.microphone())
+            except Exception:
+                pass
+            stop.wait(self.MIC_CHECK_SECONDS)
+
     def converse(self):
+        stop_watch = threading.Event()
+        if hasattr(self.ears, "microphone"):
+            threading.Thread(target=self.watch_microphone, args=(stop_watch,), daemon=True).start()
         self.say(f"Listo, {self.name}. Te escucho.")
         for notice in self.notices:
             self.say(notice)
@@ -487,3 +504,5 @@ class Assistant:
             self.set_state("stopped")
             self.ears.stop()
             self.out("\nTorvis detenido. Las acciones ya ejecutadas no se deshacen.")
+        finally:
+            stop_watch.set()

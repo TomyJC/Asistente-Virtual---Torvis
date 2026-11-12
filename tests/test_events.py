@@ -102,6 +102,28 @@ class BusTests(unittest.TestCase):
             conn.sendall(b"esto no es json\n")
         self.assertEqual(events.request({"cmd": "toggle_pause"}, self.path), {"ok": True})
 
+    def test_the_level_is_sent_only_to_subscribers(self):
+        published = []
+        self.bus.publish = published.append
+        self.bus.level(0.02, 0.005)
+        self.assertEqual(published, [])   # nadie mira: no se envía nada
+        del self.bus.publish
+        reader = self.subscriber()
+        self.bus.level(0.0234567, 0.005)
+        event = reader.wait_for(lambda e: e["event"] == "level")
+        self.assertEqual((event["rms"], event["threshold"]), (0.02346, 0.005))
+
+    def test_the_microphone_is_published_once_and_kept_in_the_snapshot(self):
+        reader = self.subscriber()
+        self.bus.set_microphone("Micrófono USB")
+        self.bus.set_microphone("Micrófono USB")
+        self.bus.set_microphone(None)   # se desconectó
+        reader.wait_for(lambda e: e["event"] == "microphone" and e["name"] is None)
+        names = [e["name"] for e in reader.events() if e["event"] == "microphone"]
+        self.assertEqual(names, ["Micrófono USB", None])
+        self.bus.set_microphone("Audio interno")
+        self.assertEqual(self.subscriber().events()[0]["microphone"], "Audio interno")
+
     def test_a_dead_subscriber_is_dropped(self):
         reader = self.subscriber()
         reader.close()
