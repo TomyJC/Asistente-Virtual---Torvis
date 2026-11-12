@@ -14,3 +14,12 @@ __pycache__/
 # Estado local y temporales
 *.tmp
 pending-*/
+
+# Instrucciones y herramientas locales de agentes
+AGENTS.md
+/.claude/
+
+# Documentos de planificación local; conservar los README
+/docs/**
+!/docs/**/
+!/docs/**/README.md
