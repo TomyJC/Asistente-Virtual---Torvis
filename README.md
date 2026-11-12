@@ -448,7 +448,8 @@ continúa donde se quedó.
 - Los nombres de cursos, secciones y archivos se limpian y la ruta final se
   comprueba: nada puede escribirse fuera de la carpeta de descargas.
 - La dirección y la carpeta las pone la configuración; el modelo no puede
-  cambiarlas. Solo se descargan tus cursos en curso, un archivo tras otro.
+  cambiarlas. Solo se descargan tus cursos en curso, con un máximo de cuatro
+  peticiones a la vez para no cargar el servidor.
 
 ## Uso
 

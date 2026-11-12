@@ -117,7 +117,7 @@ class MoodleTests(unittest.TestCase):
         self.temp.cleanup()
 
     def download(self, wanted=(5,), **kwargs):
-        return moodle.download(self.session, self.root, wanted, pause=0, **kwargs)
+        return moodle.download(self.session, self.root, wanted, **kwargs)
 
     def test_resources_keep_their_section_and_type(self):
         items = moodle.parse_resources(RESOURCES)
@@ -145,6 +145,35 @@ class MoodleTests(unittest.TestCase):
         self.assertIn("https://videos.example.com/watch?v=clase1", (course / moodle.LINKS_FILE).read_text())
         self.assertEqual(report["cursos"][0]["nuevos"], 4)
         self.assertFalse(report["pendiente"])
+
+    def test_files_come_several_at_a_time_but_never_more_than_four(self):
+        import threading
+        for n in range(12):
+            self.server.files[f"/pluginfile.php/10/mod_folder/content/3/extra{n}.pdf"] = b"x"
+        global FOLDER
+        original_folder, original_open = FOLDER, self.server.open
+        FOLDER = FOLDER + "".join(
+            f'<a href="{BASE}/pluginfile.php/10/mod_folder/content/3/extra{n}.pdf">e</a>' for n in range(12))
+        active, peak, lock = [0], [0], threading.Lock()
+
+        def slow(request, timeout=None):
+            if "pluginfile" not in request.full_url:
+                return original_open(request, timeout)
+            with lock:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            time.sleep(0.05)
+            with lock:
+                active[0] -= 1
+            return original_open(request, timeout)
+        self.server.open = slow
+        try:
+            report = self.download()
+        finally:
+            FOLDER = original_folder
+        self.assertEqual(report["cursos"][0]["nuevos"], 16)
+        self.assertGreater(peak[0], 1)
+        self.assertLessEqual(peak[0], moodle.WORKERS)
 
     def test_names_from_moodle_cannot_leave_the_folder(self):
         self.download()

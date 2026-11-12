@@ -16,7 +16,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   `torvis-moodle` con `listar_cursos` y `listar_material` (lecturas, sin preguntar)
   y `descargar_material`, que **siempre pide confirmación, también en modo auto**.
   Las cookies solo viajan a tu Moodle y ningún nombre puede salir de la carpeta de
-  descargas. Ajustes `moodle.url` y `moodle.folder`, también en el panel; extra
+  descargas. Baja hasta cuatro archivos a la vez. Ajustes `moodle.url` y `moodle.folder`, también en el panel; extra
   opcional `moodle`.
 
 ### Corregido

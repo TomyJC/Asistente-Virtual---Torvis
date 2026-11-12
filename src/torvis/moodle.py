@@ -18,6 +18,7 @@ Reglas que aplica el código, no el prompt:
   a mano y nunca hacia otro dominio, ni para descargar.
 - Se descarga sin pisar nada fuera de la carpeta del curso: los nombres que
   vienen de Moodle se limpian y la ruta final se comprueba.
+- Como mucho WORKERS peticiones a la vez, para ir rápido sin cargar el servidor.
 - Un manifiesto por curso recuerda qué se bajó. Moodle cambia la dirección de
   un archivo (el número de revisión) cuando el profesor lo actualiza, así que
   la dirección basta para saber si hay algo nuevo.
@@ -28,10 +29,12 @@ Playwright se importa dentro de login(): es un extra opcional (uv sync
 """
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -42,7 +45,7 @@ NAME_LIMIT = 120
 ITEMS_LIMIT = 300
 MAX_FILE = 1024 ** 3            # 1 GB: más que eso no es material de clase
 DOWNLOAD_BUDGET = 240           # segundos por llamada; el resto queda pendiente
-PAUSE = 0.2                     # entre peticiones, para no cargar el servidor
+WORKERS = 4                     # peticiones a la vez: más no gana mucho y carga el servidor
 TIMEOUT = 30
 LOGIN_WAIT = 600
 KINDS = {"resource": "archivo", "folder": "carpeta", "url": "enlace"}
@@ -339,12 +342,13 @@ def materials(session, course):
 class Download:
     """Descarga lo nuevo de varios cursos, con un límite de tiempo por llamada."""
 
-    def __init__(self, session, folder, budget=DOWNLOAD_BUDGET, clock=time.monotonic, pause=PAUSE):
+    def __init__(self, session, folder, budget=DOWNLOAD_BUDGET, clock=time.monotonic, workers=WORKERS):
         self.session = session
         self.folder = Path(folder).expanduser()
         self.deadline = clock() + budget
         self.clock = clock
-        self.pause = pause
+        self.workers = workers
+        self.lock = threading.Lock()
 
     def out_of_time(self):
         return self.clock() > self.deadline
@@ -375,6 +379,8 @@ class Download:
         return report
 
     def course(self, course, name):
+        """Dos pasos, cada uno con WORKERS peticiones a la vez: averiguar qué
+        archivos tiene cada recurso y carpeta, y bajar los que faltan."""
         root = inside(self.folder, name)
         root.mkdir(parents=True, exist_ok=True)
         manifest_path = root / MANIFEST
@@ -387,44 +393,74 @@ class Download:
         summary = {"curso": name, "nuevos": 0, "ya_estaban": 0, "enlaces": 0, "errores": []}
         try:
             items = parse_resources(self.session.page(f"/course/resources.php?id={course}"))
-            for item in items:
-                if self.out_of_time():
-                    summary["pendiente"] = True
-                    break
-                try:
-                    self.item(root, item, files, links, summary)
-                except LoginNeeded:
-                    raise
-                except MoodleError as exc:
-                    if len(summary["errores"]) < 5:
-                        summary["errores"].append(f"{item['nombre'][:60]}: {exc}")
+            jobs = self.plan(root, items, links, summary)
+            pending = []
+            for url, path in jobs:
+                if files.get(url) and path.exists():
+                    summary["ya_estaban"] += 1
+                else:
+                    pending.append((url, path))
+            self.parallel(lambda job: self.save(*job, files, summary), pending, summary)
         finally:
             manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
             self.write_links(root, links)
         summary["enlaces"] = len(links)
         return summary
 
-    def item(self, root, item, files, links, summary):
+    def parallel(self, work, jobs, summary):
+        """work(job) para cada trabajo, WORKERS a la vez. Sin tiempo, los que
+        no empezaron quedan pendientes. Una sesión caducada lo detiene todo."""
+        def guarded(job):
+            if self.out_of_time():
+                return "pendiente"
+            try:
+                return work(job)
+            except LoginNeeded:
+                raise
+            except MoodleError as exc:
+                return MoodleError(f"{job_name(job)[:60]}: {exc}")
+        with ThreadPoolExecutor(self.workers) as pool:
+            results = list(pool.map(guarded, jobs))
+        for result in results:
+            if result == "pendiente":
+                summary["pendiente"] = True
+            elif isinstance(result, MoodleError):
+                with self.lock:
+                    if len(summary["errores"]) < 5:
+                        summary["errores"].append(str(result))
+        return results
+
+    def plan(self, root, items, links, summary):
+        """[(dirección, ruta)] de todos los archivos del curso. Los enlaces se
+        anotan en links en el orden del curso, aunque se consulten a la vez."""
+        found = self.parallel(lambda item: self.item(root, item, links), items, summary)
+        jobs = []
+        for item, result in zip(items, found, strict=True):
+            if isinstance(result, dict):
+                links[str(item["id"])] = result
+            elif isinstance(result, list):
+                jobs.extend(result)
+        return jobs
+
+    def item(self, root, item, links):
+        """Los archivos de un recurso o carpeta, o el destino de un enlace."""
         section = item["seccion"] or "General"
         if item["modulo"] == "resource":
-            self.resource(root, section, item, files, summary)
-        elif item["modulo"] == "folder":
-            page = self.fetch_page(f"/mod/folder/view.php?id={item['id']}")
-            for url, parts in folder_files(page, self.session.base):
-                if self.out_of_time():
-                    summary["pendiente"] = True
-                    return
-                self.save(url, inside(root, section, item["nombre"], *parts), files, summary)
-        elif item["modulo"] == "url" and str(item["id"]) not in links:
+            return [self.resource(root, section, item)]
+        if item["modulo"] == "folder":
+            page = self.session.page(f"/mod/folder/view.php?id={item['id']}")
+            return [(url, inside(root, section, item["nombre"], *parts))
+                    for url, parts in folder_files(page, self.session.base)]
+        if item["modulo"] == "url" and str(item["id"]) not in links:
             target = self.session.open(f"/mod/url/view.php?id={item['id']}&redirect=1", follow=False)
             if not isinstance(target, str):
                 with target:
                     target = url_target(target.read().decode("utf-8", errors="replace"))
             if target and urllib.parse.urlsplit(target).scheme in ("http", "https"):
-                links[str(item["id"])] = {"seccion": section, "nombre": item["nombre"], "url": target}
-            time.sleep(self.pause)
+                return {"seccion": section, "nombre": item["nombre"], "url": target}
+        return None
 
-    def resource(self, root, section, item, files, summary):
+    def resource(self, root, section, item):
         # Sin seguir la redirección: basta saber adónde lleva, y si el archivo
         # ya está no hace falta empezar a bajarlo.
         final = self.session.open(f"/mod/resource/view.php?id={item['id']}&redirect=1", follow=False)
@@ -436,17 +472,9 @@ class Download:
         if not self.session.same_host(final):
             raise MoodleError("el archivo está fuera de Moodle")
         name = urllib.parse.unquote(urllib.parse.urlsplit(final).path.rsplit("/", 1)[-1])
-        self.save(final.split("?")[0], inside(root, section, name), files, summary)
-
-    def fetch_page(self, path):
-        page = self.session.page(path)
-        time.sleep(self.pause)
-        return page
+        return final.split("?")[0], inside(root, section, name)
 
     def save(self, url, path, files, summary):
-        if files.get(url) and path.exists():
-            summary["ya_estaban"] += 1
-            return
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_name(path.name + ".part")
         with self.session.open(url + "?forcedownload=1") as response:
@@ -463,9 +491,9 @@ class Download:
                         raise MoodleError("pasa de 1 GB y no se descargó")
                     out.write(chunk)
         partial.replace(path)
-        files[url] = str(path.relative_to(self.folder.resolve()))
-        summary["nuevos"] += 1
-        time.sleep(self.pause)
+        with self.lock:
+            files[url] = str(path.relative_to(self.folder.resolve()))
+            summary["nuevos"] += 1
 
     @staticmethod
     def write_links(root, links):
@@ -480,6 +508,13 @@ class Download:
             name = link["nombre"].replace("[", "(").replace("]", ")")
             lines.append(f"- [{name}]({link['url']})")
         (root / LINKS_FILE).write_text("\n".join(lines).strip() + "\n")
+
+
+def job_name(job):
+    """Un nombre legible para un error: el del módulo o el del archivo."""
+    if isinstance(job, dict):
+        return job.get("nombre", "")
+    return Path(job[1]).name if isinstance(job, tuple) else str(job)
 
 
 def download(session, folder, wanted=(), **kwargs):
