@@ -6,6 +6,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Colores del panel**: botones, campos de texto, burbujas y tarjetas usan el
+  turquesa y las superficies de Torvis, no el color del tema del sistema (que
+  podía ser morado). Los desplegables siguen el tema: Noctalia no permite
+  colorearlos.
+
 - **Detalles del panel (Inicio)**: «Privacidad» ya no se corta; el botón de pausa
   usa el turquesa de Torvis en vez del color del tema; el pie no repite el estado
   que ya se ve bajo el robot; el contenido se centra en vertical y la última

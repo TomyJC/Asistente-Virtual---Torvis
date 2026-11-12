@@ -101,12 +101,38 @@ local function indexOf(list, item)
   return 0
 end
 
+-- Superficies propias: los roles del tema (surface_container…) siguen el color
+-- del sistema, que puede ser morado y no casar con el turquesa de Torvis.
+local function surface() return noctalia.isDarkMode() and "#172636" or "#ffffff" end
+local function surfaceAccent() return noctalia.isDarkMode() and "#152a33" or "#e0f2ef" end
+
 local function card(props, children)
   props.gap = props.gap or 8
   props.padding = props.padding or 12
   props.radius = props.radius or 12
-  props.fill = props.fill or "surface_container"
+  props.fill = props.fill or surface()
   return ui.column(props, children)
+end
+
+-- ui.button y ui.input toman el color del tema del sistema y no admiten otro.
+-- Los botones con relleno o borde se dibujan como «ghost» dentro de un
+-- contenedor con los colores de Torvis; los campos, sin su marco y dentro
+-- del nuestro. Los desplegables (ui.select) no se pueden colorear.
+local function button(props)
+  local variant = props.variant
+  if variant ~= "primary" and variant ~= "outline" then return ui.button(props) end
+  local grow = props.flexGrow
+  props.variant = "ghost"
+  props.flexGrow = nil
+  return ui.column({ radius = 10, border = accent(), borderWidth = 1, flexGrow = grow, align = "stretch",
+    fill = variant == "primary" and (noctalia.isDarkMode() and "#1d4f4c" or "#b5e3dc") or nil,
+    opacity = props.enabled == false and 0.45 or 1 }, { ui.button(props) })
+end
+
+local function textInput(props)
+  props.frameVisible = false
+  return ui.column({ radius = 10, border = "outline_variant", borderWidth = 1, paddingH = 4, align = "stretch",
+    fill = surface() }, { ui.input(props) })
 end
 
 local function note(text)
@@ -161,15 +187,11 @@ local function serviceAction(verb)
 end
 
 local function pauseButton(small)
-  -- ui.button no admite color: el variant «outline» tomaría el del tema del
-  -- sistema. El borde lo pone un contenedor con el acento de Torvis.
-  return ui.column({ radius = 10, border = accent(), borderWidth = 1 }, {
-    ui.button({ text = not small and tr(snap.paused and "action.resume" or "action.pause") or nil,
-      glyph = snap.paused and "player-play" or "player-pause", variant = "ghost",
-      enabled = snap.connected and not serviceBusy,
-      tooltip = tr(snap.paused and "action.resume" or "action.pause"),
-      onClick = function() request({ action = "pause" }) end }),
-  })
+  return button({ text = not small and tr(snap.paused and "action.resume" or "action.pause") or nil,
+    glyph = snap.paused and "player-play" or "player-pause", variant = "outline",
+    enabled = snap.connected and not serviceBusy,
+    tooltip = tr(snap.paused and "action.resume" or "action.pause"),
+    onClick = function() request({ action = "pause" }) end })
 end
 
 local function header()
@@ -230,9 +252,9 @@ local function approvalCard()
     note(tr("approval.tool", { tool = approval.tool or tr("app.name") })),
     ui.label({ text = approval.summary or "", maxWidth = TEXT_WIDTH, maxLines = 3 }),
     ui.row({ gap = 8 }, {
-      ui.button({ text = tr("approval.no"), variant = "outline", flexGrow = 1,
+      button({ text = tr("approval.no"), variant = "outline", flexGrow = 1,
         enabled = not answered, onClick = function() answer(false) end }),
-      ui.button({ text = tr("approval.yes"), variant = "primary", flexGrow = 1,
+      button({ text = tr("approval.yes"), variant = "primary", flexGrow = 1,
         enabled = not answered, onClick = function() answer(true) end }),
       ui.button({ glyph = "message-circle", variant = "ghost", tooltip = tr("approval.details"),
         onClick = function() tab = "chat"; render() end }),
@@ -267,7 +289,7 @@ local function homeTab()
     }))
   end
   table.insert(intro, card({ border = accent(), borderWidth = 1, padding = 14, gap = 6,
-    fill = noctalia.isDarkMode() and "#152a33" or "#e0f2ef" }, {
+    fill = surfaceAccent() }, {
     ui.label({ text = tr("home.last_answer"), fontSize = 11, color = accent() }),
     ui.label({ text = last or tr("home.no_answer"), maxWidth = TEXT_WIDTH - 28, maxLines = 5 }),
     ui.row({ justify = "end" }, {
@@ -280,7 +302,7 @@ local function homeTab()
         avatar(look, 168, true),
         ui.label({ text = tr(look.text), fontSize = 18, fontWeight = "bold", color = look.color }),
         ui.label({ text = tr(look == LOOKS.hearing and snap.conversation and "home.hint.conversation" or hints[look.anim]), fontSize = 12, maxWidth = 184, textAlign = "center", color = "on_surface_variant" }),
-        not snap.connected and ui.button({ text = tr("action.start"), glyph = "player-play", variant = "primary",
+        not snap.connected and button({ text = tr("action.start"), glyph = "player-play", variant = "primary",
           enabled = not serviceBusy, onClick = function() serviceAction("start") end }) or pauseButton(false),
         ui.button({ text = tr("home.privacy"), variant = "ghost", controlSize = "sm",
           onClick = function() openSettings("privacy") end }),
@@ -296,7 +318,7 @@ local function homeTab()
 end
 
 local function message(who, text, own, failed)
-  return card({ fill = own and "surface_container_high" or "surface",
+  return card({ fill = own and surface() or surfaceAccent(),
     border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, {
     ui.label({ text = who, fontSize = 11, fontWeight = "bold",
       color = own and "on_surface_variant" or accent() }),
@@ -353,7 +375,7 @@ local function chatTab()
   return ui.column({ gap = 8, flexGrow = 1 }, {
     ui.row({ gap = 8, align = "center" }, {
       ui.label({ text = tr("tab.chat"), fontSize = 18, fontWeight = "bold", flexGrow = 1 }),
-      ui.button({ text = tr(snap.reset_pending and "chat.reset_pending" or "chat.new"), glyph = "plus", variant = "outline",
+      button({ text = tr(snap.reset_pending and "chat.reset_pending" or "chat.new"), glyph = "plus", variant = "outline",
         enabled = snap.connected and snap.state == "listening" and not snap.paused and not snap.approval and not snap.reset_pending,
         tooltip = tr("chat.new_hint"), onClick = function()
           sessionNotice = nil
@@ -362,10 +384,10 @@ local function chatTab()
     }),
     note(tr("chat.new_hint")),
     sessionNotice and note(sessionNotice) or ui.separator({ color = "outline_variant" }),
-    ui.input({ key = "history-search", value = search, placeholder = tr("history.search"),
+    textInput({ key = "history-search", value = search, placeholder = tr("history.search"),
       onChange = function(text) search = text; render() end }),
     ui.scroll({ flexGrow = 1, gap = 8 }, rows),
-    ui.input({ key = "future-chat", placeholder = tr("chat.future"), enabled = false }),
+    textInput({ key = "future-chat", placeholder = tr("chat.future"), enabled = false }),
   })
 end
 
@@ -378,7 +400,7 @@ local function field(key, label, control)
 end
 
 local function input(key, label, placeholder)
-  return field(key, label, ui.input({ key = "in-" .. key .. "-" .. inputRevision, value = textValue(value(key)),
+  return field(key, label, textInput({ key = "in-" .. key .. "-" .. inputRevision, value = textValue(value(key)),
     placeholder = placeholder or "", onChange = function(text) change(key, text) end }))
 end
 
@@ -463,11 +485,11 @@ local function mailCard()
   if mail.error then table.insert(children, ui.label({ text = type(mail.error) == "string" and mail.error or tr("notify.failed"), color = "error", maxWidth = TEXT_WIDTH })) end
   local buttons = {}
   if mail.state ~= "connected" then
-    table.insert(buttons, ui.button({ text = tr(mail.state == "expired" and "mail.reconnect" or "mail.connect"),
+    table.insert(buttons, button({ text = tr(mail.state == "expired" and "mail.reconnect" or "mail.connect"),
       glyph = "login", variant = "primary", flexGrow = 1, enabled = mail.login ~= "en curso",
       onClick = function() request({ action = "mail_login" }) end }))
   else
-    table.insert(buttons, ui.button({ text = tr("mail.disconnect"), glyph = "logout", variant = "outline", flexGrow = 1,
+    table.insert(buttons, button({ text = tr("mail.disconnect"), glyph = "logout", variant = "outline", flexGrow = 1,
       onClick = function() request({ action = "mail_logout" }) end }))
   end
   table.insert(buttons, ui.button({ glyph = "refresh", variant = "ghost", tooltip = tr("mail.refresh"),
@@ -486,7 +508,7 @@ local function voiceprintCard()
     return card({}, children)
   end
   table.insert(children, note(tr(status.configured and "settings.voiceprint_ready" or "settings.voiceprint_none")))
-  table.insert(children, ui.button({
+  table.insert(children, button({
     text = tr(status.configured and "action.voiceprint_redo" or "action.voiceprint_setup"),
     glyph = "fingerprint", variant = "outline", enabled = snap.connected and snap.state == "listening" and not snap.paused and not snap.approval,
     onClick = function() request({ action = "enroll" }) end }))
@@ -556,7 +578,7 @@ local function settingsFields()
       table.insert(rows, percentSlider("azure.pitch", "settings.pitch_label"))
       table.insert(rows, note(tr(cfg.azure_key_set and "settings.key_set" or "settings.key_missing")))
     end
-    table.insert(rows, ui.button({ text = tr(previewing and "voice.testing" or "voice.test"),
+    table.insert(rows, button({ text = tr(previewing and "voice.testing" or "voice.test"),
       glyph = "volume", variant = "outline", enabled = not previewing and not snap.approval
         and snap.state ~= "thinking" and snap.state ~= "speaking",
       onClick = function()
@@ -672,7 +694,7 @@ local function settingsTab()
   end
   if needsRestart then
     table.insert(footer, note(tr("settings.restart_hint")))
-    table.insert(footer, ui.button({ text = tr("action.restart"), variant = "outline", enabled = not saving,
+    table.insert(footer, button({ text = tr("action.restart"), variant = "outline", enabled = not saving,
       onClick = function() request({ action = "systemd", verb = "restart" }) end }))
   end
   local count = 0
@@ -685,7 +707,7 @@ local function settingsTab()
         inputRevision = inputRevision + 1
         render()
       end }),
-    ui.button({ text = saving and tr("settings.saving") or tr("action.save"), glyph = "device-floppy",
+    button({ text = saving and tr("settings.saving") or tr("action.save"), glyph = "device-floppy",
       variant = "primary", flexGrow = 1, enabled = not saving and count > 0,
       onClick = function()
         -- Los límites de arranque también se explican antes de guardar.
