@@ -310,7 +310,7 @@ class Voice:
         segments, _ = self.whisper.transcribe(
             audio, language="es", beam_size=1, vad_filter=True,
             condition_on_previous_text=False,
-            initial_prompt="Torvis es mi asistente. Confirmo. Cancelar.")
+            initial_prompt="Torvis. Confirmo. Cancelar.")
         return " ".join(s.text.strip() for s in segments).strip()
 
     def hear(self, timeout=None, max_seconds=20, stop=None):

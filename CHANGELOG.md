@@ -6,6 +6,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Nombre mal transcrito**: «Torris» y «Tolvis» también activan a Torvis, y el texto
+  inicial de Whisper ya no es una frase completa («Torvis es mi asistente»), que se
+  colaba en lo que decías. Antes la frase se descartaba sin aviso.
+
 - **Clave de Azure en el llavero de Linux**: `--set azure.key -` usa Secret Service
   y verifica la lectura antes de guardar la referencia en `config.toml`.
   `--migrate-azure-key` traslada la clave antigua y elimina el texto plano del
