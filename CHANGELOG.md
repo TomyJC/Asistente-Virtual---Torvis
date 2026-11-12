@@ -6,6 +6,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Agenda**: con `agenda.folder` apuntando a los `.ics` de tu horario (campus
+  virtual, Google Calendar u Outlook), Torvis sabe tus clases, laboratorios y
+  exámenes con su aula. Lo de esta semana va siempre en su contexto (hoy y mañana
+  completos; del resto, solo laboratorios, exámenes y entregas) y para otras
+  fechas usa la nueva herramienta de solo lectura `ver_agenda`. Con Moodle
+  conectado suma sus entregas, desde una caché que se refresca en segundo plano.
+
 - **Entregas de Moodle**: «Torvis, ¿qué tengo esta semana?» lee el calendario de
   Moodle (tareas y cuestionarios con fecha y día de la semana) y, con el correo
   conectado, lo cruza con los correos de esos días. Avisa de las tareas vencidas

@@ -706,6 +706,8 @@ local function settingsFields()
       }),
       note(tr("settings.moodle_auto_hint")),
       note(tr("settings.moodle_login_hint")),
+      input("agenda.folder", "settings.agenda_folder"),
+      note(tr("settings.agenda_hint")),
     }
   end
   return {

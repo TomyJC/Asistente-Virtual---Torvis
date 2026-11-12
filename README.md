@@ -512,6 +512,35 @@ nada.
   cambiarlas. Solo se descargan tus cursos en curso, con un máximo de cuatro
   peticiones a la vez para no cargar el servidor.
 
+## Agenda (opcional)
+
+Torvis puede saber tu horario: clases, laboratorios y exámenes, con su aula.
+Exporta tu agenda en `.ics` (desde el campus virtual de tu universidad, Google
+Calendar u Outlook), déjala en una carpeta e indícala:
+
+```sh
+.venv/bin/torvis --set agenda.folder ~/Documentos/Universidad/Calendario
+```
+
+```
+«Torvis, ¿qué tengo mañana?»
+«Torvis, ¿cuándo es mi examen de Sistemas Operativos y en qué aula?»
+«Torvis, ¿qué exámenes se vienen?»
+```
+
+- **Esta semana va siempre en su contexto**: hoy y mañana completos y, del resto
+  de la semana, solo laboratorios, exámenes y entregas (las clases normales se
+  repiten y no hacen falta). Son unas diez líneas, así que responde «¿qué tengo
+  mañana?» sin consultar nada y puede recordarte un examen cercano si viene al
+  caso.
+- **Para otras fechas** usa la herramienta `ver_agenda` (conector `torvis-agenda`,
+  solo lectura, sin preguntar), con filtro por exámenes, laboratorios, clases o
+  entregas.
+- **Con Moodle conectado** suma sus entregas. Se guardan en una caché que se
+  refresca cada media hora en segundo plano: una orden nunca espera a Moodle.
+- Varias exportaciones que se solapan no duplican nada. Un aula `0000` se dice
+  «sin aula asignada».
+
 ## Uso
 
 ```sh
@@ -737,6 +766,8 @@ claro y oscuro.
 | `correo.py` | Correo independiente del proveedor: petición, filtro de dominios, formato y el origen Gmail. |
 | `correo_mcp.py` | Conector de correo: servidor MCP con `leer_correos` y `leer_correo`, que lanza el motor. |
 | `moodle.py` | Moodle con la sesión del usuario: inicio de sesión, cursos, material y descargas incrementales. |
+| `agenda.py` | Agenda: lectura de `.ics`, el bloque de la semana para el prompt y la caché de entregas de Moodle. |
+| `agenda_mcp.py` | Conector de agenda: servidor MCP con `ver_agenda`. |
 | `git_moodle.py` | `git moodle pull/log/status`: el pull de Moodle desde la terminal, por curso o completo. |
 | `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |

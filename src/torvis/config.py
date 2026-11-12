@@ -108,6 +108,7 @@ SETTINGS = [
             example="https://moodle.universidad.edu"),
     Setting("moodle_folder", "moodle.folder", str, "~/Documentos/Universidad"),
     Setting("moodle_auto", "moodle.auto", bool, False),
+    Setting("agenda_folder", "agenda.folder", str, None),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 
@@ -291,6 +292,13 @@ system = {system}
 # Descargar sin pedir confirmación cada vez. Solo crea archivos dentro de
 # folder y no envía nada; aun así, viene apagado.
 # auto = false
+
+[agenda]
+# Carpeta con los .ics de tu horario (el que exporta el campus virtual, Google
+# Calendar u Outlook): clases, laboratorios y exámenes. Torvis tiene siempre a
+# mano lo de esta semana y responde «¿qué tengo mañana?» o «¿cuándo es mi
+# examen?». Con Moodle conectado, suma sus entregas.
+# folder = "~/Documentos/Universidad/Calendario"
 
 [quick]
 # Órdenes rápidas sin consultar a Claude: «pausa», «siguiente», «sube el

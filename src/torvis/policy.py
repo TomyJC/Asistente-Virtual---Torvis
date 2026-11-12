@@ -13,7 +13,7 @@ TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch
 CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer_correo",
                    "mcp__torvis-multimedia__que_suena",
                    "mcp__torvis-moodle__listar_cursos", "mcp__torvis-moodle__listar_material",
-                   "mcp__torvis-moodle__proximas_entregas"}
+                   "mcp__torvis-moodle__proximas_entregas", "mcp__torvis-agenda__ver_agenda"}
 # Acciones de conectores de bajo riesgo, que se deshacen solas: pausar o poner
 # una canción. También se aprueban sin preguntar.
 CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-multimedia__poner_musica"}
@@ -170,6 +170,9 @@ def describe(tool, data):
         return "Ver tus cursos de Moodle", "Incluye los terminados" if data.get("pasados") else "Cursos en curso"
     if tool == "mcp__torvis-moodle__listar_material":
         return "Ver el material de un curso", f"Curso {data.get('curso', '')}"
+    if tool == "mcp__torvis-agenda__ver_agenda":
+        detail = f"{data.get('dias', 7)} días desde {data.get('desde') or 'hoy'}"
+        return "Ver tu agenda", detail + (f", solo {data['solo']}" if data.get("solo") else "")
     if tool == "mcp__torvis-moodle__proximas_entregas":
         return "Ver tus entregas de Moodle", f"Próximos {data.get('dias', 7)} días"
     if tool == "mcp__torvis-moodle__descargar_material":

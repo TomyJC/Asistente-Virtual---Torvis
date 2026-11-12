@@ -14,8 +14,8 @@ import time
 import uuid
 from pathlib import Path
 
+from . import agenda, learned, memory
 from . import apps as installed_apps
-from . import learned, memory
 from .policy import CONNECTOR_CONFIRM, DEFAULT_APPS, TOOLS, describe
 from .storage import atomic_json
 
@@ -144,6 +144,14 @@ cuántos archivos nuevos o actualizados hay; nombra solo los más importantes.
 """
 
 
+AGENDA = """Para clases, laboratorios, exámenes y entregas en otras fechas usa ver_agenda
+(desde, dias, solo). El bloque AGENDA de abajo ya trae esta semana: úsalo sin
+llamar a nada para «qué tengo hoy o mañana». Di las horas como se dicen («a las
+cuatro de la tarde») con el día de la semana, y el aula si la hay. Si viene al caso
+y falta poco para un examen, un laboratorio o una entrega, menciónalo en una frase.
+"""
+
+
 def moodle_available():
     return importlib.util.find_spec("mcp") is not None
 
@@ -239,7 +247,8 @@ def check_version(cli):
 class Agent:
     def __init__(self, cli, workdir, state_dir, model=None, timeout=600, manual=False, verbose=False,
                  name="usuario", system="Linux", browser=None, apps=None, mail_domains=None,
-                 media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False):
+                 media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False,
+                 agenda_folder=None):
         self.cli = str(cli)
         self.workdir = Path(workdir).expanduser().resolve()
         if not self.workdir.is_dir():
@@ -267,6 +276,7 @@ class Agent:
         self.moodle_url = moodle_url if moodle_url and moodle_available() else None
         self.moodle_folder = str(Path(moodle_folder or "~/Documentos/Universidad").expanduser())
         self.moodle_auto = bool(self.moodle_url and moodle_auto)
+        self.agenda_folder = str(Path(agenda_folder).expanduser()) if agenda_folder and moodle_available() else None
         self.env = os.environ.copy()
         for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
             self.env.pop(key, None)
@@ -286,6 +296,8 @@ class Agent:
             prompt += MAIL.format(domains=", ".join(self.mail_domains))
         if self.media:
             prompt += MEDIA
+        if self.agenda_folder:
+            prompt += AGENDA
         if self.moodle_url:
             prompt += MOODLE.format(mail=(", y revisa también con leer_correos los correos de esos días: "
                                           "avisos, cambios de fecha o tareas que no estén en Moodle")
@@ -314,6 +326,11 @@ class Agent:
             if self.media_player:
                 args += ["--preferido", self.media_player]
             servers["torvis-multimedia"] = {"command": sys.executable, "args": args}
+        if self.agenda_folder:
+            args = ["-m", "torvis.agenda_mcp", "--carpeta", self.agenda_folder, "--estado", str(self.state_dir)]
+            if self.moodle_url:
+                args += ["--moodle", self.moodle_url]
+            servers["torvis-agenda"] = {"command": sys.executable, "args": args}
         if self.moodle_url:
             servers["torvis-moodle"] = {
                 "command": sys.executable,
@@ -334,6 +351,22 @@ class Agent:
         if allowed is True and request["tool"] in CONNECTOR_CONFIRM:
             granted.add(key)
         return allowed
+
+    def agenda_section(self):
+        """Esta semana, para el prompt de cada orden. Las entregas de Moodle
+        salen de una caché que se refresca en segundo plano. Nunca impide
+        trabajar."""
+        if not self.agenda_folder:
+            return ""
+        refresh = None
+        if self.moodle_url:
+            def refresh():
+                from . import moodle
+                return moodle.deadlines(moodle.stored_session(self.moodle_url), 14)
+        try:
+            return agenda.section(self.agenda_folder, agenda.cached_deadlines(self.state_dir, refresh))
+        except Exception:
+            return ""
 
     def reset(self):
         self.session_file.unlink(missing_ok=True)
@@ -385,7 +418,7 @@ class Agent:
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config", self.mcp_config(),
                    "--append-system-prompt", self.system_prompt() + memory.section(self.memory_file)
-                   + learned.section(self.skills_file, self.installed_summary()),
+                   + learned.section(self.skills_file, self.installed_summary()) + self.agenda_section(),
                    "--system-prompt-snapshot", "off",
                    "--max-turns", "30"]
             if previous:
