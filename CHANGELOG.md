@@ -6,6 +6,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Excel de notas**: con un `Sistema de evaluación.toml` en la carpeta del ciclo
+  (la fórmula de cada curso, del sílabo), cada actualización de Moodle rehace
+  `Notas <ciclo>.xlsx`: una hoja por curso con las calificaciones de Moodle, una
+  columna «Tu simulación» que nunca se pisa, la fórmula como fórmula de Excel, la
+  nota mínima y máxima posibles y el promedio que necesitas en lo que falta para
+  aprobar, más un resumen. `torvis md notas` lo rehace a mano. No toca el Excel si
+  está abierto. Nueva dependencia del extra `moodle`: `openpyxl`.
+
 - **Agenda**: con `agenda.folder` apuntando a los `.ics` de tu horario (campus
   virtual, Google Calendar u Outlook), Torvis sabe tus clases, laboratorios y
   exámenes con su aula. Lo de esta semana va siempre en su contexto (hoy y mañana

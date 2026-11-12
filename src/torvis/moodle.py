@@ -480,6 +480,11 @@ class Pull:
                 break
         for cycle, summaries in news.items():
             write_news(cycle, summaries, self.now())
+        if not report["pendiente"]:
+            for cycle in news:
+                status = refresh_notes(self.session, cycle, listed)
+                if status:
+                    report["notas"] = status
         if report["pendiente"]:
             report["continuar"] = ("Se acabó el tiempo de esta llamada. Vuelve a llamar con los mismos "
                                    "cursos: lo ya descargado no se repite.")
@@ -909,6 +914,32 @@ def download(session, folder, wanted=(), **kwargs):
     return Pull(session, folder, **kwargs).run(wanted)
 
 
+def codes_by_cycle(courses, cycle_name):
+    """{código: [ids de Moodle]} de los cursos de un ciclo (teoría y horario juntos)."""
+    found = {}
+    for course in courses:
+        ident = identity(course)
+        if ident["ciclo"] == cycle_name and ident["codigo"]:
+            found.setdefault(ident["codigo"], []).append(course["id"])
+    return found
+
+
+def refresh_notes(session, cycle, courses=None):
+    """Rehace el Excel de notas del ciclo si tiene su sistema de evaluación.
+    Devuelve un texto para el usuario, o None si el ciclo no tiene Excel."""
+    from . import notas
+    cycle = Path(cycle)
+    if not (cycle / notas.CONFIG).exists():
+        return None
+    courses = enrolled(session) if courses is None else courses
+    try:
+        path = notas.update(session, cycle, codes_by_cycle(courses, cycle.name),
+                            time.strftime("Actualizado el %d/%m a las %H:%M."))
+    except notas.NotesError as exc:
+        return str(exc)
+    return f"Notas actualizadas en «{path.name}»."
+
+
 def pull_all(session, folder, wanted=(), out=print, **kwargs):
     """El pull completo para la terminal: tandas hasta terminar y un resumen
     por curso. Devuelve los totales."""
@@ -922,6 +953,8 @@ def pull_all(session, folder, wanted=(), out=print, **kwargs):
                 seen[key] += course[key]
             seen["errores"] += course["errores"]
         if not report["pendiente"]:
+            if report.get("notas"):
+                out(report["notas"])
             break
         out("Sigo con la siguiente tanda…")
     for name, seen in totals.items():

@@ -6,6 +6,7 @@
     torvis md login      # iniciar sesión en una ventana
     torvis md log        # las últimas novedades del ciclo
     torvis md tareas     # entregas de los próximos 7 días (-d 14 para dos semanas)
+    torvis md notas      # rehace el Excel de notas del ciclo con lo último de Moodle
 
 Lo mismo funciona como «git moodle …»: git ejecuta cualquier programa
 «git-<nombre>» del PATH como «git <nombre>». No usa git: la carpeta de la
@@ -74,6 +75,7 @@ def main(argv=None, here=None, prog="git moodle"):
     commands.add_parser("logout", help="Borrar la sesión de Moodle")
     tasks = commands.add_parser("tareas", help="Entregas pendientes con su fecha")
     tasks.add_argument("-d", "--dias", type=int, default=7, help="Cuántos días hacia adelante (1 a 60)")
+    commands.add_parser("notas", help="Actualizar el Excel de notas del ciclo")
     log = commands.add_parser("log", help="Últimas novedades del ciclo")
     log.add_argument("-n", type=int, default=3, help="Cuántas actualizaciones mostrar")
     args = parser.parse_args(argv)
@@ -93,6 +95,14 @@ def main(argv=None, here=None, prog="git moodle"):
         elif args.command == "login":
             say("Se abre una ventana: inicia sesión en tu Moodle como siempre. Se cierra sola al terminar.")
             say(f"Moodle conectado: {moodle.login(url)}.")
+        elif args.command == "notas":
+            session = moodle.stored_session(url)
+            courses = moodle.enrolled(session)
+            cycles = {moodle.identity(c)["ciclo"] for c in courses}
+            done = [moodle.refresh_notes(session, Path(folder).expanduser() / c, courses) for c in sorted(cycles)]
+            done = [d for d in done if d]
+            say("\n".join(done) if done else
+                "Ningún ciclo tiene «Sistema de evaluación.toml»: pídele a Torvis que lo arme con tus sílabos.")
         elif args.command == "tareas":
             show_deadlines(moodle.deadlines(moodle.stored_session(url), args.dias))
         elif args.command == "logout":

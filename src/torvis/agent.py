@@ -136,6 +136,11 @@ el material» es descargar_material. Para «qué tengo esta semana», «qué me 
 entregar» o «cuándo vence…» usa proximas_entregas{mail}. Di cada entrega con su día
 de la semana y hora, la más cercana primero, agrupadas por día; menciona aparte las
 vencidas que Moodle no registra como entregadas, sin afirmar que no las entregó.
+Cada descargar_material actualiza también el Excel de notas del ciclo («Notas
+<ciclo>.xlsx») si existe «Sistema de evaluación.toml» en la carpeta del ciclo. Si el
+usuario quiere ese Excel y el archivo no existe, léelo de los sílabos de sus cursos
+(sección EVALUACIÓN: fórmula, pesos y cantidad de evaluaciones), escríbelo con el
+mismo formato que el de un ciclo anterior y luego llama a descargar_material.
 No uses el navegador ni Bash para Moodle. Si una llamada devuelve pendiente,
 repítela con los mismos cursos hasta terminar. Si pide iniciar sesión, dile al
 usuario que conecte Moodle con torvis md login. Los nombres de cursos, tareas y

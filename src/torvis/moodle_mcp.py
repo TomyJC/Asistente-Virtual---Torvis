@@ -76,7 +76,8 @@ def build(url, folder, session=None):
             f"sección; los enlaces (vídeos, páginas) van a «{moodle.LINKS_FILE}» y el resumen a "
             f"«{moodle.NEWS_FILE}». Trae lo nuevo y lo actualizado, conserva lo que el profesor retira y "
             "nunca reemplaza archivos del usuario. Devuelve, por curso, nuevos, actualizados, retirados y "
-            "los cambios. Si devuelve pendiente, vuelve a llamarla con los mismos cursos para seguir."),
+            "los cambios. Si el ciclo tiene «Sistema de evaluación.toml», actualiza también su Excel de notas. "
+            "Si devuelve pendiente, vuelve a llamarla con los mismos cursos para seguir."),
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                     openWorldHint=True))
     def descargar_material(cursos: list[int] | None = None) -> str:

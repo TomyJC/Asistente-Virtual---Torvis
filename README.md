@@ -512,6 +512,46 @@ nada.
   cambiarlas. Solo se descargan tus cursos en curso, con un máximo de cuatro
   peticiones a la vez para no cargar el servidor.
 
+### Excel de notas
+
+Si la carpeta del ciclo tiene un `Sistema de evaluación.toml` (la fórmula de cada
+curso, sacada del sílabo), cada actualización rehace `Notas <ciclo>.xlsx`:
+
+- una hoja por curso con cada calificación de Moodle, la columna amarilla
+  **«Tu simulación»** para poner lo que esperas sacar (nunca se pisa al
+  actualizar) y la fórmula del sílabo como fórmula de Excel de verdad;
+- la **nota mínima** (lo que falta cuenta como 0), la **máxima** (lo que falta
+  cuenta como 20), **el promedio que necesitas en lo que falta** para aprobar y
+  si ya apruebas;
+- una hoja «Resumen» con todos los cursos.
+
+```sh
+torvis md notas          # solo el Excel, con las notas de ahora
+```
+
+Torvis puede escribir el `Sistema de evaluación.toml` leyendo tus sílabos
+(«Torvis, ármame el Excel de notas del ciclo»). Cada curso indica su fórmula y,
+para cada parte (`Pb`, `Ex1`…), qué calificaciones de Moodle le corresponden:
+
+```toml
+aprobatoria = 10.5
+
+[[curso]]
+codigo = "1INF32"
+nombre = "Algoritmos Avanzados"
+formula = "(3*Pb + 3*Ex1 + 4*Ex2) / 10"
+
+  [[curso.parte]]
+  clave = "Pb"
+  nombre = "Laboratorios"
+  calculo = "promedio"        # promedio, suma (con tope) o unica
+  cantidad = 5                # filas aunque aún no haya nota
+  items = ['^Laboratorio \d+']   # nombres de las calificaciones en Moodle
+```
+
+Si tienes el Excel abierto mientras se actualiza, no se toca: ciérralo y vuelve a
+actualizar.
+
 ## Agenda (opcional)
 
 Torvis puede saber tu horario: clases, laboratorios y exámenes, con su aula.
@@ -768,6 +808,7 @@ claro y oscuro.
 | `moodle.py` | Moodle con la sesión del usuario: inicio de sesión, cursos, material y descargas incrementales. |
 | `agenda.py` | Agenda: lectura de `.ics`, el bloque de la semana para el prompt y la caché de entregas de Moodle. |
 | `agenda_mcp.py` | Conector de agenda: servidor MCP con `ver_agenda`. |
+| `notas.py` | Excel de notas: calificaciones de Moodle, sistema de evaluación, simulación y nota necesaria. |
 | `git_moodle.py` | `git moodle pull/log/status`: el pull de Moodle desde la terminal, por curso o completo. |
 | `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |

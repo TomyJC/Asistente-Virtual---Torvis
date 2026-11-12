@@ -44,10 +44,12 @@ huella = [
 ]
 # Conector de Moodle (servidor MCP torvis.moodle_mcp). Playwright solo abre
 # una ventana para iniciar sesión; el resto son peticiones HTTP de la
-# biblioteca estándar. El navegador se instala aparte:
+# biblioteca estándar; openpyxl escribe el Excel de notas. El navegador se
+# instala aparte:
 # .venv/bin/playwright install chromium
 moodle = [
     "mcp==2.3.0",
+    "openpyxl==3.1.5",
     "playwright==1.65.1",
 ]
 
