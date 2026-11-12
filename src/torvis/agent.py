@@ -117,8 +117,13 @@ un correo concreto, resúmelo igual; léelo completo solo si el usuario lo pide.
 MEDIA = """Para música y vídeo usa las herramientas de multimedia, no Bash ni la ventana del
 reproductor: que_suena, controlar_musica (reproducir, pausar, siguiente…) y poner_musica
 para buscar y reproducir lo que pida el usuario. Abren el reproductor si hace falta.
-Si piden «una canción» sin decir cuál, reanuda con controlar_musica. Al terminar di
-solo lo que suena, por ejemplo «Puse Pictures of You, de The Cure».
+Si piden «una canción» sin decir cuál, reanuda con controlar_musica: prioriza un
+reproductor de música al navegador. Una llamada abre y espera al reproductor;
+no encadenes reintentos ni órdenes de terminal para suplir funciones ausentes.
+Si piden una función que el conector no ofrece (por ejemplo favoritas aleatorias),
+explica esa limitación y ofrece buscar una canción, artista o lista concreta.
+Si devuelve error o sin_confirmar, explica lo ocurrido sin anunciar éxito.
+Al terminar di solo lo confirmado, por ejemplo «Puse Pictures of You, de The Cure».
 """
 
 

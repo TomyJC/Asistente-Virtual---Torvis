@@ -28,6 +28,8 @@ class FakeBus:
             return p["status"]
         if prop == "Identity":
             return p.get("identity")
+        if prop == "DesktopEntry":
+            return p.get("desktop")
         return {"xesam:title": {"type": "s", "data": p.get("title", "")},
                 "xesam:artist": {"type": "as", "data": p.get("artist", [])},
                 "mpris:trackid": {"type": "o", "data": p.get("track", "")}}
@@ -177,11 +179,125 @@ class HonestReplyTests(unittest.TestCase):
             state = m.play("pictures of you")
             reply = Quick(media=m).now_playing(state, started=True)
         self.assertTrue(state["sin_confirmar"])
-        self.assertEqual(reply, "Se lo pedí a Spotifast, pero todavía no cambió la canción.")
+        self.assertEqual(reply, "Se lo pedí a Spotifast, pero no pude confirmar la reproducción.")
 
     def test_the_same_song_already_playing_is_fine(self):
         self.assertTrue(multimedia.matches("pictures of you", "Pictures Of You - Remastered"))
         self.assertFalse(multimedia.matches("pictures of you", "Luna - En Vivo"))
+
+
+class ReliabilityTests(unittest.TestCase):
+    BROWSER = "org.mpris.MediaPlayer2.browser.instance_12"
+
+    def setUp(self):
+        apps = patch("torvis.apps.installed", return_value=[{
+            "id": "browser.desktop", "kind": "navegadores", "command": "browser",
+        }])
+        apps.start()
+        self.addCleanup(apps.stop)
+
+    def test_resume_prefers_music_but_pause_still_controls_what_is_playing(self):
+        m = media({self.BROWSER: {"status": "Playing", "desktop": "browser"},
+                   SPOT: {"status": "Paused"}})
+        m.control("pausar")
+        self.assertEqual(m.bus.calls[-1], (self.BROWSER, "Pause"))
+        m.control("reproducir")
+        self.assertEqual(m.bus.calls[-1], (SPOT, "Play"))
+
+    def test_only_browser_open_launches_music_before_resuming(self):
+        m = media({self.BROWSER: {"status": "Playing", "desktop": "browser"}})
+        def launch(wanted=None):
+            m.bus.players[SPOT] = {"status": "Stopped"}
+            return SPOT
+        with patch.object(m, "launch", side_effect=launch) as opening:
+            m.control("reproducir")
+        opening.assert_called_once_with()
+        self.assertEqual(m.bus.calls, [(SPOT, "Play")])
+
+    def test_browser_is_a_fallback_when_no_music_app_is_available(self):
+        m = media({self.BROWSER: {"status": "Paused", "desktop": "browser"}})
+        m.control("reproducir")
+        self.assertEqual(m.bus.calls, [(self.BROWSER, "Play")])
+
+    def test_closed_preferred_player_takes_priority(self):
+        m = media({VLC: {"status": "Playing"}}, preferred="spotifast")
+        with patch.object(m, "launch", return_value=SPOT) as opening:
+            self.assertEqual(m.choose_music(), SPOT)
+        opening.assert_called_once_with("spotifast")
+
+    def test_launch_waits_for_the_requested_player_and_its_interface(self):
+        adapter = PlayTests().adapter()
+        m = media({}, adapters={"spotifast": adapter})
+        ticks = []
+        def progress(seconds):
+            ticks.append(seconds)
+            m.bus.players[SPOT] = {"status": None if len(ticks) == 1 else "Stopped"}
+        m.sleep = progress
+        def popen(*args, **kwargs):
+            m.bus.players[self.BROWSER] = {"status": "Playing", "desktop": "browser"}
+        with patch("torvis.multimedia.subprocess.Popen", side_effect=popen):
+            self.assertEqual(m.launch(), SPOT)
+        self.assertEqual(len(ticks), 2)
+
+    def test_launch_failure_is_a_user_facing_error(self):
+        m = media({}, adapters={"spotifast": PlayTests().adapter()})
+        with patch("torvis.multimedia.subprocess.Popen", side_effect=OSError), \
+                self.assertRaisesRegex(MediaError, "No pude abrir Spotifast"):
+            m.launch()
+
+    def test_desktop_identity_matches_a_player_with_a_different_bus_name(self):
+        m = media({})
+        app = {"id": "org.example.Player.desktop", "name": "Mi reproductor",
+               "command": "flatpak run org.example.Player", "kind": "reproductores"}
+        name = "org.mpris.MediaPlayer2.othername"
+        def popen(*args, **kwargs):
+            m.bus.players[name] = {"status": "Stopped", "desktop": "org.example.Player"}
+        with patch("torvis.apps.installed", return_value=[app]), \
+                patch("torvis.multimedia.subprocess.Popen", side_effect=popen):
+            self.assertEqual(m.launch("player"), name)
+
+    def test_launch_timeout_does_not_claim_success(self):
+        m = media({}, adapters={"spotifast": PlayTests().adapter()}, launch_wait=0)
+        with patch("torvis.multimedia.subprocess.Popen"), \
+                self.assertRaisesRegex(MediaError, "Intenté abrir.*no respondió"):
+            m.launch()
+
+    def test_successful_call_without_playback_is_not_success(self):
+        from torvis.rapidas import Quick
+        m = media({SPOT: {"status": "Stopped"}})
+        with patch.object(m.bus, "call", return_value=True):
+            state = m.control("reproducir")
+        self.assertTrue(state["sin_confirmar"])
+        self.assertIn("no pude confirmar", Quick(media=m).media_reply("reproducir", state))
+
+    def test_search_matching_a_paused_track_is_not_success(self):
+        from torvis.rapidas import Quick
+        m = media({SPOT: {"status": "Paused", "title": "Luna"}},
+                  adapters={"spotifast": PlayTests().adapter()})
+        with patch("torvis.multimedia.run") as run:
+            run.return_value.returncode = 0
+            state = m.play("Luna")
+        self.assertTrue(state["sin_confirmar"])
+        self.assertIn("no pude confirmar", Quick(media=m).now_playing(state, started=True))
+
+    def test_spotifast_uses_native_play_and_checks_the_result(self):
+        m = media({SPOT: {"status": "Paused"}}, adapters=multimedia.ADAPTERS)
+        def run(cmd, **kwargs):
+            self.assertEqual(cmd, ["spotifast", "play"])
+            m.bus.players[SPOT]["status"] = "Playing"
+            return type("R", (), {"returncode": 0})()
+        with patch("torvis.multimedia.run", side_effect=run):
+            state = m.control("reproducir")
+        self.assertNotIn("sin_confirmar", state)
+        self.assertEqual(m.bus.calls, [])
+
+    def test_failed_native_control_does_not_repeat_through_mpris(self):
+        m = media({SPOT: {"status": "Paused"}}, adapters=multimedia.ADAPTERS)
+        with patch("torvis.multimedia.run") as run:
+            run.return_value.returncode = 1
+            with self.assertRaisesRegex(MediaError, "no aceptó"):
+                m.control("reproducir")
+        self.assertEqual(m.bus.calls, [])
 
 
 class DuckerTests(unittest.TestCase):

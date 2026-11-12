@@ -41,9 +41,11 @@ def build(preferred=None):
 
     @server.tool(
         name="controlar_musica",
-        description="Controla el reproductor que suena (o el último usado). accion: "
-                    + ", ".join(multimedia.ACTIONS) + ". «reproducir» abre el reproductor si no hay "
-                    "ninguno. Devuelve lo que suena después.",
+        description="Controla el reproductor que suena. accion: "
+                    + ", ".join(multimedia.ACTIONS) + ". «reproducir» prioriza el reproductor "
+                    "preferido y las aplicaciones de música frente al navegador; abre y espera "
+                    "al reproductor si hace falta. Devuelve el estado real después. Con "
+                    "sin_confirmar no anuncies éxito ni repitas automáticamente la orden.",
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
     def controlar_musica(accion: str) -> str:
         return answer(media.control, accion)
@@ -55,7 +57,7 @@ def build(preferred=None):
                     + ", ".join(multimedia.KINDS) + " (por defecto cancion; un artista, álbum o lista se "
                     "reproduce desde el principio). Si el usuario no dice qué, no la uses: usa "
                     "controlar_musica con reproducir. Devuelve lo que suena; con sin_confirmar, el "
-                    "reproductor aún no cambió de canción: dilo así, no anuncies la que suena.",
+                    "reproductor no confirmó la reproducción: dilo así, no anuncies éxito.",
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
     def poner_musica(buscar: str, tipo: str = "cancion") -> str:
         return answer(media.play, buscar, tipo)

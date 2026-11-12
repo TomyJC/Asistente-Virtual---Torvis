@@ -143,6 +143,8 @@ class Quick:
     def media_reply(self, action, state):
         if "reproductor" not in state:
             return state.get("estado", "No hay ningún reproductor abierto.")
+        if state.get("sin_confirmar"):
+            return f"Se lo pedí a {state['reproductor']}, pero no pude confirmar el cambio."
         if action == "pausar":
             return "En pausa."
         song = self.song(state)
@@ -151,11 +153,11 @@ class Quick:
     def now_playing(self, state, started=False):
         if "reproductor" not in state:
             return state.get("estado", "No hay ningún reproductor abierto.")
+        if started and state.get("sin_confirmar"):
+            return f"Se lo pedí a {state['reproductor']}, pero no pude confirmar la reproducción."
         song = self.song(state)
         if not song:
             return "No sé qué está sonando."
-        if started and state.get("sin_confirmar"):
-            return f"Se lo pedí a {state['reproductor']}, pero todavía no cambió la canción."
         if started:
             return f"Puse {song}."
         return f"Suena {song}." if state.get("estado") == "reproduciendo" else f"Está en pausa {song}."

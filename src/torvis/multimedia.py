@@ -30,11 +30,13 @@ KINDS = {"cancion": "track", "album": "album", "artista": "artist", "lista": "pl
 class Adapter:
     """Lo que un reproductor concreto añade a MPRIS."""
 
-    def __init__(self, name, executable, launch=(), search=None):
+    def __init__(self, name, executable, launch=(), search=None, controls=None, desktop=None):
         self.name = name
         self.executable = executable
         self.launch = list(launch)   # cómo abrirlo sin ventana, si se puede
         self.search = search         # (texto, tipo) → orden; None si no busca
+        self.controls = controls or {}  # órdenes nativas cuando MPRIS no basta
+        self.desktop = desktop or executable
 
     def installed(self):
         return shutil.which(self.executable) is not None
@@ -47,7 +49,11 @@ def _spotifast_search(text, kind):
 # Clave: lo que sigue a org.mpris.MediaPlayer2. en el nombre del bus.
 ADAPTERS = {
     "spotifast": Adapter("Spotifast", "spotifast", launch=["spotifast", "--start-hidden"],
-                         search=_spotifast_search),
+                         search=_spotifast_search,
+                         controls={action: ["spotifast", command] for action, command in {
+                             "reproducir": "play", "pausar": "pause", "alternar": "play-pause",
+                             "siguiente": "next", "anterior": "previous",
+                         }.items()}),
 }
 
 
@@ -71,8 +77,8 @@ def run(cmd, timeout=5):
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
                                 env=session_env(), stdin=subprocess.DEVNULL)
-    except FileNotFoundError:
-        raise MediaError(f"No encuentro {cmd[0]} en el equipo.") from None
+    except OSError:
+        raise MediaError(f"No pude ejecutar {cmd[0]} en el equipo.") from None
     except subprocess.TimeoutExpired:
         raise MediaError("El reproductor no respondió a tiempo.") from None
     return result
@@ -165,6 +171,24 @@ class Media:
                 return name, adapter
         return None, None
 
+    def choose_music(self):
+        """Al pedir música, preferir un reproductor al vídeo del navegador."""
+        from . import apps
+        players = self.players()
+        if self.preferred:
+            preferred = next((n for n in players if key(n) == self.preferred), None)
+            preferred = preferred or self.launch(self.preferred)
+            if preferred:
+                return preferred
+        browsers = {item["id"].removesuffix(".desktop")
+                    for item in apps.by_kind(apps.installed(), "navegadores")}
+        music = []
+        for name in players:
+            desktop = self.bus.get(name, "org.mpris.MediaPlayer2", "DesktopEntry")
+            if key(name) in self.adapters or desktop not in browsers and key(name) not in browsers:
+                music.append(name)
+        return self.choose(music) or self.launch() or self.choose(players)
+
     def installed_player(self, wanted):
         """Un reproductor instalado sin adaptador, por su .desktop: el
         preferido del usuario aunque Torvis no lo conozca (vlc, rhythmbox…)."""
@@ -172,7 +196,8 @@ class Media:
         for item in apps.by_kind(apps.installed(), "reproductores"):
             program = os.path.basename(shlex.split(item["command"])[0])
             if wanted in {item["id"].removesuffix(".desktop").split(".")[-1].lower(), program.lower()}:
-                return Adapter(item["name"], program, launch=shlex.split(item["command"]))
+                return Adapter(item["name"], program, launch=shlex.split(item["command"]),
+                               desktop=item["id"].removesuffix(".desktop"))
         return None
 
     def launch(self, wanted=None):
@@ -185,22 +210,24 @@ class Media:
             adapter = self.adapters.get(wanted) or self.installed_player(wanted)
         if not (adapter and adapter.launch and (adapter.installed() or wanted not in self.adapters)):
             return None
-        before = set(self.players())
-        subprocess.Popen(adapter.launch, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True, env=session_env())
+        try:
+            subprocess.Popen(adapter.launch, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True, env=session_env())
+        except OSError:
+            raise MediaError(f"No pude abrir {adapter.name}.") from None
         deadline = time.monotonic() + self.launch_wait
         while time.monotonic() < deadline:
             current = self.players()
             for name in current:
-                if key(name) == wanted:
+                desktop = self.bus.get(name, "org.mpris.MediaPlayer2", "DesktopEntry")
+                identity = self.bus.get(name, "org.mpris.MediaPlayer2", "Identity")
+                belongs = (key(name) == wanted or desktop == adapter.desktop
+                           or identity == adapter.name)
+                if belongs and self.status_of(name) in STATES:
                     return name
-            # Un reproductor puede registrarse en D-Bus con otro nombre.
-            new = [n for n in current if n not in before]
-            if new:
-                return new[0]
             self.sleep(0.3)
-        raise MediaError(f"Abrí {adapter.name}, pero no apareció como reproductor. "
-                         "Puede que no admita control remoto (MPRIS).")
+        raise MediaError(f"Intenté abrir {adapter.name}, pero no respondió a tiempo. "
+                         "Comprueba si terminó de abrirse y admite control remoto (MPRIS).")
 
     # Lo que ven las herramientas -----------------------------------------
 
@@ -229,17 +256,33 @@ class Media:
     def control(self, action):
         if action not in ACTIONS:
             raise MediaError("Acción desconocida. Usa: " + ", ".join(ACTIONS) + ".")
-        name = self.choose()
+        name = self.choose_music() if action == "reproducir" else self.choose()
         if not name:
             if action not in {"reproducir", "alternar"}:
                 return {"estado": "No hay ningún reproductor abierto."}
-            name = self.launch()
+            name = self.launch() if action == "alternar" else None
             if not name:
                 raise MediaError("No hay ningún reproductor abierto ni sé abrir uno.")
-        if not self.bus.call(name, ACTIONS[action]):
+        before_status, before_track = self.status_of(name), self.track(name)
+        adapter = self.adapters.get(key(name))
+        native = adapter.controls.get(action) if adapter else None
+        accepted = run(native).returncode == 0 if native else self.bus.call(name, ACTIONS[action])
+        if not accepted:
             raise MediaError(f"{key(name)} no aceptó la orden «{action}».")
-        self.sleep(0.4)   # el estado tarda un instante en cambiar
-        return self.describe(name)
+        expected = {"reproducir": "Playing", "pausar": "Paused", "detener": "Stopped",
+                    "alternar": "Paused" if before_status == "Playing" else "Playing"}.get(action)
+        confirmed = False
+        for _ in range(max(1, round(self.search_wait / 0.3))):
+            self.sleep(0.3)
+            status = self.status_of(name)
+            confirmed = (status == expected if expected else
+                         status == "Playing" and self.track(name) != before_track)
+            if confirmed:
+                break
+        result = self.describe(name)
+        if not confirmed:
+            result["sin_confirmar"] = True
+        return result
 
     def play(self, text, kind="cancion"):
         """Busca y reproduce con el reproductor que sepa buscar."""
@@ -253,7 +296,7 @@ class Media:
         if not searchers:
             raise MediaError("Ningún reproductor instalado sabe buscar canciones. "
                              "Puedo pausar, reanudar o pasar de canción.")
-        searchers.sort(key=lambda k: (k not in running, k != self.preferred))
+        searchers.sort(key=lambda k: (k != self.preferred, k not in running))
         wanted = searchers[0]
         name = running.get(wanted) or self.launch(wanted)
         before = self.track(name)
@@ -272,7 +315,8 @@ class Media:
                 changed = True
                 break
         result = self.describe(name)
-        if not changed and not matches(text, result.get("titulo", "")):
+        if result["estado"] != "reproduciendo" or (
+                not changed and not matches(text, result.get("titulo", ""))):
             # Pedido, pero sin confirmar: no se anuncia la canción anterior.
             result["sin_confirmar"] = True
         return result

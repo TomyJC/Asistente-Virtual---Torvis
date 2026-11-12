@@ -394,6 +394,14 @@ Tras cada respuesta sigue escuchando unos segundos sin que repitas «Torvis»
 al 40», «escritorio 3», «pantalla completa», «qué hora es» o «pon Pictures of
 You» se resuelven al instante, sin consultar a Claude. Siempre piden «Torvis».
 
+**Música.** «Reproducir» prioriza el reproductor configurado y las aplicaciones de
+música frente al navegador; si hace falta, abre el reproductor y espera a que
+responda. Pausar o pasar de canción controla lo que está sonando. Spotifast usa
+sus órdenes nativas para estos controles. Torvis comprueba el resultado: si no
+puede confirmar la reproducción o el cambio, lo dice. La búsqueda admite canción,
+artista, álbum o lista concreta; el conector todavía no ofrece favoritas aleatorias.
+Mientras espera al reproductor, el panel muestra «Pensando».
+
 **Escucha.** Torvis quita del micrófono lo que suena por tus altavoces y el
 ruido de fondo (filtro de eco de PipeWire), graba solo cuando oye voz humana y,
 si configuras tu voz («Torvis, configura mi voz»), ignora otras voces como la

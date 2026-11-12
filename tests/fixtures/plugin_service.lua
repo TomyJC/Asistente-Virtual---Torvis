@@ -165,3 +165,22 @@ assert(state["torvis.snap"].conversation)
 incoming.offline = { event = "disconnected" }
 streamed("offline")
 assert(not state["torvis.snap"].conversation)
+
+-- Las respuestas largas nunca parten tildes ni emojis, tampoco al reconectar.
+for _, letter in ipairs({ "á", "€", "🤖" }) do
+  for suffix = 0, 4 do
+    incoming.snapshot.answer = string.rep(letter, 900) .. string.rep("x", suffix)
+    streamed("snapshot")
+    assert(utf8.len(state["torvis.snap"].answer), "snapshot UTF-8 válido")
+    assert(#state["torvis.snap"].answer <= 800)
+    for _ = 1, 3 do
+      incoming.long = { event = "say", text = incoming.snapshot.answer }
+      streamed("long")
+      assert(utf8.len(state["torvis.snap"].answer), "stream UTF-8 válido")
+      assert(#state["torvis.snap"].answer <= 800)
+    end
+  end
+end
+incoming.ready = { event = "state", state = "listening" }
+streamed("ready")
+assert(state["torvis.snap"].state == "listening")

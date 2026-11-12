@@ -6,6 +6,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Servicio de Noctalia**: el resumen de respuestas largas respeta los caracteres
+  UTF-8, también al reconectar. Evita el error del callback que dejaba de actualizar
+  el panel al recortar una tilde o un emoji.
+- **Multimedia**: reproducir prioriza el reproductor preferido y las aplicaciones
+  de música frente al navegador. La apertura espera una interfaz del reproductor
+  solicitado, sin confundir otras aplicaciones que aparezcan en el bus. Spotifast
+  usa sus controles nativos; se verifica el estado resultante y no se anuncia éxito
+  cuando no se confirma la orden o la canción sigue en pausa. Las órdenes rápidas
+  publican el pedido y «Pensando» antes de esperar al reproductor.
+
 - **Estados del asistente**: cuatro estados normales (En espera, Escuchando,
   Pensando y Hablando). La transcripción y el reconocimiento ya no se presentan
   como reposo. La reproducción real, incluida la voz en streaming, determina

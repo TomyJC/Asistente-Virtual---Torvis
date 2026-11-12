@@ -16,6 +16,22 @@
 local RETRY_MS = 2000
 local ANSWER_LIMIT = 800
 
+local function answerTail(text)
+  if #text <= ANSWER_LIMIT then
+    return text
+  end
+  local first = #text - ANSWER_LIMIT + 4 -- reservar los tres bytes de «…»
+  -- string.sub cuenta bytes: saltar la continuación de un carácter UTF-8.
+  while first <= #text do
+    local byte = string.byte(text, first)
+    if byte < 128 or byte >= 192 then
+      break
+    end
+    first = first + 1
+  end
+  return "…" .. string.sub(text, first)
+end
+
 local command = nil -- prefijo de la orden: { python, "-m", "torvis" }
 local streaming = false
 local discovering = false
@@ -142,7 +158,7 @@ local function onLine(line)
     snap.state = event.state or "listening"
     snap.paused = event.paused == true
     snap.heard = event.heard or ""
-    snap.answer = event.answer or ""
+    snap.answer = answerTail(event.answer or "")
     snap.approval = event.approval
     snap.error = event.error
     snap.reset_pending = event.reset_pending == true
@@ -165,9 +181,7 @@ local function onLine(line)
   elseif kind == "say" then
     local text = event.text or ""
     snap.answer = snap.answer == "" and text or (snap.answer .. " " .. text)
-    if #snap.answer > ANSWER_LIMIT then
-      snap.answer = "…" .. string.sub(snap.answer, -ANSWER_LIMIT)
-    end
+    snap.answer = answerTail(snap.answer)
   elseif kind == "approval" then
     snap.approval = { id = event.id, summary = event.summary, tool = event.tool }
     noctalia.notify(noctalia.tr("notify.approval"), event.summary or "")

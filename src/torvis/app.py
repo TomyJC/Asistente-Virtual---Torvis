@@ -333,6 +333,10 @@ class Assistant:
             return False
         start = time.perf_counter()
         try:
+            if not self.quick.recognizes(command):
+                return False
+            self.bus.heard(command)
+            self.set_state("thinking")
             reply = self.quick.handle(command)
         except Exception as exc:   # una orden rápida rota no deja a Torvis sin responder
             self.out(f"Aviso: la orden rápida falló ({type(exc).__name__}); se la paso a Claude.")

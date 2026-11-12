@@ -119,11 +119,29 @@ class AssistantQuickTests(unittest.TestCase):
 
     def test_a_broken_quick_command_goes_to_claude(self):
         class Broken:
+            def recognizes(self, command):
+                return True
+
             def handle(self, command):
                 raise RuntimeError("roto")
         assistant, _, agent = self.build(["Torvis, pausa"], Broken())
         assistant.converse()
         self.assertEqual(agent.ran, ["pausa"])
+
+    def test_quick_action_publishes_the_command_and_thinking_before_waiting(self):
+        from torvis.events import EventBus
+        quick = Quick(media=FakeMedia())
+        assistant, _, _ = self.build([], quick)
+        assistant.bus = EventBus(out=lambda *_: None)
+        events = []
+        assistant.bus.publish = events.append
+        original = quick.media.control
+        def control(action):
+            self.assertEqual(events[:2], [{"event": "heard", "text": "pausa"},
+                                          {"event": "state", "state": "thinking"}])
+            return original(action)
+        quick.media.control = control
+        self.assertTrue(assistant.try_quick("pausa"))
 
 
 if __name__ == "__main__":
