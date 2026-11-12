@@ -488,6 +488,29 @@ Evaluaciones y las sesiones y clases a Clases.
 - Los nombres se pueden sincronizar (Syncthing, Windows, Android): sin «:» ni «?»
   y con las tildes en la forma estándar (NFC).
 
+**Zips como carpetas.** Con `moodle.unzip` (en el panel: «Descomprimir los zips»)
+cada zip se convierte en una carpeta con su nombre, lista para abrir el proyecto, y
+el zip se borra. Si todo el zip cuelga de una sola carpeta, no se repite el nivel
+(`Lab10.zip` → `Lab10/BackEnd/…`).
+
+- Si el profesor sube otra versión y no tocaste la carpeta, se reemplaza.
+- Si la tocaste, la nueva llega como `Lab10 (actualizado)/`.
+- Si ya lo habías descomprimido tú a mano, Torvis usa esa carpeta y nunca la borra.
+- Lo de dentro se trata como un dato externo: nada sale de la carpeta, no se
+  crean enlaces simbólicos y hay topes de tamaño (4 GB) y de archivos (20 000).
+  Un zip con contraseña o roto se queda como zip y se avisa.
+
+```sh
+.venv/bin/torvis --set moodle.unzip true
+```
+
+**Una nota por curso para Obsidian.** Cada actualización rehace
+`<carpeta del curso>.md` dentro del curso (el formato de las notas de carpeta). Trae
+«Lo último» que llegó y todo el material por carpeta, con enlaces que abren cada
+archivo, más las grabaciones y las páginas. Abre la carpeta de la universidad como
+bóveda y cada curso tiene su portada. Tus notas van en otros archivos: una nota con
+ese nombre sin la marca `torvis: indice-moodle` no se toca.
+
 **Orden que decide Torvis.** Las cinco carpetas fijas son solo el punto de
 partida. Cuando le pides a Torvis que actualice la universidad, antes mira qué hay
 nuevo en Moodle (`por_ordenar`) y decide dónde va cada elemento. Así junta lo que

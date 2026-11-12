@@ -705,6 +705,13 @@ local function settingsFields()
         end }),
       }),
       note(tr("settings.moodle_auto_hint")),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.moodle_unzip"), flexGrow = 1 }),
+        ui.toggle({ checked = value("moodle.unzip") == true, onChange = function(checked)
+          change("moodle.unzip", checked == true or checked == "true")
+        end }),
+      }),
+      note(tr("settings.moodle_unzip_hint")),
       note(tr("settings.moodle_login_hint")),
       input("agenda.folder", "settings.agenda_folder"),
       note(tr("settings.agenda_hint")),

@@ -31,7 +31,7 @@ def settings(path=None):
         raise SystemExit(f"Configuración no válida: {exc}") from None
     if not values["moodle_url"]:
         raise SystemExit("Primero indica tu Moodle: torvis --set moodle.url https://moodle.universidad.edu")
-    return values["moodle_url"], values["moodle_folder"]
+    return values["moodle_url"], values["moodle_folder"], values["moodle_unzip"]
 
 
 def latest_news(folder, here):
@@ -80,13 +80,13 @@ def main(argv=None, here=None, prog="git moodle"):
     log.add_argument("-n", type=int, default=3, help="Cuántas actualizaciones mostrar")
     args = parser.parse_args(argv)
     here = here or os.getcwd()
-    url, folder = settings(args.config)
+    url, folder, unzip = settings(args.config)
     try:
         if args.command == "pull":
             session = moodle.stored_session(url)
             wanted = [] if args.todo else moodle.courses_here(session, folder, here)
             say(f"Actualizando {'este curso' if wanted else Path(folder).expanduser()}…")
-            moodle.pull_all(session, folder, wanted, out=say)
+            moodle.pull_all(session, folder, wanted, out=say, unzip=unzip)
         elif args.command == "status":
             state = moodle.status(url)
             say({"connected": "Sesión activa en " + url, "expired": f"La sesión caducó: {prog} login",

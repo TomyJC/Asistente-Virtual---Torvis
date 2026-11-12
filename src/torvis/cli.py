@@ -326,7 +326,7 @@ def moodle_command(early):
         if early.moodle_status:
             print_json({"url": url, "state": moodle.status(url)})
         elif early.moodle_pull:
-            moodle_pull(moodle, url, values["moodle_folder"])
+            moodle_pull(moodle, url, values["moodle_folder"], values["moodle_unzip"])
         elif early.moodle_login:
             echo("Se abre una ventana: inicia sesión en tu Moodle como siempre. Se cierra sola al terminar.")
             site = moodle.login(url)
@@ -338,10 +338,10 @@ def moodle_command(early):
     raise SystemExit(0)
 
 
-def moodle_pull(moodle, url, folder):
+def moodle_pull(moodle, url, folder, unzip=False):
     """El pull completo desde la terminal: tandas hasta terminar y un resumen."""
     echo(f"Actualizando {Path(folder).expanduser()}…")
-    moodle.pull_all(moodle.stored_session(url), folder, out=echo)
+    moodle.pull_all(moodle.stored_session(url), folder, out=echo, unzip=unzip)
 
 
 def startup_notices(args):
@@ -637,7 +637,8 @@ def run(argv=None):
                   system=args.system, browser=args.browser, apps=args.apps,
                   mail_domains=args.mail_domains, media_player=args.media_player,
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
-                  moodle_auto=args.moodle_auto, agenda_folder=args.agenda_folder, recall=args.history)
+                  moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
+                  agenda_folder=args.agenda_folder, recall=args.history)
     if args.new_session:
         agent.reset()
     if args.verbose:

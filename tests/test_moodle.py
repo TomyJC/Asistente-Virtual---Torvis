@@ -571,6 +571,136 @@ class OrderPlanTests(unittest.TestCase):
         self.assertFalse(self.root.exists(), "un orden inválido no descarga nada")
 
 
+def make_zip(entries, links=()):
+    """Un zip en memoria: {ruta: contenido}; links son enlaces simbólicos."""
+    import zipfile
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
+        for name in links:
+            info = zipfile.ZipInfo(name)
+            info.external_attr = (0o120777 << 16)
+            archive.writestr(info, "/etc/passwd")
+    return buffer.getvalue()
+
+
+class UnzipTests(unittest.TestCase):
+    """Con unzip, los zips llegan como carpetas listas para usar."""
+
+    PROJECT = {"proyecto/src/Main.java": "class Main {}", "proyecto/.mvn/wrapper.properties": "x=1",
+               "proyecto/README.md": "# Lab", "__MACOSX/proyecto/._Main.java": "basura"}
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name) / "Universidad"
+        self.lab = self.root / "2026-1" / "INF238-Redes de Computadoras" / "Clases" / "Semana 01 - Introducción" \
+            / "Laboratorio 1"
+        self.server = FakeMoodle()
+        self.serve(self.PROJECT)
+        self.session = moodle.Session(BASE + "/", {"MoodleSession": "secreta"}, opener=self.server)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def serve(self, entries, revision=3, links=()):
+        path = f"/pluginfile.php/10/mod_folder/content/{revision}/codigo.zip"
+        self.server.folder = f'<div class="foldertree"><a href="{BASE}{path}">codigo.zip</a></div>'
+        self.server.files[path] = make_zip(entries, links)
+
+    def download(self, **kwargs):
+        return moodle.download(self.session, self.root, (5,), unzip=True, **kwargs)
+
+    def test_a_zip_becomes_a_ready_folder(self):
+        report = self.download()
+        folder = self.lab / "codigo"
+        self.assertEqual((folder / "src" / "Main.java").read_text(), "class Main {}")
+        self.assertTrue((folder / ".mvn" / "wrapper.properties").exists(), "los .mvn y .idea se conservan")
+        self.assertFalse((folder / "__MACOSX").exists())
+        self.assertFalse((self.lab / "codigo.zip").exists())
+        self.assertIn("descomprimido: codigo.zip", report["cursos"][0]["cambios"])
+        again = self.download()
+        self.assertEqual(again["cursos"][0]["sin_cambios"], 2)   # el PDF y el zip
+        self.assertEqual(again["cursos"][0]["errores"], [])
+
+    def test_without_the_setting_the_zip_stays(self):
+        moodle.download(self.session, self.root, (5,))
+        self.assertTrue((self.lab / "codigo.zip").is_file())
+
+    def test_an_untouched_folder_takes_the_new_version(self):
+        self.download()
+        self.serve({"proyecto/src/Main.java": "class Main { int v2; }"}, revision=4)
+        self.download()
+        self.assertEqual((self.lab / "codigo" / "src" / "Main.java").read_text(), "class Main { int v2; }")
+        self.assertFalse((self.lab / "codigo" / "README.md").exists())
+
+    def test_an_edited_folder_is_kept_and_the_update_arrives_beside_it(self):
+        self.download()
+        (self.lab / "codigo" / "src" / "Main.java").write_text("mi solución")
+        self.serve({"proyecto/src/Main.java": "v2"}, revision=4)
+        self.download()
+        self.assertEqual((self.lab / "codigo" / "src" / "Main.java").read_text(), "mi solución")
+        self.assertEqual((self.lab / "codigo (actualizado)" / "src" / "Main.java").read_text(), "v2")
+
+    def test_a_folder_unzipped_by_hand_is_reused(self):
+        moodle.download(self.session, self.root, (5,))
+        for name, data in self.PROJECT.items():
+            if not name.startswith("__MACOSX"):
+                target = self.lab / "codigo" / name.removeprefix("proyecto/")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(data)
+        (self.lab / "codigo" / "target.class").write_text("mío")
+        self.download()
+        self.assertFalse((self.lab / "codigo.zip").exists())
+        self.assertFalse((self.lab / "codigo (Moodle)").exists())
+        self.serve({"proyecto/src/Main.java": "v2"}, revision=4)
+        self.download()
+        self.assertEqual((self.lab / "codigo" / "target.class").read_text(), "mío", "lo adoptado nunca se borra")
+        self.assertTrue((self.lab / "codigo (actualizado)").is_dir())
+
+    def test_a_planned_folder_moves_with_its_unzipped_content(self):
+        self.download()
+        self.download(orden={"12": "Laboratorios/Lab 01"}, replan=True)
+        course = self.root / "2026-1" / "INF238-Redes de Computadoras"
+        self.assertTrue((course / "Laboratorios" / "Lab 01" / "codigo" / "src" / "Main.java").exists())
+        self.assertFalse(self.lab.exists())
+
+    def test_hostile_zips_cannot_escape_or_link(self):
+        self.serve({"../../fuera.txt": "x"})
+        report = self.download()
+        self.assertIn("no se pudo descomprimir", report["cursos"][0]["errores"][0])
+        self.assertTrue((self.lab / "codigo.zip").is_file(), "si falla, el zip se queda")
+        self.assertFalse(list(Path(self.temp.name).rglob("fuera.txt")))
+        self.serve({"a/ok.txt": "bien"}, revision=4, links=["a/enlace"])
+        self.download()
+        self.assertTrue((self.lab / "codigo" / "ok.txt").exists())
+        self.assertFalse((self.lab / "codigo" / "enlace").exists())
+
+    def test_each_course_gets_an_obsidian_note_with_working_links(self):
+        import re as regex
+        self.download()
+        course = self.root / "2026-1" / "INF238-Redes de Computadoras"
+        note = (course / "INF238-Redes de Computadoras.md").read_text()
+        self.assertTrue(note.startswith("---\n" + moodle.INDEX_MARK))
+        self.assertIn("## Lo último", note)
+        self.assertIn("## Clases", note)
+        self.assertIn("### Semana 01 - Introducción", note)
+        self.assertIn("(carpeta)", note)
+        self.assertIn("https://videos.example.com/watch?v=clase1", note)
+        targets = [urllib.parse.unquote(t) for t in regex.findall(r"\]\(([^)]+)\)", note) if "://" not in t]
+        self.assertTrue(targets)
+        for target in targets:
+            self.assertTrue((course / target).exists(), target)
+        (course / "INF238-Redes de Computadoras.md").write_text("# Mis apuntes del curso")
+        self.download()
+        self.assertEqual((course / "INF238-Redes de Computadoras.md").read_text(), "# Mis apuntes del curso")
+
+    def test_windows_zips_keep_their_accents(self):
+        import zipfile
+        info = zipfile.ZipInfo("Lección.txt".encode().decode("cp437"))
+        self.assertEqual(moodle.zip_name(info), "Lección.txt")
+
+
 class GitMoodleTests(unittest.TestCase):
     """«git moodle pull»: dentro de un curso, solo ese curso."""
 
@@ -587,7 +717,7 @@ class GitMoodleTests(unittest.TestCase):
     def run_git(self, argv, here):
         from torvis import git_moodle
         said = []
-        with patch.object(git_moodle, "settings", return_value=(BASE, str(self.root))), \
+        with patch.object(git_moodle, "settings", return_value=(BASE, str(self.root), False)), \
                 patch.object(moodle, "stored_session", return_value=self.session), \
                 patch.object(git_moodle, "say", said.append):
             git_moodle.main(argv, here=here)

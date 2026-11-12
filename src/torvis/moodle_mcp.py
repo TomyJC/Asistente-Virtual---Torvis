@@ -30,7 +30,7 @@ def answer(work):
     return json.dumps(result, ensure_ascii=False)
 
 
-def build(url, folder, session=None):
+def build(url, folder, session=None, unzip=False):
     """session sirve para las pruebas; normalmente sale del llavero en cada llamada."""
     url = moodle.normalized_base(url)
     current = session or (lambda: moodle.stored_session(url))
@@ -94,7 +94,7 @@ def build(url, folder, session=None):
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                     openWorldHint=True))
     def descargar_material(cursos: list[int] | None = None, orden: dict[str, str] | None = None) -> str:
-        return answer(lambda: moodle.download(current(), folder, cursos or [], orden=orden))
+        return answer(lambda: moodle.download(current(), folder, cursos or [], orden=orden, unzip=unzip))
 
     @server.tool(
         name="ordenar_material",
@@ -106,7 +106,8 @@ def build(url, folder, session=None):
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                     openWorldHint=True))
     def ordenar_material(orden: dict[str, str], cursos: list[int] | None = None) -> str:
-        return answer(lambda: moodle.download(current(), folder, cursos or [], orden=orden, replan=True))
+        return answer(lambda: moodle.download(current(), folder, cursos or [], orden=orden, replan=True,
+                                              unzip=unzip))
 
     return server
 
@@ -115,8 +116,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="torvis.moodle_mcp")
     parser.add_argument("--url", required=True, help="Dirección del Moodle (https://…)")
     parser.add_argument("--carpeta", required=True, help="Carpeta donde se descarga el material")
+    parser.add_argument("--descomprimir", action="store_true", help="Cambiar cada zip por una carpeta")
     args = parser.parse_args(argv)
-    build(args.url, args.carpeta).run("stdio")
+    build(args.url, args.carpeta, unzip=args.descomprimir).run("stdio")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   para ordenar. Lo que entra sin plan se anota
   como «sin ordenar». Un curso que nunca se ordenó se ordena entero en la
   primera actualización.
+- **Zips descomprimidos** (`moodle.unzip`): cada zip de Moodle llega como una
+  carpeta lista para usar y el zip se borra. Una carpeta que editaste no se
+  reemplaza: la versión nueva llega aparte. Si ya estaba descomprimida a mano, se
+  reutiliza. Las rutas se comprueban, sin enlaces simbólicos y con topes de tamaño.
+- **Nota del curso para Obsidian**: cada pull rehace `<curso>.md` con lo último
+  que llegó y todo el material enlazado por carpeta, junto con las grabaciones.
 - **Cursos sin secciones**: si el profesor sube todo en una sola lista, las reglas
   fijas ya no lo mandan todo a «General». Deciden por el nombre del elemento:
   laboratorios numerados (`Laboratorios/Laboratorio 04`), evaluaciones y clases.

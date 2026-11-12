@@ -108,6 +108,7 @@ SETTINGS = [
             example="https://moodle.universidad.edu"),
     Setting("moodle_folder", "moodle.folder", str, "~/Documentos/Universidad"),
     Setting("moodle_auto", "moodle.auto", bool, False),
+    Setting("moodle_unzip", "moodle.unzip", bool, False),
     Setting("agenda_folder", "agenda.folder", str, None),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
@@ -293,6 +294,9 @@ system = {system}
 # dentro de folder y mueve los que bajó Torvis sin tocarlos; no envía nada.
 # Aun así, viene apagado.
 # auto = false
+# Descomprimir cada zip en una carpeta con su nombre y borrar el zip. Si
+# editas algo dentro, la versión nueva del profesor llega aparte.
+# unzip = false
 
 [agenda]
 # Carpeta con los .ics de tu horario (el que exporta el campus virtual, Google

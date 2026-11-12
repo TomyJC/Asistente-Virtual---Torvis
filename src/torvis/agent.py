@@ -272,7 +272,7 @@ def check_version(cli):
 class Agent:
     def __init__(self, cli, workdir, state_dir, model=None, timeout=600, manual=False, verbose=False,
                  name="usuario", system="Linux", browser=None, apps=None, mail_domains=None,
-                 media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False,
+                 media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False, moodle_unzip=False,
                  agenda_folder=None, recall=True):
         self.cli = str(cli)
         self.workdir = Path(workdir).expanduser().resolve()
@@ -301,6 +301,7 @@ class Agent:
         self.moodle_url = moodle_url if moodle_url and moodle_available() else None
         self.moodle_folder = str(Path(moodle_folder or "~/Documentos/Universidad").expanduser())
         self.moodle_auto = bool(self.moodle_url and moodle_auto)
+        self.moodle_unzip = bool(moodle_unzip)
         self.agenda_folder = str(Path(agenda_folder).expanduser()) if agenda_folder and moodle_available() else None
         self.recall = recall   # con el historial desactivado no se recuerda nada de él
         self.env = os.environ.copy()
@@ -360,7 +361,8 @@ class Agent:
         if self.moodle_url:
             servers["torvis-moodle"] = {
                 "command": sys.executable,
-                "args": ["-m", "torvis.moodle_mcp", "--url", self.moodle_url, "--carpeta", self.moodle_folder],
+                "args": ["-m", "torvis.moodle_mcp", "--url", self.moodle_url, "--carpeta", self.moodle_folder]
+                + (["--descomprimir"] if self.moodle_unzip else []),
             }
         return json.dumps({"mcpServers": servers})
 

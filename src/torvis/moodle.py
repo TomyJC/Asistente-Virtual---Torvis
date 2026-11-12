@@ -24,6 +24,9 @@ Reglas que aplica el código, no el prompt:
   un archivo (el número de revisión) cuando el profesor lo actualiza: la
   dirección sin la revisión identifica el archivo y la completa dice si cambió.
 - Los nombres de cursos, secciones y archivos son datos externos.
+- Con unzip, cada zip se descomprime en una carpeta con su nombre y el zip se
+  borra. Lo de dentro también es externo: cada ruta se limpia y se comprueba,
+  no se crean enlaces simbólicos y hay topes de tamaño y de archivos.
 - La estructura de carpetas sale de unas reglas fijas o de un plan de orden
   que decide el modelo (ver Pull): el plan solo dice en qué carpeta del curso
   va cada elemento de Moodle, y el código lo comprueba y lo aplica.
@@ -31,8 +34,11 @@ Reglas que aplica el código, no el prompt:
 Playwright se importa dentro de login(): es un extra opcional (uv sync
 --inexact --extra moodle) y solo hace falta para iniciar sesión.
 """
+import hashlib
 import json
+import os
 import re
+import shutil
 import threading
 import time
 import unicodedata
@@ -47,10 +53,15 @@ KEYRING_SERVICE = "torvis"
 MANIFEST = ".torvis-moodle.json"
 LINKS_FILE = "Enlaces de Moodle.md"
 NEWS_FILE = "Novedades de Moodle.md"
+INDEX_MARK = "torvis: indice-moodle"   # en el frontmatter: la nota es de Torvis y se puede rehacer
+RECENT_LIMIT = 12
 SECTION_LIMIT = 80
 CHANGES_LIMIT = 8
 NAME_LIMIT = 120
 ITEMS_LIMIT = 300
+ZIP_TOTAL = 4 * 1024 ** 3      # lo que puede ocupar un zip descomprimido
+ZIP_FILES = 20000               # archivos por zip
+ZIP_SKIP = {"__MACOSX", ".DS_Store", "Thumbs.db", "desktop.ini"}
 PLAN_DEPTH = 4                  # niveles de carpeta que puede tener un plan de orden
 PLAN_LIMIT = 2000               # elementos por plan
 MAX_FILE = 1024 ** 3            # 1 GB: más que eso no es material de clase
@@ -199,6 +210,116 @@ def rule_place(item):
     group = category(item["seccion"])
     # «General» dentro de General, o «Laboratorios» dentro de Laboratorios, sobra.
     return (group,) if plain(section) in {plain(group), plain(group).rstrip("s"), "general"} else (group, section)
+
+
+# --- Zips -------------------------------------------------------------------
+
+def zip_name(info):
+    """El nombre de un miembro: los zips de Windows sin la marca UTF-8 suelen
+    traer UTF-8 igual, y zipfile los lee como cp437 («Ã³» en vez de «ó»)."""
+    if info.flag_bits & 0x800:
+        return info.filename
+    try:
+        return info.filename.encode("cp437").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return info.filename
+
+
+def zip_part(part):
+    """Una parte de una ruta de dentro del zip, limpia. A diferencia de los
+    nombres de Moodle, conserva el punto inicial (.mvn, .idea): son de proyectos."""
+    part = unicodedata.normalize("NFC", part)
+    if part.strip() in ("", ".", ".."):
+        raise MoodleError("trae una ruta que sale de su carpeta")
+    name = safe_name(part, "")
+    if not name:
+        raise MoodleError("trae un nombre de archivo vacío")
+    return "." + name if part.startswith(".") and not name.startswith(".") else name
+
+
+def zip_members(archive):
+    """[(miembro, partes de su ruta)], sin carpetas, enlaces ni basura de otros
+    sistemas. Si todo cuelga de una sola carpeta («Lab10/…»), se quita ese nivel:
+    la carpeta del zip ya se llama así."""
+    infos = archive.infolist()
+    if len(infos) > ZIP_FILES:
+        raise MoodleError(f"tiene más de {ZIP_FILES} archivos")
+    members, total = [], 0
+    for info in infos:
+        name = zip_name(info).replace("\\", "/")
+        if name.startswith("/") or re.match(r"^[A-Za-z]:", name):
+            raise MoodleError("trae una ruta absoluta")
+        if info.is_dir() or (info.external_attr >> 16) & 0o170000 == 0o120000:
+            continue
+        parts = [p for p in name.split("/") if p]
+        if not parts or any(p in ZIP_SKIP for p in parts):
+            continue
+        if info.flag_bits & 0x1:
+            raise MoodleError("está protegido con contraseña")
+        total += info.file_size
+        if info.file_size > MAX_FILE or total > ZIP_TOTAL:
+            raise MoodleError("descomprimido ocupa demasiado")
+        members.append((info, [zip_part(p) for p in parts]))
+    if len({parts[0] for _, parts in members}) == 1 and all(len(parts) > 1 for _, parts in members):
+        members = [(info, parts[1:]) for info, parts in members]
+    return members
+
+
+def extract(zip_path, dest, members):
+    """Descomprime en dest (que no existe) pasando por una carpeta temporal, con
+    la fecha de cada archivo dentro del zip."""
+    temp = dest.with_name(dest.name + ".part")
+    shutil.rmtree(temp, ignore_errors=True)
+    base = temp.resolve()
+    try:
+        with zipfile_open(zip_path) as archive:
+            for info, parts in members:
+                target = temp.joinpath(*parts)
+                if base not in target.resolve().parents:
+                    raise MoodleError("trae una ruta que sale de su carpeta")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(info) as source, open(target, "wb") as out:
+                    shutil.copyfileobj(source, out, 1 << 16)
+                try:
+                    stamp = time.mktime(info.date_time + (0, 0, -1))
+                    os.utime(target, (stamp, stamp))
+                except (OverflowError, ValueError, OSError):
+                    pass
+        temp.mkdir(exist_ok=True)          # un zip vacío deja una carpeta vacía
+        temp.replace(dest)
+    except BaseException:
+        shutil.rmtree(temp, ignore_errors=True)
+        raise
+
+
+def zipfile_open(path):
+    import zipfile
+    return zipfile.ZipFile(path)
+
+
+def zip_matches(folder, members):
+    """La carpeta ya tiene todo lo del zip, con el mismo tamaño (alguien lo
+    descomprimió a mano)."""
+    return all(folder.joinpath(*parts).is_file() and folder.joinpath(*parts).stat().st_size == info.file_size
+               for info, parts in members)
+
+
+def fingerprint(folder):
+    """Huella de una carpeta: rutas, tamaños y fechas. Si cambia, alguien la tocó."""
+    digest = hashlib.sha1()
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and not path.is_symlink():
+            stat = path.stat()
+            digest.update(f"{path.relative_to(folder)}\0{stat.st_size}\0{stat.st_mtime_ns}\n".encode())
+    return digest.hexdigest()
+
+
+def file_hash(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        while chunk := source.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 # --- Lectura de páginas de Moodle ---------------------------------------------
@@ -530,7 +651,7 @@ class Pull:
     """
 
     def __init__(self, session, folder, budget=DOWNLOAD_BUDGET, clock=time.monotonic, workers=WORKERS,
-                 adopt=None, now=time.localtime, orden=None, replan=False):
+                 adopt=None, now=time.localtime, orden=None, replan=False, unzip=False):
         self.session = session
         self.folder = Path(folder).expanduser()
         self.deadline = clock() + budget
@@ -542,6 +663,7 @@ class Pull:
         self.reserved = set()         # destinos ya elegidos en esta pasada (descargas en paralelo)
         self.orden = order_map(orden, replan)
         self.replan = replan
+        self.unzip = unzip
         self.applied, self.refused = set(), set()
 
     def out_of_time(self):
@@ -634,7 +756,11 @@ class Pull:
                     # Igual que en Moodle. Si el usuario lo borró, se respeta: no vuelve.
                     summary["sin_cambios"] += 1
                     entry.pop("retirado", None)
-                    self.relocate(root, entry, path, files)
+                    if entry.get("carpeta"):
+                        self.relocate_folder(root, entry, path)
+                    else:
+                        self.relocate(root, entry, path, files)
+                        self.expand(root, entry, None, files, summary)
                 else:
                     pending.append((key, url, path))
             self.parallel(lambda job: self.save(root, *job, files, summary), pending, summary)
@@ -647,6 +773,7 @@ class Pull:
         finally:
             manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
             write_links(root, links)
+            write_index(root, files, links, summary["curso"], self.now())
         summary["enlaces"] = len(links)
         summary["cambios"] = summary["cambios"][:CHANGES_LIMIT]
         return summary
@@ -792,9 +919,79 @@ class Pull:
                 replaced.unlink()         # la versión anterior, que nadie tocó
                 prune(replaced.parent, root.resolve())
             files[key] = {"url": url, "ruta": str(target.relative_to(root.resolve())),
-                          "tamano": stat.st_size, "fecha": stat.st_mtime_ns}
+                          "tamano": stat.st_size, "fecha": stat.st_mtime_ns, "llegada": int(time.time())}
             summary["actualizados" if entry else "nuevos"] += 1
             summary["cambios"].append(("actualizado: " if entry else "nuevo: ") + target.name)
+        self.expand(root, files[key], entry, files, summary)
+
+    def expand(self, root, entry, old, files, summary):
+        """Con unzip, cambia un zip que bajó Torvis por una carpeta con lo de
+        dentro y anota su huella. old es la versión anterior del mismo archivo
+        de Moodle: su carpeta se reemplaza si nadie la tocó. Si falla, el zip
+        se queda como está."""
+        if not self.unzip or not entry["ruta"].lower().endswith(".zip"):
+            return
+        root = root.resolve()
+        zip_path = root / entry["ruta"]
+        if not zip_path.is_file() or not untouched(zip_path, entry):
+            return
+        try:
+            digest = file_hash(zip_path)
+            with self.lock:
+                # El mismo zip en teoría y en horario: una sola carpeta.
+                twin = next((e for e in files.values() if e is not entry and e.get("zip") == digest
+                             and e.get("carpeta") and (root / e["carpeta"]).is_dir()), None)
+                if twin:
+                    entry.update(carpeta=twin["carpeta"], huella=twin["huella"], zip=digest)
+                    zip_path.unlink()
+                    return
+            previous = root / old["carpeta"] if old and old.get("carpeta") else None
+            if (previous and previous.is_dir() and not old.get("adoptada")
+                    and fingerprint(previous) == old.get("huella")):
+                shutil.rmtree(previous)    # la versión anterior, que nadie tocó
+            with zipfile_open(zip_path) as archive:
+                members = zip_members(archive)
+            dest = zip_path.with_suffix("")
+            adopted = False
+            with self.lock:
+                if dest.is_dir() and not (previous and previous == dest) and zip_matches(dest, members):
+                    adopted = True         # ya estaba descomprimido a mano: se usa ese
+                elif dest.exists() or dest in self.reserved:
+                    dest = variant(dest, "actualizado" if previous else "Moodle", self.reserved)
+                self.reserved.add(dest)
+            if not adopted:
+                extract(zip_path, dest, members)
+            entry.update(carpeta=str(dest.relative_to(root)), huella=fingerprint(dest), zip=digest,
+                         archivos=len(members))
+            if adopted:
+                entry["adoptada"] = True
+            zip_path.unlink()
+            with self.lock:
+                summary["cambios"].append("descomprimido: " + zip_path.name)
+        except (MoodleError, OSError, RuntimeError, ValueError, EOFError) as exc:
+            import zipfile
+            reason = "no es un zip válido" if isinstance(exc, zipfile.BadZipFile) else str(exc)
+            with self.lock:
+                if len(summary["errores"]) < 5:
+                    summary["errores"].append(f"{zip_path.name[:60]}: no se pudo descomprimir ({reason[:80]})")
+
+    def relocate_folder(self, root, entry, path):
+        """relocate() para un zip descomprimido: mueve su carpeta si nadie la tocó."""
+        root = root.resolve()
+        current, target = root / entry["carpeta"], path.with_suffix("")
+        if current == target:
+            return
+        if not current.is_dir():
+            # Quizá la movió otra copia del mismo zip (teoría y horario).
+            if target.is_dir() and fingerprint(target) == entry.get("huella"):
+                entry.update(carpeta=str(target.relative_to(root)), ruta=str(path.relative_to(root)))
+            return
+        if target.exists() or target in self.reserved or fingerprint(current) != entry.get("huella"):
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        current.replace(target)
+        entry.update(carpeta=str(target.relative_to(root)), ruta=str(path.relative_to(root)))
+        prune(current.parent, root)
 
     def destination(self, root, key, entry, path, files):
         """Dónde guardar sin pisar nada del usuario ni otro archivo de Moodle,
@@ -889,6 +1086,82 @@ def write_links(root, links):
     if own.exists() and not own.read_text(errors="replace").startswith("# Enlaces de Moodle"):
         return                     # un archivo del usuario con ese nombre: no se toca
     own.write_text("\n".join(lines).strip() + "\n")
+
+
+def natural(text):
+    """Orden humano: «Lab 2» antes que «Lab 10»."""
+    return [(0, int(p), "") if p.isdigit() else (1, 0, plain(p)) for p in re.split(r"(\d+)", text) if p]
+
+
+def md_link(name, target):
+    """Un enlace Markdown relativo a la nota, que Obsidian abre (espacios y
+    paréntesis codificados)."""
+    name = name.replace("[", "(").replace("]", ")")
+    return f"[{name}]({urllib.parse.quote(target)})"
+
+
+def write_index(root, files, links, title, when):
+    """La nota del curso para Obsidian («<carpeta>.md», como una nota de carpeta):
+    lo último que llegó y todo el material por carpeta, con enlaces que abren
+    cada archivo, más los vídeos y páginas. Se rehace en cada pull; si el
+    usuario tiene una nota con ese nombre sin la marca de Torvis, no se toca."""
+    root = root.resolve()
+    note = root / f"{root.name}.md"
+    try:
+        if note.exists() and INDEX_MARK not in note.read_text(errors="replace")[:200]:
+            return
+    except OSError:
+        return
+    items = []                 # (carpeta, nombre, destino, llegada, es carpeta)
+    for entry in files.values():
+        rel = entry.get("carpeta") or entry["ruta"]
+        if not (root / rel).exists():
+            continue           # lo que el usuario borró
+        path = Path(rel)
+        arrival = entry.get("llegada") or entry.get("fecha", 0) // 10 ** 9
+        items.append((str(path.parent) if str(path.parent) != "." else "", path.name, rel, arrival,
+                      bool(entry.get("carpeta"))))
+    if not items and not links:
+        return
+    lines = ["---", INDEX_MARK, f"actualizado: {time.strftime('%Y-%m-%d %H:%M', when)}", "---", "",
+             f"# {title}", "", "> Nota de Torvis: se rehace en cada actualización de Moodle. Escribe tus notas "
+             "en otro archivo.", ""]
+
+    def line(item):
+        _, name, rel, _, folder = item
+        return f"- {md_link(name + '/', rel)} (carpeta)" if folder else f"- {md_link(name, rel)}"
+    recent = sorted(items, key=lambda i: -i[3])[:RECENT_LIMIT]
+    if recent:
+        lines += ["## Lo último", ""]
+        lines += [line(i) + (f" · {i[0]}" if i[0] else "") for i in recent]
+        lines.append("")
+    by_folder = {}
+    for item in items:
+        by_folder.setdefault(item[0], []).append(item)
+    loose_links = {}
+    for link in links.values():
+        if link.get("carpeta"):
+            by_folder.setdefault(link["carpeta"], [])
+        else:
+            loose_links.setdefault(link["seccion"], []).append(link)
+    shown = set()
+    for folder in sorted(by_folder, key=natural):
+        parts = folder.split("/") if folder else ["Sueltos"]
+        for depth in range(1, len(parts) + 1):     # también los títulos de las carpetas de arriba
+            if "/".join(parts[:depth]) not in shown:
+                shown.add("/".join(parts[:depth]))
+                lines += [f"{'#' * min(depth + 1, 6)} {parts[depth - 1]}", ""]
+        lines += [line(i) for i in sorted(by_folder[folder], key=lambda i: natural(i[1]))]
+        lines += [f"- [{link['nombre'].replace('[', '(').replace(']', ')')}]({link['url']}) ↗"
+                  for link in links.values() if link.get("carpeta") == folder]
+        lines.append("")
+    if loose_links:
+        lines += ["## Enlaces", ""]
+        for section, members in loose_links.items():
+            lines += [f"### {section}", ""]
+            lines += [f"- [{m['nombre'].replace('[', '(').replace(']', ')')}]({m['url']}) ↗" for m in members]
+            lines.append("")
+    note.write_text("\n".join(lines).rstrip() + "\n")
 
 
 def write_news(cycle, summaries, when):
