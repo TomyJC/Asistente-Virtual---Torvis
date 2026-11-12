@@ -402,7 +402,15 @@ tus propios archivos y sin pisarlos nunca.
 «Torvis, ¿qué cursos tengo en Moodle?»
 «Torvis, ¿qué material hay en Redes?»
 «Torvis, actualiza la universidad»
+«Torvis, ¿qué tengo que entregar esta semana?»
 ```
+
+Para las entregas, Torvis consulta el calendario de Moodle (tareas y cuestionarios
+con su fecha) y, si tienes el correo conectado, cruza los correos de esos días por
+si un profesor cambió una fecha. Las entregas de las 00:00 las dice como «el
+domingo a medianoche», que es cuando hay que entregar. También avisa de las tareas
+vencidas que Moodle no registra como entregadas. En la terminal: `torvis md tareas`
+(`-d 14` para dos semanas).
 
 Desde la terminal, con la costumbre de git:
 

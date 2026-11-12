@@ -6,6 +6,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Entregas de Moodle**: «Torvis, ¿qué tengo esta semana?» lee el calendario de
+  Moodle (tareas y cuestionarios con fecha y día de la semana) y, con el correo
+  conectado, lo cruza con los correos de esos días. Avisa de las tareas vencidas
+  que Moodle no registra como entregadas, sin afirmar que no las entregaste. Las
+  de las 00:00 se dicen como el día anterior a medianoche. Nueva herramienta de
+  solo lectura `proximas_entregas` y orden `torvis md tareas`.
+
 - **`torvis md pull`** (también `git moodle pull`): el pull de Moodle con la costumbre de git. Dentro de la
   carpeta de un curso actualiza solo ese curso; fuera, todos. También `git moodle
   log` (novedades del ciclo), `status`, `login` y `logout`. Para `git moodle`
