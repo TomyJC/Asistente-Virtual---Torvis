@@ -452,6 +452,103 @@ class MoodleTests(unittest.TestCase):
                          "https://aula.example.edu/moodle")
 
 
+class OrderPlanTests(unittest.TestCase):
+    """El modelo elige las carpetas; el código las comprueba, las guarda y las sigue."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name) / "Universidad"
+        self.course = self.root / "2026-1" / "INF238-Redes de Computadoras"
+        self.session = moodle.Session(BASE + "/", {"MoodleSession": "secreta"}, opener=FakeMoodle())
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def download(self, **kwargs):
+        return moodle.download(self.session, self.root, (5,), **kwargs)
+
+    def manifest(self):
+        return json.loads((self.course / moodle.MANIFEST).read_text())
+
+    def test_a_new_course_lists_everything_as_new_without_touching_the_disk(self):
+        result = moodle.pending_order(self.session, self.root, (5,))
+        course = result["cursos"][0]
+        self.assertEqual(course["cursos"], [5])
+        self.assertEqual([(m["id"], m["estado"]) for m in course["material"]],
+                         [(11, "nuevo"), (12, "nuevo"), (13, "nuevo")])
+        self.assertEqual(course["material"][0]["carpeta"], "Clases/Semana 01 - Introducción")
+        self.assertFalse(self.root.exists(), "por_ordenar solo lee")
+
+    def test_the_first_pull_lands_in_the_chosen_folders_and_stays_linked(self):
+        orden = {"11": "Unidad 1 - Fundamentos/Teoría", "12": "Unidad 1 - Fundamentos/Lab 01",
+                 "13": "Unidad 1 - Fundamentos"}
+        report = self.download(orden=orden)
+        unit = self.course / "Unidad 1 - Fundamentos"
+        self.assertEqual((unit / "Teoría" / "apuntes tema1.pdf").read_bytes(), b"%PDF apuntes")
+        self.assertTrue((unit / "Lab 01" / "codigo" / "main.c").exists())
+        self.assertFalse((self.course / "Clases").exists())
+        self.assertIn("## Unidad 1 - Fundamentos", (self.course / moodle.LINKS_FILE).read_text())
+        self.assertEqual(report["orden"], {"aplicado": 3})
+        self.assertEqual(self.manifest()["orden"]["12"], "Unidad 1 - Fundamentos/Lab 01")
+        self.assertEqual(self.manifest()["vistos"], ["11", "12", "13"])
+        # Un pull sin orden (la terminal) sigue el plan y no tiene nada nuevo que ordenar.
+        again = self.download()
+        self.assertEqual(again["cursos"][0]["sin_cambios"], 4)
+        self.assertTrue((unit / "Teoría" / "apuntes tema1.pdf").exists())
+        self.assertEqual(moodle.pending_order(self.session, self.root, (5,))["cursos"], [])
+
+    def test_repeating_the_same_call_to_continue_is_not_a_refusal(self):
+        orden = {"11": "Teoría"}
+        self.download(orden=orden)
+        self.assertNotIn("ya_descargados", self.download(orden=orden)["orden"])
+
+    def test_a_normal_download_cannot_move_what_is_already_there(self):
+        self.download()
+        report = self.download(orden={"11": "Otra"})
+        self.assertEqual(report["orden"]["ya_descargados"], ["11"])
+        self.assertIn("ordenar_material", report["orden"]["nota"])
+        self.assertTrue((self.course / "Clases" / "Semana 01 - Introducción" / "apuntes tema1.pdf").exists())
+        self.assertFalse((self.course / "Otra").exists())
+
+    def test_old_manifests_count_what_they_downloaded_as_seen(self):
+        self.download()
+        manifest = self.manifest()
+        del manifest["vistos"], manifest["orden"]
+        (self.course / moodle.MANIFEST).write_text(json.dumps(manifest))
+        self.assertEqual(self.download(orden={"12": "Otra"})["orden"]["ya_descargados"], ["12"])
+
+    def test_reordering_moves_only_untouched_files_and_can_go_back(self):
+        self.download()
+        week1 = self.course / "Clases" / "Semana 01 - Introducción"
+        (week1 / "Laboratorio 1" / "codigo" / "main.c").write_text("lo edité")
+        report = self.download(orden={"11": "Unidad 1", "12": "Unidad 1/Lab 01"}, replan=True)
+        self.assertEqual(report["orden"], {"aplicado": 2})
+        self.assertTrue((self.course / "Unidad 1" / "apuntes tema1.pdf").exists())
+        self.assertTrue((self.course / "Unidad 1" / "Lab 01" / "enunciado.pdf").exists())
+        self.assertEqual((week1 / "Laboratorio 1" / "codigo" / "main.c").read_text(), "lo edité")
+        self.assertFalse((week1 / "apuntes tema1.pdf").exists())
+        self.download(orden={"11": ""}, replan=True)
+        self.assertTrue((week1 / "apuntes tema1.pdf").exists())
+        self.assertNotIn("11", self.manifest()["orden"])
+
+    def test_new_material_without_a_folder_is_reported(self):
+        report = self.download(orden={"11": "Teoría"})
+        self.assertEqual(report["cursos"][0]["sin_ordenar"], 2)
+        self.assertIn("sin ordenar: 2", (self.root / "2026-1" / moodle.NEWS_FILE).read_text())
+
+    def test_folders_from_the_model_cannot_escape_or_hide(self):
+        for bad in ("../fuera", "..", "a\\..\\..\\b", ".oculto/x", "a/b/c/d/e", "", 7, moodle.MANIFEST):
+            with self.assertRaises(moodle.MoodleError, msg=repr(bad)):
+                moodle.order_map({"11": bad})
+        with self.assertRaises(moodle.MoodleError):
+            moodle.order_map({"../11": "x"})
+        self.assertEqual(moodle.order_map({"11": " Unidad 1 : Redes // Lab? "}), {"11": "Unidad 1 - Redes/Lab"})
+        self.assertEqual(moodle.order_map({"11": ""}, replan=True), {"11": ""})
+        with self.assertRaises(moodle.MoodleError):
+            self.download(orden={"11": "../../fuera"})
+        self.assertFalse(self.root.exists(), "un orden inválido no descarga nada")
+
+
 class GitMoodleTests(unittest.TestCase):
     """«git moodle pull»: dentro de un curso, solo ese curso."""
 
@@ -514,6 +611,18 @@ class MoodlePolicyTests(unittest.TestCase):
         self.assertIn(tool, policy.ALLOWED)
         self.assertNotIn(tool, policy.CONNECTOR_AUTO)
         self.assertFalse(policy.automatic(tool, {"cursos": [5]}))
+        self.assertTrue(policy.automatic("mcp__torvis-moodle__por_ordenar", {"cursos": [5]}))
+
+    def test_reordering_always_asks_even_with_unattended_downloads(self):
+        tool = "mcp__torvis-moodle__ordenar_material"
+        self.assertIn(tool, policy.CONNECTOR_CONFIRM)
+        self.assertNotIn(tool, policy.CONNECTOR_AUTO)
+        self.assertEqual(policy.opted_in(tool), set())
+        title, detail = policy.describe(tool, {"orden": {"11": "Unidad 1", "12": "Unidad 1/Lab"}})
+        self.assertEqual(title, "Ordenar el material de Moodle")
+        self.assertIn("2 elementos en 2 carpetas", detail)
+        self.assertIn("1 elemento nuevo", policy.describe("mcp__torvis-moodle__descargar_material",
+                                                           {"orden": {"11": "x"}})[1])
 
     def test_the_panel_describes_the_download(self):
         self.assertEqual(policy.describe("mcp__torvis-moodle__descargar_material", {})[1],
@@ -622,6 +731,7 @@ class MoodleWiringTests(unittest.TestCase):
         self.assertEqual(server["args"][-1], str(Path("~/Aula").expanduser()))
         self.assertIn("descargar_material", agent.system_prompt())
         self.assertIn("proximas_entregas", agent.system_prompt())
+        self.assertIn("por_ordenar", agent.system_prompt())
         self.assertNotIn("{mail}", agent.system_prompt())
         with patch("torvis.agent.moodle_available", return_value=True), \
                 patch("torvis.agent.mail_available", return_value=True):

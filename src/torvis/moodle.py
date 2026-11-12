@@ -24,6 +24,9 @@ Reglas que aplica el código, no el prompt:
   un archivo (el número de revisión) cuando el profesor lo actualiza: la
   dirección sin la revisión identifica el archivo y la completa dice si cambió.
 - Los nombres de cursos, secciones y archivos son datos externos.
+- La estructura de carpetas sale de unas reglas fijas o de un plan de orden
+  que decide el modelo (ver Pull): el plan solo dice en qué carpeta del curso
+  va cada elemento de Moodle, y el código lo comprueba y lo aplica.
 
 Playwright se importa dentro de login(): es un extra opcional (uv sync
 --inexact --extra moodle) y solo hace falta para iniciar sesión.
@@ -48,6 +51,8 @@ SECTION_LIMIT = 80
 CHANGES_LIMIT = 8
 NAME_LIMIT = 120
 ITEMS_LIMIT = 300
+PLAN_DEPTH = 4                  # niveles de carpeta que puede tener un plan de orden
+PLAN_LIMIT = 2000               # elementos por plan
 MAX_FILE = 1024 ** 3            # 1 GB: más que eso no es material de clase
 DOWNLOAD_BUDGET = 240           # segundos por llamada; el resto queda pendiente
 WORKERS = 4                     # peticiones a la vez: más no gana mucho y carga el servidor
@@ -115,6 +120,64 @@ def inside(root, *parts):
     if path != root and root not in path.parents:
         raise MoodleError("Un nombre de Moodle intentó salir de la carpeta de descargas.")
     return path
+
+
+def plan_folder(text):
+    """Una carpeta de un plan de orden, relativa a la del curso: «Unidad 1/Clases».
+    Cada parte se limpia como un nombre de Moodle; no puede subir de nivel,
+    empezar por punto ni pasar de PLAN_DEPTH niveles."""
+    if not isinstance(text, str):
+        raise MoodleError("Cada carpeta del orden es un texto, como «Unidad 1/Laboratorios».")
+    parts = [p for p in re.split(r"[/\\]+", text) if p.strip()]
+    if not parts or len(parts) > PLAN_DEPTH:
+        raise MoodleError(f"«{text[:60]}»: una carpeta del orden tiene de 1 a {PLAN_DEPTH} niveles.")
+    clean = []
+    for part in parts:
+        name = safe_name(part, "")
+        if not name or part.strip().startswith(".") or name in {MANIFEST, LINKS_FILE, NEWS_FILE}:
+            raise MoodleError(f"«{text[:60]}» no vale como carpeta del orden.")
+        clean.append(name)
+    return "/".join(clean)
+
+
+def order_map(orden, replan=False):
+    """{id de Moodle (texto): carpeta} comprobado. Con replan, «» devuelve un
+    elemento a las reglas fijas."""
+    if orden is None:
+        return {}
+    if not isinstance(orden, dict) or len(orden) > PLAN_LIMIT:
+        raise MoodleError(f"El orden es un diccionario de hasta {PLAN_LIMIT} elementos: id -> carpeta.")
+    clean = {}
+    for key, value in orden.items():
+        key = str(key).strip()
+        if not key.isdigit() or isinstance(value, bool):
+            raise MoodleError(f"«{key[:20]}» no es un id de listar_material ni de por_ordenar.")
+        clean[str(int(key))] = "" if replan and value in ("", None) else plan_folder(value)
+    return clean
+
+
+def read_manifest(root):
+    try:
+        manifest = json.loads((root / MANIFEST).read_text())
+    except (OSError, ValueError):
+        return {}
+    return manifest if manifest.get("version") == 2 else {}
+
+
+def known_items(manifest, ids):
+    """Los elementos que ya vio un pull anterior. Un manifiesto de antes de los
+    planes no lo sabe: si ya bajó algo, todo lo que hay se da por visto."""
+    if "vistos" in manifest:
+        return set(map(str, manifest["vistos"]))
+    return set(ids) if manifest.get("archivos") else set()
+
+
+def rule_place(item):
+    """Dónde lo pondrían las reglas fijas: (Clases, Semana 01 - …)."""
+    section = short_section(item["seccion"])
+    group = category(item["seccion"])
+    # «General» dentro de General, o «Laboratorios» dentro de Laboratorios, sobra.
+    return (group,) if plain(section) in {plain(group), plain(group).rstrip("s"), "general"} else (group, section)
 
 
 # --- Lectura de páginas de Moodle ---------------------------------------------
@@ -435,10 +498,18 @@ class Pull:
       «nombre (Moodle).ext»; si el usuario editó uno bajado por Torvis, la
       versión nueva va a «nombre (actualizado).ext».
     - Lo que el profesor retira de Moodle se conserva y se anota.
+
+    Plan de orden: el manifiesto guarda, por id de elemento de Moodle, la
+    carpeta del curso que eligió el modelo («orden»). Lo que tiene carpeta va
+    ahí y lo demás sigue las reglas fijas; un archivo ya bajado que cambia de
+    sitio se mueve solo si nadie lo tocó. «vistos» son los elementos que ya
+    trajo un pull: una descarga normal solo puede elegir carpeta para lo nuevo
+    (crea archivos, no mueve nada). Reordenar lo que ya estaba es replan, que
+    el usuario aprueba siempre.
     """
 
     def __init__(self, session, folder, budget=DOWNLOAD_BUDGET, clock=time.monotonic, workers=WORKERS,
-                 adopt=None, now=time.localtime):
+                 adopt=None, now=time.localtime, orden=None, replan=False):
         self.session = session
         self.folder = Path(folder).expanduser()
         self.deadline = clock() + budget
@@ -448,6 +519,9 @@ class Pull:
         self.adopt = adopt or {}      # dirección -> archivo ya bajado en otro sitio: se mueve, no se baja
         self.now = now
         self.reserved = set()         # destinos ya elegidos en esta pasada (descargas en paralelo)
+        self.orden = order_map(orden, replan)
+        self.replan = replan
+        self.applied, self.refused = set(), set()
 
     def out_of_time(self):
         return self.clock() > self.deadline
@@ -459,14 +533,9 @@ class Pull:
         if unknown:
             raise MoodleError("Esos cursos no están entre tus cursos en curso: " + ", ".join(map(str, unknown)) + ".")
         targets = [known[c] for c in wanted] if wanted else listed
-        # Cada carpeta de curso se procesa una vez, con todas sus versiones de Moodle.
-        groups = {}
-        for course in targets:
-            ident = identity(course)
-            groups.setdefault((ident["ciclo"], ident["codigo"] or ident["titulo"]), []).append((course, ident))
         report = {"aviso": NOTICE, "carpeta": str(self.folder), "cursos": [], "pendiente": False}
         news = {}
-        for members in groups.values():
+        for members in course_groups(targets):
             if self.out_of_time():
                 report["pendiente"] = True
                 break
@@ -485,20 +554,24 @@ class Pull:
                 status = refresh_notes(self.session, cycle, listed)
                 if status:
                     report["notas"] = status
+        if self.orden:
+            report["orden"] = {"aplicado": len(self.applied)}
+            if self.refused:
+                report["orden"]["ya_descargados"] = sorted(self.refused, key=int)[:20]
+                report["orden"]["nota"] = ("Esos elementos ya estaban descargados: descargar_material solo elige "
+                                           "carpeta para lo nuevo. Para moverlos usa ordenar_material.")
+            unknown = set(self.orden) - self.applied - self.refused
+            if unknown and not report["pendiente"]:
+                report["orden"]["desconocidos"] = sorted(unknown, key=int)[:20]
         if report["pendiente"]:
             report["continuar"] = ("Se acabó el tiempo de esta llamada. Vuelve a llamar con los mismos "
-                                   "cursos: lo ya descargado no se repite.")
+                                   "argumentos: lo ya descargado no se repite.")
         return report
 
     def course(self, root, members, ident):
         root.mkdir(parents=True, exist_ok=True)
         manifest_path = root / MANIFEST
-        try:
-            manifest = json.loads(manifest_path.read_text())
-            if manifest.get("version") != 2:
-                manifest = {}
-        except (OSError, ValueError):
-            manifest = {}
+        manifest = read_manifest(root)
         manifest["version"] = 2
         files = manifest.setdefault("archivos", {})
         for entry in files.values():   # rutas de antes de normalizar, quizá renombradas por Syncthing
@@ -509,12 +582,25 @@ class Pull:
                    "errores": [], "cambios": []}
         complete = True
         try:
-            jobs = []
-            for course in members:
-                items = parse_resources(self.session.page(f"/course/resources.php?id={course['id']}"))
+            listings = [[i for i in parse_resources(self.session.page(f"/course/resources.php?id={c['id']}"))
+                         if i["modulo"] in KINDS] for c in members]
+            ids = {str(i["id"]) for items in listings for i in items}
+            seen_before = known_items(manifest, ids)
+            plan = self.accept(manifest.setdefault("orden", {}), ids, seen_before)
+            jobs, seen_now = [], set()
+            for items in listings:
                 before = len(summary["errores"])
-                jobs += self.plan(root, items, links, summary)
+                jobs += self.plan(root, items, links, summary, plan, seen_now)
                 complete = complete and len(summary["errores"]) == before and not summary.get("pendiente")
+            for key, link in links.items():
+                if plan.get(key):
+                    link["carpeta"] = plan[key]
+                else:
+                    link.pop("carpeta", None)
+            manifest["vistos"] = sorted(seen_before | seen_now, key=int)
+            loose = (seen_now - seen_before) - set(plan)
+            if plan and loose:
+                summary["sin_ordenar"] = len(loose)
             seen = set()
             pending = []
             for url, path in jobs:
@@ -567,30 +653,57 @@ class Pull:
                         summary["errores"].append(str(result))
         return results
 
-    def plan(self, root, items, links, summary):
+    def accept(self, plan, ids, seen):
+        """Junta al plan guardado las carpetas pedidas para este curso. Sin
+        replan, solo las de elementos nuevos: lo ya descargado no se mueve."""
+        for key in ids & set(self.orden):
+            folder = self.orden[key]
+            if self.replan:
+                if folder:
+                    plan[key] = folder
+                else:
+                    plan.pop(key, None)
+            elif plan.get(key) == folder:
+                pass                      # la misma llamada repetida para seguir una descarga
+            elif key in seen or key in plan:
+                with self.lock:
+                    self.refused.add(key)
+                continue
+            else:
+                plan[key] = folder
+            with self.lock:
+                self.applied.add(key)
+        return plan
+
+    def plan(self, root, items, links, summary, plan=None, seen=None):
         """[(dirección, ruta)] de todos los archivos. Los enlaces se anotan en
-        el orden del curso, aunque se consulten a la vez."""
-        found = self.parallel(lambda item: self.item(root, item, links), items, summary)
+        el orden del curso, aunque se consulten a la vez. seen recoge los
+        elementos que se pudieron leer."""
+        plan = {} if plan is None else plan
+        found = self.parallel(lambda item: self.item(root, item, links, plan), items, summary)
         jobs = []
         for item, result in zip(items, found, strict=True):
+            if result == "pendiente" or isinstance(result, MoodleError):
+                continue
+            if seen is not None:
+                seen.add(str(item["id"]))
             if isinstance(result, dict):
                 links[str(item["id"])] = result
             elif isinstance(result, list):
                 jobs.extend(result)
         return jobs
 
-    def item(self, root, item, links):
+    def item(self, root, item, links, plan=None):
         """Los archivos de un recurso o carpeta, o el destino de un enlace."""
-        section = short_section(item["seccion"])
-        group = category(item["seccion"])
-        # «General» dentro de General, o «Laboratorios» dentro de Laboratorios, sobra.
-        place = (group,) if plain(section) in {plain(group), plain(group).rstrip("s"), "general"} else (group, section)
+        chosen = (plan or {}).get(str(item["id"]))
+        place = tuple(chosen.split("/")) if chosen else rule_place(item)
         if item["modulo"] == "resource":
             return [self.resource(root, place, item)]
         if item["modulo"] == "folder":
             page = self.session.page(f"/mod/folder/view.php?id={item['id']}")
-            # Una carpeta de Moodle que se llama como su sección no añade otro nivel.
-            own = () if plain(item["nombre"]) == plain(place[-1]) else (item["nombre"],)
+            # Una carpeta de Moodle que se llama como su sección no añade otro nivel, y
+            # con un plan el modelo ya eligió dónde va su contenido.
+            own = () if chosen or plain(item["nombre"]) == plain(place[-1]) else (item["nombre"],)
             return [(url, inside(root, *place, *own, *parts))
                     for url, parts in folder_files(page, self.session.base)]
         if item["modulo"] == "url" and str(item["id"]) not in links:
@@ -599,7 +712,7 @@ class Pull:
                 with target:
                     target = url_target(target.read().decode("utf-8", errors="replace"))
             if target and urllib.parse.urlsplit(target).scheme in ("http", "https"):
-                return {"seccion": section, "nombre": item["nombre"], "url": target}
+                return {"seccion": short_section(item["seccion"]), "nombre": item["nombre"], "url": target}
         return None
 
     def resource(self, root, place, item):
@@ -742,14 +855,15 @@ def write_links(root, links):
     """Los enlaces del curso en un Markdown propio (se puede enlazar desde Obsidian)."""
     if not links:
         return
-    lines = ["# Enlaces de Moodle"]
-    section = None
+    groups = {}
     for link in links.values():
-        if link["seccion"] != section:
-            section = link["seccion"]
-            lines += ["", f"## {section}", ""]
-        name = link["nombre"].replace("[", "(").replace("]", ")")
-        lines.append(f"- [{name}]({link['url']})")
+        groups.setdefault(link.get("carpeta") or link["seccion"], []).append(link)
+    lines = ["# Enlaces de Moodle"]
+    for heading, members in groups.items():
+        lines += ["", f"## {heading}", ""]
+        for link in members:
+            name = link["nombre"].replace("[", "(").replace("]", ")")
+            lines.append(f"- [{name}]({link['url']})")
     own = root / LINKS_FILE
     if own.exists() and not own.read_text(errors="replace").startswith("# Enlaces de Moodle"):
         return                     # un archivo del usuario con ese nombre: no se toca
@@ -774,6 +888,8 @@ def write_news(cycle, summaries, when):
                            (s["actualizados"], "actualizados"), (s["retirados"], "retirados de Moodle")) if n)
         entry.append(f"- **{s['carpeta']}**: {counts}")
         entry += [f"  - {c}" for c in s["cambios"]]
+        if s.get("sin_ordenar"):
+            entry.append(f"  - sin ordenar: {s['sin_ordenar']} (pídele a Torvis que ordene el curso)")
     body = previous.removeprefix("# Novedades de Moodle").lstrip("\n")
     path.write_text("# Novedades de Moodle\n\n" + "\n".join(entry) + "\n\n" + body)
 
@@ -909,9 +1025,66 @@ def job_name(job):
     return Path(job[-1]).name if isinstance(job, tuple) else str(job)
 
 
+def course_groups(courses):
+    """Los cursos por carpeta: teoría y horario de un mismo curso, juntos.
+    [[(curso, identidad), …], …]"""
+    groups = {}
+    for course in courses:
+        ident = identity(course)
+        groups.setdefault((ident["ciclo"], ident["codigo"] or ident["titulo"]), []).append((course, ident))
+    return list(groups.values())
+
+
 def download(session, folder, wanted=(), **kwargs):
     wanted = [course_id(c) for c in (wanted or [])]
     return Pull(session, folder, **kwargs).run(wanted)
+
+
+def pending_order(session, folder, wanted=(), everything=False):
+    """Lo que falta ordenar antes de un pull: por curso, los elementos nuevos
+    (que ningún pull trajo aún) sin carpeta en el plan, con la estructura que
+    ya tiene el plan. everything lista todo el material con su carpeta actual,
+    para ordenar un curso entero. Solo lee: no crea ni mueve nada."""
+    wanted = [course_id(c) for c in (wanted or [])]
+    listed = enrolled(session)
+    known = {c["id"]: c for c in listed}
+    unknown = [c for c in wanted if c not in known]
+    if unknown:
+        raise MoodleError("Esos cursos no están entre tus cursos en curso: " + ", ".join(map(str, unknown)) + ".")
+    root = Path(folder).expanduser()
+    result = {"aviso": NOTICE, "cursos": []}
+    shown = 0
+    for members in course_groups([known[c] for c in wanted] if wanted else listed):
+        ident = members[0][1]
+        place = course_folder(inside(root, ident["ciclo"]), ident)
+        manifest = read_manifest(place)
+        plan = {k: v for k, v in manifest.get("orden", {}).items() if v}
+        items = [i for course, _ in members
+                 for i in parse_resources(session.page(f"/course/resources.php?id={course['id']}"))
+                 if i["modulo"] in KINDS]
+        seen = known_items(manifest, {str(i["id"]) for i in items})
+        material = []
+        for item in items:
+            key = str(item["id"])
+            state = "ordenado" if key in plan else "por reglas" if key in seen else "nuevo"
+            if state != "nuevo" and not everything:
+                continue
+            material.append({"id": item["id"], "seccion": item["seccion"][:NAME_LIMIT],
+                             "tipo": KINDS[item["modulo"]], "nombre": item["nombre"][:NAME_LIMIT],
+                             "estado": state, "carpeta": plan.get(key) or "/".join(rule_place(item))})
+        if not material:
+            continue
+        cut = material[:max(0, ITEMS_LIMIT - shown)]
+        shown += len(cut)
+        entry = {"cursos": [c["id"] for c, _ in members],
+                 "curso": f"{ident['codigo']} {ident['titulo']}".strip(), "carpeta": place.name,
+                 "estructura": sorted(set(plan.values())), "material": cut}
+        if len(cut) < len(material):
+            entry["recortado"] = f"Hay {len(material)} elementos; se muestran {len(cut)}. Pide menos cursos."
+        result["cursos"].append(entry)
+    if not result["cursos"]:
+        result["nota"] = "No hay nada nuevo que ordenar: llama a descargar_material sin orden."
+    return result
 
 
 def codes_by_cycle(courses, cycle_name):
@@ -948,9 +1121,10 @@ def pull_all(session, folder, wanted=(), out=print, **kwargs):
         report = download(session, folder, wanted, **kwargs)
         for course in report["cursos"]:
             seen = totals.setdefault(course["carpeta"], {"nuevos": 0, "actualizados": 0, "retirados": 0,
-                                                          "errores": []})
+                                                          "sin_ordenar": 0, "errores": []})
             for key in ("nuevos", "actualizados", "retirados"):
                 seen[key] += course[key]
+            seen["sin_ordenar"] += course.get("sin_ordenar", 0)
             seen["errores"] += course["errores"]
         if not report["pendiente"]:
             if report.get("notas"):
@@ -960,6 +1134,8 @@ def pull_all(session, folder, wanted=(), out=print, **kwargs):
     for name, seen in totals.items():
         parts = [f"{seen[k]} {k}" for k in ("nuevos", "actualizados", "retirados") if seen[k]]
         out(f"  {name}: {', '.join(parts) or 'sin cambios'}")
+        if seen["sin_ordenar"]:
+            out(f"    {seen['sin_ordenar']} sin ordenar, con las reglas fijas: pídele a Torvis que ordene el curso")
         for error in seen["errores"][:3]:
             out(f"    no se pudo: {error}")
     return totals

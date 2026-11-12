@@ -485,9 +485,29 @@ para que se ordenen bien («Clase 3: Llamadas al sistema (31 de agosto,
 - Los nombres se pueden sincronizar (Syncthing, Windows, Android): sin «:» ni «?»
   y con las tildes en la forma estándar (NFC).
 
+**Orden que decide Torvis.** Las cinco carpetas fijas son solo el punto de
+partida. Cuando le pides a Torvis que actualice la universidad, antes mira qué hay
+nuevo en Moodle (`por_ordenar`) y decide dónde va cada elemento. Así junta lo que
+es del mismo tema aunque el profesor lo reparta en varias secciones, y numera las
+unidades y los laboratorios para que se ordenen bien. Esa decisión se guarda en el
+manifiesto del curso, ligada a cada elemento de Moodle por su id, así que todas
+las descargas siguientes, también `torvis md pull`, la respetan.
+
+- En una descarga normal Torvis solo elige carpeta para lo **nuevo**: crea
+  archivos y no mueve nada.
+- «Torvis, ordena INF238» reorganiza también lo ya descargado (`ordenar_material`).
+  **Siempre pregunta**, aunque actives «Descargar sin preguntar», y solo mueve lo
+  que bajó Torvis y no has tocado.
+- El código comprueba cada carpeta: siempre dentro de la del curso, con nombres
+  seguros y hasta 4 niveles.
+- Lo que llega con `torvis md pull` (sin el modelo) va por las reglas fijas. Se
+  anota como «sin ordenar» en las novedades hasta que le pidas a Torvis que ordene
+  el curso.
+
 Las herramientas del conector `torvis-moodle` son `listar_cursos`,
-`listar_material` (se aprueban solas: solo leen) y `descargar_material`, que
-pregunta una vez por orden. Una descarga larga se hace por tandas de unos 4
+`listar_material` y `por_ordenar` (se aprueban solas: solo leen),
+`descargar_material`, que pregunta una vez por orden, y `ordenar_material`, que
+pregunta siempre. Una descarga larga se hace por tandas de unos 4
 minutos y continúa donde se quedó sin volver a preguntar.
 
 Si prefieres que no pregunte nunca, activa **Descargar sin preguntar** en el panel

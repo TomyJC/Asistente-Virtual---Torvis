@@ -13,19 +13,23 @@ TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch
 CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer_correo",
                    "mcp__torvis-multimedia__que_suena",
                    "mcp__torvis-moodle__listar_cursos", "mcp__torvis-moodle__listar_material",
-                   "mcp__torvis-moodle__proximas_entregas", "mcp__torvis-agenda__ver_agenda"}
+                   "mcp__torvis-moodle__proximas_entregas", "mcp__torvis-moodle__por_ordenar",
+                   "mcp__torvis-agenda__ver_agenda"}
 # Acciones de conectores de bajo riesgo, que se deshacen solas: pausar o poner
 # una canción. También se aprueban sin preguntar.
 CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-multimedia__poner_musica"}
 CONNECTOR_AUTO = CONNECTOR_READS | CONNECTOR_ACTIONS
 # Herramientas de conectores que escriben (descargar a tu disco): siempre se
 # pregunta al usuario, también en modo auto. No las decide el clasificador del
-# motor, porque la política de los conectores es de Torvis.
-CONNECTOR_CONFIRM = {"mcp__torvis-moodle__descargar_material"}
+# motor, porque la política de los conectores es de Torvis. Reordenar mueve
+# archivos ya descargados: no puede quedar sin pregunta.
+CONNECTOR_CONFIRM = {"mcp__torvis-moodle__descargar_material", "mcp__torvis-moodle__ordenar_material"}
 ALLOWED = TOOLS | CONNECTOR_AUTO | CONNECTOR_CONFIRM
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
-# archivos en una carpeta propia, sin pisar nada fuera ni enviar datos.
+# archivos en una carpeta propia, sin pisar nada fuera ni enviar datos. Elegir
+# la carpeta de lo nuevo (orden) sigue siendo crear: el código rechaza mover
+# lo ya descargado desde aquí.
 CONNECTOR_OPT_IN = {"mcp__torvis-moodle__descargar_material"}
 
 
@@ -179,5 +183,17 @@ def describe(tool, data):
         cursos = data.get("cursos") or []
         detail = ("Todos tus cursos en curso" if not cursos else
                   f"{len(cursos)} curso{'s' if len(cursos) != 1 else ''}: " + ", ".join(map(str, cursos[:10])))
-        return "Actualizar el material de Moodle", detail + ". Solo lo nuevo, sin tocar tus archivos"
+        detail += ". Solo lo nuevo, sin tocar tus archivos"
+        orden = data.get("orden")
+        if isinstance(orden, dict) and orden:
+            detail += f". Torvis elige la carpeta de {len(orden)} elemento{'s' if len(orden) != 1 else ''} nuevo" \
+                      + ("s" if len(orden) != 1 else "")
+        return "Actualizar el material de Moodle", detail
+    if tool == "mcp__torvis-moodle__ordenar_material":
+        orden = data.get("orden") if isinstance(data.get("orden"), dict) else {}
+        folders = sorted({str(v) for v in orden.values() if v})
+        shown = ", ".join(f"«{f[:40]}»" for f in folders[:4]) + ("…" if len(folders) > 4 else "")
+        detail = f"{len(orden)} elemento{'s' if len(orden) != 1 else ''}"
+        detail += f" en {len(folders)} carpeta{'s' if len(folders) != 1 else ''}: {shown}" if folders else ""
+        return "Ordenar el material de Moodle", detail + ". Solo mueve lo que bajó Torvis y no has tocado"
     return "Usar herramienta " + tool, str(data)

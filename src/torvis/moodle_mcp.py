@@ -69,6 +69,17 @@ def build(url, folder, session=None):
         return answer(lambda: moodle.deadlines(current(), dias, classes=incluir_clases is True))
 
     @server.tool(
+        name="por_ordenar",
+        description=(
+            "Antes de descargar_material: el material nuevo de los cursos indicados (o de todos los en "
+            "curso) que aún no tiene carpeta, con su id, sección, tipo, nombre y la carpeta que le darían "
+            "las reglas fijas, junto con la estructura que ya tiene el plan de cada curso. todo=true lista "
+            "todo el material con su carpeta actual, para ordenar un curso entero. Solo lectura."),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True))
+    def por_ordenar(cursos: list[int] | None = None, todo: bool = False) -> str:
+        return answer(lambda: moodle.pending_order(current(), folder, cursos or [], everything=todo is True))
+
+    @server.tool(
         name="descargar_material",
         description=(
             f"Actualiza {folder} con el material de Moodle, como un git pull: de los cursos indicados (sus "
@@ -77,11 +88,25 @@ def build(url, folder, session=None):
             f"«{moodle.NEWS_FILE}». Trae lo nuevo y lo actualizado, conserva lo que el profesor retira y "
             "nunca reemplaza archivos del usuario. Devuelve, por curso, nuevos, actualizados, retirados y "
             "los cambios. Si el ciclo tiene «Sistema de evaluación.toml», actualiza también su Excel de notas. "
-            "Si devuelve pendiente, vuelve a llamarla con los mismos cursos para seguir."),
+            "orden ({id: carpeta relativa al curso}, de por_ordenar) elige dónde va cada elemento nuevo; "
+            "lo ya descargado no se mueve aquí. Si devuelve pendiente, vuelve a llamarla con los mismos "
+            "argumentos para seguir."),
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                     openWorldHint=True))
-    def descargar_material(cursos: list[int] | None = None) -> str:
-        return answer(lambda: moodle.download(current(), folder, cursos or []))
+    def descargar_material(cursos: list[int] | None = None, orden: dict[str, str] | None = None) -> str:
+        return answer(lambda: moodle.download(current(), folder, cursos or [], orden=orden))
+
+    @server.tool(
+        name="ordenar_material",
+        description=(
+            "Reorganiza las carpetas de los cursos indicados (o de todos): orden es {id: carpeta relativa "
+            "al curso} para cualquier elemento, también los ya descargados («» lo devuelve a las reglas "
+            "fijas). Guarda el plan, que siguen todas las descargas siguientes, y hace un pull: mueve lo que "
+            "bajó Torvis y nadie tocó, y nunca mueve archivos del usuario. Si devuelve pendiente, repite."),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
+                                    openWorldHint=True))
+    def ordenar_material(orden: dict[str, str], cursos: list[int] | None = None) -> str:
+        return answer(lambda: moodle.download(current(), folder, cursos or [], orden=orden, replan=True))
 
     return server
 
