@@ -72,9 +72,17 @@ def parse_args(argv=None, environ=None):
                       help="Estado de la sesión del correo y la cuenta, en JSON (nunca el token)")
     mail.add_argument("--segundo-plano", action="store_true",
                       help="Con --correo-login: abrir el navegador y volver en seguida (lo usa el panel)")
+    aula = pre.add_argument_group("Moodle (aula virtual de moodle.url)")
+    aula.add_argument("--moodle-login", action="store_true",
+                      help="Iniciar sesión en Moodle en una ventana y guardar la sesión en el llavero")
+    aula.add_argument("--moodle-logout", action="store_true",
+                      help="Borrar la sesión de Moodle del llavero")
+    aula.add_argument("--moodle-status", action="store_true",
+                      help="Estado de la sesión de Moodle, en JSON (nunca las cookies)")
     early, rest = pre.parse_known_args(argv)
     frontend_command(early)
     mail_command(early)
+    moodle_command(early)
     if early.toggle_pause:
         try:
             service.toggle_pause()
@@ -295,6 +303,32 @@ def mail_command(early):
             echo("Sesión del correo borrada." if origin.logout() else "No había sesión del correo.")
             save_mail_state({})
     except correo.MailError as exc:
+        raise SystemExit(str(exc)) from None
+    raise SystemExit(0)
+
+
+def moodle_command(early):
+    """Conectar, desconectar o consultar Moodle. La lectura y las descargas
+    las hace el conector MCP (torvis.moodle_mcp), que lanza el motor."""
+    if not (early.moodle_login or early.moodle_logout or early.moodle_status):
+        return
+    from . import moodle
+    try:
+        url = config.resolve(early.config, load_secrets=False)[0]["moodle_url"]
+    except config.ConfigError as exc:
+        raise SystemExit(f"Configuración no válida: {exc}") from None
+    if not url:
+        raise SystemExit("Primero indica tu Moodle: torvis --set moodle.url https://moodle.universidad.edu")
+    try:
+        if early.moodle_status:
+            print_json({"url": url, "state": moodle.status(url)})
+        elif early.moodle_login:
+            echo("Se abre una ventana: inicia sesión en tu Moodle como siempre. Se cierra sola al terminar.")
+            site = moodle.login(url)
+            echo(f"Moodle conectado: {site}. Torvis puede ver tus cursos y descargar su material.")
+        else:
+            echo("Sesión de Moodle borrada." if moodle.logout(url) else "No había sesión de Moodle.")
+    except moodle.MoodleError as exc:
         raise SystemExit(str(exc)) from None
     raise SystemExit(0)
 
@@ -590,7 +624,8 @@ def run(argv=None):
     agent = Agent(cli, args.workdir, state_dir(), args.model, args.timeout,
                   manual=args.manual, verbose=args.verbose, name=args.name,
                   system=args.system, browser=args.browser, apps=args.apps,
-                  mail_domains=args.mail_domains, media_player=args.media_player)
+                  mail_domains=args.mail_domains, media_player=args.media_player,
+                  moodle_url=args.moodle_url, moodle_folder=args.moodle_folder)
     if args.new_session:
         agent.reset()
     if args.verbose:

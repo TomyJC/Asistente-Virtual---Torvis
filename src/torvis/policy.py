@@ -11,12 +11,17 @@ TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch
 # preguntar en cualquier modo. Una herramienta de escritura de un conector
 # irá en otro conjunto, con aprobación.
 CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer_correo",
-                   "mcp__torvis-multimedia__que_suena"}
+                   "mcp__torvis-multimedia__que_suena",
+                   "mcp__torvis-moodle__listar_cursos", "mcp__torvis-moodle__listar_material"}
 # Acciones de conectores de bajo riesgo, que se deshacen solas: pausar o poner
 # una canción. También se aprueban sin preguntar.
 CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-multimedia__poner_musica"}
 CONNECTOR_AUTO = CONNECTOR_READS | CONNECTOR_ACTIONS
-ALLOWED = TOOLS | CONNECTOR_AUTO
+# Herramientas de conectores que escriben (descargar a tu disco): siempre se
+# pregunta al usuario, también en modo auto. No las decide el clasificador del
+# motor, porque la política de los conectores es de Torvis.
+CONNECTOR_CONFIRM = {"mcp__torvis-moodle__descargar_material"}
+ALLOWED = TOOLS | CONNECTOR_AUTO | CONNECTOR_CONFIRM
 
 # Programas que en modo --manual se abren sin confirmación. La configuración
 # (desktop.apps) los cambia; el hook los recibe como argumento.
@@ -150,4 +155,13 @@ def describe(tool, data):
         return "Controlar la música", str(data.get("accion", ""))
     if tool == "mcp__torvis-multimedia__poner_musica":
         return "Poner música", f"{data.get('tipo', 'cancion')}: «{data.get('buscar', '')}»"
+    if tool == "mcp__torvis-moodle__listar_cursos":
+        return "Ver tus cursos de Moodle", "Incluye los terminados" if data.get("pasados") else "Cursos en curso"
+    if tool == "mcp__torvis-moodle__listar_material":
+        return "Ver el material de un curso", f"Curso {data.get('curso', '')}"
+    if tool == "mcp__torvis-moodle__descargar_material":
+        cursos = data.get("cursos") or []
+        detail = ("Todos tus cursos en curso" if not cursos else
+                  f"{len(cursos)} curso{'s' if len(cursos) != 1 else ''}: " + ", ".join(map(str, cursos[:10])))
+        return "Descargar material de Moodle", detail + ". Solo lo nuevo, a tu carpeta de Moodle"
     return "Usar herramienta " + tool, str(data)

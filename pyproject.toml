@@ -42,6 +42,14 @@ correo = [
 huella = [
     "sherpa-onnx==1.13.8",
 ]
+# Conector de Moodle (servidor MCP torvis.moodle_mcp). Playwright solo abre
+# una ventana para iniciar sesión; el resto son peticiones HTTP de la
+# biblioteca estándar. El navegador se instala aparte:
+# .venv/bin/playwright install chromium
+moodle = [
+    "mcp==2.3.0",
+    "playwright==1.65.1",
+]
 
 [project.scripts]
 torvis = "torvis.cli:main"

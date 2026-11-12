@@ -694,6 +694,11 @@ local function settingsFields()
       note(tr("settings.mail_hint")), input("mail.domains", "settings.domains"),
       note(tr("settings.domains_hint")),
       mailCard(),
+      ui.label({ text = tr("settings.moodle"), fontWeight = "bold" }),
+      note(tr("settings.moodle_hint")),
+      input("moodle.url", "settings.moodle_url"),
+      input("moodle.folder", "settings.moodle_folder"),
+      note(tr("settings.moodle_login_hint")),
     }
   end
   return {

@@ -77,7 +77,7 @@
   "section.voice": "Voice",
   "section.listen": "Listening",
   "section.agent": "Assistant",
-  "section.mail": "Mail",
+  "section.mail": "Mail & Moodle",
   "section.privacy": "Privacy",
   "engine.auto": "Automatic",
   "engine.piper": "Piper · local",
@@ -216,5 +216,10 @@
   "mic.none": "No microphone: check that it is connected.",
   "mic.tooltip": "Microphone level. The mark is the threshold: above it, Torvis treats sound as voice.",
   "mic.label": "Microphone",
-  "mic.device": "In use: {name}"
+  "mic.device": "In use: {name}",
+  "settings.moodle": "Virtual classroom (Moodle)",
+  "settings.moodle_hint": "Torvis lists your courses and downloads their material to your computer: only what is new, and with your confirmation.",
+  "settings.moodle_url": "Your Moodle address (https://…)",
+  "settings.moodle_folder": "Download folder",
+  "settings.moodle_login_hint": "To connect it, run «torvis --moodle-login» in a terminal: a window opens so you can sign in."
 }

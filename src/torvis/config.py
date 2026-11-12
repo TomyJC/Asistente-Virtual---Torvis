@@ -104,6 +104,9 @@ SETTINGS = [
     Setting("mail_domains", "mail.domains", list, []),
     Setting("quick", "quick.enabled", bool, True),
     Setting("media_player", "media.player", str, None, pattern=r"[A-Za-z0-9_-]+", example="spotifast"),
+    Setting("moodle_url", "moodle.url", str, None, pattern=r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?",
+            example="https://moodle.universidad.edu"),
+    Setting("moodle_folder", "moodle.folder", str, "~/Documentos/Moodle"),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 
@@ -276,6 +279,13 @@ system = {system}
 # Reproductor que se prefiere al poner música o si no hay ninguno abierto.
 # Sin indicarlo, se usa el que esté sonando o el primero que sepa buscar.
 # player = "spotifast"
+
+[moodle]
+# Aula virtual Moodle: Torvis lista tus cursos y descarga su material (solo lo
+# nuevo, con tu confirmación). Inicia sesión con «torvis --moodle-login»;
+# requiere el extra: uv sync --inexact --extra moodle
+# url = "https://moodle.universidad.edu"
+# folder = "~/Documentos/Moodle"
 
 [quick]
 # Órdenes rápidas sin consultar a Claude: «pausa», «siguiente», «sube el

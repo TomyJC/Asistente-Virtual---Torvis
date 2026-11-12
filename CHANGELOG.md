@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido
+
+- **Moodle (aula virtual)**: «Torvis, descarga el material de mis cursos» baja a
+  `~/Documentos/Moodle/<curso>/<sección>/` los archivos sueltos y el contenido de
+  las carpetas, y anota los enlaces (vídeos, páginas) en `Enlaces.md`. Solo baja lo
+  nuevo: Moodle cambia la dirección de un archivo cuando el profesor lo actualiza.
+  Funciona aunque la universidad no deje a los alumnos crear un token de la API:
+  inicias sesión una vez en una ventana (`torvis --moodle-login`, sirve con inicio
+  de sesión único) y Torvis guarda la sesión en el llavero. Nuevo conector MCP
+  `torvis-moodle` con `listar_cursos` y `listar_material` (lecturas, sin preguntar)
+  y `descargar_material`, que **siempre pide confirmación, también en modo auto**.
+  Las cookies solo viajan a tu Moodle y ningún nombre puede salir de la carpeta de
+  descargas. Ajustes `moodle.url` y `moodle.folder`, también en el panel; extra
+  opcional `moodle`.
+
 ### Corregido
 
 - **Última respuesta en Inicio**: una respuesta de varios párrafos ya no desborda

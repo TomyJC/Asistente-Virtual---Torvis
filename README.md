@@ -392,6 +392,64 @@ En modo prueba, cada persona tiene que estar en **Google Auth Platform → Públ
 verificar la app con Google, que para `gmail.readonly` incluye una auditoría de
 seguridad externa.
 
+## Moodle (opcional)
+
+Torvis puede ver tus cursos de un aula virtual Moodle y **descargar su material**
+a tu equipo: solo lo nuevo, y siempre con tu confirmación.
+
+```
+«Torvis, ¿qué cursos tengo en Moodle?»
+«Torvis, ¿qué material hay en Redes?»
+«Torvis, descarga el material de todos mis cursos»
+```
+
+Necesita el extra `moodle` y el navegador de Playwright, que solo se usa para
+iniciar sesión:
+
+```sh
+uv sync --inexact --extra moodle          # junto a tus otros extras
+.venv/bin/playwright install chromium
+.venv/bin/torvis --set moodle.url https://moodle.universidad.edu
+.venv/bin/torvis --moodle-login
+systemctl --user restart torvis           # si usas el servicio
+```
+
+`--moodle-login` abre una ventana limpia, sin tus datos del navegador: inicia
+sesión como siempre (usuario y contraseña, o el inicio de sesión único de tu
+universidad) y se cierra sola. Si tu Moodle está en otra dirección, te dice cuál
+poner. Cuando la sesión caduca, Torvis te pide repetir `--moodle-login`;
+`--moodle-logout` la borra y `--moodle-status` dice si sigue activa.
+
+**Cómo funciona.** No hace falta que la universidad te dé un token de la API (muchas
+no lo permiten a los alumnos). Torvis usa tu propia sesión: la lista de cursos sale
+de una función JSON que la web de Moodle usa por debajo y el material de la página
+estándar de recursos de cada curso (`/course/resources.php`). Se guarda en
+`moodle.folder` (por defecto `~/Documentos/Moodle`):
+
+```
+Moodle/
+  2026-1 Redes de Computadoras/
+    Semana 1/apuntes.pdf
+    Semana 1/Laboratorio 1/enunciado.pdf     ← contenido de una carpeta
+    Enlaces.md                               ← vídeos y páginas, sin descargar
+    .torvis-moodle.json                      ← qué se bajó, para no repetirlo
+```
+
+Las herramientas del conector `torvis-moodle` son `listar_cursos`,
+`listar_material` (se aprueban solas: solo leen) y `descargar_material`, que
+pregunta siempre. Una descarga larga se hace por tandas de unos 4 minutos y
+continúa donde se quedó.
+
+**Qué protege Torvis:**
+
+- Las cookies de la sesión están en el **llavero del sistema**, nunca en un
+  archivo ni en el modelo, y **solo viajan a tu Moodle**: las redirecciones a
+  otros sitios no se siguen y los enlaces externos solo se anotan.
+- Los nombres de cursos, secciones y archivos se limpian y la ruta final se
+  comprueba: nada puede escribirse fuera de la carpeta de descargas.
+- La dirección y la carpeta las pone la configuración; el modelo no puede
+  cambiarlas. Solo se descargan tus cursos en curso, un archivo tras otro.
+
 ## Uso
 
 ```sh
@@ -481,9 +539,11 @@ En modo `--manual`, una búsqueda en internet se considera una lectura y no se
 confirma; leer una dirección concreta sí, porque la dirección puede venir de un
 archivo o de otra página y no debe servir de vía de salida de datos.
 
-Las lecturas de los conectores de Torvis (hoy, `leer_correos` y `leer_correo`)
-se aprueban en cualquier modo: la decisión es de la política de Torvis, no del
-modo de permisos de Claude. Cualquier otra herramienta MCP se rechaza.
+Las lecturas de los conectores de Torvis (`leer_correos`, `leer_correo`,
+`listar_cursos`, `listar_material`…) se aprueban en cualquier modo: la decisión
+es de la política de Torvis, no del modo de permisos de Claude. Las herramientas
+de conectores que escriben en tu equipo (`descargar_material`) te preguntan
+siempre, también en modo auto. Cualquier otra herramienta MCP se rechaza.
 
 En una autorización excepcional se lee una descripción breve. La operación exacta
 queda en `~/.local/state/torvis/ultima-operacion.json` y se muestra con
@@ -612,6 +672,8 @@ claro y oscuro.
 | `hook.py` | Puente de permisos, lanzado como `python -m torvis.hook`. |
 | `correo.py` | Correo independiente del proveedor: petición, filtro de dominios, formato y el origen Gmail. |
 | `correo_mcp.py` | Conector de correo: servidor MCP con `leer_correos` y `leer_correo`, que lanza el motor. |
+| `moodle.py` | Moodle con la sesión del usuario: inicio de sesión, cursos, material y descargas incrementales. |
+| `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
 | `storage.py` | Escritura atómica del estado. |
 

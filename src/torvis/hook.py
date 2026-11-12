@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .policy import ALLOWED, CONNECTOR_AUTO, DEFAULT_APPS, automatic
+from .policy import ALLOWED, CONNECTOR_AUTO, CONNECTOR_CONFIRM, DEFAULT_APPS, automatic
 from .storage import atomic_json
 
 
@@ -50,7 +50,7 @@ def main():
             # política es de Torvis, no del modo de permisos del motor.
             output("allow", "Herramienta de bajo riesgo de un conector de Torvis.", event)
             return
-        if mode == "auto" and event == "PreToolUse":
+        if mode == "auto" and event == "PreToolUse" and tool not in CONNECTOR_CONFIRM:
             # No aprobar aquí: la decisión corresponde al modo auto de Claude Code.
             print("{}", flush=True)
             return
