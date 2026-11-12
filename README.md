@@ -469,7 +469,10 @@ Si ya tienes una carpeta para el curso que empiece por su código
 las mismas cinco carpetas (Clases, Laboratorios, Evaluaciones, Lecturas y
 General, según su nombre; lo que no encaja va a Clases) y se acortan y numeran
 para que se ordenen bien («Clase 3: Llamadas al sistema (31 de agosto,
-17:00 - 19:00)» → «Clase 03 - Llamadas al sistema»).
+17:00 - 19:00)» → «Clase 03 - Llamadas al sistema»). Si el curso no tiene
+secciones (todo en una sola lista), decide el nombre de cada elemento: «Rúbrica
+del Laboratorio N° 4» va a `Laboratorios/Laboratorio 04`, un examen a
+Evaluaciones y las sesiones y clases a Clases.
 
 **Como `git pull`, pero tus archivos mandan:**
 
@@ -494,7 +497,8 @@ manifiesto del curso, ligada a cada elemento de Moodle por su id, así que todas
 las descargas siguientes, también `torvis md pull`, la respetan.
 
 - En una descarga normal Torvis solo elige carpeta para lo **nuevo**: crea
-  archivos y no mueve nada.
+  archivos y no mueve nada. La excepción es un curso que nunca se ordenó: en la
+  primera actualización Torvis lo ordena entero.
 - «Torvis, ordena INF238» reorganiza también lo ya descargado (`ordenar_material`).
   Solo mueve lo que bajó Torvis y no has tocado, dentro de la carpeta del curso.
   Pregunta, salvo que actives «Descargar sin preguntar».

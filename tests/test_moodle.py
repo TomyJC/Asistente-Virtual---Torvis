@@ -536,6 +536,28 @@ class OrderPlanTests(unittest.TestCase):
         self.assertEqual(report["cursos"][0]["sin_ordenar"], 2)
         self.assertIn("sin ordenar: 2", (self.root / "2026-1" / moodle.NEWS_FILE).read_text())
 
+    def test_a_course_never_ordered_comes_whole_until_it_has_a_plan(self):
+        self.download()
+        course = moodle.pending_order(self.session, self.root, (5,))["cursos"][0]
+        self.assertTrue(course["sin_plan"])
+        self.assertEqual([m["estado"] for m in course["material"]], ["por reglas"] * 3)
+        self.download(orden={"11": "Teoría"}, replan=True)
+        self.assertEqual(moodle.pending_order(self.session, self.root, (5,))["cursos"], [])
+
+    def test_without_sections_the_name_decides_the_folder(self):
+        cases = {"Rúbrica del Laboratorio N° 4.xlsx": ("Laboratorios", "Laboratorio 04"),
+                 "Laboratorio07_PROG3_2026-2.zip": ("Laboratorios", "Laboratorio 07"),
+                 "spotipucp_solution_LAB05.zip": ("Laboratorios", "Laboratorio 05"),
+                 "1INF30 - Laboratorio 00 - 2026 - 2.pdf": ("Laboratorios", "Laboratorio 00"),
+                 "1INF30_EXA_PAR_20262.zip": ("Evaluaciones",),
+                 "Sesión 05 - Librerías.pdf": ("Clases",),
+                 "Codigo Fuente - Clase 18-08-26.zip": ("Clases",),
+                 "Colaboración 2 en equipo": ("General",),
+                 "Horarios, Lineamientos y Cronograma": ("General",)}
+        for name, place in cases.items():
+            self.assertEqual(moodle.rule_place({"seccion": "", "nombre": name}), place, name)
+        self.assertEqual(moodle.rule_place({"seccion": "Semana 1", "nombre": "Lab 3"}), ("Clases", "Semana 01"))
+
     def test_folders_from_the_model_cannot_escape_or_hide(self):
         for bad in ("../fuera", "..", "a\\..\\..\\b", ".oculto/x", "a/b/c/d/e", "", 7, moodle.MANIFEST):
             with self.assertRaises(moodle.MoodleError, msg=repr(bad)):

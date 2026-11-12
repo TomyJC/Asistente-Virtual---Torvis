@@ -14,7 +14,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   lo nuevo. `ordenar_material` reorganiza lo ya bajado sin mover archivos tuyos ni
   los que hayas tocado; pregunta salvo con `moodle.auto`, que ahora vale también
   para ordenar. Lo que entra sin plan se anota
-  como «sin ordenar».
+  como «sin ordenar». Un curso que nunca se ordenó se ordena entero en la
+  primera actualización.
+- **Cursos sin secciones**: si el profesor sube todo en una sola lista, las reglas
+  fijas ya no lo mandan todo a «General». Deciden por el nombre del elemento:
+  laboratorios numerados (`Laboratorios/Laboratorio 04`), evaluaciones y clases.
 
 - **Retomar tras una pausa**: una conversación ya no se corta a los 30 minutos sin
   órdenes, sino a las 3 horas. Y si empieza una nueva por una pausa o por tamaño,

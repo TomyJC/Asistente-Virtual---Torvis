@@ -172,8 +172,29 @@ def known_items(manifest, ids):
     return set(ids) if manifest.get("archivos") else set()
 
 
+_LAB = re.compile(r"(?<![a-z])lab(?:oratorio)?s?[\s_-]*(?:n\s*[°º.]?\s*)?0*(\d{1,2})(?!\d)")
+_EXAM = re.compile(r"(?<![a-z])(examen|exa|parcial|final|evaluacion|pc[\s_-]?\d|practica calificada)(?![a-z])")
+_CLASS = re.compile(r"(?<![a-z])(sesion|clase|semana|tema|unidad|s)[\s_-]*\d")
+
+
+def name_place(name):
+    """Sin sección (todo el curso en una sola lista): el sitio sale del nombre
+    del elemento. «Rúbrica del Laboratorio N° 4» -> Laboratorios/Laboratorio 04."""
+    text = plain(" ".join((name or "").split()))
+    lab = _LAB.search(text)
+    if lab:
+        return ("Laboratorios", f"Laboratorio {int(lab.group(1)):02d}")
+    if _EXAM.search(text):
+        return ("Evaluaciones",)
+    if _CLASS.search(text):
+        return ("Clases",)
+    return ("General",)
+
+
 def rule_place(item):
     """Dónde lo pondrían las reglas fijas: (Clases, Semana 01 - …)."""
+    if not plain(" ".join((item["seccion"] or "").split())):
+        return name_place(item["nombre"])
     section = short_section(item["seccion"])
     group = category(item["seccion"])
     # «General» dentro de General, o «Laboratorios» dentro de Laboratorios, sobra.
@@ -1063,11 +1084,13 @@ def pending_order(session, folder, wanted=(), everything=False):
                  for i in parse_resources(session.page(f"/course/resources.php?id={course['id']}"))
                  if i["modulo"] in KINDS]
         seen = known_items(manifest, {str(i["id"]) for i in items})
+        # Un curso que nunca se ordenó viene entero: el pull lo deja ordenado la primera vez.
+        whole = everything or (not plan and bool(seen))
         material = []
         for item in items:
             key = str(item["id"])
             state = "ordenado" if key in plan else "por reglas" if key in seen else "nuevo"
-            if state != "nuevo" and not everything:
+            if state != "nuevo" and not whole:
                 continue
             material.append({"id": item["id"], "seccion": item["seccion"][:NAME_LIMIT],
                              "tipo": KINDS[item["modulo"]], "nombre": item["nombre"][:NAME_LIMIT],
@@ -1079,6 +1102,8 @@ def pending_order(session, folder, wanted=(), everything=False):
         entry = {"cursos": [c["id"] for c, _ in members],
                  "curso": f"{ident['codigo']} {ident['titulo']}".strip(), "carpeta": place.name,
                  "estructura": sorted(set(plan.values())), "material": cut}
+        if not plan and seen:
+            entry["sin_plan"] = True
         if len(cut) < len(material):
             entry["recortado"] = f"Hay {len(material)} elementos; se muestran {len(cut)}. Pide menos cursos."
         result["cursos"].append(entry)

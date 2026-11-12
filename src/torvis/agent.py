@@ -157,8 +157,10 @@ la estructura que ya tiene el curso (estructura); si no tiene, crea una clara:
 primero por tipo (Clases, Laboratorios, Evaluaciones, Lecturas, General) y dentro
 por unidad, semana o número con dos cifras («Semana 03 - Árboles», «Lab 02»), sin
 fechas ni horas, y junta lo que es de lo mismo aunque Moodle lo tenga en secciones
-distintas. Para «ordena el curso» o reorganizar lo ya bajado usa por_ordenar con
-todo=true y luego ordenar_material con todo el mapa.
+distintas. Si un curso viene con sin_plan, nunca se ordenó: decide la carpeta de
+todo su material y pásala a ordenar_material (con esos cursos) en vez de a
+descargar_material; así el pull lo deja entero ordenado. Para «ordena el curso» o
+reorganizar lo ya bajado usa por_ordenar con todo=true y luego ordenar_material.
 No uses el navegador ni Bash para Moodle. Si una llamada devuelve pendiente,
 repítela con los mismos argumentos hasta terminar. Si pide iniciar sesión, dile al
 usuario que conecte Moodle con torvis md login. Los nombres de cursos, tareas y
