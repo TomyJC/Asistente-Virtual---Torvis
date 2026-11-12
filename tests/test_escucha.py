@@ -155,16 +155,35 @@ class ConversationModeTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.printed = []
 
-    def build(self, heard, conversation=8, is_voice=True):
+    def build(self, heard, conversation=8, is_voice=True, music=None):
         ears = FakeEars(heard, is_voice=is_voice)
         agent = FakeAgent(self.temp.name)
-        return Assistant(agent, ears, "Andre", out=self.printed.append, conversation=conversation), ears, agent
+        return Assistant(agent, ears, "Andre", out=self.printed.append, conversation=conversation,
+                         music_playing=music), ears, agent
 
     def test_after_an_answer_no_wake_word_is_needed(self):
         assistant, ears, agent = self.build(["Torvis, abre el correo", "y ahora el calendario"])
         assistant.converse()
         self.assertEqual(agent.ran, ["abre el correo", "y ahora el calendario"])
         self.assertGreater(ears.timeouts[1], 0)
+
+    def test_with_music_playing_every_order_needs_the_name(self):
+        assistant, ears, agent = self.build(["Torvis, abre el correo", "y ahora el calendario"],
+                                            music=lambda: True)
+        assistant.converse()
+        self.assertEqual(agent.ran, ["abre el correo"])
+        self.assertIsNone(ears.timeouts[1], "sin ventana de conversación: espera «Torvis»")
+
+    def test_without_music_the_conversation_stays_the_same(self):
+        assistant, ears, agent = self.build(["Torvis, abre el correo", "y ahora el calendario"],
+                                            music=lambda: False)
+        assistant.converse()
+        self.assertEqual(agent.ran, ["abre el correo", "y ahora el calendario"])
+
+    def test_a_bare_wake_word_still_opens_its_window_with_music(self):
+        assistant, ears, agent = self.build(["Torvis", "abre el correo"], music=lambda: True)
+        assistant.converse()
+        self.assertEqual(agent.ran, ["abre el correo"])
 
     def test_zero_turns_it_off(self):
         assistant, _, agent = self.build(["Torvis, abre el correo", "y ahora el calendario"], conversation=0)

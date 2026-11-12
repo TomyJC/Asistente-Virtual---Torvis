@@ -16,7 +16,7 @@ from .app import Assistant, echo
 from .audio import Console, Voice
 from .eco import EchoCancel
 from .history import History
-from .multimedia import Ducker, Media
+from .multimedia import Ducker, Media, music_playing
 from .rapidas import Quick
 from .storage import atomic_json
 from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
@@ -681,6 +681,7 @@ def run(argv=None):
                   conversation=args.conversation,
                   quick=Quick(Media(preferred=args.media_player)) if args.quick else None,
                   notices=startup_notices(args),
+                  music_playing=music_playing if shutil.which("busctl") else None,
                   voiceprint={"file": voiceprint_file(), "enabled": args.voiceprint,
                               "strictness": args.voiceprint_strictness} if huella.available() else None
                   ).converse()

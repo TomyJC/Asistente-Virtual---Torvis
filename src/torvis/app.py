@@ -37,7 +37,7 @@ class Assistant:
 
     def __init__(self, agent, ears, name="usuario", *, verbose=False,
                  text_approvals=False, show_transcripts=False, out=echo, bus=None, history=None,
-                 conversation=0, quick=None, voiceprint=None, notices=()):
+                 conversation=0, quick=None, voiceprint=None, notices=(), music_playing=None):
         self.agent = agent
         self.ears = ears
         self.name = name
@@ -62,6 +62,9 @@ class Assistant:
         # Modo conversación: segundos que sigue escuchando sin «Torvis» tras
         # cada respuesta. 0 lo desactiva. Solo tiene sentido con voz.
         self.conversation = conversation if ears.is_voice else 0
+        # Con música sonando no se abre esa ventana: cada orden pide «Torvis» y
+        # la música no baja mientras el usuario habla con otra persona.
+        self.music_playing = music_playing or (lambda: False)
         # Órdenes rápidas (rapidas.Quick): se resuelven sin consultar a Claude.
         self.quick = quick
         self.woke = False   # si la última frase empezó por «Torvis»
@@ -498,7 +501,7 @@ class Assistant:
                 self.out("Tú: " + command)
                 if not self.try_quick(command):
                     self.execute(command)
-                if self.conversation:
+                if self.conversation and not self.music_playing():
                     followup_until = time.monotonic() + self.conversation
         except (KeyboardInterrupt, EOFError):
             self.set_state("stopped")

@@ -504,7 +504,9 @@ y continúa. `Ctrl+C` durante una tarea la cancela y Torvis sigue escuchando;
 mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 
 Tras cada respuesta sigue escuchando unos segundos sin que repitas «Torvis»
-(modo conversación); «gracias, eso es todo» lo cierra antes.
+(modo conversación); «gracias, eso es todo» lo cierra antes. Si hay música
+sonando no lo hace: cada orden pide «Torvis» y la música no baja mientras
+hablas con otra persona.
 
 **Órdenes rápidas.** «Torvis, pausa», «siguiente», «sube el volumen», «volumen
 al 40», «escritorio 3», «pantalla completa», «qué hora es» o «pon Pictures of

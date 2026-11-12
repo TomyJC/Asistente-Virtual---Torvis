@@ -300,6 +300,20 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(m.bus.calls, [])
 
 
+class MusicPlayingTests(unittest.TestCase):
+    def test_only_a_playing_player_counts(self):
+        name = "org.mpris.MediaPlayer2.spotifast"
+        self.assertTrue(multimedia.music_playing(FakeBus({name: {"status": "Playing"}})))
+        self.assertFalse(multimedia.music_playing(FakeBus({name: {"status": "Paused"}})))
+        self.assertFalse(multimedia.music_playing(FakeBus({})))
+
+    def test_a_bus_failure_never_blocks_the_conversation(self):
+        class Broken(FakeBus):
+            def names(self):
+                raise multimedia.MediaError("sin bus")
+        self.assertFalse(multimedia.music_playing(Broken({})))
+
+
 class DuckerTests(unittest.TestCase):
     def bus(self, players):
         bus = FakeBus(players)

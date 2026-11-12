@@ -326,6 +326,17 @@ class Media:
         return _text(meta.get("mpris:trackid")) or _text(meta.get("xesam:url"))
 
 
+def music_playing(bus=None):
+    """Si algún reproductor (MPRIS) está sonando. Ante cualquier fallo, False:
+    es solo una pista para el modo conversación."""
+    bus = bus or Bus()
+    try:
+        return any(bus.get(n, PLAYER, "PlaybackStatus") == "Playing"
+                   for n in bus.names() if n.startswith(PREFIX))
+    except MediaError:
+        return False
+
+
 class Ducker:
     """Baja la música mientras el usuario habla y la devuelve al terminar,
     como un altavoz inteligente: tu voz llega al micrófono con menos música.
