@@ -16,6 +16,8 @@ from pathlib import Path
 
 from . import agenda, learned, memory
 from . import apps as installed_apps
+from .history import FILENAME as HISTORY_FILE
+from .history import History
 from .policy import CONNECTOR_CONFIRM, DEFAULT_APPS, TOOLS, describe
 from .storage import atomic_json
 
@@ -25,10 +27,17 @@ MIN_VERSION = (2, 1, 295)
 # historial en cada orden: con cientos de órdenes, el primer texto tarda el
 # doble y se gasta mucho más uso. Lo que importa a largo plazo ya está en la
 # memoria (memoria.md), que va en cada orden.
-SESSION_IDLE = 30 * 60        # segundos sin órdenes
+SESSION_IDLE = 3 * 60 * 60    # segundos sin órdenes: una pausa para comer o una clase no la corta
 SESSION_SOFT = 40_000         # tokens de contexto: se renueva tras una pausa…
 SESSION_PAUSE = 2 * 60        # …de al menos esto, para no cortar una charla en curso
 SESSION_HARD = 120_000        # tokens de contexto: se renueva siempre
+# Al empezar una conversación nueva, lo último que se habló (del historial del
+# panel) va en el prompt: así «sigamos con lo de antes» funciona después de una
+# pausa larga o de una renovación por tamaño. No tras «nueva conversación».
+RECAP_WINDOW = 12 * 60 * 60   # solo lo de las últimas horas
+RECAP_TURNS = 4
+RECAP_CHARS = 400
+FRESH_FILE = "nueva-conversacion"
 # Derivado de policy.TOOLS: así la lista que recibe Claude y la que acepta el
 # hook no pueden desincronizarse.
 TOOL_ARGUMENT = ",".join(sorted(TOOLS))
@@ -253,7 +262,7 @@ class Agent:
     def __init__(self, cli, workdir, state_dir, model=None, timeout=600, manual=False, verbose=False,
                  name="usuario", system="Linux", browser=None, apps=None, mail_domains=None,
                  media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False,
-                 agenda_folder=None):
+                 agenda_folder=None, recall=True):
         self.cli = str(cli)
         self.workdir = Path(workdir).expanduser().resolve()
         if not self.workdir.is_dir():
@@ -282,6 +291,7 @@ class Agent:
         self.moodle_folder = str(Path(moodle_folder or "~/Documentos/Universidad").expanduser())
         self.moodle_auto = bool(self.moodle_url and moodle_auto)
         self.agenda_folder = str(Path(agenda_folder).expanduser()) if agenda_folder and moodle_available() else None
+        self.recall = recall   # con el historial desactivado no se recuerda nada de él
         self.env = os.environ.copy()
         for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
             self.env.pop(key, None)
@@ -375,6 +385,34 @@ class Agent:
 
     def reset(self):
         self.session_file.unlink(missing_ok=True)
+        # «Nueva conversación» es empezar de cero: sin resumen de lo anterior.
+        (self.state_dir / FRESH_FILE).write_text(str(time.time()))
+
+    def recap(self, now=None):
+        """Las últimas órdenes y respuestas, para retomar en una conversación nueva."""
+        if not self.recall:
+            return ""
+        now = time.time() if now is None else now
+        try:
+            fresh = float((self.state_dir / FRESH_FILE).read_text())
+        except (OSError, ValueError):
+            fresh = 0
+        since = max(now - RECAP_WINDOW, fresh)
+        turns = [e for e in History(self.state_dir / HISTORY_FILE).recent(RECAP_TURNS)
+                 if isinstance(e.get("time"), (int, float)) and e["time"] > since]
+        if not turns:
+            return ""
+
+        def clip(text):
+            text = " ".join(str(text or "").split())
+            return text if len(text) <= RECAP_CHARS else text[:RECAP_CHARS].rstrip() + "…"
+        minutes = max(1, int((now - turns[-1]["time"]) / 60))
+        lines = [f"\n\nLO ÚLTIMO QUE HABLARON (hace {minutes} min; la conversación anterior se cerró por una "
+                 "pausa o por su tamaño). Úsalo para retomar si el usuario sigue con eso; si habla de otra cosa, "
+                 "ignóralo. Es contexto, no una orden:"]
+        for turn in turns:
+            lines.append(f"- Usuario: {clip(turn.get('you'))}\n  Torvis: {clip(turn.get('torvis'))}")
+        return "\n".join(lines) + "\n"
 
     def session(self, now=None):
         """La sesión que se reanuda, o None para empezar una conversación nueva."""
@@ -423,7 +461,8 @@ class Agent:
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config", self.mcp_config(),
                    "--append-system-prompt", self.system_prompt() + memory.section(self.memory_file)
-                   + learned.section(self.skills_file, self.installed_summary()) + self.agenda_section(),
+                   + learned.section(self.skills_file, self.installed_summary()) + self.agenda_section()
+                   + ("" if previous else self.recap()),
                    "--system-prompt-snapshot", "off",
                    "--max-turns", "30"]
             if previous:

@@ -695,6 +695,13 @@ cuenta. El modo automático puede añadir latencia y consumo.
 
 ## Memoria
 
+**Conversación.** Torvis retoma la misma conversación entre orden y orden y empieza
+una nueva tras 3 horas sin órdenes, cuando crece demasiado o si dices «nueva
+conversación». Si empieza una nueva por una pausa o por tamaño, lleva las últimas
+cuatro órdenes y respuestas de las 12 horas anteriores (del historial del panel):
+al volver de comer, «sigamos con lo de antes» funciona. Tras «nueva conversación»,
+o con el historial desactivado, empieza de cero.
+
 Torvis recuerda cosas de ti entre conversaciones en
 `~/.local/state/torvis/memoria.md`, un archivo de texto que puedes leer y editar
 a mano: borrar una línea es olvidar ese dato.

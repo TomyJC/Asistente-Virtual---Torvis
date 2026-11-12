@@ -637,7 +637,7 @@ def run(argv=None):
                   system=args.system, browser=args.browser, apps=args.apps,
                   mail_domains=args.mail_domains, media_player=args.media_player,
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
-                  moodle_auto=args.moodle_auto, agenda_folder=args.agenda_folder)
+                  moodle_auto=args.moodle_auto, agenda_folder=args.agenda_folder, recall=args.history)
     if args.new_session:
         agent.reset()
     if args.verbose:

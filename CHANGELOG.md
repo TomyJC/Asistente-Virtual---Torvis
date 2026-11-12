@@ -6,6 +6,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Retomar tras una pausa**: una conversación ya no se corta a los 30 minutos sin
+  órdenes, sino a las 3 horas. Y si empieza una nueva por una pausa o por tamaño,
+  Torvis recibe las últimas cuatro órdenes y respuestas de las 12 horas anteriores
+  para poder seguir con lo que estaban haciendo. «Nueva conversación» sigue
+  empezando de cero.
+
 - **Excel de notas**: con un `Sistema de evaluación.toml` en la carpeta del ciclo
   (la fórmula de cada curso, del sílabo), cada actualización de Moodle rehace
   `Notas <ciclo>.xlsx`: una hoja por curso con las calificaciones de Moodle, una
