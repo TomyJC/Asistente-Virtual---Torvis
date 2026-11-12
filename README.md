@@ -460,6 +460,9 @@ para que se ordenen bien («Clase 3: Llamadas al sistema (31 de agosto,
   `apuntes (Moodle).pdf`.
 - Lo que el profesor retira de Moodle se conserva y se anota en las novedades. Lo
   que borras tú no vuelve.
+- Un archivo que la teoría y el horario suben igual se guarda una sola vez.
+- Los nombres se pueden sincronizar (Syncthing, Windows, Android): sin «:» ni «?»
+  y con las tildes en la forma estándar (NFC).
 
 Las herramientas del conector `torvis-moodle` son `listar_cursos`,
 `listar_material` (se aprueban solas: solo leen) y `descargar_material`, que

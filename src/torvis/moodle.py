@@ -44,7 +44,7 @@ KEYRING_SERVICE = "torvis"
 MANIFEST = ".torvis-moodle.json"
 LINKS_FILE = "Enlaces de Moodle.md"
 NEWS_FILE = "Novedades de Moodle.md"
-SECTION_LIMIT = 70
+SECTION_LIMIT = 80
 CHANGES_LIMIT = 8
 NAME_LIMIT = 120
 ITEMS_LIMIT = 300
@@ -89,8 +89,15 @@ def keyring_user(base):
 
 def safe_name(text, fallback="sin nombre"):
     """Un nombre de archivo o carpeta: sin barras, sin caracteres de control,
-    sin «.» ni «..» y con límite de longitud."""
-    text = re.sub(r"[\x00-\x1f\x7f/\\]+", " ", text or "")
+    sin «.» ni «..» y con límite de longitud. Tampoco lleva lo que Windows o
+    Android no aceptan (: ? * " < > |), para que la carpeta se pueda
+    sincronizar a otros equipos. Las tildes van en forma NFC («ú», no «u» +
+    tilde suelta): es la que usan casi todos y la que impone Syncthing, que
+    renombra los archivos que la traen distinta."""
+    text = unicodedata.normalize("NFC", text or "")
+    text = re.sub(r"[\x00-\x1f\x7f/\\]+", " ", text)
+    text = re.sub(r"\s*:\s*", " - ", text)
+    text = re.sub(r'[?*"<>|]+', "", text)
     text = re.sub(r"\s+", " ", text).strip().strip(".").strip()
     if len(text) > NAME_LIMIT:
         stem, dot, ext = text.rpartition(".")
@@ -423,6 +430,8 @@ class Pull:
             manifest = {}
         manifest["version"] = 2
         files = manifest.setdefault("archivos", {})
+        for entry in files.values():   # rutas de antes de normalizar, quizá renombradas por Syncthing
+            entry["ruta"] = unicodedata.normalize("NFC", entry["ruta"])
         links = manifest.setdefault("enlaces", {})
         summary = {"curso": f"{ident['codigo']} {ident['titulo']}".strip(), "carpeta": root.name,
                    "nuevos": 0, "actualizados": 0, "sin_cambios": 0, "retirados": 0, "enlaces": 0,
@@ -447,6 +456,7 @@ class Pull:
                     # Igual que en Moodle. Si el usuario lo borró, se respeta: no vuelve.
                     summary["sin_cambios"] += 1
                     entry.pop("retirado", None)
+                    self.relocate(root, entry, path, files)
                 else:
                     pending.append((key, url, path))
             self.parallel(lambda job: self.save(root, *job, files, summary), pending, summary)
@@ -501,12 +511,16 @@ class Pull:
     def item(self, root, item, links):
         """Los archivos de un recurso o carpeta, o el destino de un enlace."""
         section = short_section(item["seccion"])
-        place = (category(item["seccion"]), section)
+        group = category(item["seccion"])
+        # «General» dentro de General, o «Laboratorios» dentro de Laboratorios, sobra.
+        place = (group,) if plain(section) in {plain(group), plain(group).rstrip("s"), "general"} else (group, section)
         if item["modulo"] == "resource":
             return [self.resource(root, place, item)]
         if item["modulo"] == "folder":
             page = self.session.page(f"/mod/folder/view.php?id={item['id']}")
-            return [(url, inside(root, *place, item["nombre"], *parts))
+            # Una carpeta de Moodle que se llama como su sección no añade otro nivel.
+            own = () if plain(item["nombre"]) == plain(place[-1]) else (item["nombre"],)
+            return [(url, inside(root, *place, *own, *parts))
                     for url, parts in folder_files(page, self.session.base)]
         if item["modulo"] == "url" and str(item["id"]) not in links:
             target = self.session.open(f"/mod/url/view.php?id={item['id']}&redirect=1", follow=False)
@@ -531,6 +545,26 @@ class Pull:
         name = urllib.parse.unquote(urllib.parse.urlsplit(final).path.rsplit("/", 1)[-1])
         return final.split("?")[0], inside(root, *place, name)
 
+    def relocate(self, root, entry, path, files):
+        """Si Torvis ahora lo pondría en otro sitio (cambió la forma de nombrar),
+        lo mueve allí, pero solo si nadie lo ha tocado y el sitio está libre."""
+        current = root.resolve() / entry["ruta"]
+        if current == path or not current.is_file() or not untouched(current, entry):
+            return
+        if path in self.reserved:
+            return
+        if path.exists():
+            # Ocupado: solo se junta si es otra copia idéntica bajada por Torvis.
+            owned = any(root.resolve() / e["ruta"] == path for e in files.values() if e is not entry)
+            if not (owned and path.is_file() and same_content(current, path)):
+                return
+            current.unlink()
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            current.replace(path)
+        entry["ruta"] = str(path.relative_to(root.resolve()))
+        prune(current.parent, root.resolve())
+
     def save(self, root, key, url, path, files, summary):
         entry = files.get(key)
         with self.lock:
@@ -542,10 +576,16 @@ class Pull:
             Path(moved).replace(target)
         else:
             self.fetch(url, target)
+        with self.lock:
+            moodle_owned = any(root.resolve() / e["ruta"] == path for k, e in files.items() if k != key)
+            if target != path and moodle_owned and path.is_file() and same_content(target, path):
+                target.unlink()           # el mismo archivo subido en teoría y en horario
+                target = path
         stat = target.stat()
         with self.lock:
             if replaced and replaced != target and replaced.exists():
                 replaced.unlink()         # la versión anterior, que nadie tocó
+                prune(replaced.parent, root.resolve())
             files[key] = {"url": url, "ruta": str(target.relative_to(root.resolve())),
                           "tamano": stat.st_size, "fecha": stat.st_mtime_ns}
             summary["actualizados" if entry else "nuevos"] += 1
@@ -583,6 +623,21 @@ class Pull:
                         raise MoodleError("pasa de 1 GB y no se descargó")
                     out.write(chunk)
         partial.replace(target)
+
+
+def same_content(a, b):
+    import filecmp
+    return filecmp.cmp(a, b, shallow=False)
+
+
+def prune(folder, root):
+    """Borra carpetas que quedaron vacías al mover, hasta la del curso."""
+    while folder != root and root in folder.parents:
+        try:
+            folder.rmdir()
+        except OSError:
+            return
+        folder = folder.parent
 
 
 def untouched(path, entry):
@@ -752,10 +807,10 @@ def short_section(text):
     # Fechas y horarios entre paréntesis, o detrás de una coma o dos puntos.
     text = re.sub(r"\s*\([^()]*\)", lambda m: "" if _WHEN.search(m.group(0)) else m.group(0), text)
     text = re.sub(r"\s*\([^()]*$", lambda m: "" if _WHEN.search(m.group(0)) else m.group(0), text)  # sin cerrar
-    parts = re.split(r"\s*[:,]\s+", text)
-    while len(parts) > 1 and _WHEN.search(parts[-1]):
-        parts.pop()
-    text = ": ".join(parts)
+    pieces = re.split(r"(\s*[:,]\s+)", text)       # [texto, separador, texto, …]
+    while len(pieces) > 2 and _WHEN.search(pieces[-1]):
+        del pieces[-2:]
+    text = "".join(pieces)
     match = _NUMBERED.match(text)
     session = _SESSION.match(text)
     if match:
@@ -770,6 +825,8 @@ def short_section(text):
         words = text[:SECTION_LIMIT + 1].split()[:-1]
         while len(words) > 1 and (words[-1].lower() in SMALL_WORDS or words[-1] in {"-", "–"}):
             words.pop()           # que no quede «… Conceptos y»
+        while len(words) > 1 and " ".join(words).count("(") > " ".join(words).count(")"):
+            words.pop()           # ni un paréntesis sin cerrar
         text = " ".join(words).rstrip(" -,.")
     return safe_name(text, "General")
 

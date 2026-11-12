@@ -16,7 +16,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   nombres cortos y numerados. Trae lo nuevo y lo actualizado, conserva lo que
   el profesor retira y **nunca pisa tus archivos**: si editaste uno, la versión
   nueva llega como «(actualizado)», y si el nombre lo ocupa un archivo tuyo, como
-  «(Moodle)».
+  «(Moodle)». Un archivo que teoría y horario suben igual se guarda una vez. Los
+  nombres sirven para sincronizar con Syncthing a Windows o Android (sin «:» ni
+  «?», tildes en NFC), y si cambia la forma de nombrar, lo que bajó Torvis y no
+  tocaste se reubica solo.
   Funciona aunque la universidad no deje a los alumnos crear un token de la API:
   inicias sesión una vez en una ventana (`torvis --moodle-login`, sirve con inicio
   de sesión único) y Torvis guarda la sesión en el llavero. Nuevo conector MCP

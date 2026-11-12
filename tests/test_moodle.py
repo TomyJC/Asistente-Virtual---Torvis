@@ -35,6 +35,16 @@ RESOURCES = """
 </tbody></table></body></html>
 """
 
+# La otra versión del curso (horario) sube el mismo archivo y tiene su sección General.
+LAB = """
+<table class="generaltable mod_index"><tbody>
+<tr><td class="cell c0">Semana 1: Introducción</td>
+    <td class="cell c1"><a href="https://aula.example.edu/mod/resource/view.php?id=21">Apuntes</a></td></tr>
+<tr><td class="cell c0">General</td>
+    <td class="cell c1"><a href="https://aula.example.edu/mod/url/view.php?id=22">Sílabo</a></td></tr>
+</tbody></table>
+"""
+
 FOLDER = """
 <div class="foldertree"><ul>
 <li><a href="https://aula.example.edu/pluginfile.php/10/mod_folder/content/3/enunciado.pdf?forcedownload=1">
@@ -96,7 +106,12 @@ class FakeMoodle:
                        {"id": 7, "fullname": "Programación/Avanzada", "startdate": 1773532800}]
             return Response(url, json.dumps([{"error": False, "data": {"courses": courses}}]))
         if path == "/course/resources.php":
-            return Response(url, RESOURCES if query == "id=5" else "<table class='generaltable'></table>")
+            pages = {"id=5": RESOURCES, "id=6": LAB}
+            return Response(url, pages.get(query, "<table class='generaltable'></table>"))
+        if path == "/mod/resource/view.php" and query.startswith("id=21"):
+            raise redirect(url, BASE + "/pluginfile.php/19/mod_resource/content/1/apuntes%20tema1.pdf")
+        if path == "/pluginfile.php/19/mod_resource/content/1/apuntes%20tema1.pdf":
+            return Response(url, self.resource, headers={"Content-Length": str(len(self.resource))})
         if path == "/mod/resource/view.php":
             raise redirect(url, BASE + f"/pluginfile.php/9/mod_resource/content/{self.revision}/apuntes%20tema1.pdf")
         if path == f"/pluginfile.php/9/mod_resource/content/{self.revision}/apuntes%20tema1.pdf":
@@ -156,8 +171,46 @@ class MoodleTests(unittest.TestCase):
     def test_both_versions_of_a_course_share_its_folder(self):
         report = self.download((5, 6))
         self.assertEqual(len(report["cursos"]), 1)
+        self.assertIn("## General", (self.course / moodle.LINKS_FILE).read_text())
         self.assertEqual([p.name for p in (self.root / "2026-1").iterdir() if p.is_dir()],
                          ["INF238-Redes de Computadoras"])
+
+    def test_the_same_file_in_both_versions_is_kept_once(self):
+        self.download((5, 6))
+        self.assertTrue((self.week1 / "apuntes tema1.pdf").exists())
+        self.assertFalse(list(self.week1.glob("apuntes tema1 (*")))
+
+    def test_files_move_when_the_naming_changes_unless_touched(self):
+        self.download()
+        manifest_path = self.course / moodle.MANIFEST
+        manifest = json.loads(manifest_path.read_text())
+        old = self.course / "Viejo"
+        old.mkdir()
+        for name in ("apuntes tema1.pdf", "Laboratorio 1"):
+            (self.week1 / name).rename(old / name)
+        for entry in manifest["archivos"].values():
+            entry["ruta"] = entry["ruta"].replace("Clases/Semana 01 - Introducción", "Viejo")
+        manifest_path.write_text(json.dumps(manifest))
+        (old / "Laboratorio 1" / "codigo" / "main.c").write_text("lo edité")
+        self.download()
+        self.assertTrue((self.week1 / "apuntes tema1.pdf").exists())
+        self.assertTrue((self.week1 / "Laboratorio 1" / "enunciado.pdf").exists())
+        self.assertEqual((old / "Laboratorio 1" / "codigo" / "main.c").read_text(), "lo edité")
+        self.assertFalse((old / "apuntes tema1.pdf").exists())
+
+    def test_accents_are_stored_the_way_syncthing_leaves_them(self):
+        decomposed = "Ru\u0301brica.pdf"
+        self.assertEqual(moodle.safe_name(decomposed), "R\u00fabrica.pdf")
+        self.download()
+        manifest_path = self.course / moodle.MANIFEST
+        manifest = json.loads(manifest_path.read_text())
+        for entry in manifest["archivos"].values():
+            entry["ruta"] = entry["ruta"].replace("ó", "o\u0301")   # como lo guardaba antes
+        manifest_path.write_text(json.dumps(manifest))
+        report = self.download()
+        self.assertEqual(report["cursos"][0]["sin_cambios"], 4)
+        self.assertTrue(all("o\u0301" not in e["ruta"] for e in
+                            json.loads(manifest_path.read_text())["archivos"].values()))
 
     def test_the_users_own_course_folder_is_used(self):
         mine = self.root / "2026-1" / "INF238-Redes (mis cosas)"
@@ -222,8 +275,8 @@ class MoodleTests(unittest.TestCase):
         self.assertEqual(moodle.identity({"fullname": "Cálculo II", "startdate": 1786942800})["ciclo"], "2026-2")
         self.assertEqual(moodle.identity({"fullname": "PROGRAMACIÓN 3 (1INF30)"})["titulo"], "Programación 3")
         cases = {
-            "Clase 3: Llamadas al sistema: manejo de procesos (31 de agosto, 17:00 - 19:00)":
-                "Clase 03 - Llamadas al sistema - manejo de procesos",
+            "Clase 3: Llamadas al sistema: manejo de procesos, manejo de archivos (31 de agosto, 17:00 - 19:00)":
+                "Clase 03 - Llamadas al sistema - manejo de procesos, manejo de archivos",
             "Laboratorio 1: el jueves 27 de agosto, de 10:00 a 12:00": "Laboratorio 01",
             "Unidad 02 - Sistemas de Información Conceptos y Clasificación":
                 "Unidad 02 - Sistemas de Información Conceptos y Clasificación",
@@ -236,6 +289,12 @@ class MoodleTests(unittest.TestCase):
             self.assertEqual(moodle.short_section(text), expected, text)
         self.assertEqual(moodle.short_section("S1 - Medidas descriptivas"), "S01 - Medidas descriptivas")
         self.assertEqual(moodle.short_section("Sistemas embebidos"), "Sistemas embebidos")
+        self.assertEqual(moodle.short_section("Clase 3: Llamadas al sistema: procesos, archivos (parte 1)"),
+                         "Clase 03 - Llamadas al sistema - procesos, archivos (parte 1)")
+        self.assertEqual(moodle.safe_name('¿Qué es "x"? <a|b>*'), "¿Qué es x ab")
+        long = "Clase 3: Llamadas al sistema: manejo de procesos, manejo de archivos y señales (parte 1)"
+        self.assertEqual(moodle.short_section(long),
+                         "Clase 03 - Llamadas al sistema - manejo de procesos, manejo de archivos")
 
     def test_sections_fall_into_five_fixed_folders(self):
         cases = {
