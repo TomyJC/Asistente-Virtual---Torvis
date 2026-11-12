@@ -35,6 +35,19 @@ RESOURCES = """
 </tbody></table></body></html>
 """
 
+NOW = 1794500000          # jueves 12 de noviembre de 2026, hacia el mediodía en Lima
+REDES = {"fullname": "2026-1 REDES DE COMPUTADORAS (INF238-0783)"}
+EVENTS = [
+    {"name": "Se cierra Cuestionario 4", "activityname": "Cuestionario 4", "modulename": "quiz",
+     "eventtype": "close", "timesort": NOW + 3 * 86400, "overdue": False, "course": REDES},
+    {"name": "Vencimiento de Lab 5", "activityname": "Buzón del Lab 5", "modulename": "assign",
+     "eventtype": "due", "timesort": NOW - 3600, "overdue": True, "course": REDES},
+    {"name": "Actividades en Clase", "activityname": "Actividades en Clase", "modulename": "zoom",
+     "eventtype": "zoom", "timesort": NOW + 86400, "overdue": False, "course": REDES},
+    {"name": "Vencimiento de Informe", "activityname": "Informe del  Lab 7", "modulename": "assign",
+     "eventtype": "due", "timesort": NOW + 86400, "overdue": False, "course": REDES},
+]
+
 # La otra versión del curso (horario) sube el mismo archivo y tiene su sección General.
 LAB = """
 <table class="generaltable mod_index"><tbody>
@@ -99,8 +112,12 @@ class FakeMoodle:
         if path == "/my/":
             return Response(url, '<script>M.cfg = {"wwwroot":"x","sesskey":"abc123"};</script>')
         if path == "/lib/ajax/service.php":
-            assert json.loads(request.data)[0]["methodname"].startswith("core_course_")
             assert "sesskey=abc123" in query
+            call = json.loads(request.data)[0]
+            if call["methodname"] == "core_calendar_get_action_events_by_timesort":
+                self.calendar_args = call["args"]
+                return Response(url, json.dumps([{"error": False, "data": {"events": EVENTS}}]))
+            assert call["methodname"].startswith("core_course_")
             courses = [{"id": 5, "fullname": "2026-1 REDES   DE COMPUTADORAS (INF238-0783)"},
                        {"id": 6, "fullname": "2026-1 REDES DE COMPUTADORAS (INF238)"},
                        {"id": 7, "fullname": "Programación/Avanzada", "startdate": 1773532800}]
@@ -151,6 +168,34 @@ class MoodleTests(unittest.TestCase):
         result = moodle.courses(self.session)
         self.assertEqual(result["cursos"][0], {"id": 5, "nombre": "2026-1 REDES DE COMPUTADORAS (INF238-0783)"})
         self.assertIn("datos externos", result["aviso"])
+
+    def test_deadlines_come_sorted_with_their_weekday(self):
+        result = moodle.deadlines(self.session, 7, now=NOW)
+        self.assertEqual([i["que"] for i in result["proximas"]], ["Informe del Lab 7", "Cuestionario 4"])
+        first = result["proximas"][0]
+        self.assertEqual((first["curso"], first["tipo"]), ("INF238 Redes de Computadoras", "tarea"))
+        self.assertRegex(first["cuando"], r"^(lunes|martes|miércoles|jueves|viernes|sábado|domingo) \d+ de ")
+        self.assertEqual(result["proximas"][1]["momento"], "cierra")
+        self.assertEqual(self.server.calendar_args["timesortto"], NOW + 7 * 86400)
+
+    def test_midnight_is_the_end_of_the_previous_day(self):
+        monday = time.mktime((2026, 11, 16, 0, 0, 0, 0, 0, -1))
+        self.assertEqual(moodle.spoken_date(monday), "domingo 15 de noviembre, a medianoche")
+        self.assertEqual(moodle.spoken_date(monday + 8 * 3600 + 21 * 60), "lunes 16 de noviembre, 08:21")
+
+    def test_overdue_tasks_are_flagged_without_claiming_anything(self):
+        result = moodle.deadlines(self.session, 7, now=NOW)
+        self.assertEqual([i["que"] for i in result["vencidas_sin_entrega"]], ["Buzón del Lab 5"])
+        self.assertIn("no registra", result["vencidas_sin_entrega"][0]["estado"])
+        self.assertIn("No afirmes", result["nota"])
+
+    def test_classes_only_when_asked_and_days_are_bounded(self):
+        self.assertNotIn("clase por Zoom", [i["tipo"] for i in moodle.deadlines(self.session, now=NOW)["proximas"]])
+        self.assertIn("clase por Zoom",
+                      [i["tipo"] for i in moodle.deadlines(self.session, classes=True, now=NOW)["proximas"]])
+        for bad in (0, 61, True, "7"):
+            with self.assertRaises(moodle.MoodleError):
+                moodle.deadlines(self.session, bad)
 
     def test_material_is_listed_without_downloading(self):
         result = moodle.materials(self.session, 5)
@@ -463,6 +508,7 @@ class GitMoodleTests(unittest.TestCase):
 class MoodlePolicyTests(unittest.TestCase):
     def test_reading_is_automatic_downloading_is_not(self):
         self.assertTrue(policy.automatic("mcp__torvis-moodle__listar_cursos", {}))
+        self.assertTrue(policy.automatic("mcp__torvis-moodle__proximas_entregas", {"dias": 7}))
         self.assertTrue(policy.automatic("mcp__torvis-moodle__listar_material", {"curso": 5}))
         tool = "mcp__torvis-moodle__descargar_material"
         self.assertIn(tool, policy.ALLOWED)
@@ -575,6 +621,12 @@ class MoodleWiringTests(unittest.TestCase):
         self.assertEqual(server["args"][2:4], ["--url", BASE])
         self.assertEqual(server["args"][-1], str(Path("~/Aula").expanduser()))
         self.assertIn("descargar_material", agent.system_prompt())
+        self.assertIn("proximas_entregas", agent.system_prompt())
+        self.assertNotIn("{mail}", agent.system_prompt())
+        with patch("torvis.agent.moodle_available", return_value=True), \
+                patch("torvis.agent.mail_available", return_value=True):
+            both = Agent("claude", self.root, self.root / "s4", moodle_url=BASE, mail_domains=["a.edu"])
+        self.assertIn("revisa también con leer_correos", both.system_prompt())
 
     def test_without_an_address_there_is_no_connector(self):
         agent = Agent("claude", self.root, self.root / "s")

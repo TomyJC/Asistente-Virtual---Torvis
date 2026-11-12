@@ -339,6 +339,72 @@ def courses(session, past=False):
     return {"aviso": NOTICE, "cursos": found}
 
 
+# --- Entregas: el calendario de acciones de Moodle -------------------------
+
+KINDS_DUE = {"assign": "tarea", "quiz": "cuestionario", "zoom": "clase por Zoom", "workshop": "taller",
+             "lesson": "lección", "feedback": "encuesta", "choice": "consulta", "forum": "foro"}
+WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+          "octubre", "noviembre", "diciembre")
+MAX_DAYS = 60
+
+
+def spoken_date(moment):
+    """«lunes 16 de noviembre, 08:21»: como se dice, con el día de la semana.
+    Las 00:00 son el final del día anterior: «lunes 00:00» se dice «domingo
+    15 de noviembre, a medianoche», que es cuando de verdad hay que entregar."""
+    t = time.localtime(moment)
+    if (t.tm_hour, t.tm_min) == (0, 0):
+        t = time.localtime(moment - 60)
+        return f"{WEEKDAYS[t.tm_wday]} {t.tm_mday} de {MONTHS[t.tm_mon - 1]}, a medianoche"
+    return f"{WEEKDAYS[t.tm_wday]} {t.tm_mday} de {MONTHS[t.tm_mon - 1]}, {t.tm_hour:02d}:{t.tm_min:02d}"
+
+
+def deadlines(session, days=7, overdue_days=21, classes=False, now=None):
+    """Lo que Moodle tiene pendiente para el usuario: tareas y cuestionarios
+    con fecha, de hoy a «days» días, y lo vencido en las últimas semanas.
+
+    Es el calendario de acciones de Moodle (lo que muestra el bloque «Línea
+    de tiempo»): una tarea sale de ahí en cuanto tiene una entrega, así que
+    una vencida que sigue aquí es una que Moodle no registra como entregada.
+    """
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
+        raise MoodleError(f"Los días van de 1 a {MAX_DAYS}.")
+    now = int(time.time() if now is None else now)
+    data = session.call("core_calendar_get_action_events_by_timesort",
+                        {"timesortfrom": now - overdue_days * 86400, "timesortto": now + days * 86400,
+                         "limitnum": 50})
+    upcoming, overdue = [], []
+    for event in sorted((data or {}).get("events", []), key=lambda e: e.get("timesort", 0)):
+        module = event.get("modulename", "")
+        if module == "zoom" and not classes:
+            continue
+        course = identity(event.get("course") or {})
+        item = {
+            "curso": f"{course['codigo']} {course['titulo']}".strip(),
+            "que": " ".join(str(event.get("activityname") or event.get("name", "")).split())[:NAME_LIMIT],
+            "tipo": KINDS_DUE.get(module, module),
+            "cuando": spoken_date(event.get("timesort", 0)),
+            "fecha": time.strftime("%Y-%m-%d %H:%M", time.localtime(event.get("timesort", 0))),
+        }
+        if event.get("eventtype") == "close":
+            item["momento"] = "cierra"
+        elif event.get("eventtype") == "open":
+            item["momento"] = "abre"
+        if event.get("overdue") or event.get("timesort", 0) < now:
+            item["estado"] = ("venció y Moodle no registra una entrega" if module == "assign"
+                              else "ya cerró")
+            overdue.append(item)
+        else:
+            upcoming.append(item)
+    result = {"aviso": NOTICE, "ahora": spoken_date(now), "dias": days, "proximas": upcoming}
+    if overdue:
+        result["vencidas_sin_entrega"] = overdue
+        result["nota"] = ("Una tarea vencida sigue en la lista mientras Moodle no tenga una entrega suya; "
+                          "puede que el usuario la haya entregado por otro medio. No afirmes que no la entregó.")
+    return result
+
+
 def course_id(value):
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise MoodleError("El curso se indica con su número, el que da listar_cursos.")

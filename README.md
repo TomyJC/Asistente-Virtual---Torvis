@@ -410,6 +410,7 @@ Desde la terminal, con la costumbre de git:
 cd ~/Documentos/Universidad/2026-2/INF238-Redes\ de\ Computadoras
 torvis md pull           # dentro de un curso, solo ese curso; fuera, todos (--todo fuerza todos)
 torvis md log            # las últimas novedades del ciclo
+torvis md tareas         # entregas de la semana
 torvis md status         # si la sesión sigue activa; torvis md login para renovarla
 ```
 

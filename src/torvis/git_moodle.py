@@ -5,6 +5,7 @@
     torvis md status     # si la sesión de Moodle sigue activa
     torvis md login      # iniciar sesión en una ventana
     torvis md log        # las últimas novedades del ciclo
+    torvis md tareas     # entregas de los próximos 7 días (-d 14 para dos semanas)
 
 Lo mismo funciona como «git moodle …»: git ejecuta cualquier programa
 «git-<nombre>» del PATH como «git <nombre>». No usa git: la carpeta de la
@@ -44,6 +45,24 @@ def latest_news(folder, here):
     return found[-1] if found else None
 
 
+def show_deadlines(result):
+    say(f"Entregas de los próximos {result['dias']} días (ahora: {result['ahora']}):")
+    if not result["proximas"]:
+        say("  Nada pendiente.")
+    day = None
+    for item in result["proximas"]:
+        when, _, hour = item["cuando"].rpartition(", ")
+        if when != day:
+            day = when
+            say(f"\n  {when[:1].upper() + when[1:]}")
+        verb = " (cierra)" if item.get("momento") == "cierra" else ""
+        say(f"    {hour}  {item['curso']}: {item['que']}{verb}")
+    if result.get("vencidas_sin_entrega"):
+        say("\n  Vencidas que Moodle no registra como entregadas:")
+        for item in result["vencidas_sin_entrega"]:
+            say(f"    {item['cuando']}  {item['curso']}: {item['que']}")
+
+
 def main(argv=None, here=None, prog="git moodle"):
     parser = argparse.ArgumentParser(prog=prog, description=__doc__.split("\n\n")[0])
     parser.add_argument("--config", help="Archivo de configuración de Torvis")
@@ -53,6 +72,8 @@ def main(argv=None, here=None, prog="git moodle"):
     commands.add_parser("status", help="Estado de la sesión de Moodle")
     commands.add_parser("login", help="Iniciar sesión en Moodle")
     commands.add_parser("logout", help="Borrar la sesión de Moodle")
+    tasks = commands.add_parser("tareas", help="Entregas pendientes con su fecha")
+    tasks.add_argument("-d", "--dias", type=int, default=7, help="Cuántos días hacia adelante (1 a 60)")
     log = commands.add_parser("log", help="Últimas novedades del ciclo")
     log.add_argument("-n", type=int, default=3, help="Cuántas actualizaciones mostrar")
     args = parser.parse_args(argv)
@@ -72,6 +93,8 @@ def main(argv=None, here=None, prog="git moodle"):
         elif args.command == "login":
             say("Se abre una ventana: inicia sesión en tu Moodle como siempre. Se cierra sola al terminar.")
             say(f"Moodle conectado: {moodle.login(url)}.")
+        elif args.command == "tareas":
+            show_deadlines(moodle.deadlines(moodle.stored_session(url), args.dias))
         elif args.command == "logout":
             say("Sesión de Moodle borrada." if moodle.logout(url) else "No había sesión de Moodle.")
         else:

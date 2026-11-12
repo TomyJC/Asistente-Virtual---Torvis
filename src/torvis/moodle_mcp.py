@@ -58,6 +58,17 @@ def build(url, folder, session=None):
         return answer(lambda: moodle.materials(current(), curso))
 
     @server.tool(
+        name="proximas_entregas",
+        description=(
+            "Las entregas pendientes del usuario en Moodle: tareas y cuestionarios con su curso y fecha "
+            "(con día de la semana), de hoy a «dias» días (1 a 60), y las tareas vencidas que Moodle no "
+            "registra como entregadas. incluir_clases=true añade las clases por Zoom. Solo lectura. "
+            "Úsala para «qué tengo esta semana», «cuándo vence…» o «me falta entregar algo»."),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True))
+    def proximas_entregas(dias: int = 7, incluir_clases: bool = False) -> str:
+        return answer(lambda: moodle.deadlines(current(), dias, classes=incluir_clases is True))
+
+    @server.tool(
         name="descargar_material",
         description=(
             f"Actualiza {folder} con el material de Moodle, como un git pull: de los cursos indicados (sus "
