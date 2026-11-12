@@ -126,7 +126,9 @@ assert(text("state.paused") and not text("state.hearing"))
 -- Medidor del micrófono: nombre, nivel con la marca del umbral y aviso sin micrófono.
 local function meter() return find(function(n) return n.kind == "progress" end) end
 send({ connected = true, state = "listening", microphone = "Micrófono USB" })
-assert(text("Micrófono USB") and meter().props.progress == 0)
+assert(text("mic.label") and not text("Micrófono USB") and meter().props.progress == 0)
+assert(find(function(n) return type(n.props.tooltip) == "string" and string.find(n.props.tooltip, "mic.device", 1, true) end),
+  "el nombre real queda en el tooltip")
 -- La barra se anima en onFrameTick: sube rápido y baja despacio.
 watchers["torvis.level"]({ rms = 0.1, threshold = 0.005 })
 assert(meter().props.progress == 0, "el evento solo fija el objetivo")

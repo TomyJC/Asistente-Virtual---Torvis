@@ -280,11 +280,14 @@ local function micMeter()
   local name = snap.microphone
   local threshold = level and level.threshold
   local loud = threshold ~= nil and shownLevel >= decibels(threshold)
-  return ui.column({ gap = 5, width = 176, tooltip = tr("mic.tooltip") }, {
+  -- Un rótulo general; el nombre real (a veces ilegible, como el de algunos
+  -- micrófonos USB) queda en el tooltip.
+  local tooltip = name and (tr("mic.device", { name = name }) .. "\n" .. tr("mic.tooltip")) or tr("mic.tooltip")
+  return ui.column({ gap = 5, width = 176, tooltip = tooltip }, {
     ui.row({ gap = 6, align = "center" }, {
       ui.glyph({ name = name and "microphone" or "microphone-off", size = 13,
         color = name and "on_surface_variant" or "error" }),
-      ui.label({ text = name or tr("mic.none"), fontSize = 11, maxWidth = 156, maxLines = 2,
+      ui.label({ text = tr(name and "mic.label" or "mic.none"), fontSize = 11, maxWidth = 156, maxLines = 2,
         color = name and "on_surface_variant" or "error" }),
     }),
     ui.progress({ progress = shownLevel, marker = threshold and decibels(threshold) or nil,

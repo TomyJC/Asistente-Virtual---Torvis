@@ -214,5 +214,7 @@
   "home.hint.conversation": "Puedes continuar sin decir «Torvis».",
   "state.conversation_hint": "Conversación activa",
   "mic.none": "Sin micrófono: revisa que esté conectado.",
-  "mic.tooltip": "Nivel del micrófono. La marca es el umbral: por encima, Torvis lo toma como voz."
+  "mic.tooltip": "Nivel del micrófono. La marca es el umbral: por encima, Torvis lo toma como voz.",
+  "mic.label": "Micrófono",
+  "mic.device": "En uso: {name}"
 }

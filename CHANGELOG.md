@@ -48,8 +48,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
-- **Medidor del micrófono en Inicio**: nombre del micrófono real que usa Torvis
-  (con el filtro de eco, el que alimenta a `torvis_mic`) y su nivel en decibelios
+- **Medidor del micrófono en Inicio**: rótulo «Micrófono» con el nombre real del
+  que usa Torvis en el tooltip (con el filtro de eco, el que alimenta a
+  `torvis_mic`) y su nivel en decibelios
   con una marca en el umbral de voz. La barra se anima como un vúmetro (sube rápido,
   baja despacio, hasta ~30 fps). Si el micrófono se desconecta, el panel avisa
   «Sin micrófono». El nivel llega cada ~90 ms, solo con el panel suscrito, y no
