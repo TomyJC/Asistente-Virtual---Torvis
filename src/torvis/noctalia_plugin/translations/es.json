@@ -221,7 +221,7 @@
   "settings.moodle_hint": "Torvis lista tus cursos y descarga su material a tu equipo: solo lo nuevo y con tu confirmación.",
   "settings.moodle_url": "Dirección de tu Moodle (https://…)",
   "settings.moodle_folder": "Carpeta de descargas",
-  "settings.moodle_login_hint": "Para conectarlo, ejecuta «torvis --moodle-login» en una terminal: se abre una ventana para iniciar sesión.",
+  "settings.moodle_login_hint": "Para conectarlo, ejecuta «torvis md login» en una terminal: se abre una ventana para iniciar sesión.",
   "settings.moodle_auto": "Descargar sin preguntar",
   "settings.moodle_auto_hint": "Torvis baja el material sin pedir tu confirmación. Solo crea archivos en la carpeta de descargas y no envía nada."
 }

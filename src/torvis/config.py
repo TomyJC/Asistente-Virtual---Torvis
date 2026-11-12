@@ -284,8 +284,8 @@ system = {system}
 [moodle]
 # Aula virtual Moodle: Torvis trae el material de tus cursos como un git pull,
 # en <folder>/<ciclo>/<curso>/<sección>, junto a tus propios archivos y sin
-# pisarlos. Inicia sesión con «torvis --moodle-login» y actualiza con
-# «torvis --moodle-pull» o pidiéndoselo. Requiere: uv sync --inexact --extra moodle
+# pisarlos. Inicia sesión con «torvis md login» y actualiza con
+# «torvis md pull» o pidiéndoselo. Requiere: uv sync --inexact --extra moodle
 # url = "https://moodle.universidad.edu"
 # folder = "~/Documentos/Universidad"
 # Descargar sin pedir confirmación cada vez. Solo crea archivos dentro de

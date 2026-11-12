@@ -404,18 +404,19 @@ tus propios archivos y sin pisarlos nunca.
 «Torvis, actualiza la universidad»
 ```
 
-Desde la terminal, con la costumbre de git (enlázalo una vez:
-`ln -s "$PWD/.venv/bin/git-moodle" ~/.local/bin/`):
+Desde la terminal, con la costumbre de git:
 
 ```sh
 cd ~/Documentos/Universidad/2026-2/INF238-Redes\ de\ Computadoras
-git moodle pull          # dentro de un curso, solo ese curso; fuera, todos (--todo fuerza todos)
-git moodle log           # las últimas novedades del ciclo
-git moodle status        # si la sesión sigue activa; git moodle login para renovarla
+torvis md pull           # dentro de un curso, solo ese curso; fuera, todos (--todo fuerza todos)
+torvis md log            # las últimas novedades del ciclo
+torvis md status         # si la sesión sigue activa; torvis md login para renovarla
 ```
 
-No usa git: la carpeta no es un repositorio. Git ejecuta cualquier programa
-`git-<nombre>` del PATH como `git <nombre>`. También vale `torvis --moodle-pull`.
+Para tener `torvis` en cualquier terminal: `ln -s "$PWD/.venv/bin/torvis" ~/.local/bin/`.
+Lo mismo funciona como `git moodle pull` si enlazas también `.venv/bin/git-moodle`
+(git ejecuta cualquier programa `git-<nombre>` del PATH como `git <nombre>`). No
+usa git: la carpeta no es un repositorio.
 
 Necesita el extra `moodle` y el navegador de Playwright, que solo se usa para
 iniciar sesión:
@@ -424,15 +425,15 @@ iniciar sesión:
 uv sync --inexact --extra moodle          # junto a tus otros extras
 .venv/bin/playwright install chromium
 .venv/bin/torvis --set moodle.url https://moodle.universidad.edu
-.venv/bin/torvis --moodle-login
+.venv/bin/torvis md login
 systemctl --user restart torvis           # si usas el servicio
 ```
 
-`--moodle-login` abre una ventana limpia, sin tus datos del navegador: inicia
+`torvis md login` abre una ventana limpia, sin tus datos del navegador: inicia
 sesión como siempre (usuario y contraseña, o el inicio de sesión único de tu
 universidad) y se cierra sola. Si tu Moodle está en otra dirección, te dice cuál
-poner. Cuando la sesión caduca, Torvis te pide repetir `--moodle-login`;
-`--moodle-logout` la borra y `--moodle-status` dice si sigue activa.
+poner. Cuando la sesión caduca, Torvis te pide repetir `torvis md login`;
+`torvis md logout` la borra y `torvis md status` dice si sigue activa.
 
 **Cómo funciona.** No hace falta que la universidad te dé un token de la API (muchas
 no lo permiten a los alumnos). Torvis usa tu propia sesión: la lista de cursos sale

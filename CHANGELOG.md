@@ -6,10 +6,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
-- **`git moodle pull`**: el pull de Moodle con la costumbre de git. Dentro de la
+- **`torvis md pull`** (también `git moodle pull`): el pull de Moodle con la costumbre de git. Dentro de la
   carpeta de un curso actualiza solo ese curso; fuera, todos. También `git moodle
-  log` (novedades del ciclo), `status`, `login` y `logout`. Es el programa
-  `git-moodle` del paquete: basta con enlazarlo en `~/.local/bin`.
+  log` (novedades del ciclo), `status`, `login` y `logout`. Para `git moodle`
+  hay que enlazar `.venv/bin/git-moodle` en `~/.local/bin`.
 
 - **Modo conversación con música**: si hay un reproductor sonando, Torvis no abre
   la ventana de escucha tras responder. Cada orden pide «Torvis» y la música no

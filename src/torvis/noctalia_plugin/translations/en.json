@@ -221,7 +221,7 @@
   "settings.moodle_hint": "Torvis lists your courses and downloads their material to your computer: only what is new, and with your confirmation.",
   "settings.moodle_url": "Your Moodle address (https://…)",
   "settings.moodle_folder": "Download folder",
-  "settings.moodle_login_hint": "To connect it, run «torvis --moodle-login» in a terminal: a window opens so you can sign in.",
+  "settings.moodle_login_hint": "To connect it, run «torvis md login» in a terminal: a window opens so you can sign in.",
   "settings.moodle_auto": "Download without asking",
   "settings.moodle_auto_hint": "Torvis downloads the material without asking for confirmation. It only creates files in the download folder and sends nothing."
 }

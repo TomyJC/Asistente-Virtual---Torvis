@@ -1,15 +1,14 @@
-"""«git moodle»: el pull de Moodle con la costumbre de git.
+"""«torvis md» (o «git moodle»): el pull de Moodle con la costumbre de git.
 
-Git ejecuta cualquier programa «git-<nombre>» del PATH como «git <nombre>»,
-así que basta con enlazar este (.venv/bin/git-moodle) en ~/.local/bin:
+    torvis md pull       # dentro de un curso, solo ese curso; si no, todos
+    torvis md pull --todo
+    torvis md status     # si la sesión de Moodle sigue activa
+    torvis md login      # iniciar sesión en una ventana
+    torvis md log        # las últimas novedades del ciclo
 
-    git moodle pull      # dentro de un curso, solo ese curso; si no, todos
-    git moodle pull --todo
-    git moodle status    # si la sesión de Moodle sigue activa
-    git moodle login     # iniciar sesión en una ventana
-    git moodle log       # las últimas novedades del ciclo
-
-No usa git: la carpeta de la universidad no es un repositorio.
+Lo mismo funciona como «git moodle …»: git ejecuta cualquier programa
+«git-<nombre>» del PATH como «git <nombre>». No usa git: la carpeta de la
+universidad no es un repositorio.
 """
 import argparse
 import os
@@ -45,8 +44,8 @@ def latest_news(folder, here):
     return found[-1] if found else None
 
 
-def main(argv=None, here=None):
-    parser = argparse.ArgumentParser(prog="git moodle", description=__doc__.split("\n\n")[0])
+def main(argv=None, here=None, prog="git moodle"):
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__.split("\n\n")[0])
     parser.add_argument("--config", help="Archivo de configuración de Torvis")
     commands = parser.add_subparsers(dest="command", required=True)
     pull = commands.add_parser("pull", help="Traer lo nuevo de Moodle")
@@ -67,8 +66,8 @@ def main(argv=None, here=None):
             moodle.pull_all(session, folder, wanted, out=say)
         elif args.command == "status":
             state = moodle.status(url)
-            say({"connected": "Sesión activa en " + url, "expired": "La sesión caducó: git moodle login",
-                 "disconnected": "Sin sesión: git moodle login",
+            say({"connected": "Sesión activa en " + url, "expired": f"La sesión caducó: {prog} login",
+                 "disconnected": f"Sin sesión: {prog} login",
                  "unknown": "No pude comprobarlo (¿sin red?)"}[state])
         elif args.command == "login":
             say("Se abre una ventana: inicia sesión en tu Moodle como siempre. Se cierra sola al terminar.")

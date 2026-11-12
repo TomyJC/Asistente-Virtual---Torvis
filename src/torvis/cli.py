@@ -674,6 +674,12 @@ def run(argv=None):
 
 def main(argv=None):
     """Punto de entrada del comando `torvis`."""
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in {"md", "moodle"}:
+        # «torvis md pull»: subórdenes de Moodle, sin cargar audio ni modelo.
+        from . import git_moodle
+        git_moodle.main(argv[1:], prog="torvis " + argv[0])
+        return 0
     try:
         run(argv)
     except Exception as exc:

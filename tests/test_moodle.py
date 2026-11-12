@@ -444,6 +444,16 @@ class GitMoodleTests(unittest.TestCase):
         self.assertTrue(said[0].startswith("Actualizando " + str(self.root)))
         self.assertTrue((self.course / "Clases" / "Semana 01 - Introducción" / "apuntes tema1.pdf").exists())
 
+    def test_torvis_md_reaches_the_same_commands(self):
+        from torvis import cli, git_moodle
+        with patch.object(git_moodle, "main") as md, patch.object(cli, "run") as run:
+            self.assertEqual(cli.main(["md", "pull"]), 0)
+            cli.main(["moodle", "status"])
+        self.assertEqual(md.call_args_list[0].args[0], ["pull"])
+        self.assertEqual(md.call_args_list[0].kwargs["prog"], "torvis md")
+        self.assertEqual(md.call_args_list[1].kwargs["prog"], "torvis moodle")
+        run.assert_not_called()
+
     def test_log_shows_the_latest_news_of_the_cycle(self):
         self.run_git(["pull"], here=self.root)
         said = self.run_git(["log", "-n", "1"], here=self.course)
