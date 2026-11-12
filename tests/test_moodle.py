@@ -281,6 +281,44 @@ class MoodlePolicyTests(unittest.TestCase):
             self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
+class UnattendedDownloadTests(unittest.TestCase):
+    TOOL = "mcp__torvis-moodle__descargar_material"
+
+    def hook(self, directory, extra):
+        result = subprocess.run([sys.executable, "-m", "torvis.hook", directory, "auto", "zen", extra],
+                                input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": self.TOOL,
+                                                  "tool_input": {}}),
+                                capture_output=True, text=True, timeout=10)
+        return json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
+
+    def test_with_the_setting_the_download_does_not_ask(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(self.hook(directory, self.TOOL), "allow")
+            self.assertFalse(list(Path(directory).glob("*.request")))
+
+    def test_the_argument_cannot_widen_what_skips_the_question(self):
+        self.assertEqual(policy.opted_in("Bash,Write,mcp__torvis-correo__enviar," + self.TOOL), {self.TOOL})
+        self.assertEqual(policy.opted_in(""), set())
+        with tempfile.TemporaryDirectory() as directory:
+            # Con «Bash» en el argumento, Bash sigue en manos del modo auto ({}), no aprobado.
+            result = subprocess.run([sys.executable, "-m", "torvis.hook", directory, "auto", "zen", "Bash"],
+                                    input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash",
+                                                      "tool_input": {"command": "rm -rf x"}}),
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(json.loads(result.stdout), {})
+
+    def test_the_setting_is_off_by_default_and_reaches_the_hook(self):
+        root = Path(tempfile.mkdtemp())
+        self.assertFalse(config.resolve(root / "no.toml", {})[0]["moodle_auto"])
+        with patch("torvis.agent.moodle_available", return_value=True):
+            on = Agent("claude", root, root / "s", moodle_url=BASE, moodle_auto=True)
+            off = Agent("claude", root, root / "s2", moodle_url=BASE)
+            nothing = Agent("claude", root, root / "s3", moodle_auto=True)
+        self.assertTrue(on.moodle_auto)
+        self.assertFalse(off.moodle_auto)
+        self.assertFalse(nothing.moodle_auto, "sin Moodle configurado no hay nada que aprobar")
+
+
 class OneApprovalPerOrderTests(unittest.TestCase):
     TOOL = "mcp__torvis-moodle__descargar_material"
 

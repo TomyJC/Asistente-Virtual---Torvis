@@ -22,6 +22,16 @@ CONNECTOR_AUTO = CONNECTOR_READS | CONNECTOR_ACTIONS
 # motor, porque la política de los conectores es de Torvis.
 CONNECTOR_CONFIRM = {"mcp__torvis-moodle__descargar_material"}
 ALLOWED = TOOLS | CONNECTOR_AUTO | CONNECTOR_CONFIRM
+# De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
+# ajuste explícito (apagado por defecto). Solo acciones locales que crean
+# archivos en una carpeta propia, sin pisar nada fuera ni enviar datos.
+CONNECTOR_OPT_IN = {"mcp__torvis-moodle__descargar_material"}
+
+
+def opted_in(text):
+    """Las herramientas sin pregunta que pidió la configuración, limitadas a
+    CONNECTOR_OPT_IN: un argumento manipulado no puede ampliarlas."""
+    return {t for t in (text or "").split(",") if t} & CONNECTOR_OPT_IN
 
 # Programas que en modo --manual se abren sin confirmación. La configuración
 # (desktop.apps) los cambia; el hook los recibe como argumento.

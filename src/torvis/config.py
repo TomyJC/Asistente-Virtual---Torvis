@@ -107,6 +107,7 @@ SETTINGS = [
     Setting("moodle_url", "moodle.url", str, None, pattern=r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?",
             example="https://moodle.universidad.edu"),
     Setting("moodle_folder", "moodle.folder", str, "~/Documentos/Moodle"),
+    Setting("moodle_auto", "moodle.auto", bool, False),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 
@@ -286,6 +287,9 @@ system = {system}
 # requiere el extra: uv sync --inexact --extra moodle
 # url = "https://moodle.universidad.edu"
 # folder = "~/Documentos/Moodle"
+# Descargar sin pedir confirmación cada vez. Solo crea archivos dentro de
+# folder y no envía nada; aun así, viene apagado.
+# auto = false
 
 [quick]
 # Órdenes rápidas sin consultar a Claude: «pausa», «siguiente», «sube el

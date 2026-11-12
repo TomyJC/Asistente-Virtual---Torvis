@@ -698,6 +698,13 @@ local function settingsFields()
       note(tr("settings.moodle_hint")),
       input("moodle.url", "settings.moodle_url"),
       input("moodle.folder", "settings.moodle_folder"),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.moodle_auto"), flexGrow = 1 }),
+        ui.toggle({ checked = value("moodle.auto") == true, onChange = function(checked)
+          change("moodle.auto", checked == true or checked == "true")
+        end }),
+      }),
+      note(tr("settings.moodle_auto_hint")),
       note(tr("settings.moodle_login_hint")),
     }
   end

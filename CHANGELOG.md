@@ -14,12 +14,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   inicias sesión una vez en una ventana (`torvis --moodle-login`, sirve con inicio
   de sesión único) y Torvis guarda la sesión en el llavero. Nuevo conector MCP
   `torvis-moodle` con `listar_cursos` y `listar_material` (lecturas, sin preguntar)
-  y `descargar_material`, que **siempre pide confirmación, también en modo auto**.
+  y `descargar_material`, que **pide confirmación, también en modo auto**.
   Las cookies solo viajan a tu Moodle y ningún nombre puede salir de la carpeta de
   descargas. Baja hasta cuatro archivos a la vez. Una descarga larga va por tandas
   y solo pregunta una vez por orden: las tandas siguientes no vuelven a pedir
-  autorización. Ajustes `moodle.url` y `moodle.folder`, también en el panel; extra
-  opcional `moodle`.
+  autorización. Con `moodle.auto = true` (o «Descargar sin preguntar» en el panel,
+  apagado por defecto) no pregunta nunca. Ajustes `moodle.url`, `moodle.folder` y
+  `moodle.auto`, también en el panel; extra opcional `moodle`.
 
 ### Corregido
 

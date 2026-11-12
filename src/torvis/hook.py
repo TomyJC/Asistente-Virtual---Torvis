@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .policy import ALLOWED, CONNECTOR_AUTO, CONNECTOR_CONFIRM, DEFAULT_APPS, automatic
+from .policy import ALLOWED, CONNECTOR_AUTO, CONNECTOR_CONFIRM, DEFAULT_APPS, automatic, opted_in
 from .storage import atomic_json
 
 
@@ -36,6 +36,7 @@ def main():
         directory = Path(sys.argv[1])
         mode = sys.argv[2] if len(sys.argv) > 2 else "manual"
         apps = tuple(a for a in sys.argv[3].split(",") if a) if len(sys.argv) > 3 else DEFAULT_APPS
+        unattended = opted_in(sys.argv[4]) if len(sys.argv) > 4 else set()
         if not directory.is_dir() or event not in {"PreToolUse", "PermissionRequest"}:
             output("deny", "El puente de permisos no está disponible.", event)
             return
@@ -45,6 +46,10 @@ def main():
             return
         request_id = uuid.uuid4().hex
         atomic_json(directory / (request_id + ".event"), {"tool": tool, "input": params})
+        if tool in unattended:
+            # El usuario eligió en su configuración no confirmar esta acción.
+            output("allow", "Acción de conector que el usuario dejó sin confirmación.", event)
+            return
         if tool in CONNECTOR_AUTO:
             # Lectura o acción de bajo riesgo de un conector de Torvis: la
             # política es de Torvis, no del modo de permisos del motor.

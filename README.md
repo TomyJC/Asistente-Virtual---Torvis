@@ -437,8 +437,18 @@ Moodle/
 
 Las herramientas del conector `torvis-moodle` son `listar_cursos`,
 `listar_material` (se aprueban solas: solo leen) y `descargar_material`, que
-pregunta siempre. Una descarga larga se hace por tandas de unos 4 minutos y
-continúa donde se quedó.
+pregunta una vez por orden. Una descarga larga se hace por tandas de unos 4
+minutos y continúa donde se quedó sin volver a preguntar.
+
+Si prefieres que no pregunte nunca, activa **Descargar sin preguntar** en el panel
+(Ajustes → Correo y Moodle) o:
+
+```sh
+.venv/bin/torvis --set moodle.auto true
+```
+
+Viene apagado. Es la única acción de un conector que admite esto, porque solo crea
+archivos dentro de tu carpeta de Moodle y no envía nada.
 
 **Qué protege Torvis:**
 
@@ -544,7 +554,7 @@ Las lecturas de los conectores de Torvis (`leer_correos`, `leer_correo`,
 `listar_cursos`, `listar_material`…) se aprueban en cualquier modo: la decisión
 es de la política de Torvis, no del modo de permisos de Claude. Las herramientas
 de conectores que escriben en tu equipo (`descargar_material`) te preguntan
-siempre, también en modo auto. Cualquier otra herramienta MCP se rechaza.
+también en modo auto, salvo que actives `moodle.auto`. Cualquier otra herramienta MCP se rechaza.
 
 En una autorización excepcional se lee una descripción breve. La operación exacta
 queda en `~/.local/state/torvis/ultima-operacion.json` y se muestra con
