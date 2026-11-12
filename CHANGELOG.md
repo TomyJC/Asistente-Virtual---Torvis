@@ -11,8 +11,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   `~/Documentos/Universidad/<ciclo>/<código-Curso>/<Sección>/`: archivos sueltos y
   contenido de carpetas, con los enlaces en `Enlaces de Moodle.md` y un resumen de
   cada actualización en `Novedades de Moodle.md`. Teoría y horarios de un curso
-  comparten carpeta, se reutiliza tu carpeta del curso si ya existe y los nombres
-  de sección se acortan y numeran. Trae lo nuevo y lo actualizado, conserva lo que
+  comparten carpeta, se reutiliza tu carpeta del curso si ya existe y las secciones
+  se agrupan en Clases, Laboratorios, Evaluaciones, Lecturas y General, con
+  nombres cortos y numerados. Trae lo nuevo y lo actualizado, conserva lo que
   el profesor retira y **nunca pisa tus archivos**: si editaste uno, la versión
   nueva llega como «(actualizado)», y si el nombre lo ocupa un archivo tuyo, como
   «(Moodle)».

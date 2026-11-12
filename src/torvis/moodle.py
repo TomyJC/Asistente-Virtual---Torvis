@@ -501,11 +501,12 @@ class Pull:
     def item(self, root, item, links):
         """Los archivos de un recurso o carpeta, o el destino de un enlace."""
         section = short_section(item["seccion"])
+        place = (category(item["seccion"]), section)
         if item["modulo"] == "resource":
-            return [self.resource(root, section, item)]
+            return [self.resource(root, place, item)]
         if item["modulo"] == "folder":
             page = self.session.page(f"/mod/folder/view.php?id={item['id']}")
-            return [(url, inside(root, section, item["nombre"], *parts))
+            return [(url, inside(root, *place, item["nombre"], *parts))
                     for url, parts in folder_files(page, self.session.base)]
         if item["modulo"] == "url" and str(item["id"]) not in links:
             target = self.session.open(f"/mod/url/view.php?id={item['id']}&redirect=1", follow=False)
@@ -516,7 +517,7 @@ class Pull:
                 return {"seccion": section, "nombre": item["nombre"], "url": target}
         return None
 
-    def resource(self, root, section, item):
+    def resource(self, root, place, item):
         # Sin seguir la redirección: basta saber adónde lleva, y si el archivo
         # ya está no hace falta empezar a bajarlo.
         final = self.session.open(f"/mod/resource/view.php?id={item['id']}&redirect=1", follow=False)
@@ -528,7 +529,7 @@ class Pull:
         if not self.session.same_host(final):
             raise MoodleError("el archivo está fuera de Moodle")
         name = urllib.parse.unquote(urllib.parse.urlsplit(final).path.rsplit("/", 1)[-1])
-        return final.split("?")[0], inside(root, section, name)
+        return final.split("?")[0], inside(root, *place, name)
 
     def save(self, root, key, url, path, files, summary):
         entry = files.get(key)
@@ -716,6 +717,32 @@ _NUMBERED = re.compile(r"^(clase|semana|sesión|sesion|laboratorio|lab|unidad|te
                        r"capítulo|capitulo)\s+0*(\d{1,2})\b\.?\s*[:.\-–]?\s*", re.I)
 
 
+# Cinco carpetas fijas por curso, para no tener decenas de secciones sueltas.
+# Se mira el nombre de la sección en orden; lo que no encaja es contenido de clase.
+CATEGORIES = [
+    ("Lecturas", re.compile(r"^(lecturas?|bibliografia|libros?|materiales? (adicional|complementari)|"
+                            r"recursos (adicional|complementari))")),
+    ("General", re.compile(r"^(general|informacion general|equipos?|lista de grupos|grupos|presentacion|"
+                           r"silabo|syllabus|avisos|anuncios|foros?|bienvenida|cronograma)\b")),
+    ("Evaluaciones", re.compile(r"^(aa ?\d|examen|examenes|parcial|final|evaluaci|tareas? academica|"
+                                r"practicas? calificada|pc ?\d|proyecto|trabajo final|controles?\b)")),
+    ("Laboratorios", re.compile(r"^(laboratorios?|lab ?\d|labs?\b|practicas?\b)")),
+]
+
+
+def category(section):
+    text = plain(" ".join((section or "").split()))
+    if not text:
+        return "General"
+    for name, pattern in CATEGORIES:
+        if pattern.search(text):
+            return name
+    return "Clases"
+
+
+_SESSION = re.compile(r"^S\s?0*(\d{1,2})\b\s*[-:.–]?\s*")
+
+
 def short_section(text):
     """Un nombre de sección corto y que se ordena bien:
     «Clase 3: Llamadas al sistema (31 de agosto, 17:00 - 19:00)» -> «Clase 03 - Llamadas al sistema»."""
@@ -730,10 +757,14 @@ def short_section(text):
         parts.pop()
     text = ": ".join(parts)
     match = _NUMBERED.match(text)
+    session = _SESSION.match(text)
     if match:
         rest = text[match.end():].strip()
         text = f"{match.group(1)[:1].upper()}{match.group(1)[1:].lower()} {int(match.group(2)):02d}"
         text += f" - {rest}" if rest else ""
+    elif session:            # «S1 - Medidas descriptivas» -> «S01 - Medidas descriptivas»
+        rest = text[session.end():].strip()
+        text = f"S{int(session.group(1)):02d}" + (f" - {rest}" if rest else "")
     text = text.replace(": ", " - ")
     if len(text) > SECTION_LIMIT:
         words = text[:SECTION_LIMIT + 1].split()[:-1]

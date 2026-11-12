@@ -115,7 +115,7 @@ class MoodleTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name) / "Universidad"
         self.course = self.root / "2026-1" / "INF238-Redes de Computadoras"
-        self.week1 = self.course / "Semana 01 - Introducción"
+        self.week1 = self.course / "Clases" / "Semana 01 - Introducción"
         self.server = FakeMoodle()
         self.session = moodle.Session(BASE + "/", {"MoodleSession": "secreta"}, opener=self.server)
 
@@ -164,7 +164,7 @@ class MoodleTests(unittest.TestCase):
         mine.mkdir(parents=True)
         (mine / "notas.md").write_text("mías")
         self.download()
-        self.assertTrue((mine / "Semana 01 - Introducción" / "apuntes tema1.pdf").exists())
+        self.assertTrue((mine / "Clases" / "Semana 01 - Introducción" / "apuntes tema1.pdf").exists())
         self.assertEqual((mine / "notas.md").read_text(), "mías")
 
     def test_a_file_of_the_user_is_never_overwritten(self):
@@ -234,6 +234,22 @@ class MoodleTests(unittest.TestCase):
         }
         for text, expected in cases.items():
             self.assertEqual(moodle.short_section(text), expected, text)
+        self.assertEqual(moodle.short_section("S1 - Medidas descriptivas"), "S01 - Medidas descriptivas")
+        self.assertEqual(moodle.short_section("Sistemas embebidos"), "Sistemas embebidos")
+
+    def test_sections_fall_into_five_fixed_folders(self):
+        cases = {
+            "Clase 3: Llamadas al sistema": "Clases", "S10 - Diseños factoriales pxq": "Clases",
+            "Unidad 02 - Conceptos": "Clases", "Capítulo 4": "Clases", "ALGORITMOS EVOLUTIVOS": "Clases",
+            "Laboratorio 1: el jueves 27 de agosto": "Laboratorios", "Prácticas dirigidas": "Laboratorios",
+            "Examen Parcial": "Evaluaciones", "Tarea Académica 2": "Evaluaciones",
+            "AA2 y AA3 - propuesta de un experimento": "Evaluaciones", "Práctica calificada 1": "Evaluaciones",
+            "Lecturas Obligatorias - Examen Parcial": "Lecturas", "Materiales adicionales": "Lecturas",
+            "General": "General", "Información General": "General", "Equipos del Curso": "General",
+            "Lista de grupos de estudios": "General", "": "General",
+        }
+        for section, expected in cases.items():
+            self.assertEqual(moodle.category(section), expected, section)
 
     def test_files_come_several_at_a_time_but_never_more_than_four(self):
         import threading

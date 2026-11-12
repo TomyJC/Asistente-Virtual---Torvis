@@ -434,16 +434,20 @@ Universidad/
   2026-1/                                    ← el ciclo sale del nombre del curso o de su fecha
     Novedades de Moodle.md                   ← qué trajo cada actualización, la más reciente arriba
     INF238-Redes de Computadoras/            ← teoría y horarios del mismo curso, juntos
-      Semana 01 - Introducción/apuntes.pdf
-      Semana 01 - Introducción/Laboratorio 1/enunciado.pdf
+      Clases/Semana 01 - Introducción/apuntes.pdf
+      Clases/Semana 01 - Introducción/Lab 1/enunciado.pdf
+      Laboratorios/Laboratorio 02/guía.pdf
+      Evaluaciones/Examen Parcial/…
       Enlaces de Moodle.md                   ← vídeos y páginas, sin descargar
       mis-notas.md                           ← tuyo: Torvis no lo toca
       .torvis-moodle.json                    ← qué bajó Torvis
 ```
 
 Si ya tienes una carpeta para el curso que empiece por su código
-(`INF238-Redes (mis cosas)`), se usa esa. Los nombres de sección se acortan y se
-numeran para que se ordenen bien («Clase 3: Llamadas al sistema (31 de agosto,
+(`INF238-Redes (mis cosas)`), se usa esa. Las secciones se agrupan siempre en
+las mismas cinco carpetas (Clases, Laboratorios, Evaluaciones, Lecturas y
+General, según su nombre; lo que no encaja va a Clases) y se acortan y numeran
+para que se ordenen bien («Clase 3: Llamadas al sistema (31 de agosto,
 17:00 - 19:00)» → «Clase 03 - Llamadas al sistema»).
 
 **Como `git pull`, pero tus archivos mandan:**
