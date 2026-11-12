@@ -77,7 +77,7 @@ class Voice:
     BLOCK = 480               # 30 ms por bloque
     PRE_ROLL = 10             # bloques previos que se conservan al detectar voz
     MIN_VOICED_BLOCKS = 6     # por debajo de esto es ruido, no una frase
-    LEVEL_BLOCKS = 6          # el nivel del micrófono se avisa cada ~180 ms
+    LEVEL_BLOCKS = 3          # el nivel del micrófono se avisa cada ~90 ms
     SPOKEN_LIMIT = 1800       # la pantalla conserva el texto completo
     BACKLOG = 340             # bloques (~10 s) que se guardan sin nadie escuchando
 

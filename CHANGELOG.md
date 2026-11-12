@@ -50,9 +50,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - **Medidor del micrófono en Inicio**: nombre del micrófono real que usa Torvis
   (con el filtro de eco, el que alimenta a `torvis_mic`) y su nivel en decibelios
-  con una marca en el umbral de voz. Si el micrófono se desconecta, el panel avisa
-  «Sin micrófono». El nivel solo se envía con el panel suscrito y no republica el
-  estado; el micrófono se vuelve a comprobar cada 15 s. Se limpian los nombres con
+  con una marca en el umbral de voz. La barra se anima como un vúmetro (sube rápido,
+  baja despacio, hasta ~30 fps). Si el micrófono se desconecta, el panel avisa
+  «Sin micrófono». El nivel llega cada ~90 ms, solo con el panel suscrito, y no
+  republica el estado; el micrófono se vuelve a comprobar cada 15 s. Se limpian los nombres con
   bytes basura que envían algunos micrófonos USB.
 
 - **Rediseño del panel**: Inicio con robot completo original, animación por estado,

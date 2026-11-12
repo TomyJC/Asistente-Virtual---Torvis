@@ -154,7 +154,7 @@ local function onLine(line)
   end
   local kind = event.event
   if kind == "level" then
-    -- Llega unas cinco veces por segundo: va aparte y no republica el estado.
+    -- Llega unas once veces por segundo: va aparte y no republica el estado.
     noctalia.state.set("torvis.level", { rms = event.rms, threshold = event.threshold })
     return
   end

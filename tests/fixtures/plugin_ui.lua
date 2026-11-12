@@ -127,9 +127,20 @@ assert(text("state.paused") and not text("state.hearing"))
 local function meter() return find(function(n) return n.kind == "progress" end) end
 send({ connected = true, state = "listening", microphone = "Micrófono USB" })
 assert(text("Micrófono USB") and meter().props.progress == 0)
+-- La barra se anima en onFrameTick: sube rápido y baja despacio.
 watchers["torvis.level"]({ rms = 0.1, threshold = 0.005 })
+assert(meter().props.progress == 0, "el evento solo fija el objetivo")
+onFrameTick("33")
+local rising = meter().props.progress
+assert(rising > 0.3, "sube casi de golpe")
+onFrameTick("1000")
 assert(meter().props.progress > meter().props.marker, "la voz supera el umbral")
+local top = meter().props.progress
 watchers["torvis.level"]({ rms = 0.001, threshold = 0.005 })
+onFrameTick("33")
+assert(meter().props.progress < top and top - meter().props.progress < 0.1, "baja despacio")
+onFrameTick("1000")
+onFrameTick("1000")
 assert(meter().props.progress < meter().props.marker, "el silencio queda por debajo")
 send({ connected = true, state = "listening", microphone = nil })
 assert(text("mic.none"))

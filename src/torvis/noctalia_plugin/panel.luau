@@ -29,6 +29,11 @@ local actionError = nil
 local sessionNotice = nil
 local serviceBusy = false
 local level = noctalia.state.get("torvis.level")
+-- El medidor se anima como un vúmetro: cada evento fija el objetivo y
+-- onFrameTick acerca a él lo que se muestra (sube rápido, baja despacio).
+local shownLevel = 0
+local meterSince = 0
+local METER_RISE_MS, METER_FALL_MS, METER_FRAME_MS = 40, 250, 33
 local frame, elapsed, playing = 1, 0, nil
 -- La identidad azul/turquesa solicitada se limita al panel; los controles
 -- conservan el tema nativo y el modo claro tiene contraste propio.
@@ -273,9 +278,8 @@ end
 local function micMeter()
   if not snap.connected or snap.paused then return nil end
   local name = snap.microphone
-  local rms = level and level.rms or 0
   local threshold = level and level.threshold
-  local loud = threshold ~= nil and rms >= threshold
+  local loud = threshold ~= nil and shownLevel >= decibels(threshold)
   return ui.column({ gap = 5, width = 176, tooltip = tr("mic.tooltip") }, {
     ui.row({ gap = 6, align = "center" }, {
       ui.glyph({ name = name and "microphone" or "microphone-off", size = 13,
@@ -283,7 +287,7 @@ local function micMeter()
       ui.label({ text = name or tr("mic.none"), fontSize = 11, maxWidth = 156, maxLines = 2,
         color = name and "on_surface_variant" or "error" }),
     }),
-    ui.progress({ progress = decibels(rms), marker = threshold and decibels(threshold) or nil,
+    ui.progress({ progress = shownLevel, marker = threshold and decibels(threshold) or nil,
       fill = loud and accent() or "on_surface_variant", track = surface(), markerColor = "on_surface",
       width = 176, height = 6, radius = 3 }),
   })
@@ -813,8 +817,8 @@ noctalia.state.watch("torvis.snap", function(next)
 end)
 
 noctalia.state.watch("torvis.level", function(next)
+  -- Solo cambia el objetivo: onFrameTick anima la barra hasta él.
   level = type(next) == "table" and next or nil
-  if tab == "home" then render() end -- solo Inicio muestra el medidor
 end)
 
 noctalia.state.watch("torvis.history_error", function(value) historyError = value == true; render() end)
@@ -874,8 +878,27 @@ function onFrameTick(deltaMs)
   local anim = ROBOT[look.anim] or ROBOT.listening
   elapsed = elapsed + delta
   local ms = anim.loop[frame][2]
+  local changed = false
   if ms > 0 and elapsed >= ms then
     frame, elapsed = frame % #anim.loop + 1, 0
+    changed = true
+  end
+  -- Medidor: aproximación exponencial al objetivo. Noctalia repinta el panel
+  -- entero en cada render, así que la barra se actualiza a ~30 fps como mucho
+  -- y solo en Inicio y mientras se mueve.
+  local target = level and decibels(level.rms) or 0
+  local gap = target - shownLevel
+  if gap ~= 0 then
+    local tau = gap > 0 and METER_RISE_MS or METER_FALL_MS
+    shownLevel = shownLevel + gap * (1 - math.exp(-delta / tau))
+    if math.abs(target - shownLevel) < 0.002 then shownLevel = target end
+  end
+  meterSince = meterSince + delta
+  if tab == "home" and math.abs(gap) > 0.003 and meterSince >= METER_FRAME_MS then
+    changed = true
+  end
+  if changed then
+    meterSince = 0
     render()
   end
 end

@@ -258,7 +258,7 @@ class EventBus(NullBus):
         self.publish({"event": "error", "text": text})
 
     def level(self, rms, threshold):
-        """Nivel del micrófono para el medidor del panel. Llega unas cinco veces
+        """Nivel del micrófono para el medidor del panel. Llega unas once veces
         por segundo: sin nadie suscrito no se envía nada."""
         if not self.subscribers:
             return
