@@ -53,6 +53,8 @@ moodle = [
 
 [project.scripts]
 torvis = "torvis.cli:main"
+# «git moodle pull»: git ejecuta «git-moodle» si está en el PATH.
+git-moodle = "torvis.git_moodle:main"
 
 [build-system]
 requires = ["hatchling"]

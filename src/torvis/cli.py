@@ -340,25 +340,8 @@ def moodle_command(early):
 
 def moodle_pull(moodle, url, folder):
     """El pull completo desde la terminal: tandas hasta terminar y un resumen."""
-    session = moodle.stored_session(url)
     echo(f"Actualizando {Path(folder).expanduser()}…")
-    totals = {}
-    while True:
-        report = moodle.download(session, folder)
-        for course in report["cursos"]:
-            seen = totals.setdefault(course["carpeta"], {"nuevos": 0, "actualizados": 0, "retirados": 0,
-                                                          "errores": []})
-            for key in ("nuevos", "actualizados", "retirados"):
-                seen[key] += course[key]
-            seen["errores"] += course["errores"]
-        if not report["pendiente"]:
-            break
-        echo("Sigo con la siguiente tanda…")
-    for name, seen in totals.items():
-        parts = [f"{seen[k]} {k}" for k in ("nuevos", "actualizados", "retirados") if seen[k]]
-        echo(f"  {name}: {', '.join(parts) or 'sin cambios'}")
-        for error in seen["errores"][:3]:
-            echo(f"    no se pudo: {error}")
+    moodle.pull_all(moodle.stored_session(url), folder, out=echo)
 
 
 def startup_notices(args):

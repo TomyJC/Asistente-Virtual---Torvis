@@ -404,7 +404,18 @@ tus propios archivos y sin pisarlos nunca.
 «Torvis, actualiza la universidad»
 ```
 
-Desde la terminal: `.venv/bin/torvis --moodle-pull`.
+Desde la terminal, con la costumbre de git (enlázalo una vez:
+`ln -s "$PWD/.venv/bin/git-moodle" ~/.local/bin/`):
+
+```sh
+cd ~/Documentos/Universidad/2026-2/INF238-Redes\ de\ Computadoras
+git moodle pull          # dentro de un curso, solo ese curso; fuera, todos (--todo fuerza todos)
+git moodle log           # las últimas novedades del ciclo
+git moodle status        # si la sesión sigue activa; git moodle login para renovarla
+```
+
+No usa git: la carpeta no es un repositorio. Git ejecuta cualquier programa
+`git-<nombre>` del PATH como `git <nombre>`. También vale `torvis --moodle-pull`.
 
 Necesita el extra `moodle` y el navegador de Playwright, que solo se usa para
 iniciar sesión:
@@ -716,6 +727,7 @@ claro y oscuro.
 | `correo.py` | Correo independiente del proveedor: petición, filtro de dominios, formato y el origen Gmail. |
 | `correo_mcp.py` | Conector de correo: servidor MCP con `leer_correos` y `leer_correo`, que lanza el motor. |
 | `moodle.py` | Moodle con la sesión del usuario: inicio de sesión, cursos, material y descargas incrementales. |
+| `git_moodle.py` | `git moodle pull/log/status`: el pull de Moodle desde la terminal, por curso o completo. |
 | `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
 | `storage.py` | Escritura atómica del estado. |

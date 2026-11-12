@@ -843,6 +843,46 @@ def download(session, folder, wanted=(), **kwargs):
     return Pull(session, folder, **kwargs).run(wanted)
 
 
+def pull_all(session, folder, wanted=(), out=print, **kwargs):
+    """El pull completo para la terminal: tandas hasta terminar y un resumen
+    por curso. Devuelve los totales."""
+    totals = {}
+    while True:
+        report = download(session, folder, wanted, **kwargs)
+        for course in report["cursos"]:
+            seen = totals.setdefault(course["carpeta"], {"nuevos": 0, "actualizados": 0, "retirados": 0,
+                                                          "errores": []})
+            for key in ("nuevos", "actualizados", "retirados"):
+                seen[key] += course[key]
+            seen["errores"] += course["errores"]
+        if not report["pendiente"]:
+            break
+        out("Sigo con la siguiente tanda…")
+    for name, seen in totals.items():
+        parts = [f"{seen[k]} {k}" for k in ("nuevos", "actualizados", "retirados") if seen[k]]
+        out(f"  {name}: {', '.join(parts) or 'sin cambios'}")
+        for error in seen["errores"][:3]:
+            out(f"    no se pudo: {error}")
+    return totals
+
+
+def courses_here(session, folder, here):
+    """Los cursos cuya carpeta contiene here, para actualizar solo «este curso».
+    Vacío si here no está dentro de la carpeta de un curso."""
+    here, root = Path(here).resolve(), Path(folder).expanduser().resolve()
+    if here != root and root not in here.parents:
+        return []
+    found = []
+    for course in enrolled(session):
+        ident = identity(course)
+        cycle = root / ident["ciclo"]
+        if cycle.is_dir():
+            place = course_folder(cycle, ident).resolve()
+            if here == place or place in here.parents:
+                found.append(course["id"])
+    return found
+
+
 # --- Sesión guardada en el llavero ------------------------------------------
 
 def _keyring():

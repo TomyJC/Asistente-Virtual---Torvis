@@ -407,6 +407,49 @@ class MoodleTests(unittest.TestCase):
                          "https://aula.example.edu/moodle")
 
 
+class GitMoodleTests(unittest.TestCase):
+    """«git moodle pull»: dentro de un curso, solo ese curso."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name) / "Universidad"
+        self.server = FakeMoodle()
+        self.session = moodle.Session(BASE, {"MoodleSession": "s"}, opener=self.server)
+        self.course = self.root / "2026-1" / "INF238-Redes de Computadoras"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def run_git(self, argv, here):
+        from torvis import git_moodle
+        said = []
+        with patch.object(git_moodle, "settings", return_value=(BASE, str(self.root))), \
+                patch.object(moodle, "stored_session", return_value=self.session), \
+                patch.object(git_moodle, "say", said.append):
+            git_moodle.main(argv, here=here)
+        return said
+
+    def test_inside_a_course_only_that_course_is_pulled(self):
+        moodle.download(self.session, self.root)
+        (self.root / "2026-1" / "Programación Avanzada").mkdir(exist_ok=True)
+        self.assertEqual(moodle.courses_here(self.session, self.root, self.course / "Clases"), [5, 6])
+        self.assertEqual(moodle.courses_here(self.session, self.root, self.root), [])
+        self.assertEqual(moodle.courses_here(self.session, self.root, Path(self.temp.name)), [])
+        said = self.run_git(["pull"], here=self.course)
+        self.assertEqual(said[0], "Actualizando este curso…")
+        self.assertEqual(len([line for line in said if line.startswith("  ")]), 1)
+
+    def test_outside_a_course_everything_is_pulled(self):
+        said = self.run_git(["pull"], here=self.root)
+        self.assertTrue(said[0].startswith("Actualizando " + str(self.root)))
+        self.assertTrue((self.course / "Clases" / "Semana 01 - Introducción" / "apuntes tema1.pdf").exists())
+
+    def test_log_shows_the_latest_news_of_the_cycle(self):
+        self.run_git(["pull"], here=self.root)
+        said = self.run_git(["log", "-n", "1"], here=self.course)
+        self.assertIn("INF238-Redes de Computadoras", said[0])
+
+
 class MoodlePolicyTests(unittest.TestCase):
     def test_reading_is_automatic_downloading_is_not(self):
         self.assertTrue(policy.automatic("mcp__torvis-moodle__listar_cursos", {}))
