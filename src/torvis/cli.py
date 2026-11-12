@@ -331,11 +331,16 @@ def load_mail_state():
         return {}
 
 
+def mail_available():
+    """¿Está instalado el extra «correo»?"""
+    import importlib.util
+    return all(importlib.util.find_spec(m) for m in ("googleapiclient", "keyring"))
+
+
 def mail_status():
     """Lo que el panel muestra del correo. Sin el extra: available = false."""
-    import importlib.util
     saved = load_mail_state()
-    if not all(importlib.util.find_spec(m) for m in ("googleapiclient", "keyring")):
+    if not mail_available():
         return {"available": False, "state": "disconnected"}
     from . import correo
     try:

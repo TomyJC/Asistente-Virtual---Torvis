@@ -76,8 +76,13 @@ class PanelStatusTests(unittest.TestCase):
         if saved is not None:
             cli.save_mail_state(saved)
         fake = types.SimpleNamespace(status=lambda: state, account=lambda: "ana@universidad.edu")
-        with patch("torvis.correo.source", return_value=fake):
+        # La CI no instala el extra «correo»: aquí se prueba lo que hace con él.
+        with patch("torvis.correo.source", return_value=fake), patch("torvis.cli.mail_available", return_value=True):
             return cli.mail_status()
+
+    def test_without_the_extra_the_mail_is_unavailable(self):
+        with patch("torvis.cli.mail_available", return_value=False):
+            self.assertEqual(cli.mail_status(), {"available": False, "state": "disconnected"})
 
     def test_connected_with_account_and_never_a_token(self):
         result = self.status("connected", {"account": "ana@universidad.edu"})
