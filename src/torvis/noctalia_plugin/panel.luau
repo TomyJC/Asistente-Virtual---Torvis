@@ -325,7 +325,11 @@ local function homeTab()
   table.insert(intro, card({ border = accent(), borderWidth = 1, padding = 14, gap = 6,
     fill = surfaceAccent() }, {
     ui.label({ text = tr("home.last_answer"), fontSize = 11, color = accent() }),
-    ui.label({ text = last or tr("home.no_answer"), maxWidth = TEXT_WIDTH - 28, maxLines = 5 }),
+    -- Vista previa: maxLines cuenta cada párrafo por separado, así que una
+    -- respuesta con saltos de línea desbordaba la tarjeta y tapaba el pie.
+    -- Se une en un solo párrafo; la respuesta completa está en Conversación.
+    ui.label({ text = last and (string.gsub(last, "%s+", " ")) or tr("home.no_answer"),
+      maxWidth = TEXT_WIDTH - 28, maxLines = 4 }),
     ui.row({ justify = "end" }, {
       ui.button({ text = tr("home.open_chat"), glyph = "message-circle", variant = "ghost", controlSize = "sm",
         onClick = function() tab = "chat"; render() end }),

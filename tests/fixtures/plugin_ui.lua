@@ -123,6 +123,10 @@ assert(text("state.speaking"))
 send({ connected = true, state = "listening", conversation = true, paused = true })
 assert(text("state.paused") and not text("state.hearing"))
 
+-- Una respuesta de varios párrafos se resume en uno: no desborda la tarjeta.
+send({ connected = true, state = "listening", answer = "Primer párrafo.\n\n¿Segundo   párrafo?\nFin." })
+assert(text("Primer párrafo. ¿Segundo párrafo? Fin.").props.maxLines == 4)
+
 -- Medidor del micrófono: nombre, nivel con la marca del umbral y aviso sin micrófono.
 local function meter() return find(function(n) return n.kind == "progress" end) end
 send({ connected = true, state = "listening", microphone = "Micrófono USB" })

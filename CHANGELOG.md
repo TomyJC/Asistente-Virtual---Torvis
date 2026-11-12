@@ -6,6 +6,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Última respuesta en Inicio**: una respuesta de varios párrafos ya no desborda
+  la tarjeta ni tapa los botones del pie; se muestra en un solo párrafo de hasta
+  cuatro líneas. La respuesta completa sigue en Conversación.
+
 - **Colores del panel**: botones, campos de texto, burbujas y tarjetas usan el
   turquesa y las superficies de Torvis, no el color del tema del sistema (que
   podía ser morado). Los desplegables siguen el tema: Noctalia no permite
