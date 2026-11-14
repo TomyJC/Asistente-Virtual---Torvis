@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -170,6 +171,31 @@ finish(decision)
         args = json.loads((self.root / "last-args.json").read_text())
         prompt = args[args.index("--append-system-prompt") + 1]
         self.assertIn("Prefiere respuestas cortas", prompt)
+
+    def test_pending_summary_is_kept_when_the_session_is_resumed(self):
+        agent = self.agent()
+        agent.pending_file.write_text(json.dumps([
+            {"fecha": date.today().isoformat(), "resumen": "Falta terminar la exposición."},
+        ]))
+        prompts = []
+        for resumed in (False, True):
+            agent.run("prueba", lambda *a: True, lambda s: None)
+            args = json.loads((self.root / "last-args.json").read_text())
+            prompt = args[args.index("--append-system-prompt") + 1]
+            self.assertIn("Falta terminar la exposición", prompt)
+            self.assertIn(str(agent.pending_file), prompt)
+            self.assertEqual("--resume" in args, resumed)
+            prompts.append(prompt)
+        # Idéntico entre órdenes: la caché de prompts lo aprovecha.
+        self.assertEqual(prompts[0], prompts[1])
+
+    def test_disabled_history_does_not_offer_pending_storage(self):
+        agent = Agent(self.cli, self.root, self.root / "state", recall=False)
+        self.assertFalse(agent.pending_file.exists())
+        agent.run("prueba", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        prompt = args[args.index("--append-system-prompt") + 1]
+        self.assertNotIn(str(agent.pending_file), prompt)
 
     def test_the_prompt_uses_the_configured_name(self):
         """--name debe llegar al prompt, no solo al saludo."""

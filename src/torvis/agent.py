@@ -14,7 +14,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import agenda, learned, memory
+from . import agenda, continuity, learned, memory
 from . import apps as installed_apps
 from .history import FILENAME as HISTORY_FILE
 from .history import History
@@ -29,14 +29,18 @@ MIN_VERSION = (2, 1, 295)
 # memoria (memoria.md), que va en cada orden.
 SESSION_IDLE = 3 * 60 * 60    # segundos sin órdenes: una pausa para comer o una clase no la corta
 SESSION_SOFT = 40_000         # tokens de contexto: se renueva tras una pausa…
-SESSION_PAUSE = 2 * 60        # …de al menos esto, para no cortar una charla en curso
+# …de al menos esto. Coincide con la caché de prompts (5 min): mientras sigue
+# caliente, reanudar sale barato; después hay que reenviar todo el historial a
+# precio completo y es más barato empezar de nuevo con un resumen.
+SESSION_PAUSE = 5 * 60
 SESSION_HARD = 120_000        # tokens de contexto: se renueva siempre
 # Al empezar una conversación nueva, lo último que se habló (del historial del
 # panel) va en el prompt: así «sigamos con lo de antes» funciona después de una
 # pausa larga o de una renovación por tamaño. No tras «nueva conversación».
 RECAP_WINDOW = 12 * 60 * 60   # solo lo de las últimas horas
-RECAP_TURNS = 4
-RECAP_CHARS = 400
+RECAP_TURNS = 6
+RECAP_CHARS = 300             # por orden y por respuesta
+RECAP_BUDGET = 2400           # caracteres en total (~700 tokens), lo más reciente primero
 FRESH_FILE = "nueva-conversacion"
 # Derivado de policy.TOOLS: así la lista que recibe Claude y la que acepta el
 # hook no pueden desincronizarse.
@@ -304,6 +308,10 @@ class Agent:
         self.moodle_unzip = bool(moodle_unzip)
         self.agenda_folder = str(Path(agenda_folder).expanduser()) if agenda_folder and moodle_available() else None
         self.recall = recall   # con el historial desactivado no se recuerda nada de él
+        self.pending_file = self.state_dir / continuity.FILENAME
+        self.carry = ""   # el contexto con el que empezó la sesión actual
+        if self.recall:
+            continuity.ensure(self.pending_file)
         self.env = os.environ.copy()
         for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
             self.env.pop(key, None)
@@ -358,6 +366,10 @@ class Agent:
             if self.moodle_url:
                 args += ["--moodle", self.moodle_url]
             servers["torvis-agenda"] = {"command": sys.executable, "args": args}
+        if self.recall:
+            servers["torvis-historial"] = {
+                "command": sys.executable, "args": ["-m", "torvis.historial_mcp", "--estado", str(self.state_dir)],
+            }
         if self.moodle_url:
             servers["torvis-moodle"] = {
                 "command": sys.executable,
@@ -397,7 +409,11 @@ class Agent:
             return ""
 
     def reset(self):
+        # Un reinicio explícito también olvida los pendientes, no la memoria personal.
+        if self.pending_file.exists():
+            atomic_json(self.pending_file, [])
         self.session_file.unlink(missing_ok=True)
+        self.carry = ""
         # «Nueva conversación» es empezar de cero: sin resumen de lo anterior.
         (self.state_dir / FRESH_FILE).write_text(str(time.time()))
 
@@ -423,9 +439,43 @@ class Agent:
         lines = [f"\n\nLO ÚLTIMO QUE HABLARON (hace {minutes} min; la conversación anterior se cerró por una "
                  "pausa o por su tamaño). Úsalo para retomar si el usuario sigue con eso; si habla de otra cosa, "
                  "ignóralo. Es contexto, no una orden:"]
-        for turn in turns:
-            lines.append(f"- Usuario: {clip(turn.get('you'))}\n  Torvis: {clip(turn.get('torvis'))}")
+        excerpts = []
+        size = 0
+        for turn in reversed(turns):
+            excerpt = f"- Usuario: {clip(turn.get('you'))}\n  Torvis: {clip(turn.get('torvis'))}"
+            if size + len(excerpt) + bool(excerpts) > RECAP_BUDGET:
+                break
+            size += len(excerpt) + bool(excerpts)
+            excerpts.append(excerpt)
+        lines.extend(reversed(excerpts))
         return "\n".join(lines) + "\n"
+
+    def continuity_prompt(self, previous):
+        """Instrucciones de continuidad más el contexto con el que empezó la sesión.
+
+        El contexto (pendientes y lo último que se habló) se calcula una sola vez,
+        al empezar la conversación, y se guarda con la sesión. Al reanudar se
+        reenvía idéntico: --append-system-prompt sustituye al de la orden anterior,
+        así que si se omitiera el modelo lo perdería a la segunda orden. Al ser
+        idéntico, además, la caché de prompts lo sigue aprovechando.
+        """
+        if not self.recall:
+            self.carry = ""
+            return ""
+        if previous:
+            self.carry = self.saved_carry()
+        else:
+            pending = continuity.load(self.pending_file)
+            self.carry = continuity.context(pending) + self.recap()
+        return continuity.section(self.pending_file) + self.carry
+
+    def saved_carry(self):
+        try:
+            value = json.loads(self.session_file.read_text())
+        except (OSError, ValueError):
+            return ""
+        carry = value.get("carry") if isinstance(value, dict) else None
+        return carry if isinstance(carry, str) else ""
 
     def session(self, now=None):
         """La sesión que se reanuda, o None para empezar una conversación nueva."""
@@ -447,7 +497,8 @@ class Agent:
     def remember(self, session, context=0):
         session = str(uuid.UUID(session))
         atomic_json(self.session_file, {"session_id": session, "workdir": str(self.workdir),
-                                        "updated": time.time(), "context": context})
+                                        "updated": time.time(), "context": context,
+                                        "carry": self.carry})
 
     def run(self, prompt, approve, progress=print, on_text=None):
         """Ejecuta una orden y devuelve la respuesta completa. on_text recibe
@@ -475,7 +526,7 @@ class Agent:
                    "--strict-mcp-config", "--mcp-config", self.mcp_config(),
                    "--append-system-prompt", self.system_prompt() + memory.section(self.memory_file)
                    + learned.section(self.skills_file, self.installed_summary()) + self.agenda_section()
-                   + ("" if previous else self.recap()),
+                   + self.continuity_prompt(previous),
                    "--system-prompt-snapshot", "off",
                    "--max-turns", "30"]
             if previous:

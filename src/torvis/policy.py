@@ -14,7 +14,7 @@ CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer
                    "mcp__torvis-multimedia__que_suena",
                    "mcp__torvis-moodle__listar_cursos", "mcp__torvis-moodle__listar_material",
                    "mcp__torvis-moodle__proximas_entregas", "mcp__torvis-moodle__por_ordenar",
-                   "mcp__torvis-agenda__ver_agenda"}
+                   "mcp__torvis-agenda__ver_agenda", "mcp__torvis-historial__buscar_historial"}
 # Acciones de conectores de bajo riesgo, que se deshacen solas: pausar o poner
 # una canción. También se aprueban sin preguntar.
 CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-multimedia__poner_musica"}
@@ -174,6 +174,9 @@ def describe(tool, data):
         return "Ver tus cursos de Moodle", "Incluye los terminados" if data.get("pasados") else "Cursos en curso"
     if tool == "mcp__torvis-moodle__listar_material":
         return "Ver el material de un curso", f"Curso {data.get('curso', '')}"
+    if tool == "mcp__torvis-historial__buscar_historial":
+        what = f"«{data['consulta']}»" if data.get("consulta") else "lo que hablaron"
+        return "Buscar en conversaciones pasadas", what + (f" el {data['fecha']}" if data.get("fecha") else "")
     if tool == "mcp__torvis-agenda__ver_agenda":
         detail = f"{data.get('dias', 7)} días desde {data.get('desde') or 'hoy'}"
         return "Ver tu agenda", detail + (f", solo {data['solo']}" if data.get("solo") else "")

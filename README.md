@@ -744,10 +744,37 @@ cuenta. El modo automático puede añadir latencia y consumo.
 
 **Conversación.** Torvis retoma la misma conversación entre orden y orden y empieza
 una nueva tras 3 horas sin órdenes, cuando crece demasiado o si dices «nueva
-conversación». Si empieza una nueva por una pausa o por tamaño, lleva las últimas
-cuatro órdenes y respuestas de las 12 horas anteriores (del historial del panel):
-al volver de comer, «sigamos con lo de antes» funciona. Tras «nueva conversación»,
-o con el historial desactivado, empieza de cero.
+conversación». Si empieza una nueva por una pausa o por tamaño, recibe un resumen
+de pendientes y hasta las últimas seis órdenes y respuestas de las 12 horas
+anteriores (2400 caracteres en total). Ese contexto se guarda con la sesión y
+acompaña a todas sus órdenes, no solo a la primera. Tras «nueva conversación» o `--new-session` se
+borran los pendientes y se excluye el historial anterior; la memoria personal
+se conserva. Reiniciar el programa conserva los pendientes.
+
+**Pendientes.** `~/.local/state/torvis/pendientes.json` guarda una lista breve:
+objetivo, decisión confirmada y siguiente paso de cada tarea. Torvis recibe
+instrucciones para actualizarla durante la conversación solo cuando haya avances
+relevantes, reemplazar la entrada anterior y retirar tareas terminadas o
+canceladas. No hace una invocación separada a Claude para resumir: las lecturas y
+ediciones usan las herramientas de la petición actual y sí pueden consumir
+tokens. La calidad y actualización del resumen dependen del modelo.
+
+El código admite como máximo **1500 caracteres** de contenido, prioriza las
+entradas más recientes y retira cada una tras **14 días sin actualizarse**.
+Estos límites no dependen del modelo. Los pendientes se leen al abrir una sesión
+nueva y se mantienen iguales durante toda ella, para que la caché de prompts los
+aproveche.
+Con `history.enabled = false` no se ofrece ni se carga esta memoria de pendientes.
+No son recordatorios programados ni autorizaciones para ejecutar tareas.
+
+**Buscar en conversaciones pasadas.** Si preguntas por algo de otro día («¿qué me
+explicaste de fragmentación externa?», «¿en qué quedamos ayer?»), Torvis lo busca
+en el historial con la herramienta `buscar_historial` (conector `torvis-historial`,
+solo lectura, sin pregunta). Busca sin tildes y por raíz de palabra, en los
+últimos 30 días por defecto (hasta 120) o en un día concreto, y devuelve como
+mucho 6 fragmentos y 4000 caracteres, ordenados por fecha. El historial no viaja
+en el prompt: solo cuesta tokens cuando se usa. Con `history.enabled = false` no
+se ofrece.
 
 Torvis recuerda cosas de ti entre conversaciones en
 `~/.local/state/torvis/memoria.md`, un archivo de texto que puedes leer y editar
@@ -755,11 +782,27 @@ a mano: borrar una línea es olvidar ese dato.
 
 «Torvis, recuerda que prefiero respuestas cortas» añade el dato al apartado que
 le corresponda. A diferencia del contexto de la sesión, la memoria **sobrevive a
-«nueva conversación»** y a `--new-session`; solo se olvida lo que borres.
+«nueva conversación»** y a `--new-session`.
 
-El archivo entero se envía a Claude en cada petición, así que no guardes ahí
-contraseñas ni nada que no quieras enviar. Si pasa de 8000 caracteres, Torvis
-avisa al arrancar y lo envía recortado: conviene podarlo.
+Torvis recibe instrucciones para guardar por iniciativa propia solo preferencias
+estables y hechos importantes confirmados por ti, sin duplicados, órdenes
+rutinarias ni resultados completos de herramientas. Esta selección depende del
+modelo. Las peticiones explícitas de recordar van en «Recordar siempre».
+
+Antes de cada petición, el código limita la memoria a **4000 caracteres**. Si los
+supera, elimina entradas completas hasta dejar como máximo **3200**, con margen
+para nuevos recuerdos. Sale primero «En curso», luego otros apartados, después
+los datos personales y preferencias, y al final «Recordar siempre». Dentro de
+cada prioridad sale lo más antiguo según su posición en el archivo: añade los
+recuerdos nuevos al final. La poda se guarda en el archivo; no requiere otra
+llamada al modelo. Lo retirado se copia con fecha en `memoria.podado.md`, que no
+se envía a Claude, por si quieres recuperar algo. No borra nada por tamaño mientras esté dentro del límite.
+«Recordar siempre» tiene prioridad máxima, pero también está sujeto al límite.
+
+El contenido conservado se envía a Claude en cada petición: no guardes ahí
+contraseñas ni nada que no quieras enviar. El límite es de caracteres, **no un
+recuento exacto de tokens**, y solo cubre la memoria personal; el historial de
+conversación, habilidades y otros bloques de contexto tienen límites separados.
 
 Junto a ella, `habilidades.md` guarda cómo usar las apps de tu equipo: cuando
 Claude tiene que investigar una (su `--help`, su manual), apunta lo que funcionó
@@ -770,8 +813,9 @@ leída de sus entradas `.desktop`.
 
 No se guardan grabaciones. El historial de órdenes y respuestas para el panel
 vive en `~/.local/state/torvis/historial.jsonl` (permisos `0600`, las últimas
-500) y no sale del equipo; `history.enabled = false` lo desactiva. Se envían a Claude las peticiones activadas, el
-contenido de `memoria.md` en cada petición y los datos que consulte en cada
+4000, unas siete semanas); `history.enabled = false` lo desactiva. Al renovar sesión se envía a Claude
+el resumen de `pendientes.json` y un extracto limitado del historial.
+También se envían las peticiones activadas, el contenido de `memoria.md` en cada petición y los datos que consulte en cada
 tarea; Claude Code conserva su propio historial. Con Azure, el texto de cada
 respuesta hablada se envía a Microsoft para sintetizarlo; con Piper no sale del equipo. Una búsqueda en internet envía
 la consulta a un buscador. Con el correo conectado, Claude recibe el remitente,
@@ -780,7 +824,7 @@ que abra, solo de tus dominios; el token de Google se queda en el llavero del
 sistema. Torvis guarda
 el identificador de sesión en `~/.local/state/torvis/session.json` (respeta
 `XDG_STATE_HOME`), de modo que la conversación persiste entre reinicios; se
-empieza una nueva tras 30 minutos sin órdenes o cuando el contexto crece mucho.
+empieza una nueva tras 3 horas sin órdenes o cuando el contexto crece mucho.
 «Nueva conversación» cambia esa asociación. La huella de voz
 (`huella.json`, `0600`) es un vector de números, no una grabación, y no sale del
 equipo; el modelo que la calcula se descarga de GitHub al configurarla. No se usa una API key directa ni se modifican

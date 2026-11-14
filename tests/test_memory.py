@@ -2,6 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from torvis import memory
 
@@ -48,7 +49,8 @@ class MemoryTests(unittest.TestCase):
     def test_a_runaway_memory_is_capped_and_flagged(self):
         self.path.write_text("x" * (memory.LIMIT + 500))
         content, recortado = memory.load(self.path)
-        self.assertEqual(len(content), memory.LIMIT)
+        self.assertEqual(content, "")
+        self.assertEqual(len(self.path.read_text()), memory.LIMIT + 500)
         self.assertTrue(recortado)
 
     def test_memory_within_the_cap_is_not_flagged(self):
@@ -61,3 +63,80 @@ class MemoryTests(unittest.TestCase):
         content, recortado = memory.load(Path(self.temp.name) / "no-existe.md")
         self.assertEqual(content, "")
         self.assertFalse(recortado)
+
+    def test_pressure_removes_temporary_before_personal_and_explicit_memories(self):
+        text = ("## Recordar siempre\n- Una petición explícita.\n"
+                "## Preferencias\n- Prefiere respuestas breves.\n"
+                "## En curso\n- " + "x" * memory.LIMIT + "\n")
+        result = memory.prune(text)
+        self.assertIn("Una petición explícita", result)
+        self.assertIn("Prefiere respuestas breves", result)
+        self.assertNotIn("xxx", result)
+        self.assertLessEqual(len(result), memory.TARGET)
+
+    def test_oldest_entries_go_first_and_new_entries_stay_whole(self):
+        text = "## Preferencias\n" + "".join(f"- {i:02}: " + "x" * 190 + "\n" for i in range(25))
+        result = memory.prune(text)
+        self.assertNotIn("- 00:", result)
+        self.assertIn("- 24: " + "x" * 190 + "\n", result)
+        self.assertLessEqual(len(result), memory.TARGET)
+        self.assertEqual(memory.prune(result), result)
+
+    def test_explicit_memories_have_priority_but_are_still_bounded(self):
+        text = "## Recordar siempre\n- " + "x" * 2500 + "\n## Preferencias\n- " + "y" * 1800
+        result = memory.prune(text)
+        self.assertIn("xxx", result)
+        self.assertNotIn("yyy", result)
+        self.assertLessEqual(len(memory.prune("## Recordar siempre\n- " + "x" * 5000)), memory.TARGET)
+
+    def test_multiline_entries_are_removed_with_their_continuations(self):
+        text = "## En curso\n- Temporal\n  " + "x" * 4100 + "\n## Sobre ti\n- Dato estable.\n"
+        result = memory.prune(text)
+        self.assertNotIn("Temporal", result)
+        self.assertNotIn("xxx", result)
+        self.assertIn("Dato estable", result)
+
+    def test_section_persists_pruning_with_private_permissions(self):
+        self.path.write_text("## En curso\n- " + "x" * 5000 + "\n## Preferencias\n- Habla español.\n")
+        prompt = memory.section(self.path)
+        self.assertIn("Habla español", prompt)
+        self.assertNotIn("xxx", self.path.read_text())
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
+
+    def test_pruned_entries_are_archived_not_lost(self):
+        self.path.write_text("## En curso\n- Viejo: " + "x" * 5000 + "\n## Preferencias\n- Habla español.\n")
+        memory.section(self.path)
+        archived = self.path.with_name(memory.PRUNED)
+        self.assertIn("- Viejo: xxx", archived.read_text())
+        self.assertNotIn("Habla español", archived.read_text())
+        self.assertEqual(archived.stat().st_mode & 0o777, 0o600)
+        memory.section(self.path)   # ya podada: no se vuelve a copiar
+        self.assertEqual(archived.read_text().count("Viejo"), 1)
+
+    def test_failed_save_still_limits_prompt_and_keeps_original(self):
+        text = "- " + "x" * 5000
+        self.path.write_text(text)
+        with patch("torvis.memory.os.replace", side_effect=OSError("sin permiso")):
+            self.assertEqual(memory.maintain(self.path), "")
+        self.assertEqual(self.path.read_text(), text)
+        self.assertFalse(self.path.with_name(memory.PRUNED).exists())
+        self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
+
+    def test_under_limit_does_not_rewrite_or_age_out_memories(self):
+        text = "## En curso\n- Un objetivo pendiente.\n"
+        self.path.write_text(text)
+        with patch("torvis.memory.os.replace") as replace:
+            self.assertEqual(memory.maintain(self.path), text)
+        replace.assert_not_called()
+
+    def test_headers_alone_and_invalid_encoding_do_not_break_budget(self):
+        self.assertLessEqual(len(memory.prune("## Título\n" * 1000)), memory.TARGET)
+        self.path.write_bytes(b"\xff")
+        self.assertEqual(memory.load(self.path), ("", False))
+
+    def test_prompt_requires_selective_autonomous_memory(self):
+        prompt = memory.section(self.path)
+        self.assertIn("por iniciativa propia", prompt)
+        self.assertIn("sin duplicar", prompt)
+        self.assertIn("No infieras datos", prompt)

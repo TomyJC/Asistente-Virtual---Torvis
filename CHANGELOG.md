@@ -6,6 +6,42 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Continuidad breve entre sesiones**: `pendientes.json` recoge objetivos,
+  decisiones y siguientes pasos durante la petición normal, sin una invocación
+  separada para resumir. El código limita el contenido a 1500 caracteres y retira
+  entradas con 14 días sin avances. Al renovar sesión se adjuntan los pendientes
+  y las últimas seis órdenes y respuestas (2400 caracteres en total).
+  «Nueva conversación»
+  borra los pendientes y conserva la memoria personal; desactivar el historial
+  desactiva la lectura y las instrucciones de escritura de pendientes.
+
+- **Memoria selectiva con poda automática**: instrucciones para recordar solo
+  hechos importantes confirmados, actualizar sin duplicar y priorizar recuerdos
+  explícitos. Antes de cada petición, si supera 4000 caracteres, elimina entradas
+  completas hasta 3200, primero las temporales y antiguas. La poda queda guardada
+  de forma atómica; no necesita llamadas adicionales al modelo. Lo podado se
+  copia, con fecha, en `memoria.podado.md`, que no viaja en el prompt.
+
+- **Buscar en conversaciones pasadas** (`buscar_historial`, conector
+  `torvis-historial`): Torvis consulta el historial cuando le preguntas por algo
+  de otro día, en vez de decir que no lo recuerda. Busca sin tildes y por raíz,
+  por días o en una fecha («ayer»), y devuelve como mucho 6 fragmentos y 4000
+  caracteres. Solo lectura y sin pregunta; no gasta tokens si no se usa.
+- **El historial guarda 4000 órdenes en vez de 500** (unas siete semanas), para
+  que haya dónde buscar. No viaja en el prompt.
+
+### Corregido
+
+- **Torvis olvidaba lo que estaban haciendo tras una pausa**: al empezar una
+  conversación nueva, el resumen de lo anterior solo llegaba a la primera orden.
+  `--append-system-prompt` se sustituye en cada orden, así que a la segunda el
+  modelo ya no lo tenía, e incluso se disculpaba por haberlo mencionado. Ahora
+  el contexto con el que empieza la sesión se guarda en `session.json` y se
+  reenvía idéntico en todas sus órdenes, lo que además aprovecha la caché.
+- **Renovar por tamaño espera 5 minutos de pausa en vez de 2**: coincide con la
+  caché de prompts. Mientras sigue caliente, reanudar sale barato; cortar antes
+  tiraba la caché y el contexto sin ahorrar nada.
+
 - **Moodle ordenado por Torvis**: antes de cada descarga, Torvis mira el material
   nuevo (`por_ordenar`) y elige su carpeta. Por ejemplo, junta por unidad lo que
   Moodle tiene en secciones distintas. El plan se guarda en el manifiesto de cada

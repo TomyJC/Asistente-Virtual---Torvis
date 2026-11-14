@@ -644,8 +644,8 @@ def run(argv=None):
     if args.verbose:
         echo("Carpeta de trabajo: " + str(agent.workdir))
     if memory.load(agent.memory_file)[1]:
-        echo(f"Aviso: la memoria pasa de {memory.LIMIT} caracteres y se envía recortada. "
-             f"Poda {agent.memory_file} cuando puedas.")
+        echo(f"Aviso: la memoria pasa de {memory.LIMIT} caracteres y se podará automáticamente "
+             "antes de la siguiente petición.")
 
     ears = Console() if args.text else build_voice(args)
     # systemctl stop manda SIGTERM: salir limpiamente, terminando la tarea de
