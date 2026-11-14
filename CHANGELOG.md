@@ -32,6 +32,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **El inicio de sesión en Moodle a veces no se detectaba**: Playwright solo
+  actualiza `page.url` durante una llamada, así que tras entrar seguía
+  pareciendo la página de acceso. Ahora se comprueba el host en la propia página.
 - **Torvis olvidaba lo que estaban haciendo tras una pausa**: al empezar una
   conversación nueva, el resumen de lo anterior solo llegaba a la primera orden.
   `--append-system-prompt` se sustituye en cada orden, así que a la segunda el

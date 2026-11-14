@@ -1578,10 +1578,14 @@ def sign_in_page(url, host):
 
 def logged_in(page, host):
     """La pestaña está en Moodle, con sesión y fuera de la página de acceso."""
+    # Siempre se llama a evaluate, también fuera de Moodle: la API síncrona de
+    # Playwright solo procesa los eventos de navegación durante una llamada, y
+    # sin ella page.url se queda en la página de acceso aunque la pestaña ya
+    # esté en Moodle. El host se mira en la propia página, no en page.url.
     try:
-        if urllib.parse.urlsplit(page.url).netloc != host:
-            return False
         return bool(page.evaluate(
-            "!!(window.M && M.cfg && M.cfg.sesskey) && document.body.id !== 'page-login-index'"))
+            "host => location.protocol === 'https:' && location.host === host"
+            " && !!(window.M && M.cfg && M.cfg.sesskey) && document.body.id !== 'page-login-index'",
+            host))
     except Exception:  # la página está navegando
         return False
