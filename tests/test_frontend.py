@@ -391,7 +391,7 @@ class PluginSourceTests(unittest.TestCase):
             used |= set(re.findall(r'"(state\.[a-z]+)"', text))
         used = {key for key in used if not key.endswith(".")}   # tr("tab." .. id)
         used |= {"tab.home", "tab.chat", "tab.settings"}
-        used |= {f"section.{key}" for key in ("personal", "voice", "listen", "agent", "mail", "privacy")}
+        used |= {f"section.{key}" for key in ("personal", "voice", "listen", "agent", "mail", "connectors", "privacy")}
         used |= {f"engine.{key}" for key in ("auto", "piper", "azure")}
         used |= {f"home.hint.{key}" for key in ("offline", "paused", "ready")}
         self.assertEqual(used - set(es), set())

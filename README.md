@@ -631,8 +631,16 @@ Calendar u Outlook), déjala en una carpeta e indícala:
 ## Conectores externos (opcional)
 
 Torvis puede usar servidores MCP ya hechos por otros: GitHub, Notion, Home
-Assistant, un sistema de archivos… Copia del README del servidor su `command`,
-`args` y `env` (o su `url`) a una sección de `config.toml`:
+Assistant, un sistema de archivos…
+
+**Desde el panel** (Ajustes → Conectores): pega el bloque JSON del README del
+servidor y pulsa «Añadir». Vale el formato `mcpServers` de Claude, el
+`servers` de VS Code o el servidor suelto. Si el bloque trae un token, Torvis
+descarta su valor y te muestra un botón «Guardar token», que abre una terminal
+para escribirlo oculto. Desde ahí también activas, apagas o quitas cada
+conector; los cambios se aplican al reiniciar Torvis.
+
+**A mano**, cada conector es una sección de `config.toml`:
 
 ```toml
 [conectores.github]
@@ -663,6 +671,7 @@ Los tokens no se escriben en el archivo. Se guardan en el llavero y en
 - **Tokens.** Un conector con `secretos` arranca a través de `torvis.lanzador`,
   que saca los tokens del llavero y los pone solo en el entorno del servidor.
   Nunca pasan por los argumentos, un archivo, el panel ni el modelo.
+- Quitar un conector borra también del llavero los tokens que solo usaba él.
 - `activo = false` lo apaga sin borrarlo. Al arrancar, Torvis avisa si falta la
   orden de un conector (por ejemplo, `npx` sin Node instalado).
 - `url` admite `https://`, o `http://` solo hacia este equipo. Los servidores
@@ -956,6 +965,7 @@ claro y oscuro.
 | `git_moodle.py` | `git moodle pull/log/status`: el pull de Moodle desde la terminal, por curso o completo. |
 | `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
+| `conectores.py` | Conectores externos desde el panel: importar el JSON de su README, activar, quitar y su estado. |
 | `lanzador.py` | Arranca un conector externo con sus tokens del llavero, sin pasarlos por argumentos. |
 | `storage.py` | Escritura atómica del estado. |
 

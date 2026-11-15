@@ -21,6 +21,8 @@ def lua_value(value):
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, list):
         return "{" + ",".join(lua_value(v) for v in value) + "}"
+    if isinstance(value, dict):
+        return "{" + ",".join(f"[{lua_value(k)}]={lua_value(v)}" for k, v in value.items()) + "}"
     return str(value)
 
 

@@ -1,4 +1,5 @@
 """Conectores externos: servidores MCP de terceros en [conectores.*]."""
+import io
 import json
 import shlex
 import subprocess
@@ -6,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -301,3 +303,160 @@ class WarningTests(unittest.TestCase):
         self.assertIn("Aviso: el conector «a» usa «orden-que-no-existe-torvis», que no está instalado.", warnings)
         self.assertEqual(warnings[-1], "Conectores externos: a, b.")
         self.assertEqual(list(cli.connector_warnings({})), [])
+
+
+class ManageTests(unittest.TestCase):
+    """Importar, activar, quitar y el estado que ve el panel (conectores.py)."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "config.toml"
+        self.path.write_text('# Mi configuración\nname = "Ana"\n\n[moodle]\n# un comentario mío\nauto = false\n')
+        self.path.chmod(0o600)
+        self.entries = {}
+        store = Mock()
+        store.get_password.side_effect = lambda service, user: self.entries.get((service, user))
+        store.delete_password.side_effect = lambda service, user: self.entries.pop((service, user), None)
+        backend = patch("torvis.credentials.backend", return_value=store)
+        backend.start()
+        self.addCleanup(backend.stop)
+
+    def connectors(self):
+        return config.resolve(self.path, environ={})[0]["connectors"]
+
+    def test_the_usual_readme_formats(self):
+        from torvis import conectores
+        server = {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]}
+        cases = [
+            {"mcpServers": {"archivos": server}},
+            {"servers": {"archivos": server}},
+            {"archivos": server},
+        ]
+        for data in cases:
+            with self.subTest(data=data):
+                self.assertEqual(conectores.servers_in(data), [("archivos", server)])
+        self.assertEqual(conectores.servers_in(server), [("filesystem", server)])
+        for data in ({}, [], {"a": 1}):
+            with self.subTest(data=data), self.assertRaises(config.ConfigError):
+                conectores.servers_in(data)
+
+    def test_names_come_from_the_package(self):
+        from torvis.conectores import connector_name
+        self.assertEqual(connector_name("@modelcontextprotocol/server-github"), "github")
+        self.assertEqual(connector_name("mcp-server-fetch@latest"), "fetch")
+        self.assertEqual(connector_name("notion-mcp-server"), "notion")
+        self.assertEqual(connector_name("Home Assistant"), "home-assistant")
+        self.assertEqual(connector_name("!!!"), "conector")
+        self.assertLessEqual(len(connector_name("x" * 80)), 31)
+
+    def test_import_keeps_the_file_and_drops_tokens(self):
+        from torvis import conectores
+        text = json.dumps({"mcpServers": {"GitHub": {
+            "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"],
+            "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_real", "LOG_LEVEL": "warn"}}}})
+        reply = conectores.import_text(text, self.path)
+        self.assertEqual(reply, {"added": ["github"], "secrets": [
+            {"conector": "github", "variable": "GITHUB_PERSONAL_ACCESS_TOKEN", "nombre": "github"}]})
+        written = self.path.read_text()
+        self.assertNotIn("ghp_real", written)
+        self.assertIn("# un comentario mío", written)
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        github = self.connectors()["github"]
+        self.assertEqual(github["env"], {"LOG_LEVEL": "warn"})
+        self.assertEqual(github["secretos"], {"GITHUB_PERSONAL_ACCESS_TOKEN": "github"})
+        # Otra vez el mismo: no pisa el que hay, se añade con otro nombre.
+        again = conectores.import_text(text, self.path)
+        self.assertEqual(again["added"], ["github-2"])
+        self.assertEqual(again["secrets"][0]["conector"], "github-2")
+        self.assertEqual(set(self.connectors()), {"github", "github-2"})
+
+    def test_several_tokens_get_their_own_names(self):
+        from torvis import conectores
+        text = json.dumps({"x": {"command": "x", "env": {"API_KEY": "1", "CLIENT_SECRET": "2"}}})
+        reply = conectores.import_text(text, self.path)
+        self.assertEqual([s["nombre"] for s in reply["secrets"]], ["x-api-key", "x-client-secret"])
+
+    def test_readme_fragment_without_outer_braces(self):
+        from torvis import conectores
+        reply = conectores.import_text('"tiempo": { "command": "uvx", "args": ["mcp-tiempo"] },', self.path)
+        self.assertEqual(reply["added"], ["tiempo"])
+
+    def test_http_and_unsupported_servers(self):
+        from torvis import conectores
+        reply = conectores.import_text('{"casa": {"type": "streamable-http", "url": "https://casa.ejemplo/mcp"}}',
+                                       self.path)
+        self.assertEqual(self.connectors()["casa"]["url"], "https://casa.ejemplo/mcp")
+        self.assertEqual(reply["secrets"], [])
+        before = self.path.read_text()
+        for text in ('{"a": {"type": "sse", "url": "https://a.ejemplo/sse"}}',
+                     '{"a": {"url": "https://a.ejemplo/mcp", "headers": {"Authorization": "Bearer x"}}}',
+                     '{"a": {"url": "http://remoto.ejemplo/mcp"}}',
+                     '{"a": {"command": "x\\ny"}}',
+                     "no es json", "", "x" * 70000):
+            with self.subTest(text=text[:40]), self.assertRaises(config.ConfigError):
+                conectores.import_text(text, self.path)
+        self.assertEqual(self.path.read_text(), before, "un error no toca el archivo")
+
+    def test_toggle_and_remove_touch_only_their_section(self):
+        from torvis import conectores
+        conectores.import_text('{"a": {"command": "a-mcp"}, "b": {"command": "b-mcp", "env": {"B_TOKEN": "x"}}}',
+                               self.path)
+        conectores.set_active("a", False, self.path)
+        self.assertFalse(self.connectors()["a"]["activo"])
+        conectores.set_active("a", False, self.path)   # repetir no duplica la línea
+        self.assertEqual(self.path.read_text().count("activo = false"), 1)
+        conectores.set_active("a", True, self.path)
+        self.assertTrue(self.connectors()["a"]["activo"])
+        self.entries[(credentials.CONNECTOR_SERVICE, "b")] = "tok"
+        conectores.remove("b", self.path)
+        self.assertEqual(set(self.connectors()), {"a"})
+        self.assertNotIn((credentials.CONNECTOR_SERVICE, "b"), self.entries, "su token se borra")
+        self.assertIn("# un comentario mío", self.path.read_text())
+        for call in (lambda: conectores.set_active("zzz", True, self.path),
+                     lambda: conectores.remove("zzz", self.path)):
+            with self.assertRaises(config.ConfigError):
+                call()
+
+    def test_a_shared_token_survives_removing_one_connector(self):
+        from torvis import conectores
+        self.path.write_text('[conectores.a]\ncommand = "a"\nsecretos = { T = "comun" }\n\n'
+                             '[conectores.b]\ncommand = "b"\nsecretos = { T = "comun" }\n')
+        self.entries[(credentials.CONNECTOR_SERVICE, "comun")] = "tok"
+        conectores.remove("a", self.path)
+        self.assertIn((credentials.CONNECTOR_SERVICE, "comun"), self.entries)
+
+    def test_status_shows_whether_tokens_are_saved_never_their_value(self):
+        self.path.write_text(GITHUB)
+        self.entries[(credentials.CONNECTOR_SERVICE, "github")] = "ghp_valor"
+        listed = config.public_values(self.path)["conectores"]
+        self.assertNotIn("ghp_valor", json.dumps(listed))
+        self.assertEqual(listed[0], {"nombre": "github", "tipo": "stdio", "activo": True,
+                                     "detalle": "npx -y @modelcontextprotocol/server-github",
+                                     "secretos": [{"variable": "GITHUB_PERSONAL_ACCESS_TOKEN",
+                                                   "nombre": "github", "guardado": True}]})
+        self.assertEqual(listed[1]["detalle"], "https://casa.ejemplo:8123/mcp")
+        with patch("torvis.credentials.backend", side_effect=RuntimeError):
+            self.assertIsNone(config.public_values(self.path)["conectores"][0]["secretos"][0]["guardado"])
+
+    def run_cli(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out), self.assertRaises(SystemExit) as exit_:
+            cli.parse_args(["--config", str(self.path), *argv], environ={})
+        return exit_.exception.code, json.loads(out.getvalue())
+
+    def test_cli_for_the_panel(self):
+        source = self.path.parent / "pegado.json"
+        source.write_text('{"mcpServers": {"notas": {"command": "notas-mcp", "env": {"NOTAS_TOKEN": "secreto"}}}}')
+        code, reply = self.run_cli("--conector-importar", str(source))
+        self.assertEqual((code, reply["ok"], reply["added"]), (0, True, ["notas"]))
+        self.assertEqual(self.run_cli("--conector-activar", "notas", "no"), (0, {"ok": True}))
+        self.assertFalse(self.connectors()["notas"]["activo"])
+        code, reply = self.run_cli("--conector-activar", "notas", "quizá")
+        self.assertEqual((code, reply["ok"]), (1, False))
+        code, reply = self.run_cli("--conector-quitar", "../x")
+        self.assertEqual((code, reply["ok"]), (1, False))
+        self.assertEqual(self.run_cli("--conector-quitar", "notas"), (0, {"ok": True}))
+        self.assertEqual(self.connectors(), {})
+        code, reply = self.run_cli("--conector-importar", str(self.path.parent / "no-existe.json"))
+        self.assertEqual((code, reply["ok"]), (1, False))

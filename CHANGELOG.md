@@ -14,6 +14,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   llavero (`--guardar-secreto`, `--borrar-secreto`) y `torvis.lanzador` los
   pasa solo al entorno del servidor. `activo = false` apaga uno, y al arrancar
   se avisa si falta su orden.
+- **Conectores en el panel** (Ajustes → Conectores): pega el JSON del README
+  de un servidor MCP y se añade. Vale el formato de Claude (`mcpServers`), el de
+  VS Code (`servers`) o el servidor suelto. Los tokens del texto se descartan y
+  «Guardar token» abre una terminal para escribirlos ocultos. Cada conector se
+  activa, se apaga o se quita (con confirmación) desde su tarjeta, que dice si
+  su token está guardado.
 
 - **Continuidad breve entre sesiones**: `pendientes.json` recoge objetivos,
   decisiones y siguientes pasos durante la petición normal, sin una invocación

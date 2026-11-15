@@ -241,7 +241,8 @@ local function report(action, result)
     -- Noctalia corta las órdenes largas: decirlo, no un «falló» sin motivo.
     message = noctalia.tr("notify.timeout")
   end
-  noctalia.state.set("torvis.result", { action = action, ok = ok, error = (not ok) and message or nil })
+  noctalia.state.set("torvis.result", { action = action, ok = ok, error = (not ok) and message or nil,
+    reply = reply })
   if not ok and action ~= "save" then
     noctalia.notifyError("Torvis", message ~= "" and message or noctalia.tr("notify.failed"))
   end
@@ -252,6 +253,16 @@ local function run(args, callback)
   if not launch(args, callback) then
     callback({ exitCode = 1, stderr = noctalia.tr("notify.failed") })
   end
+end
+
+-- Mismas reglas que policy.CONNECTOR_NAME y credentials.SECRET_NAME: el
+-- núcleo vuelve a comprobarlas, pero nada raro llega a lanzarse.
+local function connectorName(name)
+  return type(name) == "string" and #name <= 31 and string.match(name, "^[a-z0-9][a-z0-9-]*$") ~= nil
+end
+
+local function secretName(name)
+  return type(name) == "string" and #name <= 64 and string.match(name, "^[a-z0-9][a-z0-9_.-]*$") ~= nil
 end
 
 local function handle(request)
@@ -342,6 +353,41 @@ local function handle(request)
       report(action, result)
       refreshMail()
     end)
+  elseif action == "connector_import" and type(request.text) == "string" then
+    -- El texto va por un archivo privado (0600) y no como argumento, porque
+    -- puede traer un token y los argumentos se ven en /proc/*/cmdline.
+    -- Torvis descarta los tokens del texto y el archivo se borra al acabar.
+    local dir = noctalia.pluginDataDir()
+    local path = dir and (dir .. "/conector-importar.json")
+    if not path or not noctalia.writeFile(path, request.text) then
+      report(action, { exitCode = 1, stderr = noctalia.tr("notify.failed") })
+      return
+    end
+    run(argv({ "--conector-importar", path }), function(result)
+      noctalia.removeFile(path)
+      report(action, result)
+      refreshConfig()
+    end)
+  elseif action == "connector_active" and connectorName(request.name) then
+    run(argv({ "--conector-activar", request.name, request.active == true and "si" or "no" }), function(result)
+      report(action, result)
+      refreshConfig()
+    end)
+  elseif action == "connector_remove" and connectorName(request.name) then
+    run(argv({ "--conector-quitar", request.name }), function(result)
+      report(action, result)
+      refreshConfig()
+    end)
+  elseif action == "connector_secret" and secretName(request.name) then
+    -- El token se escribe en una terminal, oculto: nunca pasa por el panel.
+    -- runInTerminal usa el shell, así que cada argumento va entre comillas.
+    local parts = {}
+    for _, arg in ipairs(argv({ "--guardar-secreto", request.name, "--esperar" })) do
+      table.insert(parts, quote(arg))
+    end
+    local called, started = pcall(noctalia.runInTerminal, table.concat(parts, " "))
+    local ok = called and started ~= false
+    noctalia.state.set("torvis.result", { action = action, ok = ok, error = (not ok) and noctalia.tr("notify.failed") or nil })
   elseif action == "history" then
     refreshHistory()
   elseif action == "config" then

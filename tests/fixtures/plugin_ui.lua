@@ -46,6 +46,7 @@ noctalia = {
   tr = function(key, _subst) used[key] = true; return key end,
   getConfig = function(key) return widgetConfig[key] end,
   expandPath = function(path) return path end,
+  string = { trim = function(value) return (string.gsub(value, "^%s*(.-)%s*$", "%1")) end },
   fileExists = function() return robotFiles end,
   setUpdateInterval = function() end,
   state = {
@@ -79,7 +80,7 @@ local function edit(key, value)
 end
 local function category(index)
   onIpc("tab", "settings")
-  local names = { "personal", "voice", "listen", "agent", "mail", "privacy" }
+  local names = { "personal", "voice", "listen", "agent", "mail", "connectors", "privacy" }
   local node = assert(find(function(n) return n.props.key == "section-" .. names[index + 1] end))
   node.props.onClick()
 end
@@ -156,7 +157,7 @@ watchers["torvis.level"](nil)
 
 -- Cada preferencia pública aparece en alguna categoría; ningún secreto.
 local inputs = {}
-for i = 0, 5 do
+for i = 0, 6 do
   category(i)
   if text("settings.advanced") then click("settings.advanced") end
   local function collect(node)
@@ -173,7 +174,7 @@ for key in pairs(cfg) do
   if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled"
       and key ~= "quick.enabled" and key ~= "audio.echo_cancel" and key ~= "moodle.auto" and key ~= "moodle.unzip"
       and key ~= "audio.vad" and key ~= "audio.voiceprint"
-      and key ~= "audio.duck" then
+      and key ~= "audio.duck" and key ~= "conectores" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
@@ -247,7 +248,7 @@ click("action.discard")
 assert(selected("azure.voice").props.selectedIndex == 2, "conservar la voz guardada fuera de catálogo")
 
 -- Se acepta tanto el booleano como el texto que puede enviar Noctalia.
-category(5)
+category(6)
 local toggle = find(function(n) return n.kind == "toggle" end)
 toggle.props.onChange(false)
 click("action.save")
@@ -342,6 +343,61 @@ click("mail.refresh")
 assert(last().action == "mail_status")
 watchers["torvis.mail"]({ available = false, state = "disconnected" })
 assert(text("mail.missing"))
+
+-- Conectores externos: estado, token por terminal, activar, quitar con
+-- confirmación e importar el JSON pegado. Se aplican sin borrador.
+local withConnectors = clone(cfg)
+withConnectors.conectores = {
+  { nombre = "github", tipo = "stdio", activo = true, detalle = "npx -y @modelcontextprotocol/server-github",
+    secretos = { { variable = "GITHUB_TOKEN", nombre = "github", guardado = false } } },
+  { nombre = "casa", tipo = "http", activo = false, detalle = "https://casa.ejemplo/mcp", secretos = {} },
+}
+watchers["torvis.config"](withConnectors)
+category(5)
+assert(text("section.connectors") and text("github") and text("casa") and text("connectors.local") and text("connectors.remote"))
+assert(text("connectors.token_missing") and not text("connectors.empty"))
+click("connectors.save_token")
+assert(last().action == "connector_secret" and last().name == "github")
+local toggles = {}
+local function gather(node)
+  if node.kind == "toggle" then table.insert(toggles, node) end
+  for _, child in ipairs(node.children) do gather(child) end
+end
+gather(tree)
+assert(toggles[1].props.checked == true and toggles[2].props.checked == false)
+toggles[2].props.onChange("true")
+assert(last().action == "connector_active" and last().name == "casa" and last().active == true)
+assert(text("connectors.remove").props.enabled == false, "una orden a la vez")
+watchers["torvis.result"]({ action = "connector_active", ok = true })
+assert(text("settings.restart_hint"), "los conectores se leen al arrancar")
+local before = #requests
+click("connectors.remove")
+assert(#requests == before and text("connectors.remove_confirm"), "quitar pide confirmación")
+click("connectors.cancel")
+assert(not text("connectors.remove_confirm"))
+click("connectors.remove")
+click("connectors.remove_yes")
+assert(last().action == "connector_remove" and last().name == "github")
+watchers["torvis.result"]({ action = "connector_remove", ok = false, error = "fallo simulado" })
+assert(text("fallo simulado"))
+assert(not text("connectors.add").props.enabled, "sin texto no se importa")
+local box = assert(find(function(n) return string.find(n.props.key or "", "connector-json-", 1, true) == 1 end))
+assert(box.props.multiline == true)
+box.props.onChange('{"mcpServers":{"notas":{"command":"notas-mcp"}}}')
+click("connectors.add")
+assert(last().action == "connector_import" and string.find(last().text, "notas-mcp", 1, true))
+assert(text("connectors.adding"))
+watchers["torvis.result"]({ action = "connector_import", ok = true,
+  reply = { ok = true, added = { "notas" }, secrets = { { conector = "notas", variable = "T", nombre = "notas" } } } })
+assert(text("connectors.added") and text("connectors.dropped"))
+local fresh = assert(find(function(n) return string.find(n.props.key or "", "connector-json-", 1, true) == 1 end))
+assert(fresh.props.key ~= box.props.key and fresh.props.value == "", "el campo se vacía tras importar")
+fresh.props.onChange("no es json")
+click("connectors.add")
+watchers["torvis.result"]({ action = "connector_import", ok = false, error = "No es JSON válido." })
+assert(text("No es JSON válido."))
+watchers["torvis.config"](cfg)
+assert(text("connectors.empty"))
 
 -- Nueva conversación: petición real y confirmación solo tras el evento del núcleo.
 onIpc("tab", "chat")

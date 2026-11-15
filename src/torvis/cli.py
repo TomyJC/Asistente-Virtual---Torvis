@@ -77,6 +77,14 @@ def parse_args(argv=None, environ=None):
                             help="Guardar en el llavero el token de un conector; se lee de la entrada estándar")
     conectores.add_argument("--borrar-secreto", metavar="NOMBRE",
                             help="Retirar del llavero el token de un conector")
+    conectores.add_argument("--esperar", action="store_true",
+                            help="Con --guardar-secreto: esperar a Enter antes de cerrar (terminal del panel)")
+    conectores.add_argument("--conector-importar", metavar="ARCHIVO",
+                            help="Añadir los servidores del JSON de su README (formato mcpServers)")
+    conectores.add_argument("--conector-activar", nargs=2, metavar=("NOMBRE", "si|no"),
+                            help="Activar o apagar un conector externo")
+    conectores.add_argument("--conector-quitar", metavar="NOMBRE",
+                            help="Quitar un conector externo y sus tokens del llavero")
     aula = pre.add_argument_group("Moodle (aula virtual de moodle.url)")
     aula.add_argument("--moodle-login", action="store_true",
                       help="Iniciar sesión en Moodle en una ventana y guardar la sesión en el llavero")
@@ -164,8 +172,27 @@ def print_json(value):
 def secret_command(early):
     """Tokens de los conectores externos. Se leen de la entrada estándar,
     nunca de los argumentos, que cualquiera puede leer en /proc/*/cmdline."""
-    from . import credentials
+    from . import conectores, credentials
     try:
+        if early.conector_importar:
+            try:
+                text = Path(early.conector_importar).read_text(encoding="utf-8")
+                print_json({"ok": True, **conectores.import_text(text, early.config)})
+            except (OSError, UnicodeDecodeError):
+                print_json({"ok": False, "error": "No se pudo leer el texto pegado."})
+                raise SystemExit(1) from None
+            raise SystemExit(0)
+        if early.conector_activar:
+            name, answer = early.conector_activar
+            if answer not in ("si", "sí", "no"):
+                raise config.ConfigError("La respuesta es «si» o «no».")
+            conectores.set_active(conectores.valid_name(name), answer != "no", early.config)
+            print_json({"ok": True})
+            raise SystemExit(0)
+        if early.conector_quitar:
+            conectores.remove(conectores.valid_name(early.conector_quitar), early.config)
+            print_json({"ok": True})
+            raise SystemExit(0)
         if early.guardar_secreto:
             name = credentials.secret_name(early.guardar_secreto)
             if sys.stdin.isatty():
@@ -174,13 +201,21 @@ def secret_command(early):
             else:
                 value = sys.stdin.readline()
             credentials.save_secret(name, value.strip())
-            echo(f"Guardé «{name}» en el llavero. Nómbralo en secretos de su conector.")
+            echo(f"Guardé «{name}» en el llavero. Reinicia Torvis para usarlo.")
+            if early.esperar:
+                input("Pulsa Enter para cerrar.")
             raise SystemExit(0)
         if early.borrar_secreto:
             credentials.delete_secret(early.borrar_secreto)
             echo(f"Retiré «{early.borrar_secreto}» del llavero.")
             raise SystemExit(0)
+    except config.ConfigError as exc:
+        print_json({"ok": False, "error": str(exc)})
+        raise SystemExit(1) from None
     except credentials.CredentialError as exc:
+        if early.esperar:
+            echo(str(exc))
+            input("Pulsa Enter para cerrar.")
         raise SystemExit(str(exc)) from None
 
 

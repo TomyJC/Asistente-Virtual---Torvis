@@ -547,27 +547,36 @@ def set_value(key, text, path=None, from_stdin=False):
     elif new_line:
         lines += ["", f"[{section}]", new_line]
 
-    text_out = "\n".join(lines).rstrip("\n") + "\n"
+    write_checked(path, "\n".join(lines).rstrip("\n") + "\n")
+    return value
+
+
+def check_text(text, where):
+    """Comprueba que un config.toml completo sería válido antes de escribirlo."""
     try:
-        parsed = tomllib.loads(text_out)
+        parsed = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"El cambio dejaría el archivo inválido ({exc}).") from None
     if CONNECTORS in parsed:
-        check_connectors(parsed.pop(CONNECTORS), str(path))
-    values = dict(flatten(parsed))
-    for other, other_value in values.items():
+        check_connectors(parsed.pop(CONNECTORS), where)
+    for other, other_value in flatten(parsed):
         if other not in BY_KEY:
-            raise ConfigError(f"{path}: clave desconocida «{other}».")
-        check(BY_KEY[other], other_value, str(path))
+            raise ConfigError(f"{where}: clave desconocida «{other}».")
+        check(BY_KEY[other], other_value, where)
+
+
+def write_checked(path, text):
+    """Valida y escribe de forma atómica, conservando los permisos."""
+    path = Path(path)
+    check_text(text, str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(path.name + ".tmp")
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as file:
-        file.write(text_out)
+        file.write(text)
     if path.exists():
         os.chmod(temp, path.stat().st_mode & 0o777)
     os.replace(temp, path)
-    return value
 
 
 def set_secret(path, value):
@@ -646,4 +655,6 @@ def public_values(path=None):
             out[setting.dest + "_set"] = bool(values.get(setting.dest))
         else:
             out[setting.key] = values[setting.dest]
+    from . import conectores
+    out[CONNECTORS] = conectores.status(values["connectors"])
     return out

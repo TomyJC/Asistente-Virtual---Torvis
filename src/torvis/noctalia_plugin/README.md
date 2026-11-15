@@ -12,6 +12,10 @@ El frontend de [Torvis](../../../README.md) para Noctalia 5, API 42 o posterior
 - **Ajustes**: Personal, Voz, Escucha, Asistente, Correo y Privacidad en una
   navegación lateral. Borrador, validación, cambios pendientes, guardar y descartar.
   Correo muestra el estado y permite conectar, desconectar y actualizar la sesión.
+  Conectores añade servidores MCP externos pegando el JSON de su README, los
+  activa, apaga o quita, y abre una terminal para guardar su token: el token
+  nunca pasa por el panel, y el texto pegado viaja por un archivo privado que
+  se borra, no por argumentos.
 - **Autorizaciones**: solicitud y decisiones visibles desde cualquier pestaña,
   también en compacto; no se aceptan por IPC.
 - **Compacto**: segunda superficie que se ajusta al contenido, con mascota,
