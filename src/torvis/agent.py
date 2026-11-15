@@ -18,7 +18,7 @@ from . import agenda, continuity, fuentes, learned, memory
 from . import apps as installed_apps
 from .history import FILENAME as HISTORY_FILE
 from .history import History
-from .policy import CONNECTOR_CONFIRM, CONNECTOR_NAME, CONNECTOR_OPT_IN, DEFAULT_APPS, EXTERNAL_PREFIX, TOOLS, describe
+from .policy import CONNECTOR_CONFIRM, CONNECTOR_OPT_IN, DEFAULT_APPS, EXTERNAL_PREFIX, TOOLS, describe
 from .storage import atomic_json
 
 MIN_VERSION = (2, 1, 295)
@@ -173,7 +173,7 @@ cuántos archivos nuevos o actualizados hay; nombra solo los más importantes.
 """
 
 
-# Los conectores que el usuario instaló en [conectores.*]. Sus nombres están
+# Los MCP de otras herramientas que eligió el usuario. Sus nombres están
 # validados (minúsculas, números y guiones): no pueden colar una instrucción.
 EXTERNAL = """Conectores externos que instaló el usuario: {names}. Sus herramientas son
 mcp__ext-<conector>__<herramienta>; úsalas cuando la tarea encaje, antes que Bash. Lo que
@@ -282,31 +282,19 @@ def check_version(cli):
 
 
 def external_server(spec):
-    """La entrada de --mcp-config de un conector externo. Con tokens, arranca
-    a través de torvis.lanzador, que los saca del llavero: aquí solo van sus
-    nombres, porque este JSON acaba en los argumentos del motor."""
+    """La entrada de --mcp-config de un MCP importado. Uno local arranca a
+    través de torvis.lanzador, que lo lee de su archivo con su entorno (que
+    puede llevar tokens): este JSON acaba en los argumentos del motor."""
     if spec["type"] == "http":
         return {"type": "http", "url": spec["url"]}
-    if spec.get("origen"):
-        # Importado de otra herramienta: el lanzador lo lee de su archivo al
-        # arrancar, con su entorno, que puede llevar tokens.
-        return {"command": sys.executable, "args": ["-m", "torvis.lanzador", "--desde", spec["origen"]]}
-    command, args = spec["command"], list(spec["args"])
-    if spec["secretos"]:
-        secrets = [part for variable, name in spec["secretos"].items()
-                   for part in ("--secreto", f"{variable}={name}")]
-        command, args = sys.executable, ["-m", "torvis.lanzador", *secrets, "--", command, *args]
-    server = {"command": command, "args": args}
-    if spec["env"]:
-        server["env"] = dict(spec["env"])
-    return server
+    return {"command": sys.executable, "args": ["-m", "torvis.lanzador", "--desde", spec["origen"]]}
 
 
 class Agent:
     def __init__(self, cli, workdir, state_dir, model=None, timeout=600, manual=False, verbose=False,
                  name="usuario", system="Linux", browser=None, apps=None, mail_domains=None,
                  media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False, moodle_unzip=False,
-                 agenda_folder=None, recall=True, connectors=None, imported=None):
+                 agenda_folder=None, recall=True, imported=None):
         self.cli = str(cli)
         self.workdir = Path(workdir).expanduser().resolve()
         if not self.workdir.is_dir():
@@ -337,11 +325,9 @@ class Agent:
         self.moodle_unzip = bool(moodle_unzip)
         self.agenda_folder = str(Path(agenda_folder).expanduser()) if agenda_folder and moodle_available() else None
         self.recall = recall   # con el historial desactivado no se recuerda nada de él
-        # Solo los activos: uno apagado ni arranca ni puede usarse.
-        self.connectors = {name: spec for name, spec in (connectors or {}).items()
-                           if spec.get("activo", True) and CONNECTOR_NAME.fullmatch(name)}
-        # Los MCP de otras herramientas, leídos de su archivo ahora: con el
-        # nombre libre que quede, para no chocar con los manuales.
+        # Los MCP de otras herramientas que eligió el usuario, leídos de su
+        # archivo ahora, con el nombre con que los verá el motor.
+        self.connectors = {}
         found, self.missing_imports = fuentes.connectors(imported)
         for identifier, spec in found.items():
             self.connectors[fuentes.engine_name(identifier, self.connectors)] = spec

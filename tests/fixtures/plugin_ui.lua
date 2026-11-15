@@ -174,7 +174,7 @@ for key in pairs(cfg) do
   if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled"
       and key ~= "quick.enabled" and key ~= "audio.echo_cancel" and key ~= "moodle.auto" and key ~= "moodle.unzip"
       and key ~= "audio.vad" and key ~= "audio.voiceprint"
-      and key ~= "audio.duck" and key ~= "conectores" and key ~= "importables" and key ~= "importar.usar" then
+      and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
@@ -344,14 +344,9 @@ assert(last().action == "mail_status")
 watchers["torvis.mail"]({ available = false, state = "disconnected" })
 assert(text("mail.missing"))
 
--- Conectores externos: estado, token por terminal, activar, quitar con
--- confirmación e importar el JSON pegado. Se aplican sin borrador.
+-- Conectores: los MCP de otras herramientas, con un interruptor que se aplica
+-- al momento, sin borrador.
 local withConnectors = clone(cfg)
-withConnectors.conectores = {
-  { nombre = "github", tipo = "stdio", activo = true, detalle = "npx -y @modelcontextprotocol/server-github",
-    secretos = { { variable = "GITHUB_TOKEN", nombre = "github", guardado = false } } },
-  { nombre = "casa", tipo = "http", activo = false, detalle = "https://casa.ejemplo/mcp", secretos = {} },
-}
 withConnectors["importar.usar"] = { "codex.otro" }
 withConnectors.importables = {
   { id = "claude-code.packet-tracer", fuente = "claude-code", fuente_nombre = "Claude Code", nombre = "packet-tracer",
@@ -380,51 +375,12 @@ watchers["torvis.result"]({ action = "connector_use", ok = true })
 switches[3].props.onChange(false)
 assert(last().action == "connector_use" and #last().ids == 0, "apagar lo quita de la lista")
 watchers["torvis.result"]({ action = "connector_use", ok = true })
-assert(text("section.connectors") and text("github") and text("casa") and text("connectors.local") and text("connectors.remote"))
-assert(text("connectors.token_missing") and not text("connectors.empty"))
-click("connectors.save_token")
-assert(last().action == "connector_secret" and last().name == "github")
-local toggles = {}
-local function gather(node)
-  if node.kind == "toggle" then table.insert(toggles, node) end
-  for _, child in ipairs(node.children) do gather(child) end
-end
-gather(tree)
--- Los tres primeros interruptores son de los importados.
-assert(toggles[4].props.checked == true and toggles[5].props.checked == false)
-toggles[5].props.onChange("true")
-assert(last().action == "connector_active" and last().name == "casa" and last().active == true)
-assert(text("connectors.remove").props.enabled == false, "una orden a la vez")
-watchers["torvis.result"]({ action = "connector_active", ok = true })
 assert(text("settings.restart_hint"), "los conectores se leen al arrancar")
-local before = #requests
-click("connectors.remove")
-assert(#requests == before and text("connectors.remove_confirm"), "quitar pide confirmación")
-click("connectors.cancel")
-assert(not text("connectors.remove_confirm"))
-click("connectors.remove")
-click("connectors.remove_yes")
-assert(last().action == "connector_remove" and last().name == "github")
-watchers["torvis.result"]({ action = "connector_remove", ok = false, error = "fallo simulado" })
-assert(text("fallo simulado"))
-assert(not text("connectors.add").props.enabled, "sin texto no se importa")
-local box = assert(find(function(n) return string.find(n.props.key or "", "connector-json-", 1, true) == 1 end))
-assert(box.props.multiline == true)
-box.props.onChange('{"mcpServers":{"notas":{"command":"notas-mcp"}}}')
-click("connectors.add")
-assert(last().action == "connector_import" and string.find(last().text, "notas-mcp", 1, true))
-assert(text("connectors.adding"))
-watchers["torvis.result"]({ action = "connector_import", ok = true,
-  reply = { ok = true, added = { "notas" }, secrets = { { conector = "notas", variable = "T", nombre = "notas" } } } })
-assert(text("connectors.added") and text("connectors.dropped"))
-local fresh = assert(find(function(n) return string.find(n.props.key or "", "connector-json-", 1, true) == 1 end))
-assert(fresh.props.key ~= box.props.key and fresh.props.value == "", "el campo se vacía tras importar")
-fresh.props.onChange("no es json")
-click("connectors.add")
-watchers["torvis.result"]({ action = "connector_import", ok = false, error = "No es JSON válido." })
-assert(text("No es JSON válido."))
+assert(text("connectors.add_hint"))
+withConnectors.importables = {}
+watchers["torvis.config"](withConnectors)
+assert(text("connectors.import_none"))
 watchers["torvis.config"](cfg)
-assert(text("connectors.empty"))
 
 -- Nueva conversación: petición real y confirmación solo tras el evento del núcleo.
 onIpc("tab", "chat")

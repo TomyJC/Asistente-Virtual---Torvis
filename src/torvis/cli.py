@@ -72,19 +72,6 @@ def parse_args(argv=None, environ=None):
                       help="Estado de la sesión del correo y la cuenta, en JSON (nunca el token)")
     mail.add_argument("--segundo-plano", action="store_true",
                       help="Con --correo-login: abrir el navegador y volver en seguida (lo usa el panel)")
-    conectores = pre.add_argument_group("conectores externos ([conectores.*] en config.toml)")
-    conectores.add_argument("--guardar-secreto", metavar="NOMBRE",
-                            help="Guardar en el llavero el token de un conector; se lee de la entrada estándar")
-    conectores.add_argument("--borrar-secreto", metavar="NOMBRE",
-                            help="Retirar del llavero el token de un conector")
-    conectores.add_argument("--esperar", action="store_true",
-                            help="Con --guardar-secreto: esperar a Enter antes de cerrar (terminal del panel)")
-    conectores.add_argument("--conector-importar", metavar="ARCHIVO",
-                            help="Añadir los servidores del JSON de su README (formato mcpServers)")
-    conectores.add_argument("--conector-activar", nargs=2, metavar=("NOMBRE", "si|no"),
-                            help="Activar o apagar un conector externo")
-    conectores.add_argument("--conector-quitar", metavar="NOMBRE",
-                            help="Quitar un conector externo y sus tokens del llavero")
     aula = pre.add_argument_group("Moodle (aula virtual de moodle.url)")
     aula.add_argument("--moodle-login", action="store_true",
                       help="Iniciar sesión en Moodle en una ventana y guardar la sesión en el llavero")
@@ -95,7 +82,6 @@ def parse_args(argv=None, environ=None):
     aula.add_argument("--moodle-pull", action="store_true",
                       help="Traer el material nuevo de tus cursos a moodle.folder, como un git pull")
     early, rest = pre.parse_known_args(argv)
-    secret_command(early)
     frontend_command(early)
     mail_command(early)
     moodle_command(early)
@@ -167,56 +153,6 @@ def state_dir():
 
 def print_json(value):
     print(json.dumps(value, ensure_ascii=False), flush=True)
-
-
-def secret_command(early):
-    """Tokens de los conectores externos. Se leen de la entrada estándar,
-    nunca de los argumentos, que cualquiera puede leer en /proc/*/cmdline."""
-    from . import conectores, credentials
-    try:
-        if early.conector_importar:
-            try:
-                text = Path(early.conector_importar).read_text(encoding="utf-8")
-                print_json({"ok": True, **conectores.import_text(text, early.config)})
-            except (OSError, UnicodeDecodeError):
-                print_json({"ok": False, "error": "No se pudo leer el texto pegado."})
-                raise SystemExit(1) from None
-            raise SystemExit(0)
-        if early.conector_activar:
-            name, answer = early.conector_activar
-            if answer not in ("si", "sí", "no"):
-                raise config.ConfigError("La respuesta es «si» o «no».")
-            conectores.set_active(conectores.valid_name(name), answer != "no", early.config)
-            print_json({"ok": True})
-            raise SystemExit(0)
-        if early.conector_quitar:
-            conectores.remove(conectores.valid_name(early.conector_quitar), early.config)
-            print_json({"ok": True})
-            raise SystemExit(0)
-        if early.guardar_secreto:
-            name = credentials.secret_name(early.guardar_secreto)
-            if sys.stdin.isatty():
-                import getpass
-                value = getpass.getpass(f"Token para «{name}» (no se muestra): ")
-            else:
-                value = sys.stdin.readline()
-            credentials.save_secret(name, value.strip())
-            echo(f"Guardé «{name}» en el llavero. Reinicia Torvis para usarlo.")
-            if early.esperar:
-                input("Pulsa Enter para cerrar.")
-            raise SystemExit(0)
-        if early.borrar_secreto:
-            credentials.delete_secret(early.borrar_secreto)
-            echo(f"Retiré «{early.borrar_secreto}» del llavero.")
-            raise SystemExit(0)
-    except config.ConfigError as exc:
-        print_json({"ok": False, "error": str(exc)})
-        raise SystemExit(1) from None
-    except credentials.CredentialError as exc:
-        if early.esperar:
-            echo(str(exc))
-            input("Pulsa Enter para cerrar.")
-        raise SystemExit(str(exc)) from None
 
 
 def frontend_command(early):
@@ -684,7 +620,7 @@ def connector_warnings(connectors):
     """Avisa al arrancar de un conector que no podrá funcionar, en vez de
     dejar que falle en silencio en mitad de una orden."""
     for name, spec in connectors.items():
-        if spec["type"] == "stdio" and not spec.get("origen") and not shutil.which(spec["command"]):
+        if spec["type"] == "stdio" and not shutil.which(spec["command"]):
             yield f"Aviso: el conector «{name}» usa «{spec['command']}», que no está instalado."
     if connectors:
         yield "Conectores externos: " + ", ".join(sorted(connectors)) + "."
@@ -712,8 +648,7 @@ def run(argv=None):
                   mail_domains=args.mail_domains, media_player=args.media_player,
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
                   moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
-                  agenda_folder=args.agenda_folder, recall=args.history, connectors=args.connectors,
-                  imported=args.imported)
+                  agenda_folder=args.agenda_folder, recall=args.history, imported=args.imported)
     for warning in connector_warnings(agent.connectors):
         echo(warning)
     for identifier in agent.missing_imports:

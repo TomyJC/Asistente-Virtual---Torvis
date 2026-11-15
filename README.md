@@ -630,77 +630,50 @@ Calendar u Outlook), déjala en una carpeta e indícala:
 
 ## Conectores externos (opcional)
 
-Torvis puede usar servidores MCP ya hechos por otros: GitHub, Notion, Home
-Assistant, un sistema de archivos… Tiene tres fuentes, y el motor solo recibe
-lo que actives:
+Torvis puede usar los servidores MCP que ya tienes en otras herramientas:
+Claude Code (`~/.claude.json`), Claude Desktop, Codex, Gemini CLI, Cursor y VS
+Code. En Ajustes → Conectores aparecen agrupados por herramienta, y activas con
+un interruptor los que quieras usar por voz. Los propios de Torvis (correo,
+Moodle, agenda, música, historial) siguen estando siempre, con cualquier motor.
 
-1. **Los propios de Torvis** (correo, Moodle, agenda, música, historial):
-   siempre, con cualquier motor.
-2. **Los que ya tienes en otras herramientas.** Torvis busca los servidores MCP
-   de Claude Code (`~/.claude.json`), Claude Desktop, Codex, Gemini CLI, Cursor
-   y VS Code, y en Ajustes → Conectores los activas con un interruptor. **No los
-   copia**: guarda solo cuáles usas (`importar.usar`) y los lee de su archivo
-   en cada arranque, entorno incluido, así un cambio hecho allí llega solo.
-3. **Los que añades en Torvis**, para lo que no tengas en otra herramienta.
-
-Por qué no se usa sin más todo lo que tiene Claude: con la configuración entera,
-cada orden carga unas 160 herramientas y unos 100 000 tokens, frente a unos
-6 000, y trae también tus permisos de Claude Code y conectores de cuenta
-(como el Gmail de claude.ai, que puede enviar y borrar), que se saltarían los
-límites del correo de Torvis. Los conectores de cuenta de claude.ai solo
-existen dentro de Claude y no se pueden activar uno a uno; los locales sí.
-Activa solo lo que vayas a usar por voz: un servidor con 100 herramientas
-ocupa contexto en cada orden.
-
-Lo que no se puede usar fuera de su herramienta (cabeceras con token, SSE,
-variables que VS Code pregunta al arrancar) aparece en la lista con el motivo.
-
-**Añadir uno en Torvis desde el panel** (Ajustes → Conectores): pega el bloque JSON del README del
-servidor y pulsa «Añadir». Vale el formato `mcpServers` de Claude, el
-`servers` de VS Code o el servidor suelto. Si el bloque trae un token, Torvis
-descarta su valor y te muestra un botón «Guardar token», que abre una terminal
-para escribirlo oculto. Desde ahí también activas, apagas o quitas cada
-conector; los cambios se aplican al reiniciar Torvis.
-
-**A mano**, cada conector es una sección de `config.toml`:
-
-```toml
-[conectores.github]
-command = "npx"
-args = ["-y", "@modelcontextprotocol/server-github"]
-secretos = { GITHUB_PERSONAL_ACCESS_TOKEN = "github" }
-
-[conectores.casa]
-url = "https://casa.ejemplo:8123/mcp"
-```
-
-Los tokens no se escriben en el archivo. Se guardan en el llavero y en
-`secretos` solo se pone su nombre:
+Para añadir uno nuevo, instálalo en su herramienta, que ya gestiona sus tokens:
 
 ```sh
-.venv/bin/torvis --guardar-secreto github     # pide el token sin mostrarlo
-.venv/bin/torvis --borrar-secreto github
+claude mcp add github -- npx -y @modelcontextprotocol/server-github
 ```
 
-- **Permisos.** En modo auto, cada llamada a un conector externo la revisa el
-  clasificador de Claude Code, igual que un comando: lo normal pasa sin
-  preguntar y lo sospechoso (enviar datos que no pediste porque lo decía un
-  correo) se frena o te lo pregunta. Con `--manual`, Torvis te pregunta cada
-  acción y la describe: «Conector github: create_issue — repo: …, title: …».
-- **Nombres.** El motor los ve como `ext-<nombre>`, así que un conector externo
-  nunca puede hacerse pasar por uno de Torvis ni heredar sus aprobaciones. El
-  nombre va en minúsculas, con números o guiones.
-- **Tokens.** Un conector con `secretos` arranca a través de `torvis.lanzador`,
-  que saca los tokens del llavero y los pone solo en el entorno del servidor.
-  Nunca pasan por los argumentos, un archivo, el panel ni el modelo.
-- Quitar un conector borra también del llavero los tokens que solo usaba él.
-- `activo = false` lo apaga sin borrarlo. Al arrancar, Torvis avisa si falta la
-  orden de un conector (por ejemplo, `npx` sin Node instalado).
-- `url` admite `https://`, o `http://` solo hacia este equipo. Los servidores
-  remotos que piden iniciar sesión en el navegador (OAuth) todavía no están
-  soportados, ni los que necesitan un token en la cabecera.
-- Cada conector se arranca con cada orden: los que usan `npx` añaden uno o dos
-  segundos. Apaga los que no uses.
+y actívalo en el panel. También se puede escribir en `config.toml`:
+
+```toml
+[importar]
+usar = ["claude-code.github"]
+```
+
+- **No se copian.** Torvis guarda solo cuáles usas y, en cada arranque,
+  `torvis.lanzador --desde <herramienta>.<nombre>` lee el servidor de su archivo
+  con su entorno. Un cambio hecho en Claude llega solo, y sus tokens nunca pasan
+  por los argumentos, un archivo de Torvis, el panel ni el modelo.
+- **Permisos.** En modo auto, cada llamada la revisa el clasificador de Claude
+  Code, igual que un comando: lo normal pasa sin preguntar y lo sospechoso
+  (enviar datos que no pediste porque lo decía un correo) se frena o te lo
+  pregunta. Con `--manual`, Torvis te pregunta cada acción y la describe:
+  «Conector github: create_issue — repo: …, title: …».
+- **Nombres.** El motor los ve como `ext-<nombre>`, así que nunca pueden
+  hacerse pasar por un conector de Torvis ni heredar sus aprobaciones.
+- **Lo que no se puede usar fuera de su herramienta** (cabeceras con token,
+  SSE, variables que VS Code pregunta al arrancar) aparece en la lista con el
+  motivo. Al arrancar, Torvis avisa si uno elegido ya no existe o si falta su
+  orden (por ejemplo, `npx` sin Node instalado).
+- **Activa solo lo que vayas a usar.** Cada servidor arranca con cada orden y
+  sus herramientas ocupan contexto: uno con 100 herramientas se nota en
+  cada «¿qué hora es?».
+
+Por qué no se usa sin más todo lo que tiene Claude: con su configuración
+entera, cada orden carga unas 160 herramientas y unos 100 000 tokens, frente a
+unos 6 000, y trae también tus permisos de Claude Code y sus conectores de
+cuenta (como el Gmail de claude.ai, que puede enviar y borrar), que se
+saltarían los límites del correo de Torvis. Esos conectores de cuenta solo
+existen dentro de Claude y no se pueden activar uno a uno.
 
 ## Uso
 
@@ -987,9 +960,8 @@ claro y oscuro.
 | `git_moodle.py` | `git moodle pull/log/status`: el pull de Moodle desde la terminal, por curso o completo. |
 | `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
-| `conectores.py` | Conectores externos desde el panel: importar el JSON de su README, activar, quitar y su estado. |
 | `fuentes.py` | Los MCP de otras herramientas (Claude Code, Codex, Gemini…): descubrirlos, elegirlos y arrancarlos desde su archivo. |
-| `lanzador.py` | Arranca un conector externo con sus tokens del llavero, sin pasarlos por argumentos. |
+| `lanzador.py` | Arranca un MCP de otra herramienta leyéndolo de su archivo, sin pasar su entorno por argumentos. |
 | `storage.py` | Escritura atómica del estado. |
 
 `hook.py` y `storage.py` no importan nada fuera de la biblioteca estándar: el

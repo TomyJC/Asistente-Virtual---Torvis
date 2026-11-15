@@ -28,13 +28,8 @@ local answeredId = nil
 local actionError = nil
 local sessionNotice = nil
 local serviceBusy = false
--- Conectores externos: el texto pegado, si hay una orden en curso, el
--- resultado de la última importación y cuál espera confirmación para quitarse.
-local connectorText = ""
+-- Conectores: si hay un cambio de la lista en curso.
 local connectorBusy = false
-local connectorResult = nil
-local connectorRevision = 0
-local removing = nil
 local level = noctalia.state.get("torvis.level")
 -- El medidor se anima como un vúmetro: cada evento fija el objetivo y
 -- onFrameTick acerca a él lo que se muestra (sube rápido, baja despacio).
@@ -576,66 +571,9 @@ local function voiceprintCard()
   return card({}, children)
 end
 
--- Conectores externos ([conectores.*]): se aplican al momento, sin borrador,
--- porque cada uno es una sección entera del archivo y no un ajuste suelto.
--- Los tokens nunca pasan por aquí: «Guardar token» abre una terminal.
-local function connectorCard(item)
-  local name = tostring(item.nombre or "")
-  local children = {
-    ui.row({ gap = 8, align = "center" }, {
-      ui.glyph({ name = item.tipo == "http" and "world" or "plug", size = 18,
-        color = item.activo and accent() or "on_surface_variant" }),
-      ui.label({ text = name, fontWeight = "bold" }),
-      ui.label({ text = tr(item.tipo == "http" and "connectors.remote" or "connectors.local"), fontSize = 11,
-        color = "on_surface_variant", flexGrow = 1 }),
-      ui.label({ text = tr("connectors.active"), fontSize = 12, color = "on_surface_variant" }),
-      ui.toggle({ checked = item.activo == true, enabled = not connectorBusy, onChange = function(checked)
-        connectorBusy = true
-        request({ action = "connector_active", name = name, active = checked == true or checked == "true" })
-        render()
-      end }),
-    }),
-    ui.label({ text = tostring(item.detalle or ""), fontSize = 11, color = "on_surface_variant",
-      maxWidth = TEXT_WIDTH - 24, maxLines = 2 }),
-  }
-  for _, secret in ipairs(item.secretos or {}) do
-    local saved = secret.guardado
-    local status = saved == true and "connectors.token_saved"
-      or (saved == false and "connectors.token_missing" or "connectors.token_unknown")
-    table.insert(children, ui.row({ gap = 8, align = "center" }, {
-      ui.glyph({ name = "key", size = 15, color = saved == false and "error" or "on_surface_variant" }),
-      ui.column({ gap = 2, flexGrow = 1 }, {
-        ui.label({ text = tr("connectors.token", { variable = tostring(secret.variable or "") }), fontSize = 12 }),
-        ui.label({ text = tr(status), fontSize = 11, color = saved == false and "error" or "on_surface_variant" }),
-      }),
-      button({ text = tr(saved and "connectors.change_token" or "connectors.save_token"), glyph = "key",
-        variant = saved and "outline" or "primary", controlSize = "sm",
-        onClick = function() request({ action = "connector_secret", name = tostring(secret.nombre or "") }) end }),
-    }))
-  end
-  if removing == name then
-    table.insert(children, note(tr("connectors.remove_confirm", { name = name })))
-    table.insert(children, ui.row({ gap = 8 }, {
-      ui.button({ text = tr("connectors.cancel"), variant = "ghost", flexGrow = 1,
-        onClick = function() removing = nil; render() end }),
-      ui.button({ text = tr("connectors.remove_yes"), variant = "destructive", flexGrow = 1, enabled = not connectorBusy,
-        onClick = function()
-          connectorBusy, removing = true, nil
-          request({ action = "connector_remove", name = name })
-          render()
-        end }),
-    }))
-  else
-    table.insert(children, ui.row({ justify = "end" }, {
-      ui.button({ text = tr("connectors.remove"), glyph = "trash", variant = "ghost", controlSize = "sm",
-        enabled = not connectorBusy, onClick = function() removing = name; render() end }),
-    }))
-  end
-  return card({ border = item.activo and accent() or "outline_variant", borderWidth = 1 }, children)
-end
-
--- MCP de otras herramientas (Claude Code, Codex, Gemini…): Torvis los usa tal
--- como están allí. El interruptor solo cambia la lista importar.usar.
+-- Conectores: los MCP de otras herramientas (Claude Code, Codex, Gemini…).
+-- Torvis los usa tal como están allí; el interruptor se aplica al momento,
+-- sin borrador, y solo cambia la lista importar.usar.
 local function importedCard()
   local list = type(cfg.importables) == "table" and cfg.importables or {}
   local chosen = type(cfg["importar.usar"]) == "table" and cfg["importar.usar"] or {}
@@ -686,56 +624,19 @@ local function importedCard()
   return card({}, children)
 end
 
-local function addConnectorCard()
-  local children = {
-    ui.label({ text = tr("connectors.add_title"), fontWeight = "bold" }),
-    note(tr("connectors.paste")),
-    textInput({ key = "connector-json-" .. connectorRevision, value = connectorText, multiline = true, height = 120,
-      placeholder = tr("connectors.placeholder"), onChange = function(text)
-        connectorText = text
-        connectorResult = nil
-        render()
-      end }),
-    button({ text = tr(connectorBusy and "connectors.adding" or "connectors.add"), glyph = "plus", variant = "primary",
-      enabled = not connectorBusy and noctalia.string.trim(connectorText) ~= "", onClick = function()
-        connectorBusy, connectorResult = true, nil
-        request({ action = "connector_import", text = connectorText })
-        render()
-      end }),
-  }
-  local reply = connectorResult and connectorResult.reply
-  if connectorResult and connectorResult.ok and type(reply) == "table" then
-    table.insert(children, ui.label({ text = tr("connectors.added", { names = table.concat(reply.added or {}, ", ") }),
-      color = accent(), maxWidth = TEXT_WIDTH - 24 }))
-    if type(reply.secrets) == "table" and #reply.secrets > 0 then
-      table.insert(children, note(tr("connectors.dropped")))
-    end
-  elseif connectorResult and not connectorResult.ok then
-    table.insert(children, ui.label({ text = connectorResult.error or tr("notify.failed"), color = "error",
-      maxWidth = TEXT_WIDTH - 24 }))
-  end
-  return card({}, children)
-end
-
+-- Para añadir uno se instala en su herramienta («claude mcp add …»), que ya
+-- guarda sus tokens: Torvis no tiene un camino propio que duplique ese.
 local function connectorFields()
-  local rows = {
+  return {
     ui.row({ gap = 8, align = "center" }, {
       ui.label({ text = tr("connectors.hint"), fontSize = 12, color = "on_surface_variant", flexGrow = 1,
         maxWidth = TEXT_WIDTH - 40 }),
       ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("connectors.refresh"),
         onClick = function() request({ action = "config" }) end }),
     }),
+    importedCard(),
+    note(tr("connectors.add_hint")),
   }
-  table.insert(rows, importedCard())
-  local list = type(cfg.conectores) == "table" and cfg.conectores or {}
-  table.insert(rows, ui.label({ text = tr("connectors.manual_title"), fontWeight = "bold" }))
-  if #list == 0 then table.insert(rows, note(tr("connectors.empty"))) end
-  for _, item in ipairs(list) do
-    if type(item) == "table" then table.insert(rows, connectorCard(item)) end
-  end
-  table.insert(rows, addConnectorCard())
-  table.insert(rows, note(tr("connectors.token_hint")))
-  return rows
 end
 
 local function moreFields(rows, fields)
@@ -1056,14 +957,9 @@ noctalia.state.watch("torvis.result", function(result)
     if result.ok then draft = {}; inputRevision = inputRevision + 1 end
   elseif string.sub(tostring(result.action), 1, 10) == "connector_" then
     connectorBusy = false
-    if result.action == "connector_import" then
-      connectorResult = result
-      if result.ok then connectorText = ""; connectorRevision = connectorRevision + 1 end
-    elseif not result.ok then
-      actionError = result.error or tr("notify.failed")
-    end
+    if not result.ok then actionError = result.error or tr("notify.failed") end
     -- Torvis lee los conectores al arrancar: cualquier cambio pide reiniciar.
-    if result.ok and result.action ~= "connector_secret" then needsRestart = true end
+    if result.ok then needsRestart = true end
   elseif result.action == "session_reset" then
     sessionNotice = result.ok and tr("chat.reset_done") or nil
     actionError = not result.ok and (result.error or tr("notify.failed")) or nil

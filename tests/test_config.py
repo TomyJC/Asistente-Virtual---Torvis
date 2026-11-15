@@ -134,11 +134,9 @@ class TemplateTests(ConfigTestCase):
     def test_every_commented_option_is_a_real_key(self):
         """Si alguien descomenta todo, el archivo sigue siendo válido."""
         config.write_template(self.path)
-        text = "\n".join(line[2:] if line.startswith("# ") and ("=" in line or line.startswith("# [")) else line
+        text = "\n".join(line[2:] if line.startswith("# ") and "=" in line else line
                          for line in self.path.read_text().splitlines())
-        data = tomllib.loads(text)
-        self.assertEqual(set(config.check_connectors(data.pop("conectores"), "plantilla")), {"github", "casa"})
-        keys = dict(config.flatten(data))
+        keys = dict(config.flatten(tomllib.loads(text)))
         self.assertEqual(set(keys) - set(config.BY_KEY), set())
         self.assertGreaterEqual(len(keys), len(config.SETTINGS) - 1)
 

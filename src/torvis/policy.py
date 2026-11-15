@@ -34,8 +34,8 @@ ALLOWED = TOOLS | CONNECTOR_AUTO | CONNECTOR_CONFIRM
 CONNECTOR_OPT_IN = {"mcp__torvis-moodle__descargar_material", "mcp__torvis-moodle__ordenar_material"}
 
 
-# Conectores externos: servidores MCP de terceros que el usuario instala en
-# [conectores.<nombre>]. El motor los ve como «ext-<nombre>», así que nunca
+# Conectores externos: los MCP de otras herramientas que el usuario elige en
+# importar.usar (fuentes.py). El motor los ve como «ext-<nombre>», así que nunca
 # pueden hacerse pasar por un conector de Torvis («torvis-…») ni heredar sus
 # aprobaciones. Ninguna de sus herramientas entra en los conjuntos de arriba:
 # en modo auto las decide el clasificador del motor, como Bash, y en modo

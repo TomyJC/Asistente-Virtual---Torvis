@@ -43,7 +43,8 @@ class SourcesTestCase(unittest.TestCase):
             "sse": {"url": "https://s.ejemplo/sse"},
             "http": {"httpUrl": "https://h.ejemplo/mcp"},
             "local": {"command": "gem-mcp", "cwd": "~/trabajo"}}})
-        self.write(".cursor/mcp.json", {"mcpServers": {"cursor-uno": {"command": "c-mcp"}}})
+        self.write(".cursor/mcp.json", {"mcpServers": {"cursor-uno": {"command": "c-mcp"},
+                                                       "packet-tracer": {"command": "otro-pt"}}})
         self.write(".config/Code/User/mcp.json", {"servers": {
             "pide": {"type": "stdio", "command": "v", "env": {"KEY": "${input:clave}"}},
             "bien": {"type": "stdio", "command": "v-mcp"}}})
@@ -55,7 +56,8 @@ class DiscoverTests(SourcesTestCase):
         found = {item["id"]: item["motivo"] for item in fuentes.discover()}
         usable = {key for key, reason in found.items() if reason is None}
         self.assertEqual(usable, {"claude-code.packet-tracer", "claude-code.remoto", "claude-desktop.archivos",
-                                  "codex.docs", "gemini.http", "gemini.local", "cursor.cursor-uno", "vscode.bien"})
+                                  "codex.docs", "gemini.http", "gemini.local", "cursor.cursor-uno",
+                                  "cursor.packet-tracer", "vscode.bien"})
         self.assertIn("cabeceras", found["claude-code.con-cabeceras"])
         self.assertIn("cabeceras", found["codex.privado"])
         self.assertIn("SSE", found["gemini.sse"])
@@ -87,7 +89,7 @@ class DiscoverTests(SourcesTestCase):
         self.assertEqual(found["gemini.http"], {"type": "http", "url": "https://h.ejemplo/mcp", "activo": True,
                                                 "origen": "gemini.http"})
         self.assertEqual(found["claude-code.packet-tracer"]["origen"], "claude-code.packet-tracer")
-        self.assertEqual(found["claude-code.packet-tracer"]["env"], {}, "el entorno no viaja en la config")
+        self.assertNotIn("env", found["claude-code.packet-tracer"], "el entorno no viaja en la config")
 
 
 class AgentTests(SourcesTestCase):
@@ -95,15 +97,14 @@ class AgentTests(SourcesTestCase):
         self.all_sources()
         workdir = self.home / "trabajo"
         workdir.mkdir()
-        manual = {"packet-tracer": {"type": "stdio", "activo": True, "command": "otro", "args": [], "env": {},
-                                    "secretos": {}}}
-        agent = Agent("claude", workdir, self.home / "estado", connectors=manual,
-                      imported=["claude-code.packet-tracer", "gemini.http", "gemini.sse"])
+        agent = Agent("claude", workdir, self.home / "estado",
+                      imported=["claude-code.packet-tracer", "cursor.packet-tracer", "gemini.http", "gemini.sse"])
         servers = json.loads(agent.mcp_config())["mcpServers"]
-        self.assertEqual(servers["ext-packet-tracer"]["command"], "otro", "el manual conserva su nombre")
-        self.assertEqual(servers["ext-packet-tracer-2"], {"command": sys.executable,
-                                                          "args": ["-m", "torvis.lanzador", "--desde",
-                                                                   "claude-code.packet-tracer"]})
+
+        def launcher(identifier):
+            return {"command": sys.executable, "args": ["-m", "torvis.lanzador", "--desde", identifier]}
+        self.assertEqual(servers["ext-packet-tracer"], launcher("claude-code.packet-tracer"))
+        self.assertEqual(servers["ext-packet-tracer-2"], launcher("cursor.packet-tracer"), "mismo nombre, sin choque")
         self.assertEqual(servers["ext-http"], {"type": "http", "url": "https://h.ejemplo/mcp"})
         self.assertNotIn("ghp_claude", agent.mcp_config())
         self.assertEqual(agent.missing_imports, ["gemini.sse"])

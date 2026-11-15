@@ -6,28 +6,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
-- **Conectores externos** (`[conectores.<nombre>]`): Torvis usa servidores MCP
-  de terceros con el mismo `command`/`args`/`env` o `url` de su README. El
-  motor los ve como `ext-<nombre>`, así que no suplantan a los de Torvis. En
-  modo auto sus llamadas las decide el clasificador de Claude Code, como Bash;
-  con `--manual` se preguntan, con una descripción legible. Los tokens van al
-  llavero (`--guardar-secreto`, `--borrar-secreto`) y `torvis.lanzador` los
-  pasa solo al entorno del servidor. `activo = false` apaga uno, y al arrancar
-  se avisa si falta su orden.
 - **Usar los MCP que ya tienes en otras herramientas** (`importar.usar`):
   Torvis encuentra los servidores de Claude Code, Claude Desktop, Codex, Gemini
   CLI, Cursor y VS Code y los activas con un interruptor en Ajustes →
   Conectores. No se copian: `torvis.lanzador --desde <herramienta>.<nombre>`
   los arranca leyendo su archivo en ese momento, con su entorno, que nunca
-  pasa por Torvis ni por el motor. Los que no se pueden usar fuera de su
-  herramienta se listan con el motivo, y al arrancar se avisa de los elegidos
-  que ya no existen.
-- **Conectores en el panel** (Ajustes → Conectores): pega el JSON del README
-  de un servidor MCP y se añade. Vale el formato de Claude (`mcpServers`), el de
-  VS Code (`servers`) o el servidor suelto. Los tokens del texto se descartan y
-  «Guardar token» abre una terminal para escribirlos ocultos. Cada conector se
-  activa, se apaga o se quita (con confirmación) desde su tarjeta, que dice si
-  su token está guardado.
+  pasa por Torvis ni por el motor. El motor los ve como `ext-<nombre>`, así
+  que no suplantan a los de Torvis; en modo auto sus llamadas las decide el
+  clasificador de Claude Code, como Bash, y con `--manual` se preguntan, con
+  una descripción legible. Los que no se pueden usar fuera de su herramienta
+  se listan con el motivo, y al arrancar se avisa de los elegidos que ya no
+  existen o cuya orden falta.
 
 - **Continuidad breve entre sesiones**: `pendientes.json` recoge objetivos,
   decisiones y siguientes pasos durante la petición normal, sin una invocación

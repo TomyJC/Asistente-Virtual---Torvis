@@ -181,9 +181,9 @@ def launch_spec(item, environ=None):
 
 
 def connectors(selected):
-    """Los servidores elegidos (importar.usar) en el formato de
-    [conectores.*] que entiende el agente. Uno que ya no existe o que no se
-    puede usar se omite y se devuelve aparte, para avisar al arrancar."""
+    """Los servidores elegidos (importar.usar) para el agente. Uno que ya no
+    existe o que no se puede usar se omite y se devuelve aparte, para avisar
+    al arrancar."""
     wanted = [i for i in selected or [] if isinstance(i, str) and ID.fullmatch(i)]
     available = {item["id"]: item for item in discover()}
     out, missing = {}, []
@@ -198,8 +198,7 @@ def connectors(selected):
             out[identifier] = {"type": "http", "url": spec["url"], "activo": True, "origen": identifier}
         else:
             out[identifier] = {"type": "stdio", "activo": True, "origen": identifier,
-                               "command": str(spec["command"]), "args": list(spec.get("args") or []),
-                               "env": {}, "secretos": {}}
+                               "command": str(spec["command"])}
     return out, missing
 
 

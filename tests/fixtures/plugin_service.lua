@@ -8,7 +8,6 @@ local returns = true
 local payload = nil
 local streamed
 local incoming = {}
-local files, terminals = {}, {}
 table.clone = function(t)
   local out = {}
   for k, v in pairs(t) do out[k] = v end
@@ -37,10 +36,6 @@ noctalia = {
     set = function(key, value) state[key] = value end,
     watch = function(key, fn) watchers[key] = fn end,
   },
-  pluginDataDir = function() return "/datos" end,
-  writeFile = function(path, content) files[path] = content; return true end,
-  removeFile = function(path) files[path] = nil; return true end,
-  runInTerminal = function(cmd) table.insert(terminals, cmd); return true end,
   runAsync = function(args, callback)
     assert(type(args) == "table", "toda ejecución nueva usa argumentos separados")
     if returns == "throw" then error("no se pudo lanzar") end
@@ -212,39 +207,11 @@ incoming.ready = { event = "state", state = "listening" }
 streamed("ready")
 assert(state["torvis.snap"].state == "listening")
 
--- Conectores externos. El JSON pegado puede traer un token: va por un archivo
--- privado que se borra al terminar, nunca como argumento.
-local count = #jobs
-handle({ action = "connector_import", text = '{"mcpServers":{"g":{"env":{"TOKEN":"ghp_secreto"}}}}' })
-local job = jobs[#jobs]
-assert(#jobs == count + 1 and job.args[4] == "--conector-importar" and job.args[5] == "/datos/conector-importar.json")
-for _, arg in ipairs(job.args) do assert(not string.find(arg, "ghp_secreto", 1, true), "el texto no va en argumentos") end
-assert(string.find(files["/datos/conector-importar.json"], "ghp_secreto", 1, true))
-incoming.imported = { ok = true, added = { "g" }, secrets = {} }
-job.callback({ exitCode = 0, stdout = "imported" })
-assert(files["/datos/conector-importar.json"] == nil, "el archivo se borra al acabar")
-assert(state["torvis.result"].action == "connector_import" and state["torvis.result"].reply.added[1] == "g")
-assert(jobs[#jobs].args[4] == "--get-config", "la lista se refresca")
-
-handle({ action = "connector_active", name = "github", active = false })
-assert(jobs[#jobs].args[4] == "--conector-activar" and jobs[#jobs].args[5] == "github" and jobs[#jobs].args[6] == "no")
+-- Conectores: la lista de importar.usar entera, como un ajuste más.
 handle({ action = "connector_use", ids = { "claude-code.packet-tracer", "codex.x" } })
 assert(jobs[#jobs].args[4] == "--set" and jobs[#jobs].args[5] == "importar.usar"
   and jobs[#jobs].args[6] == "claude-code.packet-tracer,codex.x")
-count = #jobs
+local count = #jobs
 handle({ action = "connector_use", ids = { "bien.x", "mal; rm" } })
+handle({ action = "connector_use", ids = "claude-code.x" })
 assert(#jobs == count, "un identificador raro no lanza nada")
-handle({ action = "connector_remove", name = "github" })
-assert(jobs[#jobs].args[4] == "--conector-quitar" and jobs[#jobs].args[5] == "github")
-count = #jobs
-for _, bad in ipairs({ "GitHub", "-x", "a b", "x;rm -rf ~", "", string.rep("a", 70) }) do
-  handle({ action = "connector_active", name = bad, active = true })
-  handle({ action = "connector_remove", name = bad })
-  handle({ action = "connector_secret", name = bad })
-end
-assert(#jobs == count and #terminals == 0, "un nombre raro no lanza nada")
-
-handle({ action = "connector_secret", name = "github" })
-assert(#terminals == 1)
-assert(terminals[1] == "'python' '-m' 'torvis' '--guardar-secreto' 'github' '--esperar'", terminals[1])
-assert(state["torvis.result"].action == "connector_secret" and state["torvis.result"].ok)
