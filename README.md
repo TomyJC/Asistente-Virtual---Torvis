@@ -628,6 +628,49 @@ Calendar u Outlook), déjala en una carpeta e indícala:
 - Varias exportaciones que se solapan no duplican nada. Un aula `0000` se dice
   «sin aula asignada».
 
+## Conectores externos (opcional)
+
+Torvis puede usar servidores MCP ya hechos por otros: GitHub, Notion, Home
+Assistant, un sistema de archivos… Copia del README del servidor su `command`,
+`args` y `env` (o su `url`) a una sección de `config.toml`:
+
+```toml
+[conectores.github]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-github"]
+secretos = { GITHUB_PERSONAL_ACCESS_TOKEN = "github" }
+
+[conectores.casa]
+url = "https://casa.ejemplo:8123/mcp"
+```
+
+Los tokens no se escriben en el archivo. Se guardan en el llavero y en
+`secretos` solo se pone su nombre:
+
+```sh
+.venv/bin/torvis --guardar-secreto github     # pide el token sin mostrarlo
+.venv/bin/torvis --borrar-secreto github
+```
+
+- **Permisos.** En modo auto, cada llamada a un conector externo la revisa el
+  clasificador de Claude Code, igual que un comando: lo normal pasa sin
+  preguntar y lo sospechoso (enviar datos que no pediste porque lo decía un
+  correo) se frena o te lo pregunta. Con `--manual`, Torvis te pregunta cada
+  acción y la describe: «Conector github: create_issue — repo: …, title: …».
+- **Nombres.** El motor los ve como `ext-<nombre>`, así que un conector externo
+  nunca puede hacerse pasar por uno de Torvis ni heredar sus aprobaciones. El
+  nombre va en minúsculas, con números o guiones.
+- **Tokens.** Un conector con `secretos` arranca a través de `torvis.lanzador`,
+  que saca los tokens del llavero y los pone solo en el entorno del servidor.
+  Nunca pasan por los argumentos, un archivo, el panel ni el modelo.
+- `activo = false` lo apaga sin borrarlo. Al arrancar, Torvis avisa si falta la
+  orden de un conector (por ejemplo, `npx` sin Node instalado).
+- `url` admite `https://`, o `http://` solo hacia este equipo. Los servidores
+  remotos que piden iniciar sesión en el navegador (OAuth) todavía no están
+  soportados, ni los que necesitan un token en la cabecera.
+- Cada conector se arranca con cada orden: los que usan `npx` añaden uno o dos
+  segundos. Apaga los que no uses.
+
 ## Uso
 
 ```sh
@@ -723,7 +766,10 @@ Las lecturas de los conectores de Torvis (`leer_correos`, `leer_correo`,
 `listar_cursos`, `listar_material`…) se aprueban en cualquier modo: la decisión
 es de la política de Torvis, no del modo de permisos de Claude. Las herramientas
 de conectores que escriben en tu equipo (`descargar_material`, `ordenar_material`) te preguntan
-también en modo auto, salvo que actives `moodle.auto`. Cualquier otra herramienta MCP se rechaza.
+también en modo auto, salvo que actives `moodle.auto`. Las de los [conectores
+externos](#conectores-externos-opcional) activos siguen el camino de Bash: las
+decide el clasificador en modo auto y se preguntan con `--manual`. Cualquier otra
+herramienta MCP se rechaza.
 
 En una autorización excepcional se lee una descripción breve. La operación exacta
 queda en `~/.local/state/torvis/ultima-operacion.json` y se muestra con
@@ -910,6 +956,7 @@ claro y oscuro.
 | `git_moodle.py` | `git moodle pull/log/status`: el pull de Moodle desde la terminal, por curso o completo. |
 | `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
+| `lanzador.py` | Arranca un conector externo con sus tokens del llavero, sin pasarlos por argumentos. |
 | `storage.py` | Escritura atómica del estado. |
 
 `hook.py` y `storage.py` no importan nada fuera de la biblioteca estándar: el

@@ -1,4 +1,5 @@
 """Política conservadora: lecturas y acciones simples; cambios por confirmación."""
+import json
 import re
 import unicodedata
 
@@ -31,6 +32,30 @@ ALLOWED = TOOLS | CONNECTOR_AUTO | CONNECTOR_CONFIRM
 # archivos suyos que nadie tocó, dentro de la carpeta del curso, sin borrar
 # nada del usuario, y se deshace con otro orden.
 CONNECTOR_OPT_IN = {"mcp__torvis-moodle__descargar_material", "mcp__torvis-moodle__ordenar_material"}
+
+
+# Conectores externos: servidores MCP de terceros que el usuario instala en
+# [conectores.<nombre>]. El motor los ve como «ext-<nombre>», así que nunca
+# pueden hacerse pasar por un conector de Torvis («torvis-…») ni heredar sus
+# aprobaciones. Ninguna de sus herramientas entra en los conjuntos de arriba:
+# en modo auto las decide el clasificador del motor, como Bash, y en modo
+# manual se preguntan.
+EXTERNAL_PREFIX = "ext-"
+CONNECTOR_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,30}")
+EXTERNAL_TOOL = re.compile(r"mcp__ext-([a-z0-9][a-z0-9-]{0,30})__([A-Za-z0-9_-]{1,64})")
+
+
+def external_servers(text):
+    """Los conectores externos activos, recibidos como argumento del hook.
+    Un nombre mal formado se descarta: no puede ampliar lo permitido."""
+    return {name for name in (text or "").split(",") if CONNECTOR_NAME.fullmatch(name)}
+
+
+def external(tool, servers):
+    """El conector externo al que pertenece la herramienta, o None si no es
+    de ninguno de los activos."""
+    match = EXTERNAL_TOOL.fullmatch(tool or "")
+    return match.group(1) if match and match.group(1) in servers else None
 
 
 def opted_in(text):
@@ -199,4 +224,21 @@ def describe(tool, data):
         detail = f"{len(orden)} elemento{'s' if len(orden) != 1 else ''}"
         detail += f" en {len(folders)} carpeta{'s' if len(folders) != 1 else ''}: {shown}" if folders else ""
         return "Ordenar el material de Moodle", detail + ". Solo mueve lo que bajó Torvis y no has tocado"
+    match = EXTERNAL_TOOL.fullmatch(tool or "")
+    if match:
+        return f"Conector {match.group(1)}: {match.group(2)}", summarize(data)
     return "Usar herramienta " + tool, str(data)
+
+
+def summarize(data, limit=4, width=80):
+    """Los datos de una llamada en una línea legible: «repo: x, título: y»."""
+    if not isinstance(data, dict) or not data:
+        return "Sin datos"
+    parts = []
+    for key, value in list(data.items())[:limit]:
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        text = " ".join(str(text).split())
+        parts.append(f"{key}: {text[:width] + '…' if len(text) > width else text}")
+    if len(data) > limit:
+        parts.append(f"y {len(data) - limit} dato{'s' if len(data) - limit != 1 else ''} más")
+    return ", ".join(parts)

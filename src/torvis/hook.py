@@ -9,7 +9,16 @@ import time
 import uuid
 from pathlib import Path
 
-from .policy import ALLOWED, CONNECTOR_AUTO, CONNECTOR_CONFIRM, DEFAULT_APPS, automatic, opted_in
+from .policy import (
+    ALLOWED,
+    CONNECTOR_AUTO,
+    CONNECTOR_CONFIRM,
+    DEFAULT_APPS,
+    automatic,
+    external,
+    external_servers,
+    opted_in,
+)
 from .storage import atomic_json
 
 
@@ -37,11 +46,15 @@ def main():
         mode = sys.argv[2] if len(sys.argv) > 2 else "manual"
         apps = tuple(a for a in sys.argv[3].split(",") if a) if len(sys.argv) > 3 else DEFAULT_APPS
         unattended = opted_in(sys.argv[4]) if len(sys.argv) > 4 else set()
+        servers = external_servers(sys.argv[5]) if len(sys.argv) > 5 else set()
         if not directory.is_dir() or event not in {"PreToolUse", "PermissionRequest"}:
             output("deny", "El puente de permisos no está disponible.", event)
             return
         tool, params = data.get("tool_name"), data.get("tool_input")
-        if tool not in ALLOWED or not isinstance(params, dict):
+        # Las herramientas de un conector externo activo siguen el camino de
+        # Bash: en modo auto decide el clasificador del motor y en modo
+        # manual se pregunta. Nunca se aprueban aquí sin más.
+        if (tool not in ALLOWED and not external(tool, servers)) or not isinstance(params, dict):
             output("deny", "Herramienta no habilitada por Torvis.", event)
             return
         request_id = uuid.uuid4().hex

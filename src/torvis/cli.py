@@ -72,6 +72,11 @@ def parse_args(argv=None, environ=None):
                       help="Estado de la sesión del correo y la cuenta, en JSON (nunca el token)")
     mail.add_argument("--segundo-plano", action="store_true",
                       help="Con --correo-login: abrir el navegador y volver en seguida (lo usa el panel)")
+    conectores = pre.add_argument_group("conectores externos ([conectores.*] en config.toml)")
+    conectores.add_argument("--guardar-secreto", metavar="NOMBRE",
+                            help="Guardar en el llavero el token de un conector; se lee de la entrada estándar")
+    conectores.add_argument("--borrar-secreto", metavar="NOMBRE",
+                            help="Retirar del llavero el token de un conector")
     aula = pre.add_argument_group("Moodle (aula virtual de moodle.url)")
     aula.add_argument("--moodle-login", action="store_true",
                       help="Iniciar sesión en Moodle en una ventana y guardar la sesión en el llavero")
@@ -82,6 +87,7 @@ def parse_args(argv=None, environ=None):
     aula.add_argument("--moodle-pull", action="store_true",
                       help="Traer el material nuevo de tus cursos a moodle.folder, como un git pull")
     early, rest = pre.parse_known_args(argv)
+    secret_command(early)
     frontend_command(early)
     mail_command(early)
     moodle_command(early)
@@ -153,6 +159,29 @@ def state_dir():
 
 def print_json(value):
     print(json.dumps(value, ensure_ascii=False), flush=True)
+
+
+def secret_command(early):
+    """Tokens de los conectores externos. Se leen de la entrada estándar,
+    nunca de los argumentos, que cualquiera puede leer en /proc/*/cmdline."""
+    from . import credentials
+    try:
+        if early.guardar_secreto:
+            name = credentials.secret_name(early.guardar_secreto)
+            if sys.stdin.isatty():
+                import getpass
+                value = getpass.getpass(f"Token para «{name}» (no se muestra): ")
+            else:
+                value = sys.stdin.readline()
+            credentials.save_secret(name, value.strip())
+            echo(f"Guardé «{name}» en el llavero. Nómbralo en secretos de su conector.")
+            raise SystemExit(0)
+        if early.borrar_secreto:
+            credentials.delete_secret(early.borrar_secreto)
+            echo(f"Retiré «{early.borrar_secreto}» del llavero.")
+            raise SystemExit(0)
+    except credentials.CredentialError as exc:
+        raise SystemExit(str(exc)) from None
 
 
 def frontend_command(early):
@@ -616,6 +645,16 @@ def build_owner(args):
     return verifier
 
 
+def connector_warnings(connectors):
+    """Avisa al arrancar de un conector que no podrá funcionar, en vez de
+    dejar que falle en silencio en mitad de una orden."""
+    for name, spec in connectors.items():
+        if spec["type"] == "stdio" and not shutil.which(spec["command"]):
+            yield f"Aviso: el conector «{name}» usa «{spec['command']}», que no está instalado."
+    if connectors:
+        yield "Conectores externos: " + ", ".join(sorted(connectors)) + "."
+
+
 def run(argv=None):
     # Por defecto SIGUSR1 mata el proceso: una pulsación de la tecla de pausa
     # mientras carga Whisper lo tumbaría. Se ignora hasta que haya micrófono.
@@ -638,7 +677,9 @@ def run(argv=None):
                   mail_domains=args.mail_domains, media_player=args.media_player,
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
                   moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
-                  agenda_folder=args.agenda_folder, recall=args.history)
+                  agenda_folder=args.agenda_folder, recall=args.history, connectors=args.connectors)
+    for warning in connector_warnings(agent.connectors):
+        echo(warning)
     if args.new_session:
         agent.reset()
     if args.verbose:

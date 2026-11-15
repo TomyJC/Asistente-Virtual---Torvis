@@ -6,6 +6,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Conectores externos** (`[conectores.<nombre>]`): Torvis usa servidores MCP
+  de terceros con el mismo `command`/`args`/`env` o `url` de su README. El
+  motor los ve como `ext-<nombre>`, así que no suplantan a los de Torvis. En
+  modo auto sus llamadas las decide el clasificador de Claude Code, como Bash;
+  con `--manual` se preguntan, con una descripción legible. Los tokens van al
+  llavero (`--guardar-secreto`, `--borrar-secreto`) y `torvis.lanzador` los
+  pasa solo al entorno del servidor. `activo = false` apaga uno, y al arrancar
+  se avisa si falta su orden.
+
 - **Continuidad breve entre sesiones**: `pendientes.json` recoge objetivos,
   decisiones y siguientes pasos durante la petición normal, sin una invocación
   separada para resumir. El código limita el contenido a 1500 caracteres y retira

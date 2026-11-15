@@ -155,6 +155,110 @@ def check(setting, value, where):
 TYPE_NAMES = {str: "un texto entre comillas", int: "un número entero", float: "un número"}
 
 
+# --- Conectores externos -----------------------------------------------------
+# [conectores.<nombre>] describe un servidor MCP de terceros con las mismas
+# claves que trae su README («command», «args», «env», «url»). Lo propio de
+# Torvis va en español: «secretos» (tokens del llavero) y «activo».
+CONNECTORS = "conectores"
+CONNECTOR_KEYS = {"command", "args", "env", "url", "type", "secretos", "activo"}
+ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+CONNECTOR_URL = re.compile(r"(?:https://[A-Za-z0-9.-]+|http://(?:localhost|127\.0\.0\.1|\[::1\]))"
+                           r"(?::\d+)?(?:/[A-Za-z0-9._~/%-]*)?")
+
+
+def one_line(value, label, where):
+    if not isinstance(value, str) or not value or "\n" in value or "\r" in value or "\0" in value:
+        raise ConfigError(f"{where}: «{label}» debe ser un texto de una sola línea.")
+    return value
+
+
+def text_table(value, label, where, key_pattern, value_pattern=None):
+    if not isinstance(value, dict):
+        raise ConfigError(f"{where}: «{label}» debe ser una tabla, por ejemplo {{ CLAVE = \"valor\" }}.")
+    for key, item in value.items():
+        if not key_pattern.fullmatch(key):
+            raise ConfigError(f"{where}: «{label}» tiene un nombre no válido: «{key}».")
+        one_line(item, f"{label}.{key}", where)
+        if value_pattern and not value_pattern.fullmatch(item):
+            raise ConfigError(f"{where}: «{label}.{key}» no es un nombre de secreto válido "
+                              f"(minúsculas, números, puntos y guiones).")
+    return dict(value)
+
+
+def check_connectors(table, where):
+    """Valida [conectores] y devuelve {nombre: ajustes completos}."""
+    if not isinstance(table, dict):
+        raise ConfigError(f"{where}: «{CONNECTORS}» debe ser una sección por conector, "
+                          f"como [conectores.github].")
+    out = {}
+    for name, spec in table.items():
+        label = f"{CONNECTORS}.{name}"
+        if not policy.CONNECTOR_NAME.fullmatch(name):
+            raise ConfigError(f"{where}: «{label}»: el nombre va en minúsculas, con números o "
+                              f"guiones, y hasta 31 caracteres.")
+        if not isinstance(spec, dict):
+            raise ConfigError(f"{where}: «{label}» debe ser una sección [{label}].")
+        unknown = sorted(set(spec) - CONNECTOR_KEYS)
+        if unknown:
+            raise ConfigError(f"{where}: clave desconocida «{label}.{unknown[0]}». Las válidas son: "
+                              f"{', '.join(sorted(CONNECTOR_KEYS))}.")
+        kind = spec.get("type", "http" if "url" in spec else "stdio")
+        if kind not in ("stdio", "http"):
+            raise ConfigError(f"{where}: «{label}.type» debe ser \"stdio\" o \"http\".")
+        active = spec.get("activo", True)
+        if not isinstance(active, bool):
+            raise ConfigError(f"{where}: «{label}.activo» debe ser true o false.")
+        item = {"type": kind, "activo": active}
+        if kind == "http":
+            extra = sorted({"command", "args", "env", "secretos"} & set(spec))
+            if extra:
+                raise ConfigError(f"{where}: «{label}» es de tipo http y no admite «{extra[0]}».")
+            url = one_line(spec.get("url"), f"{label}.url", where)
+            if not CONNECTOR_URL.fullmatch(url):
+                raise ConfigError(f"{where}: «{label}.url» debe ser https:// (o http:// en este equipo).")
+            item["url"] = url
+        else:
+            if "url" in spec:
+                raise ConfigError(f"{where}: «{label}» tiene «url»: pon type = \"http\" o quítala.")
+            item["command"] = one_line(spec.get("command"), f"{label}.command", where)
+            args = spec.get("args", [])
+            if not isinstance(args, list) or not all(isinstance(a, str) and "\0" not in a for a in args):
+                raise ConfigError(f"{where}: «{label}.args» debe ser una lista de textos.")
+            item["args"] = list(args)
+            item["env"] = text_table(spec.get("env", {}), f"{label}.env", where, ENV_NAME)
+            item["secretos"] = text_table(spec.get("secretos", {}), f"{label}.secretos", where,
+                                          ENV_NAME, credentials.SECRET_NAME)
+            both = sorted(set(item["env"]) & set(item["secretos"]))
+            if both:
+                raise ConfigError(f"{where}: «{label}»: «{both[0]}» está en env y en secretos.")
+        out[name] = item
+    return out
+
+
+def toml_inline(table):
+    return "{ " + ", ".join(f"{key} = {toml_value(value)}" for key, value in table.items()) + " }"
+
+
+def connector_lines(connectors):
+    """Las secciones [conectores.*] de vuelta a TOML, sin los valores por defecto."""
+    lines = []
+    for name, item in connectors.items():
+        lines += ["", f"[{CONNECTORS}.{name}]"]
+        if item["type"] == "http":
+            lines += ['type = "http"', f"url = {toml_value(item['url'])}"]
+        else:
+            lines.append(f"command = {toml_value(item['command'])}")
+            if item["args"]:
+                lines.append(f"args = {toml_value(item['args'])}")
+            if item["env"]:
+                lines.append(f"env = {toml_inline(item['env'])}")
+            if item["secretos"]:
+                lines.append(f"secretos = {toml_inline(item['secretos'])}")
+        if not item["activo"]:
+            lines.append("activo = false")
+    return lines
+
+
 def read_file(path):
     """Devuelve ({dest: valor}, avisos). Un archivo que no existe es {}."""
     path = Path(path)
@@ -166,6 +270,8 @@ def read_file(path):
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path}: TOML no válido ({exc}).") from None
     values, warnings = {}, []
+    if CONNECTORS in data:
+        values["connectors"] = check_connectors(data.pop(CONNECTORS), str(path))
     for key, value in flatten(data):
         setting = BY_KEY.get(key)
         if setting is None:
@@ -192,6 +298,8 @@ def resolve(path=None, environ=None, *, load_secrets=True):
         else:
             default = setting.default
             values[setting.dest] = default() if callable(default) else default
+    # Los conectores solo salen del archivo: son tablas, no un ajuste suelto.
+    values["connectors"] = from_file.get("connectors", {})
     if load_secrets and values.get("azure_key") == credentials.REFERENCE:
         try:
             values["azure_key"] = credentials.read(path)
@@ -309,6 +417,21 @@ system = {system}
 # Órdenes rápidas sin consultar a Claude: «pausa», «siguiente», «sube el
 # volumen», «escritorio 3», «qué hora es», «pon <canción>»…
 # enabled = true
+
+# Conectores externos: servidores MCP ya hechos (GitHub, Notion, Home
+# Assistant…). Copia «command», «args», «env» o «url» del README del servidor;
+# cada uno va en su propia sección. Los tokens no se escriben aquí: guárdalos
+# en el llavero con «torvis --guardar-secreto github» y nómbralos en
+# «secretos». En modo auto, cada acción la revisa el clasificador de Claude
+# Code, como un comando; con --manual, Torvis te la pregunta.
+# [conectores.github]
+# command = "npx"
+# args = ["-y", "@modelcontextprotocol/server-github"]
+# secretos = {{ GITHUB_PERSONAL_ACCESS_TOKEN = "github" }}
+# activo = true
+#
+# [conectores.casa]
+# url = "https://casa.ejemplo:8123/mcp"
 """
 
 
@@ -426,9 +549,12 @@ def set_value(key, text, path=None, from_stdin=False):
 
     text_out = "\n".join(lines).rstrip("\n") + "\n"
     try:
-        values = dict(flatten(tomllib.loads(text_out)))
+        parsed = tomllib.loads(text_out)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"El cambio dejaría el archivo inválido ({exc}).") from None
+    if CONNECTORS in parsed:
+        check_connectors(parsed.pop(CONNECTORS), str(path))
+    values = dict(flatten(parsed))
     for other, other_value in values.items():
         if other not in BY_KEY:
             raise ConfigError(f"{path}: clave desconocida «{other}».")
@@ -465,6 +591,7 @@ def set_secret(path, value):
     lines = ["# Configuración de Torvis. La clave de Azure se guarda en el llavero."]
     for section, entries in sections.items():
         lines += (["", f"[{section}]"] if section else []) + entries
+    lines += connector_lines(values.get("connectors", {}))
     text_out = "\n".join(lines) + "\n"
     try:
         if value:
