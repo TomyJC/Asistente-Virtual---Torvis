@@ -6,6 +6,10 @@ import unicodedata
 # Única fuente de verdad: agent.py construye --tools a partir de este conjunto
 # y el hook deniega cualquier herramienta que no esté aquí.
 TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch"}
+# Con conectores importados, sus herramientas se cargan bajo demanda (un
+# servidor puede traer cien): ToolSearch solo trae su descripción, no ejecuta
+# nada. Se añade a --tools únicamente en ese caso.
+TOOL_SEARCH = "ToolSearch"
 
 # Herramientas de los conectores MCP de Torvis, con el nombre que les da el
 # motor (mcp__<servidor>__<herramienta>). Solo lecturas: se aprueban sin
@@ -24,7 +28,7 @@ CONNECTOR_AUTO = CONNECTOR_READS | CONNECTOR_ACTIONS
 # pregunta al usuario, también en modo auto. No las decide el clasificador del
 # motor, porque la política de los conectores es de Torvis.
 CONNECTOR_CONFIRM = {"mcp__torvis-moodle__descargar_material", "mcp__torvis-moodle__ordenar_material"}
-ALLOWED = TOOLS | CONNECTOR_AUTO | CONNECTOR_CONFIRM
+ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
 # archivos en una carpeta propia, sin pisar nada fuera ni enviar datos, o que
@@ -141,7 +145,7 @@ def automatic(tool, data, apps=DEFAULT_APPS):
     # WebSearch es una consulta a un buscador: una lectura más. WebFetch pide
     # una dirección concreta, que puede venir de un archivo o de otra página,
     # así que se confirma para que no sirva de vía de salida de datos.
-    if tool in {"Read", "Glob", "Grep", "WebSearch"}:
+    if tool in {"Read", "Glob", "Grep", "WebSearch", TOOL_SEARCH}:
         return True
     if tool != "Bash" or data.get("run_in_background"):
         return False
@@ -178,6 +182,8 @@ def describe(tool, data):
         return "Buscar en internet", str(data.get("query", ""))
     if tool == "WebFetch":
         return "Leer una página de internet", str(data.get("url", ""))
+    if tool == TOOL_SEARCH:
+        return "Buscar una herramienta de un conector", str(data.get("query", ""))
     if tool == "mcp__torvis-correo__leer_correos":
         detail = [f"Últimos {data.get('dias', 7)} días"]
         if data.get("buscar"):

@@ -68,6 +68,15 @@ class HookTests(unittest.TestCase):
         self.assertFalse(list(self.directory.glob("*.request")))
         self.assertTrue(list(self.directory.glob("*.event")), "el panel ve la herramienta en curso")
 
+    def test_tool_search_only_loads_descriptions(self):
+        """ToolSearch no ejecuta nada: en modo auto decide el motor y en
+        manual se aprueba sin preguntar, como Read."""
+        self.assertEqual(self.run_hook("ToolSearch"), {})
+        verdict = self.run_hook("ToolSearch", mode="manual")
+        self.assertEqual(verdict["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertEqual(policy.describe("ToolSearch", {"query": "packet tracer"}),
+                         ("Buscar una herramienta de un conector", "packet tracer"))
+
     def test_unknown_or_inactive_servers_are_denied(self):
         for tool, servers in (("mcp__ext-notion__search", "github"), ("mcp__ext-github__x", "")):
             with self.subTest(tool=tool, servers=servers):

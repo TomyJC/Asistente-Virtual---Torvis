@@ -151,3 +151,28 @@ class ConfigTests(SourcesTestCase):
         public = config.public_values(path)
         self.assertEqual(public["importar.usar"], ["claude-code.packet-tracer", "codex.docs"])
         self.assertTrue(any(i["id"] == "codex.docs" and i["usar"] for i in public["importables"]))
+
+
+class DeferredToolsTests(SourcesTestCase):
+    """Un servidor importado puede traer cien herramientas: se cargan bajo
+    demanda. Las de Torvis, siempre, para no añadir un paso a «¿qué suena?»."""
+
+    def agent(self, imported):
+        workdir = self.home / "trabajo"
+        workdir.mkdir(exist_ok=True)
+        return Agent("claude", workdir, self.home / "estado", imported=imported)
+
+    def test_imported_tools_load_on_demand_and_own_ones_always(self):
+        self.all_sources()
+        agent = self.agent(["claude-code.packet-tracer"])
+        self.assertIn("ToolSearch", agent.tools().split(","))
+        self.assertEqual(agent.engine_env()["ENABLE_TOOL_SEARCH"], "true")
+        servers = json.loads(agent.mcp_config())["mcpServers"]
+        own = {name: s for name, s in servers.items() if name.startswith("torvis-")}
+        self.assertTrue(own and all(s["alwaysLoad"] is True for s in own.values()))
+        self.assertNotIn("alwaysLoad", servers["ext-packet-tracer"])
+
+    def test_without_imports_nothing_changes(self):
+        agent = self.agent([])
+        self.assertNotIn("ToolSearch", agent.tools().split(","))
+        self.assertNotIn("ENABLE_TOOL_SEARCH", agent.engine_env())

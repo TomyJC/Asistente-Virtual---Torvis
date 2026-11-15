@@ -16,7 +16,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   clasificador de Claude Code, como Bash, y con `--manual` se preguntan, con
   una descripción legible. Los que no se pueden usar fuera de su herramienta
   se listan con el motivo, y al arrancar se avisa de los elegidos que ya no
-  existen o cuya orden falta.
+  existen o cuya orden falta. Sus herramientas se cargan bajo demanda
+  (`ToolSearch`), así un servidor de cien herramientas no ocupa contexto en
+  cada orden (con `packet-tracer`, de unos 55 000 a unos 8 000 tokens); los de
+  Torvis llevan `alwaysLoad` y se usan sin ese paso.
 
 - **Continuidad breve entre sesiones**: `pendientes.json` recoge objetivos,
   decisiones y siguientes pasos durante la petición normal, sin una invocación

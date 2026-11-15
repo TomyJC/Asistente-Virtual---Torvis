@@ -664,9 +664,12 @@ usar = ["claude-code.github"]
   SSE, variables que VS Code pregunta al arrancar) aparece en la lista con el
   motivo. Al arrancar, Torvis avisa si uno elegido ya no existe o si falta su
   orden (por ejemplo, `npx` sin Node instalado).
-- **Activa solo lo que vayas a usar.** Cada servidor arranca con cada orden y
-  sus herramientas ocupan contexto: uno con 100 herramientas se nota en
-  cada «¿qué hora es?».
+- **Sus herramientas se cargan bajo demanda.** Un servidor puede traer cien
+  herramientas; en vez de enviarlas todas en cada orden, el modelo busca la que
+  necesita cuando la necesita (`ToolSearch`). Con `packet-tracer`, de 111
+  herramientas, una orden pasa de unos 55 000 tokens a unos 8 000. Los
+  conectores de Torvis se cargan siempre, así que «¿qué suena?» no espera.
+  Aun así, cada servidor arranca con cada orden: activa solo los que uses.
 
 Por qué no se usa sin más todo lo que tiene Claude: con su configuración
 entera, cada orden carga unas 160 herramientas y unos 100 000 tokens, frente a

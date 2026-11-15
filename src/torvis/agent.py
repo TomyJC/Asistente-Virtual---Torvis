@@ -18,7 +18,7 @@ from . import agenda, continuity, fuentes, learned, memory
 from . import apps as installed_apps
 from .history import FILENAME as HISTORY_FILE
 from .history import History
-from .policy import CONNECTOR_CONFIRM, CONNECTOR_OPT_IN, DEFAULT_APPS, EXTERNAL_PREFIX, TOOLS, describe
+from .policy import CONNECTOR_CONFIRM, CONNECTOR_OPT_IN, DEFAULT_APPS, EXTERNAL_PREFIX, TOOL_SEARCH, TOOLS, describe
 from .storage import atomic_json
 
 MIN_VERSION = (2, 1, 295)
@@ -372,6 +372,19 @@ class Agent:
         except Exception:
             return ""
 
+    def tools(self):
+        """--tools: con conectores importados, también ToolSearch, para que
+        sus herramientas (un servidor puede traer cien) se carguen solo
+        cuando hagan falta en vez de ocupar contexto en cada orden."""
+        return TOOL_ARGUMENT + ("," + TOOL_SEARCH if self.connectors else "")
+
+    def engine_env(self):
+        if not self.connectors:
+            return self.env
+        # Medido con packet-tracer (111 herramientas): de 55 000 a 8 000
+        # tokens por orden. Los de Torvis llevan alwaysLoad y no esperan.
+        return {**self.env, "ENABLE_TOOL_SEARCH": "true"}
+
     def mcp_config(self):
         """Los conectores de Torvis. --strict-mcp-config hace que sean los
         únicos: ni los de la cuenta ni los de otros proyectos."""
@@ -401,6 +414,10 @@ class Agent:
                 "args": ["-m", "torvis.moodle_mcp", "--url", self.moodle_url, "--carpeta", self.moodle_folder]
                 + (["--descomprimir"] if self.moodle_unzip else []),
             }
+        # Los de Torvis se cargan siempre: son pocos y son los de cada día.
+        # Los importados, bajo demanda (tools() y engine_env()).
+        for server in servers.values():
+            server["alwaysLoad"] = True
         for name, spec in self.connectors.items():
             servers[EXTERNAL_PREFIX + name] = external_server(spec)
         return json.dumps({"mcpServers": servers})
@@ -547,7 +564,7 @@ class Agent:
             settings = {"hooks": events, "disableAllHooks": False}
             cmd = [self.cli, "-p", "--output-format", "stream-json", "--verbose",
                    "--include-partial-messages",
-                   "--tools", TOOL_ARGUMENT,
+                   "--tools", self.tools(),
                    "--permission-mode", "manual" if self.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config", self.mcp_config(),
@@ -563,7 +580,7 @@ class Agent:
             seen_requests, seen_events, granted = set(), set(), set()
             with tempfile.TemporaryFile(mode="w+t") as err:
                 process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
-                    text=True, cwd=self.workdir, env=self.env, start_new_session=True)
+                    text=True, cwd=self.workdir, env=self.engine_env(), start_new_session=True)
                 self.pid = process.pid
                 reader = StreamReader(process.stdout, on_text)
                 deadline = time.monotonic() + self.timeout
