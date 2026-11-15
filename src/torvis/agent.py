@@ -14,7 +14,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import agenda, continuity, learned, memory
+from . import agenda, continuity, fuentes, learned, memory
 from . import apps as installed_apps
 from .history import FILENAME as HISTORY_FILE
 from .history import History
@@ -287,6 +287,10 @@ def external_server(spec):
     nombres, porque este JSON acaba en los argumentos del motor."""
     if spec["type"] == "http":
         return {"type": "http", "url": spec["url"]}
+    if spec.get("origen"):
+        # Importado de otra herramienta: el lanzador lo lee de su archivo al
+        # arrancar, con su entorno, que puede llevar tokens.
+        return {"command": sys.executable, "args": ["-m", "torvis.lanzador", "--desde", spec["origen"]]}
     command, args = spec["command"], list(spec["args"])
     if spec["secretos"]:
         secrets = [part for variable, name in spec["secretos"].items()
@@ -302,7 +306,7 @@ class Agent:
     def __init__(self, cli, workdir, state_dir, model=None, timeout=600, manual=False, verbose=False,
                  name="usuario", system="Linux", browser=None, apps=None, mail_domains=None,
                  media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False, moodle_unzip=False,
-                 agenda_folder=None, recall=True, connectors=None):
+                 agenda_folder=None, recall=True, connectors=None, imported=None):
         self.cli = str(cli)
         self.workdir = Path(workdir).expanduser().resolve()
         if not self.workdir.is_dir():
@@ -336,6 +340,11 @@ class Agent:
         # Solo los activos: uno apagado ni arranca ni puede usarse.
         self.connectors = {name: spec for name, spec in (connectors or {}).items()
                            if spec.get("activo", True) and CONNECTOR_NAME.fullmatch(name)}
+        # Los MCP de otras herramientas, leídos de su archivo ahora: con el
+        # nombre libre que quede, para no chocar con los manuales.
+        found, self.missing_imports = fuentes.connectors(imported)
+        for identifier, spec in found.items():
+            self.connectors[fuentes.engine_name(identifier, self.connectors)] = spec
         self.pending_file = self.state_dir / continuity.FILENAME
         self.carry = ""   # el contexto con el que empezó la sesión actual
         if self.recall:

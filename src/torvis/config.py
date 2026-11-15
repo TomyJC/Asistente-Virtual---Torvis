@@ -110,6 +110,8 @@ SETTINGS = [
     Setting("moodle_auto", "moodle.auto", bool, False),
     Setting("moodle_unzip", "moodle.unzip", bool, False),
     Setting("agenda_folder", "agenda.folder", str, None),
+    # MCP de otras herramientas que usa Torvis: «<fuente>.<nombre>» (fuentes.py).
+    Setting("imported", "importar.usar", list, []),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 
@@ -418,6 +420,13 @@ system = {system}
 # volumen», «escritorio 3», «qué hora es», «pon <canción>»…
 # enabled = true
 
+[importar]
+# Servidores MCP que ya tienes en otras herramientas (Claude Code, Claude
+# Desktop, Codex, Gemini CLI, Cursor, VS Code) y que Torvis usa tal cual, sin
+# copiarlos: se leen de su archivo en cada arranque. Elígelos en el panel
+# (Ajustes → Conectores) o escribe aquí «<herramienta>.<nombre>».
+# usar = ["claude-code.packet-tracer"]
+
 # Conectores externos: servidores MCP ya hechos (GitHub, Notion, Home
 # Assistant…). Copia «command», «args», «env» o «url» del README del servidor;
 # cada uno va en su propia sección. Los tokens no se escriben aquí: guárdalos
@@ -655,6 +664,7 @@ def public_values(path=None):
             out[setting.dest + "_set"] = bool(values.get(setting.dest))
         else:
             out[setting.key] = values[setting.dest]
-    from . import conectores
+    from . import conectores, fuentes
     out[CONNECTORS] = conectores.status(values["connectors"])
+    out["importables"] = fuentes.status(values["imported"])
     return out

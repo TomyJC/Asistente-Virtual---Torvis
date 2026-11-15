@@ -174,7 +174,7 @@ for key in pairs(cfg) do
   if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled"
       and key ~= "quick.enabled" and key ~= "audio.echo_cancel" and key ~= "moodle.auto" and key ~= "moodle.unzip"
       and key ~= "audio.vad" and key ~= "audio.voiceprint"
-      and key ~= "audio.duck" and key ~= "conectores" then
+      and key ~= "audio.duck" and key ~= "conectores" and key ~= "importables" and key ~= "importar.usar" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
@@ -352,8 +352,34 @@ withConnectors.conectores = {
     secretos = { { variable = "GITHUB_TOKEN", nombre = "github", guardado = false } } },
   { nombre = "casa", tipo = "http", activo = false, detalle = "https://casa.ejemplo/mcp", secretos = {} },
 }
+withConnectors["importar.usar"] = { "codex.otro" }
+withConnectors.importables = {
+  { id = "claude-code.packet-tracer", fuente = "claude-code", fuente_nombre = "Claude Code", nombre = "packet-tracer",
+    detalle = "uvx packet-tracer-mcp --stdio", usar = false, variables = 1 },
+  { id = "claude-code.remoto", fuente = "claude-code", fuente_nombre = "Claude Code", nombre = "remoto",
+    detalle = "https://x.ejemplo/mcp", usar = false, variables = 0, motivo = "Necesita cabeceras" },
+  { id = "codex.otro", fuente = "codex", fuente_nombre = "Codex", nombre = "otro", detalle = "otro-mcp",
+    usar = true, variables = 0 },
+}
 watchers["torvis.config"](withConnectors)
 category(5)
+-- Los de otras herramientas, agrupados por herramienta; uno sin soporte, sin interruptor útil.
+assert(text("connectors.import_title") and text("Claude Code") and text("Codex") and text("packet-tracer"))
+assert(text("Necesita cabeceras"))
+local switches = {}
+local function gatherSwitches(node)
+  if node.kind == "toggle" then table.insert(switches, node) end
+  for _, child in ipairs(node.children) do gatherSwitches(child) end
+end
+gatherSwitches(tree)
+assert(switches[1].props.checked == false and switches[2].props.enabled == false and switches[3].props.checked == true)
+switches[1].props.onChange("true")
+assert(last().action == "connector_use" and #last().ids == 2 and last().ids[1] == "codex.otro"
+  and last().ids[2] == "claude-code.packet-tracer")
+watchers["torvis.result"]({ action = "connector_use", ok = true })
+switches[3].props.onChange(false)
+assert(last().action == "connector_use" and #last().ids == 0, "apagar lo quita de la lista")
+watchers["torvis.result"]({ action = "connector_use", ok = true })
 assert(text("section.connectors") and text("github") and text("casa") and text("connectors.local") and text("connectors.remote"))
 assert(text("connectors.token_missing") and not text("connectors.empty"))
 click("connectors.save_token")
@@ -364,8 +390,9 @@ local function gather(node)
   for _, child in ipairs(node.children) do gather(child) end
 end
 gather(tree)
-assert(toggles[1].props.checked == true and toggles[2].props.checked == false)
-toggles[2].props.onChange("true")
+-- Los tres primeros interruptores son de los importados.
+assert(toggles[4].props.checked == true and toggles[5].props.checked == false)
+toggles[5].props.onChange("true")
 assert(last().action == "connector_active" and last().name == "casa" and last().active == true)
 assert(text("connectors.remove").props.enabled == false, "una orden a la vez")
 watchers["torvis.result"]({ action = "connector_active", ok = true })

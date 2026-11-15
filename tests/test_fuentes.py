@@ -1,0 +1,152 @@
+"""MCP de otras herramientas: se descubren, se eligen y se arrancan desde su
+archivo original, sin copiarlos ni pasar sus tokens por Torvis."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from torvis import config, fuentes, lanzador
+from torvis.agent import Agent
+
+
+class SourcesTestCase(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        environ = patch.dict(os.environ, {"HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config")})
+        environ.start()
+        self.addCleanup(environ.stop)
+
+    def write(self, relative, content):
+        path = self.home / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content if isinstance(content, str) else json.dumps(content))
+        return path
+
+    def all_sources(self):
+        self.write(".claude.json", {"numStartups": 3, "mcpServers": {
+            "packet-tracer": {"type": "stdio", "command": "uvx", "args": ["packet-tracer-mcp", "--stdio"],
+                              "env": {"PT_MCP_WORKDIR": "${HOME}/pt", "TOKEN": "ghp_claude"}},
+            "Con Cabeceras": {"type": "http", "url": "https://x.ejemplo/mcp", "headers": {"Authorization": "x"}},
+            "remoto": {"type": "http", "url": "https://remoto.ejemplo/mcp"},
+        }, "projects": {"/x": {"mcpServers": {"de-proyecto": {"command": "no"}}}}})
+        self.write(".config/Claude/claude_desktop_config.json", {"mcpServers": {"archivos": {
+            "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]}}})
+        self.write(".codex/config.toml", '[mcp_servers.docs]\ncommand = "docs-mcp"\nenv = { A = "1" }\n\n'
+                                         '[mcp_servers.privado]\nurl = "https://p.ejemplo/mcp"\n'
+                                         'bearer_token_env_var = "P_TOKEN"\n')
+        self.write(".gemini/settings.json", {"mcpServers": {
+            "sse": {"url": "https://s.ejemplo/sse"},
+            "http": {"httpUrl": "https://h.ejemplo/mcp"},
+            "local": {"command": "gem-mcp", "cwd": "~/trabajo"}}})
+        self.write(".cursor/mcp.json", {"mcpServers": {"cursor-uno": {"command": "c-mcp"}}})
+        self.write(".config/Code/User/mcp.json", {"servers": {
+            "pide": {"type": "stdio", "command": "v", "env": {"KEY": "${input:clave}"}},
+            "bien": {"type": "stdio", "command": "v-mcp"}}})
+
+
+class DiscoverTests(SourcesTestCase):
+    def test_every_source_and_why_some_cannot_be_used(self):
+        self.all_sources()
+        found = {item["id"]: item["motivo"] for item in fuentes.discover()}
+        usable = {key for key, reason in found.items() if reason is None}
+        self.assertEqual(usable, {"claude-code.packet-tracer", "claude-code.remoto", "claude-desktop.archivos",
+                                  "codex.docs", "gemini.http", "gemini.local", "cursor.cursor-uno", "vscode.bien"})
+        self.assertIn("cabeceras", found["claude-code.con-cabeceras"])
+        self.assertIn("cabeceras", found["codex.privado"])
+        self.assertIn("SSE", found["gemini.sse"])
+        self.assertIn("datos al usuario", found["vscode.pide"])
+        self.assertNotIn("claude-code.de-proyecto", found, "solo el ámbito del usuario")
+
+    def test_no_files_or_broken_files_are_just_empty(self):
+        self.assertEqual(fuentes.discover(), [])
+        self.write(".claude.json", "{ roto")
+        self.write(".codex/config.toml", "[[ roto")
+        self.write(".cursor/mcp.json", {"mcpServers": ["no", "es", "objeto"]})
+        self.assertEqual(fuentes.discover(), [])
+
+    def test_status_never_shows_environment_values(self):
+        self.all_sources()
+        listed = fuentes.status(["claude-code.packet-tracer"])
+        text = json.dumps(listed)
+        self.assertNotIn("ghp_claude", text)
+        tracer = next(i for i in listed if i["id"] == "claude-code.packet-tracer")
+        self.assertEqual((tracer["usar"], tracer["variables"], tracer["fuente_nombre"]), (True, 2, "Claude Code"))
+        self.assertEqual(tracer["detalle"], "uvx packet-tracer-mcp --stdio")
+        self.assertEqual([i["fuente"] for i in listed][:1], ["claude-code"], "en el orden de SOURCES")
+
+    def test_selected_connectors_and_missing_ones(self):
+        self.all_sources()
+        found, missing = fuentes.connectors(["claude-code.packet-tracer", "gemini.http", "gemini.sse",
+                                             "claude-code.ya-no-existe", "MAL"])
+        self.assertEqual(missing, ["gemini.sse", "claude-code.ya-no-existe"])
+        self.assertEqual(found["gemini.http"], {"type": "http", "url": "https://h.ejemplo/mcp", "activo": True,
+                                                "origen": "gemini.http"})
+        self.assertEqual(found["claude-code.packet-tracer"]["origen"], "claude-code.packet-tracer")
+        self.assertEqual(found["claude-code.packet-tracer"]["env"], {}, "el entorno no viaja en la config")
+
+
+class AgentTests(SourcesTestCase):
+    def test_imported_servers_reach_the_engine_through_the_launcher(self):
+        self.all_sources()
+        workdir = self.home / "trabajo"
+        workdir.mkdir()
+        manual = {"packet-tracer": {"type": "stdio", "activo": True, "command": "otro", "args": [], "env": {},
+                                    "secretos": {}}}
+        agent = Agent("claude", workdir, self.home / "estado", connectors=manual,
+                      imported=["claude-code.packet-tracer", "gemini.http", "gemini.sse"])
+        servers = json.loads(agent.mcp_config())["mcpServers"]
+        self.assertEqual(servers["ext-packet-tracer"]["command"], "otro", "el manual conserva su nombre")
+        self.assertEqual(servers["ext-packet-tracer-2"], {"command": sys.executable,
+                                                          "args": ["-m", "torvis.lanzador", "--desde",
+                                                                   "claude-code.packet-tracer"]})
+        self.assertEqual(servers["ext-http"], {"type": "http", "url": "https://h.ejemplo/mcp"})
+        self.assertNotIn("ghp_claude", agent.mcp_config())
+        self.assertEqual(agent.missing_imports, ["gemini.sse"])
+        self.assertIn("packet-tracer-2", agent.system_prompt())
+
+
+class LauncherTests(SourcesTestCase):
+    def test_starts_the_server_as_its_tool_defines_it(self):
+        self.all_sources()
+        (self.home / "trabajo").mkdir()
+        with patch("os.execvpe") as execvpe, patch("os.chdir") as chdir:
+            lanzador.main(["--desde", "claude-code.packet-tracer"])
+            command, argv, env = execvpe.call_args.args
+            self.assertEqual((command, argv), ("uvx", ["uvx", "packet-tracer-mcp", "--stdio"]))
+            self.assertEqual(env["PT_MCP_WORKDIR"], f"{self.home}/pt")
+            self.assertEqual(env["TOKEN"], "ghp_claude")
+            chdir.assert_not_called()
+            lanzador.main(["--desde", "gemini.local"])
+            chdir.assert_called_once_with(str(self.home / "trabajo"))
+
+    def test_refuses_missing_unusable_or_malformed(self):
+        self.all_sources()
+        for argv in (["--desde", "claude-code.no-existe"], ["--desde", "gemini.sse"], ["--desde", "../x"],
+                     ["--desde"], ["--desde", "a.b", "extra"]):
+            with self.subTest(argv=argv), patch("os.execvpe") as execvpe, patch("sys.stderr"), \
+                    self.assertRaises(SystemExit) as exit_:
+                lanzador.main(argv)
+            self.assertEqual(exit_.exception.code, 1)
+            execvpe.assert_not_called()
+
+    def test_variable_expansion(self):
+        self.assertEqual(fuentes.expand("${A}/${B:-def}/${C}", {"A": "x"}), "x/def/")
+
+
+class ConfigTests(SourcesTestCase):
+    def test_the_selection_is_a_normal_setting(self):
+        path = self.home / "config.toml"
+        config.set_value("importar.usar", "claude-code.packet-tracer, codex.docs", path)
+        values = config.resolve(path, environ={})[0]
+        self.assertEqual(values["imported"], ["claude-code.packet-tracer", "codex.docs"])
+        with self.assertRaises(config.ConfigError):
+            config.set_value("importar.usar", "a.b; rm -rf ~", path)
+        self.all_sources()
+        public = config.public_values(path)
+        self.assertEqual(public["importar.usar"], ["claude-code.packet-tracer", "codex.docs"])
+        self.assertTrue(any(i["id"] == "codex.docs" and i["usar"] for i in public["importables"]))

@@ -368,6 +368,17 @@ local function handle(request)
       report(action, result)
       refreshConfig()
     end)
+  elseif action == "connector_use" and type(request.ids) == "table" then
+    -- La lista de importar.usar entera, como un ajuste más.
+    local ids = {}
+    for _, id in ipairs(request.ids) do
+      if type(id) ~= "string" or #id > 64 or not string.match(id, "^[a-z0-9-]+%.[a-z0-9][a-z0-9-]*$") then return end
+      table.insert(ids, id)
+    end
+    run(argv({ "--set", "importar.usar", table.concat(ids, ",") }), function(result)
+      report(action, result)
+      refreshConfig()
+    end)
   elseif action == "connector_active" and connectorName(request.name) then
     run(argv({ "--conector-activar", request.name, request.active == true and "si" or "no" }), function(result)
       report(action, result)

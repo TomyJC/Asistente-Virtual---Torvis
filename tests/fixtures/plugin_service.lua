@@ -228,6 +228,12 @@ assert(jobs[#jobs].args[4] == "--get-config", "la lista se refresca")
 
 handle({ action = "connector_active", name = "github", active = false })
 assert(jobs[#jobs].args[4] == "--conector-activar" and jobs[#jobs].args[5] == "github" and jobs[#jobs].args[6] == "no")
+handle({ action = "connector_use", ids = { "claude-code.packet-tracer", "codex.x" } })
+assert(jobs[#jobs].args[4] == "--set" and jobs[#jobs].args[5] == "importar.usar"
+  and jobs[#jobs].args[6] == "claude-code.packet-tracer,codex.x")
+count = #jobs
+handle({ action = "connector_use", ids = { "bien.x", "mal; rm" } })
+assert(#jobs == count, "un identificador raro no lanza nada")
 handle({ action = "connector_remove", name = "github" })
 assert(jobs[#jobs].args[4] == "--conector-quitar" and jobs[#jobs].args[5] == "github")
 count = #jobs

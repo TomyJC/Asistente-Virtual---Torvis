@@ -14,6 +14,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   llavero (`--guardar-secreto`, `--borrar-secreto`) y `torvis.lanzador` los
   pasa solo al entorno del servidor. `activo = false` apaga uno, y al arrancar
   se avisa si falta su orden.
+- **Usar los MCP que ya tienes en otras herramientas** (`importar.usar`):
+  Torvis encuentra los servidores de Claude Code, Claude Desktop, Codex, Gemini
+  CLI, Cursor y VS Code y los activas con un interruptor en Ajustes →
+  Conectores. No se copian: `torvis.lanzador --desde <herramienta>.<nombre>`
+  los arranca leyendo su archivo en ese momento, con su entorno, que nunca
+  pasa por Torvis ni por el motor. Los que no se pueden usar fuera de su
+  herramienta se listan con el motivo, y al arrancar se avisa de los elegidos
+  que ya no existen.
 - **Conectores en el panel** (Ajustes → Conectores): pega el JSON del README
   de un servidor MCP y se añade. Vale el formato de Claude (`mcpServers`), el de
   VS Code (`servers`) o el servidor suelto. Los tokens del texto se descartan y

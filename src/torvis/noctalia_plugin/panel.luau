@@ -634,6 +634,58 @@ local function connectorCard(item)
   return card({ border = item.activo and accent() or "outline_variant", borderWidth = 1 }, children)
 end
 
+-- MCP de otras herramientas (Claude Code, Codex, Gemini…): Torvis los usa tal
+-- como están allí. El interruptor solo cambia la lista importar.usar.
+local function importedCard()
+  local list = type(cfg.importables) == "table" and cfg.importables or {}
+  local chosen = type(cfg["importar.usar"]) == "table" and cfg["importar.usar"] or {}
+  local children = {
+    ui.label({ text = tr("connectors.import_title"), fontWeight = "bold" }),
+    note(tr("connectors.import_hint")),
+  }
+  if #list == 0 then
+    table.insert(children, note(tr("connectors.import_none")))
+    return card({}, children)
+  end
+  local lastSource = nil
+  for _, item in ipairs(list) do
+    if type(item) == "table" then
+      if item.fuente_nombre ~= lastSource then
+        lastSource = item.fuente_nombre
+        table.insert(children, ui.label({ text = tostring(lastSource or ""), fontSize = 11, color = accent() }))
+      end
+      local usable = item.motivo == nil
+      local info = {
+        ui.label({ text = tostring(item.nombre or ""), fontWeight = "medium",
+          color = usable and "on_surface" or "on_surface_variant" }),
+        ui.label({ text = tostring(item.detalle or ""), fontSize = 11, color = "on_surface_variant",
+          maxWidth = TEXT_WIDTH - 90, maxLines = 1 }),
+      }
+      if not usable then
+        table.insert(info, ui.label({ text = tostring(item.motivo), fontSize = 11, color = "error",
+          maxWidth = TEXT_WIDTH - 90 }))
+      end
+      table.insert(children, ui.row({ gap = 8, align = "center" }, {
+        ui.glyph({ name = usable and "plug" or "plug-connected-x", size = 16,
+          color = item.usar and accent() or "on_surface_variant" }),
+        ui.column({ gap = 2, flexGrow = 1 }, info),
+        ui.toggle({ checked = item.usar == true, enabled = usable and not connectorBusy, onChange = function(checked)
+          local on = checked == true or checked == "true"
+          local ids = {}
+          for _, id in ipairs(chosen) do
+            if id ~= item.id then table.insert(ids, id) end
+          end
+          if on then table.insert(ids, item.id) end
+          connectorBusy = true
+          request({ action = "connector_use", ids = ids })
+          render()
+        end }),
+      }))
+    end
+  end
+  return card({}, children)
+end
+
 local function addConnectorCard()
   local children = {
     ui.label({ text = tr("connectors.add_title"), fontWeight = "bold" }),
@@ -674,7 +726,9 @@ local function connectorFields()
         onClick = function() request({ action = "config" }) end }),
     }),
   }
+  table.insert(rows, importedCard())
   local list = type(cfg.conectores) == "table" and cfg.conectores or {}
+  table.insert(rows, ui.label({ text = tr("connectors.manual_title"), fontWeight = "bold" }))
   if #list == 0 then table.insert(rows, note(tr("connectors.empty"))) end
   for _, item in ipairs(list) do
     if type(item) == "table" then table.insert(rows, connectorCard(item)) end

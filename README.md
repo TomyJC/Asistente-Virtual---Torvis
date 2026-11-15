@@ -631,9 +631,31 @@ Calendar u Outlook), déjala en una carpeta e indícala:
 ## Conectores externos (opcional)
 
 Torvis puede usar servidores MCP ya hechos por otros: GitHub, Notion, Home
-Assistant, un sistema de archivos…
+Assistant, un sistema de archivos… Tiene tres fuentes, y el motor solo recibe
+lo que actives:
 
-**Desde el panel** (Ajustes → Conectores): pega el bloque JSON del README del
+1. **Los propios de Torvis** (correo, Moodle, agenda, música, historial):
+   siempre, con cualquier motor.
+2. **Los que ya tienes en otras herramientas.** Torvis busca los servidores MCP
+   de Claude Code (`~/.claude.json`), Claude Desktop, Codex, Gemini CLI, Cursor
+   y VS Code, y en Ajustes → Conectores los activas con un interruptor. **No los
+   copia**: guarda solo cuáles usas (`importar.usar`) y los lee de su archivo
+   en cada arranque, entorno incluido, así un cambio hecho allí llega solo.
+3. **Los que añades en Torvis**, para lo que no tengas en otra herramienta.
+
+Por qué no se usa sin más todo lo que tiene Claude: con la configuración entera,
+cada orden carga unas 160 herramientas y unos 100 000 tokens, frente a unos
+6 000, y trae también tus permisos de Claude Code y conectores de cuenta
+(como el Gmail de claude.ai, que puede enviar y borrar), que se saltarían los
+límites del correo de Torvis. Los conectores de cuenta de claude.ai solo
+existen dentro de Claude y no se pueden activar uno a uno; los locales sí.
+Activa solo lo que vayas a usar por voz: un servidor con 100 herramientas
+ocupa contexto en cada orden.
+
+Lo que no se puede usar fuera de su herramienta (cabeceras con token, SSE,
+variables que VS Code pregunta al arrancar) aparece en la lista con el motivo.
+
+**Añadir uno en Torvis desde el panel** (Ajustes → Conectores): pega el bloque JSON del README del
 servidor y pulsa «Añadir». Vale el formato `mcpServers` de Claude, el
 `servers` de VS Code o el servidor suelto. Si el bloque trae un token, Torvis
 descarta su valor y te muestra un botón «Guardar token», que abre una terminal
@@ -966,6 +988,7 @@ claro y oscuro.
 | `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
 | `conectores.py` | Conectores externos desde el panel: importar el JSON de su README, activar, quitar y su estado. |
+| `fuentes.py` | Los MCP de otras herramientas (Claude Code, Codex, Gemini…): descubrirlos, elegirlos y arrancarlos desde su archivo. |
 | `lanzador.py` | Arranca un conector externo con sus tokens del llavero, sin pasarlos por argumentos. |
 | `storage.py` | Escritura atómica del estado. |
 

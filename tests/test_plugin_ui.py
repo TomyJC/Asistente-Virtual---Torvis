@@ -1,10 +1,12 @@
 """Interacciones del panel real con UI y bus simulados, sin abrir procesos."""
 import json
+import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from torvis import config
 
@@ -37,7 +39,8 @@ class PanelInteractionTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("lua"), "Requiere Lua para simular el panel")
     def test_navigation_settings_approval_history_and_widget(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(os.environ, {"HOME": directory, "XDG_CONFIG_HOME": directory}):
             values = config.public_values(Path(directory) / "config.toml")
             fixture = Path(directory) / "config.lua"
             fixture.write_text("return {" + ",".join(

@@ -252,5 +252,9 @@
   "connectors.remove_yes": "Sí, quitar",
   "connectors.cancel": "Cancelar",
   "connectors.refresh": "Actualizar el estado",
-  "connectors.add_title": "Añadir un conector"
+  "connectors.add_title": "Añadir un conector",
+  "connectors.import_title": "De tus otras herramientas",
+  "connectors.import_hint": "Torvis usa estos servidores tal como están en cada herramienta, sin copiarlos: si los cambias allí, Torvis lo sigue. Activa solo los que quieras usar por voz, porque cada uno ocupa contexto en cada orden.",
+  "connectors.import_none": "No encontré servidores MCP en Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor ni VS Code.",
+  "connectors.manual_title": "Añadidos en Torvis"
 }

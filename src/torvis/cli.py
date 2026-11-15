@@ -684,7 +684,7 @@ def connector_warnings(connectors):
     """Avisa al arrancar de un conector que no podrá funcionar, en vez de
     dejar que falle en silencio en mitad de una orden."""
     for name, spec in connectors.items():
-        if spec["type"] == "stdio" and not shutil.which(spec["command"]):
+        if spec["type"] == "stdio" and not spec.get("origen") and not shutil.which(spec["command"]):
             yield f"Aviso: el conector «{name}» usa «{spec['command']}», que no está instalado."
     if connectors:
         yield "Conectores externos: " + ", ".join(sorted(connectors)) + "."
@@ -712,9 +712,12 @@ def run(argv=None):
                   mail_domains=args.mail_domains, media_player=args.media_player,
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
                   moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
-                  agenda_folder=args.agenda_folder, recall=args.history, connectors=args.connectors)
+                  agenda_folder=args.agenda_folder, recall=args.history, connectors=args.connectors,
+                  imported=args.imported)
     for warning in connector_warnings(agent.connectors):
         echo(warning)
+    for identifier in agent.missing_imports:
+        echo(f"Aviso: «{identifier}» ya no está en su herramienta o no se puede usar; lo omito.")
     if args.new_session:
         agent.reset()
     if args.verbose:
