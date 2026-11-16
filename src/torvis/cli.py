@@ -648,7 +648,8 @@ def run(argv=None):
                   mail_domains=args.mail_domains, media_player=args.media_player,
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
                   moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
-                  agenda_folder=args.agenda_folder, recall=args.history, imported=args.imported)
+                  agenda_folder=args.agenda_folder, recall=args.history, imported=args.imported,
+                  screen=args.screen, screen_control=args.screen_control)
     for warning in connector_warnings(agent.connectors):
         echo(warning)
     for identifier in agent.missing_imports:

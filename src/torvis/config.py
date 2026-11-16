@@ -110,6 +110,8 @@ SETTINGS = [
     Setting("moodle_auto", "moodle.auto", bool, False),
     Setting("moodle_unzip", "moodle.unzip", bool, False),
     Setting("agenda_folder", "agenda.folder", str, None),
+    Setting("screen", "pantalla.vision", bool, True),
+    Setting("screen_control", "pantalla.control", bool, True),
     # MCP de otras herramientas que usa Torvis: «<fuente>.<nombre>» (fuentes.py).
     Setting("imported", "importar.usar", list, []),
 ]
@@ -306,6 +308,17 @@ system = {system}
 # mano lo de esta semana y responde «¿qué tengo mañana?» o «¿cuándo es mi
 # examen?». Con Moodle conectado, suma sus entregas.
 # folder = "~/Documentos/Universidad/Calendario"
+
+[pantalla]
+# Ver la pantalla cuando se lo pidas («¿qué ves?», «lee esto»): capturas que
+# van al modelo y se borran al terminar cada orden, y texto con OCR (tesseract).
+# Nunca mira gestores de contraseñas ni diálogos de clave. Requiere grim y
+# uv sync --inexact --extra pantalla.
+# vision = true
+# Controlarla: escribir (wtype), clic y rueda (ydotool) y ordenar ventanas.
+# Escribir y hacer clic se confirman la primera vez en cada orden; Enter, Supr
+# y los clics que envían, borran o pagan, siempre.
+# control = true
 
 [quick]
 # Órdenes rápidas sin consultar a Claude: «pausa», «siguiente», «sube el

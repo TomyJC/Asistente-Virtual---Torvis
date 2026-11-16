@@ -52,6 +52,13 @@ moodle = [
     "openpyxl==3.1.5",
     "playwright==1.65.1",
 ]
+# Conector de pantalla (servidor MCP torvis.pantalla_mcp): Pillow reduce las
+# capturas antes de enviarlas al modelo. Los programas (grim, wtype, ydotool,
+# tesseract) son del sistema.
+pantalla = [
+    "mcp==2.3.0",
+    "pillow==13.0.0",
+]
 
 [project.scripts]
 torvis = "torvis.cli:main"

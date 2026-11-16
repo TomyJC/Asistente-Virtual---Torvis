@@ -19,16 +19,28 @@ CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer
                    "mcp__torvis-multimedia__que_suena",
                    "mcp__torvis-moodle__listar_cursos", "mcp__torvis-moodle__listar_material",
                    "mcp__torvis-moodle__proximas_entregas", "mcp__torvis-moodle__por_ordenar",
-                   "mcp__torvis-agenda__ver_agenda", "mcp__torvis-historial__buscar_historial"}
+                   "mcp__torvis-agenda__ver_agenda", "mcp__torvis-historial__buscar_historial",
+                   "mcp__torvis-pantalla__ver_escritorio"}
 # Acciones de conectores de bajo riesgo, que se deshacen solas: pausar o poner
 # una canción. También se aprueban sin preguntar.
-CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-multimedia__poner_musica"}
+# Ordenar ventanas y girar la rueda del ratón tampoco cambian datos.
+CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-multimedia__poner_musica",
+                     "mcp__torvis-pantalla__ventanas", "mcp__torvis-pantalla__desplazar"}
 CONNECTOR_AUTO = CONNECTOR_READS | CONNECTOR_ACTIONS
 # Herramientas de conectores que escriben (descargar a tu disco): siempre se
 # pregunta al usuario, también en modo auto. No las decide el clasificador del
 # motor, porque la política de los conectores es de Torvis.
 CONNECTOR_CONFIRM = {"mcp__torvis-moodle__descargar_material", "mcp__torvis-moodle__ordenar_material"}
-ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM
+# Pantalla: mirar (la imagen o el texto de la pantalla van al modelo) y
+# controlar (teclear y hacer clic en lo que haya). La decide Torvis, nunca el
+# clasificador del motor: mirar solo va sin pregunta si el usuario pidió en
+# su orden que mire la pantalla (vision_requested); controlar se confirma la
+# primera vez en cada orden, y lo arriesgado (screen_risky) siempre.
+SCREEN_LOOK = {"mcp__torvis-pantalla__capturar_pantalla", "mcp__torvis-pantalla__leer_pantalla"}
+SCREEN_CONTROL = {"mcp__torvis-pantalla__escribir", "mcp__torvis-pantalla__pulsar_teclas",
+                  "mcp__torvis-pantalla__clic"}
+SCREEN_ASK = SCREEN_LOOK | SCREEN_CONTROL
+ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM | SCREEN_ASK
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
 # archivos en una carpeta propia, sin pisar nada fuera ni enviar datos, o que
@@ -66,6 +78,38 @@ def opted_in(text):
     """Las herramientas sin pregunta que pidió la configuración, limitadas a
     CONNECTOR_OPT_IN: un argumento manipulado no puede ampliarlas."""
     return {t for t in (text or "").split(",") if t} & CONNECTOR_OPT_IN
+
+# Frases con las que el usuario pide que Torvis mire o use la pantalla.
+LOOK_WORDS = re.compile(
+    r"\b(?:pantalla|pantallazo|captura|mira|mirar|mirame|miras|mires|fijate|observa|que ves|ves esto|"
+    r"que hay en|lo que hay|lee esto|leeme esto|lee lo que|lee la ventana|clic|click|clickea|cliquea|"
+    r"pulsa en|presiona en|toca en|boton|pestana|escribe en|teclea)\b")
+# Lo que puede tener efecto fuera de la pantalla: siempre se pregunta.
+RISKY_KEYS = re.compile(r"(?:^|[\s,+])(?:enter|intro|return|kp_enter|supr|suprimir|delete|del)(?:$|[\s,+])"
+                        r"|ctrl\s*\+\s*[wq]\b|alt\s*\+\s*f4\b|super\s*\+\s*q\b", re.I)
+RISKY_TARGET = re.compile(
+    r"enviar|envia|send|publicar|publica|post|borrar|borra|eliminar|elimina|delete|remove|quitar|"
+    r"pagar|paga|pago|comprar|compra|checkout|buy|pay|transferir|confirmar|confirma|aceptar|acepta|"
+    r"submit|suscrib|cancelar suscrip|desinstalar|formatear|vaciar", re.I)
+
+
+def vision_requested(text):
+    """El usuario pidió en esta orden que Torvis mire o use la pantalla."""
+    return bool(LOOK_WORDS.search(normalized(text or "")))
+
+
+def screen_risky(tool, data):
+    """Una acción de control que puede enviar, borrar, pagar o cerrar algo."""
+    if not isinstance(data, dict):
+        return True
+    if tool == "mcp__torvis-pantalla__escribir":
+        return data.get("intro") is True or "\n" in str(data.get("texto", "")) or "\r" in str(data.get("texto", ""))
+    if tool == "mcp__torvis-pantalla__pulsar_teclas":
+        return bool(RISKY_KEYS.search(str(data.get("teclas", ""))))
+    if tool == "mcp__torvis-pantalla__clic":
+        return data.get("destructivo") is True or bool(RISKY_TARGET.search(str(data.get("que", ""))))
+    return True
+
 
 # Programas que en modo --manual se abren sin confirmación. La configuración
 # (desktop.apps) los cambia; el hook los recibe como argumento.
@@ -230,10 +274,44 @@ def describe(tool, data):
         detail = f"{len(orden)} elemento{'s' if len(orden) != 1 else ''}"
         detail += f" en {len(folders)} carpeta{'s' if len(folders) != 1 else ''}: {shown}" if folders else ""
         return "Ordenar el material de Moodle", detail + ". Solo mueve lo que bajó Torvis y no has tocado"
+    if tool.startswith("mcp__torvis-pantalla__"):
+        return describe_screen(tool.rsplit("__", 1)[1], data)
     match = EXTERNAL_TOOL.fullmatch(tool or "")
     if match:
         return f"Conector {match.group(1)}: {match.group(2)}", summarize(data)
     return "Usar herramienta " + tool, str(data)
+
+
+def describe_screen(name, data):
+    """La pantalla en palabras: lo que se dice en voz alta y en la tarjeta."""
+    zone = {"ventana": "la ventana enfocada", "region": "una zona"}.get(
+        data.get("zona"), f"el monitor {data['monitor']}" if data.get("monitor") else "el monitor enfocado")
+    if name == "ver_escritorio":
+        return "Ver tus ventanas y escritorios", "Lista de ventanas, sin imagen"
+    if name == "capturar_pantalla":
+        return "Mirar tu pantalla", f"Capturar {zone} y verla; la imagen no se guarda"
+    if name == "leer_pantalla":
+        what = f", buscando «{str(data['buscar'])[:60]}»" if data.get("buscar") else ""
+        return "Leer el texto de tu pantalla", f"Texto de {zone}{what}"
+    if name == "escribir":
+        text = " ".join(str(data.get("texto", "")).split())
+        shown = text[:80] + ("…" if len(text) > 80 else "")
+        return "Escribir en la ventana enfocada", f"«{shown}»" + (" y pulsar Enter" if data.get("intro") else "")
+    if name == "pulsar_teclas":
+        return "Pulsar teclas", str(data.get("teclas", ""))[:80]
+    if name == "clic":
+        target = str(data.get("que") or "un punto de la pantalla")[:100]
+        kind = {"derecho": "Clic derecho", "medio": "Clic con la rueda"}.get(data.get("boton"), "Hacer clic")
+        if data.get("doble"):
+            kind = "Doble clic"
+        return kind, target + (". Puede enviar, borrar o pagar algo" if data.get("destructivo") else "")
+    if name == "ventanas":
+        action = str(data.get("accion", "")).replace("_", " ")
+        extra = f" {data['destino']}" if data.get("destino") else ""
+        return "Organizar ventanas", action + extra
+    if name == "desplazar":
+        return "Desplazar", f"{data.get('direccion', 'abajo')}, {data.get('cantidad', 3)} pasos"
+    return "Usar la pantalla", summarize(data)
 
 
 def summarize(data, limit=4, width=80):

@@ -758,6 +758,21 @@ local function settingsFields()
     return {
       input("model", "settings.model"), input("workdir", "settings.workdir"),
       input("timeout", "settings.timeout"), note(tr("settings.agent_hint")),
+      ui.label({ text = tr("settings.screen"), fontWeight = "bold" }),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.screen_vision"), flexGrow = 1 }),
+        ui.toggle({ checked = value("pantalla.vision") ~= false, onChange = function(checked)
+          change("pantalla.vision", checked == true or checked == "true")
+        end }),
+      }),
+      note(tr("settings.screen_vision_hint")),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.screen_control"), flexGrow = 1 }),
+        ui.toggle({ checked = value("pantalla.control") ~= false, onChange = function(checked)
+          change("pantalla.control", checked == true or checked == "true")
+        end }),
+      }),
+      note(tr("settings.screen_control_hint")),
     }
   elseif section == "mail" then
     return {

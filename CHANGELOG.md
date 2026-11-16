@@ -6,6 +6,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Ver y controlar la pantalla** (conector `torvis-pantalla`, extra `pantalla`):
+  `ver_escritorio` (ventanas y escritorios), `capturar_pantalla` (un monitor, la
+  ventana enfocada o una zona, que el modelo ve como imagen), `leer_pantalla`
+  (OCR con tesseract y la posición de cada línea, para hacer clic en un texto
+  sin gastar una imagen), `escribir` y `pulsar_teclas` (wtype), `clic` y
+  `desplazar` (ydotool, con coordenadas de una captura reciente) y `ventanas`
+  (niri). Mirar va sin pregunta solo si la orden lo pide. Escribir y hacer clic
+  se confirman la primera vez en cada orden, y Enter, Supr y los clics que
+  envían, borran o pagan, siempre. Las capturas no se guardan. Nunca mira
+  gestores de contraseñas ni diálogos de clave, ni teclea en una ventana que
+  pide una contraseña. La captura de ventana devuelve el portapapeles como
+  estaba. Si falta un programa, dice el comando de pacman. `pantalla.vision` y
+  `pantalla.control` lo apagan, también desde el panel.
+
 - **Usar los MCP que ya tienes en otras herramientas** (`importar.usar`):
   Torvis encuentra los servidores de Claude Code, Claude Desktop, Codex, Gemini
   CLI, Cursor y VS Code y los activas con un interruptor en Ajustes →

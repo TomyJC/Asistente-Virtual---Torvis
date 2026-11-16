@@ -174,7 +174,8 @@ for key in pairs(cfg) do
   if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled"
       and key ~= "quick.enabled" and key ~= "audio.echo_cancel" and key ~= "moodle.auto" and key ~= "moodle.unzip"
       and key ~= "audio.vad" and key ~= "audio.voiceprint"
-      and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar" then
+      and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar"
+      and key ~= "pantalla.vision" and key ~= "pantalla.control" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end

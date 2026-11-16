@@ -234,5 +234,10 @@
   "connectors.import_title": "From your other tools",
   "connectors.import_hint": "Torvis uses these servers as they are in each tool, without copying them: change them there and Torvis follows. Turn on only the ones you want by voice, since each one takes up context on every request.",
   "connectors.import_none": "No MCP servers found in Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor or VS Code.",
-  "connectors.add_hint": "To add a new one, install it in Claude Code (\"claude mcp add …\") or another of those tools, and it will show up here with its tokens."
+  "connectors.add_hint": "To add a new one, install it in Claude Code (\"claude mcp add …\") or another of those tools, and it will show up here with its tokens.",
+  "settings.screen": "Screen",
+  "settings.screen_vision": "See the screen",
+  "settings.screen_vision_hint": "Torvis looks at or reads your screen when you ask («what do you see?», «read this»). The capture only goes to the model and is deleted when the request ends. It never looks at password managers or password dialogs.",
+  "settings.screen_control": "Control the screen",
+  "settings.screen_control_hint": "Type, press keys, click and arrange windows. Typing and clicking are confirmed the first time in each request; Enter, Delete and clicks that send, delete or pay, always. It never types passwords."
 }

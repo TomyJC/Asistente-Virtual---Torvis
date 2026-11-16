@@ -14,6 +14,8 @@ from .policy import (
     CONNECTOR_AUTO,
     CONNECTOR_CONFIRM,
     DEFAULT_APPS,
+    SCREEN_ASK,
+    SCREEN_LOOK,
     automatic,
     external,
     external_servers,
@@ -47,6 +49,8 @@ def main():
         apps = tuple(a for a in sys.argv[3].split(",") if a) if len(sys.argv) > 3 else DEFAULT_APPS
         unattended = opted_in(sys.argv[4]) if len(sys.argv) > 4 else set()
         servers = external_servers(sys.argv[5]) if len(sys.argv) > 5 else set()
+        # «ver»: el usuario pidió en esta orden que Torvis mire la pantalla.
+        look = len(sys.argv) > 6 and sys.argv[6] == "ver"
         if not directory.is_dir() or event not in {"PreToolUse", "PermissionRequest"}:
             output("deny", "El puente de permisos no está disponible.", event)
             return
@@ -68,7 +72,10 @@ def main():
             # política es de Torvis, no del modo de permisos del motor.
             output("allow", "Herramienta de bajo riesgo de un conector de Torvis.", event)
             return
-        if mode == "auto" and event == "PreToolUse" and tool not in CONNECTOR_CONFIRM:
+        if tool in SCREEN_LOOK and look:
+            output("allow", "El usuario pidió que Torvis mire la pantalla.", event)
+            return
+        if mode == "auto" and event == "PreToolUse" and tool not in CONNECTOR_CONFIRM | SCREEN_ASK:
             # No aprobar aquí: la decisión corresponde al modo auto de Claude Code.
             print("{}", flush=True)
             return

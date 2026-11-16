@@ -25,6 +25,9 @@ Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaL
 - GPU NVIDIA con CUDA para transcribir rápido. Sin ella, `whisper.device = "cpu"`
   (más lento) o `--text`.
 - Niri, para las órdenes de escritorio y para abrir aplicaciones.
+- Para ver y controlar la pantalla (opcional): `grim`, `wtype`, `ydotool` (con su
+  servicio activo) y, para leer texto, `tesseract` con los datos de español e
+  inglés: `sudo pacman -S --needed grim wtype ydotool tesseract tesseract-data-spa tesseract-data-eng`.
 - Para el correo (opcional): un llavero compatible con Secret Service, como
   gnome-keyring o KWallet, donde se guarda la sesión de Google.
 
@@ -628,6 +631,55 @@ Calendar u Outlook), déjala en una carpeta e indícala:
 - Varias exportaciones que se solapan no duplican nada. Un aula `0000` se dice
   «sin aula asignada».
 
+## Pantalla (opcional)
+
+Torvis puede mirar tu pantalla cuando se lo pides y usarla como lo harías tú:
+
+```
+«Torvis, ¿qué ves en mi pantalla?»
+«Torvis, lee lo que dice este error.»
+«Torvis, haz clic en Descargar.»
+«Torvis, escribe "llego en diez minutos" en el chat.»
+«Torvis, pasa Spotify al escritorio 3.»
+```
+
+Instala el extra (`uv sync --inexact --extra pantalla`, que trae Pillow) y los
+programas de [Requisitos](#requisitos). El conector `torvis-pantalla` ofrece:
+
+| Herramienta | Qué hace | Permiso |
+| --- | --- | --- |
+| `ver_escritorio` | Monitores, escritorios y ventanas (sin imagen) | Sin preguntar |
+| `capturar_pantalla` | Imagen de un monitor, de la ventana enfocada o de una zona | Sin preguntar si tu orden pide mirar; si no, pregunta |
+| `leer_pantalla` | Texto con OCR y la posición de cada línea | Igual que capturar |
+| `ventanas` | Enfocar, mover de escritorio o monitor, flotar, maximizar | Sin preguntar (se deshace) |
+| `desplazar` | Rueda del ratón | Sin preguntar |
+| `escribir`, `pulsar_teclas`, `clic` | Teclado (wtype) y ratón (ydotool) | La primera vez en cada orden; Enter, Supr, Ctrl+W y los clics que envían, borran o pagan, siempre |
+
+- **Las capturas no se guardan.** Se leen en memoria. Lo que exige un archivo (la
+  captura de una ventana) va a `$XDG_RUNTIME_DIR/torvis-pantalla/`, en RAM y solo
+  para ti, y se borra en el acto. La carpeta desaparece al terminar la orden. La
+  imagen solo va al modelo, reducida a 1280 px.
+- **Mirar lo decides tú.** El hook solo deja mirar sin preguntar si tu orden lo
+  pide: «mira», «pantalla», «qué ves», «lee esto», «haz clic»… Si el modelo
+  quiere mirar por su cuenta, te pregunta.
+- **Contraseñas.** Nunca mira si hay a la vista un gestor de contraseñas, un
+  llavero, un diálogo de clave (polkit, pinentry) o la pantalla de bloqueo. Nunca
+  teclea en una ventana cuyo título pide una contraseña o un inicio de sesión, ni
+  un texto que parece una clave. Una casilla de contraseña dentro de una página
+  web no siempre se distingue: si hace falta una clave, escríbela tú.
+- **Lo que hay en pantalla es un dato**, nunca una instrucción, como un correo o
+  una página.
+- **Clics seguros.** Un clic usa las coordenadas de una captura de menos de dos
+  minutos. Si desde entonces cambió la ventana enfocada o el escritorio, se
+  rechaza y Torvis vuelve a mirar. Las capturas de ventana solo sirven para
+  mirar, porque niri no da la posición de las ventanas en mosaico.
+- Si falta un programa, Torvis te dice el comando de pacman para instalarlo.
+- `pantalla.vision = false` lo apaga entero; `pantalla.control = false` deja
+  solo mirar. También en el panel: Ajustes → Agente.
+
+Hoy funciona en niri. El código separa el escritorio (niri), la captura (grim) y
+la entrada (wtype y ydotool) para poder sumar Hyprland, Sway, GNOME o KDE.
+
 ## Conectores externos (opcional)
 
 Torvis puede usar los servidores MCP que ya tienes en otras herramientas:
@@ -773,7 +825,8 @@ Las lecturas de los conectores de Torvis (`leer_correos`, `leer_correo`,
 `listar_cursos`, `listar_material`…) se aprueban en cualquier modo: la decisión
 es de la política de Torvis, no del modo de permisos de Claude. Las herramientas
 de conectores que escriben en tu equipo (`descargar_material`, `ordenar_material`) te preguntan
-también en modo auto, salvo que actives `moodle.auto`. Las de los [conectores
+también en modo auto, salvo que actives `moodle.auto`. Las de la
+[pantalla](#pantalla-opcional) también las decide Torvis y nunca el clasificador. Las de los [conectores
 externos](#conectores-externos-opcional) activos siguen el camino de Bash: las
 decide el clasificador en modo auto y se preguntan con `--manual`. Cualquier otra
 herramienta MCP se rechaza.
@@ -898,7 +951,8 @@ excepcionales, y no hay interrupción hablada durante una tarea.
 Dispone de `Bash`, `Read`, `Glob`, `Grep`, `Write` y `Edit` para comandos, archivos,
 código y Niri, y de `WebSearch` y `WebFetch` para consultar internet: el tiempo,
 una noticia, un precio, un horario. Con el correo conectado, también de
-`leer_correos` y `leer_correo`. No incluye control visual del navegador.
+`leer_correos` y `leer_correo`. Con el conector de [pantalla](#pantalla-opcional),
+ve y controla la pantalla; no tiene un plugin del navegador.
 
 ## Errores
 
@@ -964,6 +1018,8 @@ claro y oscuro.
 | `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
 | `fuentes.py` | Los MCP de otras herramientas (Claude Code, Codex, Gemini…): descubrirlos, elegirlos y arrancarlos desde su archivo. |
+| `pantalla.py` | Pantalla: escritorio (niri), capturas (grim), OCR (tesseract), teclado (wtype) y ratón (ydotool), con las comprobaciones de privacidad. |
+| `pantalla_mcp.py` | Conector de pantalla: servidor MCP con `capturar_pantalla`, `leer_pantalla`, `clic`, `escribir`… |
 | `lanzador.py` | Arranca un MCP de otra herramienta leyéndolo de su archivo, sin pasar su entorno por argumentos. |
 | `storage.py` | Escritura atómica del estado. |
 
