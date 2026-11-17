@@ -17,8 +17,7 @@ TOOL_SEARCH = "ToolSearch"
 # motor (mcp__<servidor>__<herramienta>). Solo lecturas: se aprueban sin
 # preguntar en cualquier modo. Una herramienta de escritura de un conector
 # irá en otro conjunto, con aprobación.
-CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer_correo",
-                   "mcp__torvis-multimedia__que_suena",
+CONNECTOR_READS = {"mcp__torvis-multimedia__que_suena",
                    "mcp__torvis-moodle__listar_cursos", "mcp__torvis-moodle__listar_material",
                    "mcp__torvis-moodle__proximas_entregas", "mcp__torvis-moodle__por_ordenar",
                    "mcp__torvis-agenda__ver_agenda", "mcp__torvis-historial__buscar_historial",
@@ -274,17 +273,6 @@ def describe(tool, data):
         return "Leer una página de internet", str(data.get("url", ""))
     if tool == TOOL_SEARCH:
         return "Buscar una herramienta de un conector", str(data.get("query", ""))
-    if tool == "mcp__torvis-correo__leer_correos":
-        detail = [f"Últimos {data.get('dias', 7)} días"]
-        if data.get("buscar"):
-            detail.append(f"buscando «{data['buscar']}»")
-        if data.get("remitente"):
-            detail.append(f"de {data['remitente']}")
-        if data.get("continuar"):
-            detail.append("correos anteriores")
-        return "Leer el correo", ", ".join(detail)
-    if tool == "mcp__torvis-correo__leer_correo":
-        return "Abrir un correo", "Texto completo de un correo"
     if tool == "mcp__torvis-multimedia__que_suena":
         return "Ver qué suena", "Reproductor y canción actuales"
     if tool == "mcp__torvis-multimedia__controlar_musica":

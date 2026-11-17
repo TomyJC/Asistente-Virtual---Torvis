@@ -117,16 +117,6 @@ local function refreshConfig()
   end)
 end
 
--- Estado del correo: conectado, caducado o sin conectar, y la cuenta. Nunca
--- el token: --correo-status no lo devuelve.
-local function refreshMail()
-  if command == nil then return end
-  noctalia.runAsync(argv({ "--correo-status" }), function(result)
-    local values = decode(result.stdout)
-    noctalia.state.set("torvis.mail", result.exitCode == 0 and values or { error = true })
-  end)
-end
-
 -- Lanza un proceso y dice si arrancó. Noctalia no documenta qué devuelve
 -- runAsync y puede no devolver nada al arrancar bien: solo un error al
 -- llamarla o un false explícito cuentan como fallo. Tratar nil como fallo
@@ -330,21 +320,6 @@ local function handle(request)
     refreshHistory()
     refreshConfig()
     refreshOptions()
-    refreshMail()
-  elseif action == "mail_status" then
-    refreshMail()
-  elseif action == "mail_login" then
-    -- Vuelve en seguida y deja el inicio de sesión abierto en el navegador:
-    -- runAsync corta las órdenes a los ~5 s.
-    run(argv({ "--correo-login", "--segundo-plano" }), function(result)
-      report(action, result)
-      refreshMail()
-    end)
-  elseif action == "mail_logout" then
-    run(argv({ "--correo-logout" }), function(result)
-      report(action, result)
-      refreshMail()
-    end)
   elseif action == "connector_use" and type(request.ids) == "table" then
     -- La lista de importar.usar entera, como un ajuste más.
     local ids = {}

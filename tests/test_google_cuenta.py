@@ -257,11 +257,8 @@ class AgentTests(unittest.TestCase):
 
     def test_moodle_deadlines_are_checked_with_gmail_of_the_catalog(self):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
-        agent.mail_domains = []
         self.assertIn("search_gmail_messages", agent.moodle_mail_check())
-        agent.mail_domains = ["uni.edu"]
-        self.assertIn("leer_correos", agent.moodle_mail_check())
-        agent.catalog, agent.mail_domains = {}, []
+        agent.catalog = {}
         self.assertEqual(agent.moodle_mail_check(), "")
 
     def test_startup_warns_about_a_missing_session(self):
@@ -286,6 +283,65 @@ class AgentTests(unittest.TestCase):
                 mock.patch.object(lanzador, "program", return_value="/usr/bin/uvx"):
             self.assertEqual(cli.catalog_warnings(agent), ["Catálogo: Google."])
         self.assertIn("cat-google", agent.servers())
+
+
+
+class RetiredMailTests(unittest.TestCase):
+    """El antiguo conector de correo se retiró: nada de lo que dejó impide
+    arrancar, y sus órdenes explican qué hacer."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "config.toml"
+        self.keyring = FakeKeyring()
+        patcher = mock.patch.object(google_cuenta, "_keyring", return_value=self.keyring)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def early(self, **flags):
+        values = {"correo_login": False, "correo_logout": False, "correo_status": False}
+        values.update(flags)
+        return types.SimpleNamespace(**values)
+
+    def test_old_mail_domains_warn_but_do_not_stop_torvis(self):
+        self.path.write_text('[mail]\ndomains = ["uni.edu"]\n')
+        os.chmod(self.path, 0o600)
+        values, warnings = config.resolve(self.path, {})
+        self.assertNotIn("mail_domains", values)
+        self.assertTrue(any("mail.domains" in w and "--conectar google" in w for w in warnings))
+
+    def test_old_commands_point_to_google_and_clean_the_old_session(self):
+        with self.assertRaisesRegex(SystemExit, "--conectar google"):
+            cli.mail_command(self.early(correo_login=True))
+        with mock.patch.object(cli, "print_json") as printed, self.assertRaises(SystemExit):
+            cli.mail_command(self.early(correo_status=True))
+        printed.assert_called_once_with({"available": False, "retired": True})
+        self.keyring.set_password(google_cuenta.KEYRING_SERVICE, google_cuenta.OLD_MAIL_USER, "{}")
+        with mock.patch.object(cli, "echo") as echo, self.assertRaises(SystemExit):
+            cli.mail_command(self.early(correo_logout=True))
+        self.assertIn("Borré", echo.call_args[0][0])
+        self.assertFalse(google_cuenta.forget_old_mail())
+
+    def test_connecting_google_removes_the_old_session(self):
+        self.keyring.set_password(google_cuenta.KEYRING_SERVICE, google_cuenta.OLD_MAIL_USER, "{}")
+        cli.forget_old_mail_quietly()
+        self.assertIsNone(self.keyring.get_password(google_cuenta.KEYRING_SERVICE, google_cuenta.OLD_MAIL_USER))
+
+    def test_an_expired_google_session_is_announced_at_startup(self):
+        args = types.SimpleNamespace(catalog=["google"])
+        with mock.patch.object(google_cuenta, "check", return_value="expired"):
+            self.assertTrue(any("caducó" in n for n in cli.startup_notices(args)))
+        with mock.patch.object(google_cuenta, "check", return_value="connected"):
+            self.assertEqual(cli.startup_notices(args), [])
+        with mock.patch.object(google_cuenta, "check") as check:
+            self.assertEqual(cli.startup_notices(types.SimpleNamespace(catalog=[])), [])
+        check.assert_not_called()
+
+    def test_check_without_session_needs_no_network(self):
+        self.assertEqual(google_cuenta.check(), "disconnected")
 
 
 if __name__ == "__main__":

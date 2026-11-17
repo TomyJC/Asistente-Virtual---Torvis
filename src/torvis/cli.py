@@ -18,7 +18,6 @@ from .eco import EchoCancel
 from .history import History
 from .multimedia import Ducker, Media, music_playing
 from .rapidas import Quick
-from .storage import atomic_json
 from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
 
 VOICE_MODEL = "es_ES-sharvard-medium.onnx"
@@ -63,15 +62,14 @@ def parse_args(argv=None, environ=None):
                                "estándar: azure.key se guarda en el llavero")
     frontend.add_argument("--install-noctalia", action="store_true",
                           help="Instalar el plugin de Noctalia y salir")
-    mail = pre.add_argument_group("correo (solo lectura, dominios de mail.domains)")
-    mail.add_argument("--correo-login", action="store_true",
-                      help="Conectar la cuenta de Gmail abriendo el navegador")
-    mail.add_argument("--correo-logout", action="store_true",
-                      help="Borrar la sesión del correo del llavero")
-    mail.add_argument("--correo-status", action="store_true",
-                      help="Estado de la sesión del correo y la cuenta, en JSON (nunca el token)")
-    mail.add_argument("--segundo-plano", action="store_true",
-                      help="Con --correo-login: abrir el navegador y volver en seguida (lo usa el panel)")
+    # El antiguo conector de correo (torvis-correo) se retiró: el correo va con
+    # el paquete Google. Las órdenes siguen para explicarlo y para limpiar su
+    # sesión del llavero, sin aparecer en la ayuda.
+    pre.add_argument("--correo-login", action="store_true", help=argparse.SUPPRESS)
+    pre.add_argument("--correo-logout", action="store_true", help=argparse.SUPPRESS)
+    pre.add_argument("--correo-status", action="store_true", help=argparse.SUPPRESS)
+    pre.add_argument("--segundo-plano", action="store_true",
+                     help="Con --conectar google: abrir el navegador y volver en seguida (lo usa el panel)")
     pre.add_argument("--catalogo", action="store_true",
                      help="Los paquetes del catálogo de Torvis, si están activos y qué les falta")
     pre.add_argument("--conectar", metavar="PAQUETE",
@@ -283,45 +281,21 @@ def frontend_command(early):
 
 
 def mail_command(early):
-    """Conectar o desconectar el correo. La lectura la hace el conector MCP
-    (torvis.correo_mcp), que lanza el motor."""
+    """Las órdenes del correo antiguo, retirado: el correo va con Google."""
     if not (early.correo_login or early.correo_logout or early.correo_status):
         return
     if early.correo_status:
-        print_json(mail_status())
+        print_json({"available": False, "retired": True})
         raise SystemExit(0)
-    from . import correo  # trae las bibliotecas de Google solo si hacen falta
-    origin = correo.source()
-    if early.correo_login and early.segundo_plano:
-        # Noctalia corta las órdenes a los ~5 s y el inicio de sesión espera al
-        # navegador: el hijo sigue solo y el panel vuelve a pedir el estado.
-        save_mail_state({"login": "en curso"})
-        if os.fork():
-            print_json({"ok": True, "started": True})
-            raise SystemExit(0)
-        os.setsid()
-        null = os.open(os.devnull, os.O_RDWR)
-        for fd in (0, 1, 2):
-            os.dup2(null, fd)
-        try:
-            address = origin.login()
-            save_mail_state({"account": address})
-            set_default_mail_domain(address, early.config)
-        except Exception as exc:
-            save_mail_state({"login_error": str(exc)[:300] if isinstance(exc, correo.MailError)
-                             else "No se pudo iniciar sesión."})
-        os._exit(0)
+    if early.correo_login:
+        raise SystemExit("El correo ahora se conecta con Google, que también da Drive, Docs y Calendar: "
+                         "torvis --conectar google")
+    from . import google_cuenta
     try:
-        if early.correo_login:
-            address = origin.login()
-            save_mail_state({"account": address})
-            echo(f"Correo conectado: {address}. Torvis solo puede leerlo, no enviar nada.")
-            set_default_mail_domain(address, early.config)
-        else:
-            echo("Sesión del correo borrada." if origin.logout() else "No había sesión del correo.")
-            save_mail_state({})
-    except correo.MailError as exc:
+        had = google_cuenta.forget_old_mail()
+    except google_cuenta.GoogleError as exc:
         raise SystemExit(str(exc)) from None
+    echo("Borré la sesión del correo antiguo del llavero." if had else "No había sesión del correo antiguo.")
     raise SystemExit(0)
 
 
@@ -361,99 +335,15 @@ def moodle_pull(moodle, url, folder, unzip=False):
 
 
 def startup_notices(args):
-    """Lo que conviene saber al arrancar. La sesión del correo caduca a los 7
-    días en modo de prueba: mejor saberlo ahora que al pedir el correo."""
+    """Lo que conviene saber al arrancar. Con la app de Google en modo prueba,
+    la sesión caduca a los 7 días: mejor saberlo ahora que al pedir algo."""
     notices = []
-    if args.mail_domains:
-        try:
-            state = mail_status().get("state")
-        except Exception:
-            state = None
-        if state == "expired":
-            notices.append("La sesión de tu correo caducó. Vuelve a conectarla desde el panel, en Ajustes, Correo.")
+    if "google" in (args.catalog or []):
+        from . import google_cuenta
+        if google_cuenta.check() == "expired":
+            notices.append("La sesión de Google caducó. Vuelve a conectarla desde el panel, en Ajustes, "
+                           "Conectores, o con torvis --conectar google.")
     return notices
-
-
-MAIL_STATE = "correo.json"   # la cuenta conectada y el último intento; nunca el token
-
-
-def save_mail_state(value):
-    path = state_dir() / MAIL_STATE
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    atomic_json(path, value)
-    os.chmod(path, 0o600)
-
-
-def load_mail_state():
-    try:
-        value = json.loads((state_dir() / MAIL_STATE).read_text())
-        return value if isinstance(value, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def mail_available():
-    """¿Está instalado el extra «correo»?"""
-    import importlib.util
-    return all(importlib.util.find_spec(m) for m in ("googleapiclient", "keyring"))
-
-
-def mail_status():
-    """Lo que el panel muestra del correo. Sin el extra: available = false."""
-    saved = load_mail_state()
-    if not mail_available():
-        return {"available": False, "state": "disconnected"}
-    from . import correo
-    try:
-        state = correo.source().status()
-    except correo.MailError:
-        state = "unknown"
-    if state == "connected" and not saved.get("account"):
-        # Conectada antes de que Torvis guardara la cuenta: se pregunta una vez.
-        import threading
-        found = []
-        worker = threading.Thread(target=lambda: found.append(correo.source().account()), daemon=True)
-        worker.start()
-        worker.join(2.5)
-        if found and found[0]:
-            saved = {**saved, "account": found[0]}
-            save_mail_state(saved)
-    result = {"available": True, "state": state}
-    if state in {"connected", "expired"} and saved.get("account"):
-        result["account"] = saved["account"]
-    if saved.get("login") == "en curso" and state != "connected":
-        result["login"] = "en curso"
-    if saved.get("login_error"):
-        result["error"] = saved["login_error"]
-    return result
-
-
-def set_default_mail_domain(address, config_file=None):
-    """Tras el primer inicio de sesión, si no hay dominios, usa el de la
-    cuenta: quien conecta ana@empresa.com quiere leer lo de empresa.com.
-    Con una cuenta personal (gmail.com…) no se adivina: se explica."""
-    from .correo import organization_domain
-    try:
-        values, _ = config.resolve(config_file)
-    except config.ConfigError as exc:
-        echo(f"No pude revisar la configuración: {exc}")
-        return
-    if values["mail_domains"]:
-        echo("Dominios que Torvis lee: " + ", ".join(values["mail_domains"]) + ".")
-        return
-    domain = organization_domain(address)
-    if domain is None:
-        echo("Es una cuenta personal: dime de qué dominios leer, por ejemplo:\n"
-             "  torvis --set mail.domains universidad.edu,empresa.com")
-        return
-    try:
-        config.set_value("mail.domains", domain, config_file)
-    except config.ConfigError as exc:
-        echo(f"No pude guardar el dominio: {exc}")
-        return
-    echo(f"Torvis leerá los correos de {domain}. Puedes cambiarlo con: torvis --set mail.domains …\n"
-         "Reinicia Torvis para que lo use: systemctl --user restart torvis")
-
 
 def print_json_line(line):
     print(line, flush=True)
@@ -726,6 +616,15 @@ def connect_spotify(early, values, reader=None, secret_reader=None):
     return spotify_cuenta.login(client_id, client_secret)
 
 
+def forget_old_mail_quietly():
+    """Con Google conectado, la sesión del correo antiguo ya no sirve."""
+    from . import google_cuenta
+    try:
+        google_cuenta.forget_old_mail()
+    except google_cuenta.GoogleError:
+        pass
+
+
 def connect_google_in_background(early, values, level):
     """Para el panel: Noctalia corta las órdenes a los ~5 s y el inicio de
     sesión espera al navegador. El hijo sigue solo y deja el resultado en
@@ -741,6 +640,7 @@ def connect_google_in_background(early, values, level):
         os.dup2(null, fd)
     try:
         account = google_cuenta.login(level)
+        forget_old_mail_quietly()
         if level != values.get("catalog_google_level"):
             config.set_value("catalogo.google.nivel", level, early.config)
         set_active(early.config, values, "google", True)
@@ -793,6 +693,7 @@ def connect_command(early, environ):
             connect_google_in_background(early, values, level)
         echo("Abriendo el navegador para iniciar sesión en Google…")
         account = google_cuenta.login(level)
+        forget_old_mail_quietly()
         if early.nivel and early.nivel != values.get("catalog_google_level"):
             config.set_value("catalogo.google.nivel", level, early.config)
         set_active(early.config, values, identifier, True)
@@ -876,7 +777,7 @@ def run(argv=None):
     agent = Agent(cli, args.workdir, state_dir(), args.model, args.timeout,
                   manual=args.manual, verbose=args.verbose, name=args.name,
                   system=args.system, browser=args.browser, apps=args.apps,
-                  mail_domains=args.mail_domains, media_player=args.media_player,
+                  media_player=args.media_player,
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
                   moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
                   agenda_folder=args.agenda_folder, recall=args.history, imported=args.imported,

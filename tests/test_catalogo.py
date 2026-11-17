@@ -233,13 +233,13 @@ class BudgetTests(unittest.TestCase):
     def test_only_music_and_screen_load_always(self):
         from torvis.agent import ALWAYS_LOADED
         self.assertEqual(ALWAYS_LOADED, {"torvis-multimedia", "torvis-pantalla"})
-        agent = Agent(self.cli, self.root, self.root / "state", mail_domains=["uni.edu"], catalog=["google"])
+        agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
         for name, server in agent.servers().items():
             self.assertEqual(server.get("alwaysLoad"), True if name in ALWAYS_LOADED else None, name)
         self.assertTrue(agent.on_demand())
 
     def test_the_prompt_does_not_grow_unnoticed(self):
-        agent = Agent(self.cli, self.root, self.root / "state", mail_domains=["uni.edu"], catalog=["google", "spotify"],
+        agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "spotify"],
                       agenda_folder=str(self.root))
         agent.moodle_url = "https://moodle.ejemplo.edu"
         agent.media = agent.screen = agent.screen_control = True

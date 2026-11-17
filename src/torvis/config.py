@@ -101,7 +101,6 @@ SETTINGS = [
     Setting("azure_pitch", "azure.pitch", str, "0%", env="AZURE_SPEECH_PITCH",
             pattern=r"[+-]?\d{1,2}%", example="-5%"),
     Setting("history", "history.enabled", bool, True),
-    Setting("mail_domains", "mail.domains", list, []),
     Setting("quick", "quick.enabled", bool, True),
     Setting("media_player", "media.player", str, None, pattern=r"[A-Za-z0-9_-]+", example="spotifast"),
     Setting("moodle_url", "moodle.url", str, None, pattern=r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?",
@@ -120,6 +119,12 @@ SETTINGS = [
             choices=("leer", "organizar", "borradores", "enviar")),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
+# Claves de versiones anteriores: se avisan y se ignoran, para que una
+# actualización no impida arrancar.
+OBSOLETE = {
+    "mail.domains": "el correo ahora va con el paquete Google del catálogo (torvis --conectar google), "
+                    "que lee toda la bandeja",
+}
 
 
 def flatten(table, prefix=""):
@@ -176,6 +181,9 @@ def read_file(path):
     values, warnings = {}, []
     for key, value in flatten(data):
         setting = BY_KEY.get(key)
+        if setting is None and key in OBSOLETE:
+            warnings.append(f"Aviso: {path} tiene «{key}», que ya no se usa: {OBSOLETE[key]}. Puedes borrar la línea.")
+            continue
         if setting is None:
             raise ConfigError(f"{path}: clave desconocida «{key}». Las válidas están en "
                               f"«torvis --init-config».")
@@ -279,12 +287,6 @@ system = {system}
 # Guarda tus órdenes y sus respuestas en ~/.local/state/torvis/historial.jsonl
 # para verlas en el panel de Noctalia. Nunca sale del equipo.
 # enabled = true
-
-[mail]
-# Dominios cuyos correos puede leer Torvis (solo lectura, con la Gmail API).
-# Los demás correos del buzón no se leen. Conecta la cuenta con
-# «torvis --correo-login»; requiere el extra: uv sync --inexact --extra correo
-# domains = ["universidad.edu"]
 
 [media]
 # Reproductor que se prefiere al poner música o si no hay ninguno abierto.

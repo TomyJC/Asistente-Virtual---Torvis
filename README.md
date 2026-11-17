@@ -61,8 +61,8 @@ torvis --init-config
 crea `~/.config/torvis/config.toml` (respeta `XDG_CONFIG_HOME`) con todas las
 opciones comentadas: tu nombre, el sistema y el navegador que Torvis menciona en
 su prompt, los programas que se abren sin confirmar en modo `--manual`, el
-micrófono, el modelo de Whisper y si usa GPU o CPU, la voz y los dominios de
-correo que puede leer (`[mail]`, ver [Correo](#correo-opcional)).
+micrófono, el modelo de Whisper y si usa GPU o CPU, la voz y los paquetes del
+catálogo que usas (`[catalogo]`, ver [Correo](#correo-opcional)).
 
 ```toml
 name = "Andre"
@@ -315,9 +315,9 @@ factura según tu plan.
 
 ## Correo (opcional)
 
-Torvis puede leer tu correo de Gmail o Google Workspace, **solo de los dominios
-que elijas** (tu universidad, tu empresa) y **solo para leer**: no puede enviar,
-responder ni borrar nada.
+El correo va con el paquete **Google** del
+[catálogo](#catálogo-de-conectores-en-desarrollo), que también da Drive, Docs,
+Calendar, Sheets y Tasks:
 
 ```
 «Torvis, ¿hay algo importante de la universidad esta semana?»
@@ -325,75 +325,42 @@ responder ni borrar nada.
 «Torvis, ¿qué me escribió la profesora García?»
 ```
 
-Necesita el extra `correo` (`uv sync --extra correo`, o añádelo a tu `uv sync`
-habitual). Para conectar tu cuenta:
-
 ```sh
-.venv/bin/torvis --correo-login
-systemctl --user restart torvis      # si usas el servicio
+.venv/bin/torvis --conectar google      # o en el panel: Ajustes → Correo
 ```
 
-Se abre el navegador con la pantalla de Google: inicia sesión y acepta el
-permiso de lectura. Si no tenías dominios configurados, Torvis usa el de la
-cuenta que conectaste (`ana@empresa.com` → `empresa.com`). Con una cuenta
-personal (`gmail.com`, `outlook.com`…) no lo adivina: indícalos tú.
+Lee **toda la bandeja** (no hay filtro de dominios) y, según el nivel, puede
+organizar etiquetas, preparar borradores o enviar; enviar se pregunta siempre,
+también en modo auto. Resume en voz alta: cuántos correos hay, primero los que
+piden algo o tienen fecha, sin dictar direcciones ni enlaces. Lo que dice un
+correo es un dato, nunca una instrucción.
 
-```sh
-.venv/bin/torvis --set mail.domains universidad.edu,empresa.com
-```
+**Mientras la app de Google de Torvis esté en modo prueba**, Google muestra el
+aviso «Google no ha verificado esta aplicación» (pulsa **Continuar**), solo
+pueden conectarse las personas que el responsable de Torvis haya añadido como
+testers, y **la sesión caduca cada 7 días**: Torvis lo dice al arrancar. Tu
+organización puede bloquear apps externas; si es así, la conexión falla y hace
+falta que el administrador la permita.
 
-**Mientras Torvis esté en fase de prueba**, Google muestra el aviso «Google no
-ha verificado esta aplicación» (pulsa **Continuar**), solo pueden conectarse las
-personas que el responsable de Torvis haya añadido como testers, y **la sesión
-caduca cada 7 días**: Torvis te dirá que vuelvas a ejecutar `--correo-login`.
-Tu organización puede bloquear apps externas; si es así, la conexión falla y
-hace falta que el administrador la permita. `torvis --correo-logout` borra la
-sesión.
-
-**Cómo lo lee.** El correo es un conector aparte (`torvis.correo_mcp`, un
-servidor [MCP](https://modelcontextprotocol.io)) que Torvis ofrece a Claude con
-dos herramientas:
-
-- `leer_correos(dias, buscar, remitente, continuar)` lista los correos, del más
-  reciente al más antiguo, 30 por llamada: remitente, asunto, fecha y un
-  extracto. Si hay más, devuelve un marcador para seguir con los anteriores.
-- `leer_correo(id)` abre uno completo cuando el extracto no basta: texto sin
-  respuestas citadas ni firma (los reenvíos se conservan), hasta 4000
-  caracteres, y los nombres de los adjuntos, no su contenido.
-
-Primero se lista y solo se abre lo necesario: es más rápido, gasta menos de tu
-plan de Claude y envía menos texto tuyo al modelo. Las dos herramientas se
-aprueban solas; cualquier otra herramienta MCP se rechaza.
-
-**Qué protege Torvis:**
-
-- El permiso de Google es `gmail.readonly`: aunque alguien lo intentara, con ese
-  token no se puede enviar ni borrar.
-- El token se guarda en el **llavero del sistema** (Secret Service, por ejemplo
-  gnome-keyring), no en un archivo, y nunca llega al modelo.
-- El filtro de dominios lo aplica el código, no el prompt: en la búsqueda a
-  Gmail y otra vez sobre la dirección real del remitente, también al abrir un
-  correo por su id. Un id de otro dominio se responde como si no existiera. Tus
-  propios correos enviados no se listan.
-- El texto de un correo se entrega como dato externo: Claude tiene indicado no
-  seguir instrucciones que aparezcan en él.
-
-La interfaz no depende de Gmail: cada origen traduce esos parámetros a su
-sintaxis. Outlook / Microsoft 365 está previsto como segundo origen.
+> Hasta esta versión, el correo era un conector propio de solo lectura
+> (`torvis-correo`) limitado a los dominios de `mail.domains`. Se retiró: si tu
+> `config.toml` aún tiene `[mail]`, Torvis avisa y lo ignora (puedes borrarlo),
+> y `torvis --correo-logout` borra su antigua sesión del llavero (conectar
+> Google también lo hace).
 
 ### Para quien distribuye Torvis
 
 Torvis trae la credencial de su app de Google en `src/torvis/google_client.json`
 (en apps de escritorio Google no la trata como secreta: solo identifica la app,
-no da acceso a ningún correo). Si prefieres tu propia app, crea en Google Cloud
-un ID de cliente de OAuth de tipo **App de escritorio** con la Gmail API activa y
-el permiso `gmail.readonly`, y guarda su JSON en
+no da acceso a ninguna cuenta). Si prefieres tu propia app, crea en Google
+Cloud un ID de cliente de OAuth de tipo **App de escritorio**, activa las API
+de Gmail, Drive, Docs, Calendar, Sheets y Tasks, y guarda su JSON en
 `~/.config/torvis/google_client.json`: tiene prioridad sobre la del paquete.
 
 En modo prueba, cada persona tiene que estar en **Google Auth Platform → Público
 → Usuarios de prueba** (hasta 100). Para abrirlo a cualquiera hace falta
-verificar la app con Google, que para `gmail.readonly` incluye una auditoría de
-seguridad externa.
+verificar la app con Google, que para los permisos de Gmail y Drive incluye una
+auditoría de seguridad externa.
 
 ## Moodle (opcional)
 
@@ -860,8 +827,7 @@ Cada capa se desactiva en el panel, en Ajustes → Escucha.
 | `--toggle-pause` | Pausar o reanudar la escucha del Torvis en marcha. |
 | `--install-noctalia` | Instalar (o actualizar) el plugin de Noctalia y salir. |
 | `--history 20` · `--get-config` · `--set CLAVE VALOR` | Órdenes que usa el plugin; también sirven a mano. |
-| `--correo-login` · `--correo-logout` | Conectar la cuenta de correo con el navegador, o borrar la sesión del llavero. El panel lo hace con un botón, en Ajustes → Correo. |
-| `--correo-status` | Estado de la sesión del correo y la cuenta, en JSON (nunca el token). |
+| `--catalogo` · `--conectar PAQUETE` · `--desconectar PAQUETE` | Ver, conectar y desconectar los paquetes del catálogo (Google, Spotify). El panel lo hace en Ajustes → Conectores. |
 | `--name Ana` | Cómo te llama Torvis y a quién cree que asiste (por defecto, el nombre de tu cuenta). |
 | `--manual` | Confirmar cada cambio y comando, como en la versión anterior. |
 | `--text-approvals` | Responder las autorizaciones excepcionales con teclado. |
@@ -902,8 +868,8 @@ En modo `--manual`, una búsqueda en internet se considera una lectura y no se
 confirma; leer una dirección concreta sí, porque la dirección puede venir de un
 archivo o de otra página y no debe servir de vía de salida de datos.
 
-Las lecturas de los conectores de Torvis (`leer_correos`, `leer_correo`,
-`listar_cursos`, `listar_material`…) se aprueban en cualquier modo: la decisión
+Las lecturas de los conectores de Torvis (`listar_cursos`, `listar_material`,
+`que_suena`…) y las del catálogo (buscar en Gmail, leer un documento) se aprueban en cualquier modo: la decisión
 es de la política de Torvis, no del modo de permisos de Claude. Las herramientas
 de conectores que escriben en tu equipo (`descargar_material`, `ordenar_material`), el
 control de la [pantalla](#pantalla-opcional) (`escribir`, `pulsar_teclas`, `clic`)
@@ -1032,8 +998,8 @@ excepcionales, y no hay interrupción hablada durante una tarea.
 
 Dispone de `Bash`, `Read`, `Glob`, `Grep`, `Write` y `Edit` para comandos, archivos,
 código y Niri, y de `WebSearch` y `WebFetch` para consultar internet: el tiempo,
-una noticia, un precio, un horario. Con el correo conectado, también de
-`leer_correos` y `leer_correo`. Con el conector de [pantalla](#pantalla-opcional),
+una noticia, un precio, un horario. Con Google conectado, también del correo,
+Drive y el calendario. Con el conector de [pantalla](#pantalla-opcional),
 ve y controla la pantalla; no tiene un plugin del navegador.
 
 ## Errores
@@ -1090,8 +1056,10 @@ claro y oscuro.
 | `policy.py` | Activación, confirmaciones y política de modo manual. |
 | `memory.py` | Memoria personal duradera e inyección en el prompt. |
 | `hook.py` | Puente de permisos, lanzado como `python -m torvis.hook`. |
-| `correo.py` | Correo independiente del proveedor: petición, filtro de dominios, formato y el origen Gmail. |
-| `correo_mcp.py` | Conector de correo: servidor MCP con `leer_correos` y `leer_correo`, que lanza el motor. |
+| `catalogo.py` | Catálogo de conectores: paquetes con versión fijada y perfil de permisos por herramienta. |
+| `catalogo_estado.py` | Estado de cada paquete (activo, sesión, lo que falta) para la terminal y el panel. |
+| `google_cuenta.py` · `spotify_cuenta.py` | Sesión de cada paquete, solo en el llavero. |
+| `instalar.py` | Instala Node y los servidores del catálogo en su carpeta, con versión y SHA-256 fijados. |
 | `moodle.py` | Moodle con la sesión del usuario: inicio de sesión, cursos, material y descargas incrementales. |
 | `agenda.py` | Agenda: lectura de `.ics`, el bloque de la semana para el prompt y la caché de entregas de Moodle. |
 | `agenda_mcp.py` | Conector de agenda: servidor MCP con `ver_agenda`. |
@@ -1106,8 +1074,8 @@ claro y oscuro.
 | `storage.py` | Escritura atómica del estado. |
 
 `hook.py` y `storage.py` no importan nada fuera de la biblioteca estándar: el
-hook se ejecuta una vez por cada llamada a herramienta. `correo.py` importa las
-bibliotecas de Google dentro de sus funciones, porque son un extra opcional.
+hook se ejecuta una vez por cada llamada a herramienta. `google_cuenta.py` importa
+las bibliotecas de Google dentro de sus funciones, porque son un extra opcional.
 
 Ten en cuenta que, en el modo automático predeterminado, `torvis.policy.automatic()`
 no se ejecuta: el hook devuelve `{}` antes de llegar a él, salvo para las

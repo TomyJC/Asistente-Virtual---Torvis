@@ -292,12 +292,15 @@ assert(#requests == before)
 assert(text("settings.timeout_hint"))
 click("action.discard")
 
--- Guardar dominios transmite una lista separada por comas al núcleo.
-category(4)
-edit("mail.domains", "ejemplo.org, trabajo.example")
+-- Guardar una lista transmite el texto separado por comas al núcleo.
+category(0)
+if not find(function(n) return string.find(n.props.key or "", "in-desktop.apps-", 1, true) == 1 end) then
+  click("settings.advanced")
+end
+edit("desktop.apps", "zen, kitty")
 click("action.save")
-assert(last().changes[1].key == "mail.domains")
-assert(last().changes[1].value == "ejemplo.org, trabajo.example")
+assert(last().changes[1].key == "desktop.apps")
+assert(last().changes[1].value == "zen, kitty")
 result("save", true)
 
 -- Autorización visible incluso en ajustes, doble clic bloqueado y reintento.
@@ -330,22 +333,30 @@ search.props.onChange("no existe")
 assert(text("history.no_results"))
 
 -- En la barra las autorizaciones siempre llevan texto, aunque se oculte.
--- Correo: estado, cuenta y botones; el panel nunca ve el token.
+-- Correo: la fila de Google del catálogo, la misma que en Conectores; el
+-- panel nunca ve el token.
+local withMail = clone(cfg)
+withMail.catalogo = {
+  { id = "google", nombre = "Google", descripcion = "Gmail", activo = false, falta = {}, panel = true,
+    terminal = "torvis --conectar google", niveles = { "leer", "organizar", "borradores", "enviar" }, nivel = "leer",
+    sesion = { connected = false } },
+}
+watchers["torvis.config"](withMail)
 category(4)
-watchers["torvis.mail"]({ available = true, state = "connected", account = "ana@universidad.edu" })
-assert(text("mail.connected") and text("mail.account"))
-click("mail.disconnect")
-assert(last().action == "mail_logout")
-watchers["torvis.mail"]({ available = true, state = "expired", account = "ana@universidad.edu" })
-assert(text("mail.expired") and text("mail.expired_hint"))
-click("mail.reconnect")
-assert(last().action == "mail_login")
-watchers["torvis.mail"]({ available = true, state = "disconnected", login = "en curso" })
-assert(text("mail.login_pending") and text("mail.connect"))
-click("mail.refresh")
-assert(last().action == "mail_status")
-watchers["torvis.mail"]({ available = false, state = "disconnected" })
-assert(text("mail.missing"))
+assert(text("settings.mail_google") and text("catalog.disconnected"))
+click("catalog.connect")
+assert(last().action == "catalog_connect" and last().id == "google" and last().level == "leer")
+watchers["torvis.result"]({ action = "catalog_connect", ok = true })
+withMail.catalogo[1].sesion = { connected = true, account = "ana@universidad.edu", level = "leer" }
+watchers["torvis.config"](withMail)
+assert(text("catalog.connected"))
+click("catalog.disconnect")
+assert(last().action == "catalog_disconnect")
+watchers["torvis.result"]({ action = "catalog_disconnect", ok = true })
+withMail.catalogo = {}
+watchers["torvis.config"](withMail)
+assert(text("catalog.none"))
+watchers["torvis.config"](cfg)
 
 -- Conectores: los MCP de otras herramientas, con un interruptor que se aplica
 -- al momento, sin borrador.

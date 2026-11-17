@@ -1,7 +1,7 @@
 """La sesión de Google del paquete «google» del catálogo (workspace-mcp).
 
-Torvis inicia la sesión con su credencial de Google (la misma que el correo,
-`correo.GmailSource.client_file`) y guarda el resultado solo en el llavero.
+Torvis inicia la sesión con su credencial de Google (`client_file`) y guarda
+el resultado solo en el llavero.
 Mientras el servidor corre, torvis.lanzador escribe una copia en memoria
 ($XDG_RUNTIME_DIR) en el formato que espera workspace-mcp y devuelve al
 llavero lo que el servidor renueve.
@@ -10,21 +10,35 @@ Las bibliotecas de Google y keyring son del extra «correo»: se importan dentro
 de las funciones.
 """
 import json
+import threading
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
-from . import catalogo
+from . import catalogo, config
 
 KEYRING_SERVICE = "torvis"
 KEYRING_USER = "catalogo.google"
 USERINFO = "https://www.googleapis.com/oauth2/v2/userinfo"
 REVOKE = "https://oauth2.googleapis.com/revoke"
+CLIENT_FILENAME = "google_client.json"
+# La sesión del antiguo conector de correo (torvis-correo, retirado).
+OLD_MAIL_USER = "gmail"
 # Lo que workspace-mcp lee de su archivo (auth/credential_store.py).
 FIELDS = ("token", "refresh_token", "token_uri", "client_id", "client_secret", "scopes", "expiry")
 
 
 class GoogleError(RuntimeError):
     pass
+
+
+def client_file():
+    """La credencial de la app: la propia del usuario si la puso en su carpeta
+    de configuración, o si no la de Torvis, que viene con el paquete. En apps
+    de escritorio Google no la trata como secreta: no da acceso a ninguna
+    cuenta, solo identifica la app ante Google."""
+    own = config.config_path().parent / CLIENT_FILENAME
+    return own if own.exists() else Path(__file__).with_name(CLIENT_FILENAME)
 
 
 def _keyring():
@@ -91,8 +105,7 @@ def login(level):
         from google_auth_oauthlib.flow import InstalledAppFlow
     except ImportError:
         raise GoogleError("Falta el extra de correo. Instálalo con: uv sync --inexact --extra correo") from None
-    from .correo import GmailSource
-    path = GmailSource.client_file()
+    path = client_file()
     if not path.exists():
         raise GoogleError("Esta instalación de Torvis no trae la credencial de Google.")
     scopes = list(catalogo.GOOGLE.scopes[level])
@@ -136,6 +149,60 @@ def logout(revoke=True):
         keyring.delete_password(KEYRING_SERVICE, KEYRING_USER)
     except keyring.errors.PasswordDeleteError:
         return session is not None
+    return True
+
+
+def check(wait=3.5):
+    """«connected», «expired», «disconnected» o «unknown» (sin red). Si el
+    token sigue vigente no hace falta la red; si no, se intenta renovar con un
+    límite de tiempo. Con la app de Google en modo prueba, la sesión caduca a
+    los 7 días: mejor saberlo al arrancar que al pedir algo."""
+    try:
+        session = read()
+    except GoogleError:
+        return "unknown"
+    if not session:
+        return "disconnected"
+    try:
+        from google.auth.exceptions import RefreshError
+        from google.auth.transport.requests import Request
+        from google.oauth2.credentials import Credentials
+    except ImportError:
+        return "unknown"
+    try:
+        creds = Credentials.from_authorized_user_info(server_file(session))
+    except (ValueError, KeyError):
+        return "expired"
+    if creds.valid:
+        return "connected"
+    outcome = []
+
+    def refresh():
+        try:
+            creds.refresh(Request())
+            save({**session, "token": creds.token,
+                  "expiry": creds.expiry.isoformat() if creds.expiry else None})
+            outcome.append("connected")
+        except RefreshError:
+            outcome.append("expired")
+        except Exception:
+            outcome.append("unknown")
+    worker = threading.Thread(target=refresh, daemon=True)
+    worker.start()
+    worker.join(wait)
+    return outcome[0] if outcome else "unknown"
+
+
+def forget_old_mail():
+    """Borra la sesión del antiguo conector de correo, si quedó en el llavero.
+    Devuelve True si había una."""
+    keyring = _keyring()
+    try:
+        keyring.delete_password(KEYRING_SERVICE, OLD_MAIL_USER)
+    except keyring.errors.PasswordDeleteError:
+        return False
+    except Exception as exc:
+        raise GoogleError(f"No pude limpiar el llavero ({type(exc).__name__}).") from None
     return True
 
 

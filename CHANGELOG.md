@@ -25,6 +25,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   números y símbolos. Las mezclas al azar y los textos con `! # $ & *…` se
   siguen rechazando.
 
+### Eliminado
+
+- **El conector de correo propio (`torvis-correo`)**. El correo va ahora con el
+  paquete Google del catálogo (`torvis --conectar google`, o en el panel,
+  Ajustes → Correo), que lee toda la bandeja sin filtro de dominios y suma
+  Drive, Docs, Calendar, Sheets y Tasks. `mail.domains` deja de existir: si
+  sigue en `config.toml`, Torvis avisa y lo ignora. `--correo-login` explica el
+  cambio y `--correo-logout` borra la sesión antigua del llavero, como hace
+  también conectar Google. El aviso de sesión caducada al arrancar es ahora el
+  de Google. Las pautas para resumir correos en voz alta pasan a las
+  instrucciones del paquete Google.
+
 ### Añadido
 
 - **Catálogo de conectores** (`catalogo.py`, primera fase): paquetes MCP

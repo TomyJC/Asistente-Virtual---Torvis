@@ -919,10 +919,9 @@ class MoodleWiringTests(unittest.TestCase):
         self.assertIn("proximas_entregas", agent.system_prompt())
         self.assertIn("por_ordenar", agent.system_prompt())
         self.assertNotIn("{mail}", agent.system_prompt())
-        with patch("torvis.agent.moodle_available", return_value=True), \
-                patch("torvis.agent.mail_available", return_value=True):
-            both = Agent("claude", self.root, self.root / "s4", moodle_url=BASE, mail_domains=["a.edu"])
-        self.assertIn("revisa también con leer_correos", both.system_prompt())
+        with patch("torvis.agent.moodle_available", return_value=True):
+            both = Agent("claude", self.root, self.root / "s4", moodle_url=BASE, catalog=["google"])
+        self.assertIn("revisa también con search_gmail_messages", both.system_prompt())
 
     def test_without_an_address_there_is_no_connector(self):
         agent = Agent("claude", self.root, self.root / "s")
