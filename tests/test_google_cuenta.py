@@ -1,0 +1,261 @@
+"""Sesión de Google del catálogo: llavero, copia en memoria y sincronización."""
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from torvis import catalogo, cli, config, google_cuenta, lanzador
+from torvis.agent import Agent
+
+LEVEL_SCOPES = list(catalogo.GOOGLE.scopes["leer"])
+
+
+def session(**changes):
+    value = {"account": "ana@ejemplo.com", "level": "leer", "token": "acceso", "refresh_token": "renovar",
+             "token_uri": "https://oauth2.googleapis.com/token", "client_id": "id", "client_secret": "secreto",
+             "scopes": LEVEL_SCOPES, "expiry": "2026-11-17T10:00:00"}
+    value.update(changes)
+    return value
+
+
+class FakeKeyring:
+    class errors:
+        class PasswordDeleteError(Exception):
+            pass
+
+    def __init__(self, stored=None):
+        self.stored = {} if stored is None else stored
+
+    def get_password(self, service, user):
+        return self.stored.get((service, user))
+
+    def set_password(self, service, user, value):
+        self.stored[(service, user)] = value
+
+    def delete_password(self, service, user):
+        if (service, user) not in self.stored:
+            raise self.errors.PasswordDeleteError()
+        del self.stored[(service, user)]
+
+
+class FakeStore:
+    """La interfaz de google_cuenta que usa el lanzador, sin llavero."""
+    covers = staticmethod(google_cuenta.covers)
+    server_file = staticmethod(google_cuenta.server_file)
+    merge = staticmethod(google_cuenta.merge)
+
+    def __init__(self, value):
+        self.value = value
+        self.saved = []
+
+    def read(self):
+        return self.value
+
+    def save(self, value):
+        self.saved.append(value)
+        self.value = value
+
+
+class AccountTests(unittest.TestCase):
+    def setUp(self):
+        self.keyring = FakeKeyring()
+        patcher = mock.patch.object(google_cuenta, "_keyring", return_value=self.keyring)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_save_read_and_status_without_the_token(self):
+        self.assertIsNone(google_cuenta.read())
+        self.assertEqual(google_cuenta.status(), {"connected": False})
+        google_cuenta.save(session())
+        self.assertEqual(google_cuenta.read()["refresh_token"], "renovar")
+        state = google_cuenta.status()
+        self.assertEqual(state, {"connected": True, "account": "ana@ejemplo.com", "level": "leer"})
+        self.assertNotIn("renovar", json.dumps(state))
+
+    def test_a_damaged_entry_is_no_session(self):
+        self.keyring.set_password(google_cuenta.KEYRING_SERVICE, google_cuenta.KEYRING_USER, "{no json")
+        self.assertIsNone(google_cuenta.read())
+
+    def test_logout_revokes_and_deletes(self):
+        google_cuenta.save(session())
+        with mock.patch("urllib.request.urlopen") as urlopen:
+            self.assertTrue(google_cuenta.logout())
+        request = urlopen.call_args[0][0]
+        self.assertEqual(request.full_url, google_cuenta.REVOKE)
+        self.assertIn(b"token=renovar", request.data)
+        self.assertIsNone(google_cuenta.read())
+
+    def test_logout_without_network_still_deletes(self):
+        google_cuenta.save(session())
+        with mock.patch("urllib.request.urlopen", side_effect=OSError):
+            self.assertTrue(google_cuenta.logout())
+        self.assertIsNone(google_cuenta.read())
+        self.assertFalse(google_cuenta.logout())
+
+    def test_covers_needs_every_scope_of_the_level(self):
+        self.assertTrue(google_cuenta.covers(session(), "leer"))
+        self.assertFalse(google_cuenta.covers(session(), "enviar"))
+        self.assertFalse(google_cuenta.covers(session(scopes=LEVEL_SCOPES[1:]), "leer"))
+
+    def test_server_file_has_only_its_fields(self):
+        written = google_cuenta.server_file(session())
+        self.assertEqual(set(written), set(google_cuenta.FIELDS))
+        self.assertNotIn("account", written)
+
+    def test_merge_keeps_the_refresh_token(self):
+        merged = google_cuenta.merge(session(), {"token": "nuevo", "refresh_token": None, "otro": "x"})
+        self.assertEqual(merged["token"], "nuevo")
+        self.assertEqual(merged["refresh_token"], "renovar")
+        self.assertNotIn("otro", merged)
+
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.runtime = self.root / "run"
+        self.runtime.mkdir(mode=0o700)
+        self.environ = {"XDG_RUNTIME_DIR": str(self.runtime)}
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_without_runtime_dir_nothing_is_copied(self):
+        with self.assertRaisesRegex(ValueError, "XDG_RUNTIME_DIR"):
+            lanzador.runtime_folder("google", {})
+
+    def test_folders_of_dead_launches_are_removed(self):
+        dead = subprocess.Popen([sys.executable, "-c", "pass"])
+        dead.wait()
+        stale = self.runtime / "torvis" / "conectores" / f"google-{dead.pid}"
+        stale.mkdir(parents=True)
+        (stale / "x.json").write_text("{}")
+        folder = lanzador.runtime_folder("google", self.environ)
+        self.assertFalse(stale.exists())
+        self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
+
+    def test_session_copy_is_private_and_checked(self):
+        folder = lanzador.runtime_folder("google", self.environ)
+        with self.assertRaisesRegex(ValueError, "--conectar google"):
+            lanzador.google_session(None, folder, FakeStore(None))
+        with self.assertRaisesRegex(ValueError, "--nivel enviar"):
+            lanzador.google_session("enviar", folder, FakeStore(session()))
+        path, _, extra = lanzador.google_session(None, folder, FakeStore(session()))
+        self.assertEqual(path, folder / "ana@ejemplo.com.json")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(json.loads(path.read_text())["refresh_token"], "renovar")
+        self.assertEqual(extra["WORKSPACE_MCP_CREDENTIALS_DIR"], str(folder))
+        self.assertEqual(extra["USER_GOOGLE_EMAIL"], "ana@ejemplo.com")
+
+    def test_a_renewed_token_reaches_the_keyring_and_the_copy_is_removed(self):
+        """De punta a punta: un «uvx» falso reescribe su archivo como haría
+        workspace-mcp al renovar el token y sale con un código propio."""
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        uvx = bin_dir / "uvx"
+        uvx.write_text(f"#!{sys.executable}\n"
+                       "import json, os, pathlib, sys, time\n"
+                       "assert sys.argv[1] == 'workspace-mcp@2.5.0'\n"
+                       "path = next(pathlib.Path(os.environ['WORKSPACE_MCP_CREDENTIALS_DIR']).glob('*.json'))\n"
+                       "data = json.loads(path.read_text()); data['token'] = 'renovado'\n"
+                       "path.write_text(json.dumps(data))\n"
+                       "time.sleep(0.3)\n"
+                       "sys.exit(3)\n")
+        uvx.chmod(0o755)
+        store = FakeStore(session())
+        environ = {**self.environ, "PATH": str(bin_dir), "HOME": str(self.root)}
+        with mock.patch.object(lanzador, "supervise", wraps=lanzador.supervise) as supervise:
+            code = lanzador.run_catalog("google", None, environ, store)
+        self.assertEqual(code, 3)
+        self.assertEqual(store.value["token"], "renovado")
+        self.assertEqual(store.value["refresh_token"], "renovar")
+        self.assertEqual(store.value["account"], "ana@ejemplo.com")
+        folder = supervise.call_args[0][5]
+        self.assertFalse(folder.exists())
+        self.assertEqual(list((self.runtime / "torvis" / "conectores").iterdir()), [])
+
+
+class CliTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "config.toml"
+        self.path.write_text("")
+        os.chmod(self.path, 0o600)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def values(self):
+        return config.resolve(self.path, {})[0]
+
+    def test_set_active_adds_once_and_removes(self):
+        cli.set_active(self.path, self.values(), "google", True)
+        cli.set_active(self.path, self.values(), "google", True)
+        self.assertEqual(self.values()["catalog"], ["google"])
+        cli.set_active(self.path, self.values(), "spotify", True)
+        cli.set_active(self.path, self.values(), "google", False)
+        self.assertEqual(self.values()["catalog"], ["spotify"])
+
+    def test_connect_explains_what_cannot_connect_yet(self):
+        for name, message in (("spotify", "versión próxima"), ("inventado", "no está en el catálogo")):
+            early = types.SimpleNamespace(conectar=name, desconectar=None, nivel=None, config=self.path)
+            with self.assertRaises(SystemExit) as raised:
+                cli.connect_command(early, {})
+            self.assertIn(message, str(raised.exception))
+
+    def test_connect_google_saves_level_and_activates(self):
+        early = types.SimpleNamespace(conectar="google", desconectar=None, nivel="borradores", config=self.path)
+        with mock.patch.object(google_cuenta, "login", return_value="ana@ejemplo.com") as login, \
+                mock.patch.object(cli, "echo"), self.assertRaises(SystemExit) as raised:
+            cli.connect_command(early, {})
+        self.assertEqual(raised.exception.code, 0)
+        login.assert_called_once_with("borradores")
+        self.assertEqual(self.values()["catalog"], ["google"])
+        self.assertEqual(self.values()["catalog_google_level"], "borradores")
+
+    def test_disconnect_google_deactivates(self):
+        cli.set_active(self.path, self.values(), "google", True)
+        early = types.SimpleNamespace(conectar=None, desconectar="google", nivel=None, config=self.path)
+        with mock.patch.object(google_cuenta, "logout", return_value=True), \
+                mock.patch.object(cli, "echo"), self.assertRaises(SystemExit):
+            cli.connect_command(early, {})
+        self.assertEqual(self.values()["catalog"], [])
+
+
+class AgentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.cli = self.root / "claude"
+        self.cli.write_text("#!/bin/sh\n")
+        self.cli.chmod(0o700)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_moodle_deadlines_are_checked_with_gmail_of_the_catalog(self):
+        agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
+        agent.mail_domains = []
+        self.assertIn("search_gmail_messages", agent.moodle_mail_check())
+        agent.mail_domains = ["uni.edu"]
+        self.assertIn("leer_correos", agent.moodle_mail_check())
+        agent.catalog, agent.mail_domains = {}, []
+        self.assertEqual(agent.moodle_mail_check(), "")
+
+    def test_startup_warns_about_a_missing_session(self):
+        agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"],
+                      catalog_levels={"google": "enviar"})
+        with mock.patch.object(google_cuenta, "read", return_value=None):
+            self.assertTrue(any("sin sesión" in w for w in cli.catalog_warnings(agent)))
+        with mock.patch.object(google_cuenta, "read", return_value=session()):
+            self.assertTrue(any("--nivel enviar" in w for w in cli.catalog_warnings(agent)))
+
+
+if __name__ == "__main__":
+    unittest.main()

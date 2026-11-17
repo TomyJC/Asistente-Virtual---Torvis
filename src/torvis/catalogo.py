@@ -63,6 +63,7 @@ class Paquete:
     instrucciones: str                     # lo que se añade al prompt si está activo
     niveles: dict = field(default_factory=dict)   # nivel → argumentos del servidor
     nivel_defecto: str = ""
+    scopes: dict = field(default_factory=dict)    # nivel → permisos que se piden al servicio
     auto: frozenset = frozenset()
     preguntar: frozenset = frozenset()
     siempre: frozenset = frozenset()
@@ -97,6 +98,31 @@ def _google_level(gmail, others):
             *(f"{service}:{others}" for service in _GOOGLE_SERVICES))
 
 
+# Los permisos de Google que pide cada nivel: los mismos que calcula
+# workspace-mcp 2.5.0 para esos --permissions (auth/permissions.py, que son
+# acumulativos), más los básicos de identidad (auth/scopes.py, BASE_SCOPES).
+# Torvis inicia la sesión con ellos; si faltara uno, la herramienta fallaría.
+_G = "https://www.googleapis.com/auth/"
+_GOOGLE_BASE = (_G + "userinfo.email", _G + "userinfo.profile", "openid")
+_GOOGLE_READ = (_G + "drive.readonly", _G + "documents.readonly", _G + "calendar.readonly",
+                _G + "spreadsheets.readonly", _G + "tasks.readonly")
+_GOOGLE_FULL = (_G + "drive.readonly", _G + "drive", _G + "drive.file", _G + "documents",
+                _G + "calendar.readonly", _G + "calendar", _G + "calendar.events",
+                _G + "spreadsheets.readonly", _G + "spreadsheets", _G + "tasks.readonly", _G + "tasks",
+                _G + "documents.readonly")
+_GMAIL = {
+    "readonly": (_G + "gmail.readonly",),
+    "organize": (_G + "gmail.readonly", _G + "gmail.labels", _G + "gmail.modify"),
+    "drafts": (_G + "gmail.readonly", _G + "gmail.labels", _G + "gmail.modify", _G + "gmail.compose"),
+    "send": (_G + "gmail.readonly", _G + "gmail.labels", _G + "gmail.modify", _G + "gmail.compose",
+             _G + "gmail.send"),
+}
+
+
+def _google_scopes(gmail, others):
+    return tuple(sorted({*_GOOGLE_BASE, *_GMAIL[gmail], *others}))
+
+
 GOOGLE = Paquete(
     id="google",
     nombre="Google",
@@ -114,6 +140,12 @@ GOOGLE = Paquete(
         "enviar": _google_level("send", "full"),
     },
     nivel_defecto="leer",
+    scopes={
+        "leer": _google_scopes("readonly", _GOOGLE_READ),
+        "organizar": _google_scopes("organize", _GOOGLE_READ),
+        "borradores": _google_scopes("drafts", _GOOGLE_FULL),
+        "enviar": _google_scopes("send", _GOOGLE_FULL),
+    },
     auto=frozenset({
         # Gmail
         "search_gmail_messages", "get_gmail_message_content", "get_gmail_messages_content_batch",

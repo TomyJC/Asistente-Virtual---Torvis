@@ -74,6 +74,12 @@ def parse_args(argv=None, environ=None):
                       help="Con --correo-login: abrir el navegador y volver en seguida (lo usa el panel)")
     pre.add_argument("--catalogo", action="store_true",
                      help="Los paquetes del catálogo de Torvis, si están activos y qué les falta")
+    pre.add_argument("--conectar", metavar="PAQUETE",
+                     help="Iniciar sesión en un paquete del catálogo (hoy, google) y activarlo")
+    pre.add_argument("--desconectar", metavar="PAQUETE",
+                     help="Cerrar la sesión de un paquete del catálogo, revocarla y desactivarlo")
+    pre.add_argument("--nivel", choices=tuple(catalogo.GOOGLE.niveles),
+                     help="Con --conectar google: los permisos que se piden (por defecto, catalogo.google.nivel)")
     aula = pre.add_argument_group("Moodle (aula virtual de moodle.url)")
     aula.add_argument("--moodle-login", action="store_true",
                       help="Iniciar sesión en Moodle en una ventana y guardar la sesión en el llavero")
@@ -86,6 +92,8 @@ def parse_args(argv=None, environ=None):
     early, rest = pre.parse_known_args(argv)
     if early.catalogo:
         catalog_command(early.config, environ)
+    if early.conectar or early.desconectar:
+        connect_command(early, environ)
     frontend_command(early)
     mail_command(early)
     moodle_command(early)
@@ -630,6 +638,20 @@ def catalog_rows(active, environ=None):
     return rows
 
 
+def session_note(identifier):
+    """La cuenta conectada a un paquete, si la hay; nunca el token."""
+    if catalogo.PAQUETES[identifier].autenticacion != "google-torvis":
+        return ""
+    from . import google_cuenta
+    try:
+        state = google_cuenta.status()
+    except google_cuenta.GoogleError:
+        return " (sesión: no se pudo leer el llavero)"
+    if not state["connected"]:
+        return " (sin sesión: torvis --conectar google)"
+    return f" (sesión: {state['account']}, nivel {state['level']})"
+
+
 def catalog_command(path, environ):
     try:
         values, _ = config.resolve(path, environ)
@@ -638,8 +660,48 @@ def catalog_command(path, environ):
     for row in catalog_rows(set(values.get("catalog") or []), environ):
         state = "activo" if row["activo"] else "inactivo"
         missing = f" (falta {', '.join(row['falta'])})" if row["falta"] else ""
-        echo(f"{row['id']:<10} {row['nombre']}: {row['descripcion']} [{state}]{missing}")
+        echo(f"{row['id']:<10} {row['nombre']}: {row['descripcion']} [{state}]{missing}{session_note(row['id'])}")
     echo("Para activar uno: torvis --set catalogo.activos google,spotify")
+    raise SystemExit(0)
+
+
+def set_active(path, values, identifier, active):
+    """Añade o quita un paquete de catalogo.activos, conservando los demás."""
+    current = list(values.get("catalog") or [])
+    if active:
+        wanted = current if identifier in current else current + [identifier]
+    else:
+        wanted = [i for i in current if i != identifier]
+    if wanted != current:
+        config.set_value("catalogo.activos", ",".join(wanted), path)
+
+
+def connect_command(early, environ):
+    """--conectar / --desconectar: la sesión de un paquete del catálogo."""
+    from . import google_cuenta
+    identifier = early.conectar or early.desconectar
+    package = catalogo.PAQUETES.get(identifier)
+    if package is None:
+        raise SystemExit(f"«{identifier}» no está en el catálogo. Mira cuáles hay con: torvis --catalogo")
+    if package.autenticacion != "google-torvis":
+        raise SystemExit(f"{package.nombre} todavía no se conecta desde Torvis; llega en una versión próxima.")
+    try:
+        values, _ = config.resolve(early.config, environ)
+        if early.desconectar:
+            had = google_cuenta.logout()
+            set_active(early.config, values, identifier, False)
+            echo("Sesión de Google revocada y borrada del llavero." if had else "No había sesión de Google.")
+            raise SystemExit(0)
+        level = early.nivel or values.get("catalog_google_level") or package.nivel_defecto
+        echo("Abriendo el navegador para iniciar sesión en Google…")
+        account = google_cuenta.login(level)
+        if early.nivel and early.nivel != values.get("catalog_google_level"):
+            config.set_value("catalogo.google.nivel", level, early.config)
+        set_active(early.config, values, identifier, True)
+    except (google_cuenta.GoogleError, config.ConfigError) as exc:
+        raise SystemExit(str(exc)) from None
+    echo(f"Conecté {account} con el nivel «{level}». Si Torvis está en marcha como servicio, "
+         "reinícialo: systemctl --user restart torvis")
     raise SystemExit(0)
 
 
@@ -650,6 +712,19 @@ def catalog_warnings(agent, environ=None):
     for row in catalog_rows(set(agent.catalog), environ):
         if row["activo"] and row["falta"]:
             yield f"Aviso: {row['nombre']} necesita {', '.join(row['falta'])}, que no está instalado."
+    if "google" in agent.catalog:
+        from . import google_cuenta
+        level = agent.catalog_levels.get("google") or catalogo.GOOGLE.nivel_defecto
+        try:
+            session = google_cuenta.read()
+        except google_cuenta.GoogleError as exc:
+            session = None
+            yield f"Aviso: {exc}"
+        if not session:
+            yield "Aviso: Google está activo pero sin sesión. Conéctalo con: torvis --conectar google"
+        elif not google_cuenta.covers(session, level):
+            yield (f"Aviso: la sesión de Google no tiene los permisos del nivel «{level}». "
+                   f"Vuelve a conectar con: torvis --conectar google --nivel {level}")
     if agent.catalog:
         yield "Catálogo: " + ", ".join(catalogo.PAQUETES[i].nombre for i in sorted(agent.catalog)) + "."
 

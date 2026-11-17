@@ -742,9 +742,10 @@ paquetes MCP revisados, con la versión fijada y permisos decididos por
 herramienta:
 
 ```sh
-torvis --catalogo                          # qué hay, si está activo y qué le falta
-torvis --set catalogo.activos google
-torvis --set catalogo.google.nivel leer    # leer, organizar, borradores o enviar
+torvis --catalogo                          # qué hay, si está activo, qué le falta y la sesión
+torvis --conectar google                   # abre el navegador, guarda la sesión y lo activa
+torvis --conectar google --nivel enviar    # leer (por defecto), organizar, borradores o enviar
+torvis --desconectar google                # revoca la sesión en Google, la borra y lo desactiva
 ```
 
 - **Google** (`workspace-mcp` 2.5.0): Gmail, Drive, Docs, Calendar, Sheets y
@@ -760,8 +761,18 @@ lista se pregunta **siempre**, también en modo auto. Compartir archivos de
 Drive se rechaza. Una herramienta que traiga una versión nueva y no esté
 clasificada se pregunta siempre.
 
-Todavía falta el inicio de sesión desde Torvis (Google) y la instalación de
-Spotify: llegan en las próximas versiones.
+**La sesión de Google** usa la misma credencial de Torvis que el correo, y pide
+solo los permisos del nivel elegido. Si en la pantalla de Google desmarcas uno,
+Torvis lo dice y no la guarda. Para subir de nivel hay que volver a conectar.
+La sesión vive **solo en el llavero**. Cuando el motor arranca el conector,
+`torvis.lanzador` escribe una copia en `$XDG_RUNTIME_DIR` (en memoria, con
+permisos `0700`), se la indica a `workspace-mcp` por el entorno y devuelve al
+llavero el token en cuanto el servidor lo renueva. Al cerrarse, la copia se
+borra, y también las de arranques que murieron sin limpiar. Mientras la app de
+Google de Torvis esté en modo prueba, la sesión caduca cada 7 días, como la del
+correo. Necesita el extra `correo`.
+
+Spotify todavía no se conecta desde Torvis: llega en una versión próxima.
 
 ## Uso
 

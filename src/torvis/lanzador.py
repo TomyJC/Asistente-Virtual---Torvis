@@ -11,10 +11,14 @@ Lee su definición del archivo de esa herramienta en este momento
 llega al servidor: nunca a los argumentos (visibles en /proc/*/cmdline), ni a
 un archivo, ni al motor, que podría leerlo y llevarlo al modelo.
 """
+import json
 import os
 import shutil
+import signal
+import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 from . import catalogo, fuentes
 
@@ -71,19 +75,131 @@ def catalog(identifier, level=None, environ=None):
     return [program("node", environ), str(entry), *args], environ
 
 
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def runtime_folder(identifier, environ=None):
+    """Una carpeta en memoria ($XDG_RUNTIME_DIR, tmpfs) solo para este
+    arranque. Antes borra las de arranques que murieron sin limpiar."""
+    environ = os.environ if environ is None else environ
+    base = environ.get("XDG_RUNTIME_DIR")
+    if not base or not os.path.isdir(base):
+        raise ValueError("Falta XDG_RUNTIME_DIR: sin una carpeta en memoria no copio la sesión.")
+    root = Path(base) / "torvis" / "conectores"
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    for old in root.glob("*-*"):
+        pid = old.name.rsplit("-", 1)[1]
+        if pid.isdigit() and int(pid) != os.getpid() and not alive(int(pid)):
+            shutil.rmtree(old, ignore_errors=True)
+    folder = root / f"{identifier}-{os.getpid()}"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(mode=0o700)
+    return folder
+
+
+def write_private(path, data):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        json.dump(data, handle)
+
+
+def google_session(level, folder, store):
+    """Escribe la copia de la sesión de Google para workspace-mcp. Devuelve
+    (archivo, sesión, entorno extra)."""
+    session = store.read()
+    if not session:
+        raise ValueError("Google no está conectado. Conéctalo con: torvis --conectar google")
+    level = level or catalogo.GOOGLE.nivel_defecto
+    if not store.covers(session, level):
+        raise ValueError(f"La sesión de Google no tiene los permisos del nivel «{level}». Vuelve a "
+                         f"conectar con: torvis --conectar google --nivel {level}")
+    account = session.get("account") or ""
+    path = folder / (quote(account, safe="@._-") + ".json")
+    write_private(path, store.server_file(session))
+    extra = {"WORKSPACE_MCP_CREDENTIALS_DIR": str(folder),
+             "WORKSPACE_MCP_CREDENTIAL_STORE_BACKEND": "local_directory",
+             "GOOGLE_OAUTH_CLIENT_ID": session.get("client_id") or "",
+             "GOOGLE_OAUTH_CLIENT_SECRET": session.get("client_secret") or "",
+             "USER_GOOGLE_EMAIL": account}
+    return path, session, extra
+
+
+def supervise(command, env, path, session, store, folder, interval=1.0):
+    """Ejecuta el servidor y devuelve al llavero lo que reescriba en su
+    archivo (un token renovado) en cuanto lo hace, no al cerrar: si el
+    proceso muere, no se pierde. Al terminar, borra la copia."""
+    previous = {}
+    try:
+        child = subprocess.Popen(command, env=env)
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            previous[sig] = signal.signal(sig, lambda number, _frame: child.send_signal(number))
+        last = path.read_bytes()
+
+        def sync():
+            nonlocal last, session
+            try:
+                current = path.read_bytes()
+                written = json.loads(current)
+            except (OSError, ValueError):
+                return   # borrado o a medio escribir: se mira en la siguiente vuelta
+            if current != last and isinstance(written, dict):
+                session = store.merge(session, written)
+                store.save(session)
+                last = current
+
+        while True:
+            try:
+                code = child.wait(timeout=interval)
+                break
+            except subprocess.TimeoutExpired:
+                sync()
+        sync()
+        return code
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def run_catalog(identifier, level, environ=None, store=None):
+    """Arranca un paquete del catálogo. Los que inician sesión con Torvis
+    reciben una copia en memoria de su sesión; los demás, exec directo."""
+    command, env = catalog(identifier, level, environ)
+    package = catalogo.PAQUETES[identifier]
+    if package.autenticacion != "google-torvis":
+        os.execvpe(command[0], command, env)
+    if store is None:
+        from . import google_cuenta as store
+    folder = runtime_folder(identifier, env)
+    try:
+        path, session, extra = google_session(level, folder, store)
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return supervise(command, {**env, **extra}, path, session, store, folder)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     try:
         cwd = None
         if len(argv) in (2, 4) and argv[0] == "--catalogo" and (len(argv) == 2 or argv[2] == "--nivel"):
-            command, env = catalog(argv[1], argv[3] if len(argv) == 4 else None)
+            raise SystemExit(run_catalog(argv[1], argv[3] if len(argv) == 4 else None))
         elif len(argv) == 2 and argv[0] == "--desde":
             command, env, cwd = imported(argv[1])
         else:
             raise ValueError("Uso: --desde <herramienta>.<nombre> o --catalogo <paquete> [--nivel <nivel>].")
         if cwd:
             os.chdir(os.path.expanduser(cwd))
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, RuntimeError) as exc:
         # El motor muestra esto como el error de arranque del conector.
         print(f"Torvis: {exc}", file=sys.stderr, flush=True)
         raise SystemExit(1) from None

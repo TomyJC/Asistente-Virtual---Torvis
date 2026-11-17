@@ -424,10 +424,19 @@ class Agent:
         if self.catalog:
             prompt += CATALOG.format(lines="\n".join("- " + p.instrucciones for _, p in sorted(self.catalog.items())))
         if self.moodle_url:
-            prompt += MOODLE.format(mail=(", y revisa también con leer_correos los correos de esos días: "
-                                          "avisos, cambios de fecha o tareas que no estén en Moodle")
-                                    if self.mail_domains else "")
+            prompt += MOODLE.format(mail=self.moodle_mail_check())
         return prompt
+
+    def moodle_mail_check(self):
+        """Con qué herramienta cruzar las entregas de Moodle con el correo."""
+        if self.mail_domains:
+            tool = "leer_correos"
+        elif "google" in self.catalog:
+            tool = "search_gmail_messages (Google)"
+        else:
+            return ""
+        return (f", y revisa también con {tool} los correos de esos días: "
+                "avisos, cambios de fecha o tareas que no estén en Moodle")
 
     def installed_summary(self):
         """Las apps instaladas en este momento: se leen en cada orden (unos

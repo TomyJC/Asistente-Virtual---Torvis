@@ -29,8 +29,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   aprueba solo; enviar un correo, crear un filtro o borrar una lista se
   pregunta siempre, también en modo auto; compartir en Drive se rechaza. Una
   herramienta sin clasificar se pregunta siempre. Se activan con
-  `catalogo.activos` y se listan con `torvis --catalogo`. El inicio de sesión
-  y la instalación llegan en las fases siguientes.
+  `catalogo.activos` y se listan con `torvis --catalogo`.
+- **Conectar Google desde Torvis**: `torvis --conectar google [--nivel …]` abre
+  el navegador con la credencial de Torvis, pide solo los permisos del nivel y
+  activa el paquete; `--desconectar google` revoca la sesión y lo desactiva.
+  La sesión vive solo en el llavero. Al arrancar, el lanzador deja una copia
+  en memoria (`$XDG_RUNTIME_DIR`) para `workspace-mcp` y guarda en el llavero
+  el token renovado en cuanto cambia; al cerrar la borra. `--catalogo` muestra
+  la cuenta y el nivel, nunca el token, y Torvis avisa al arrancar si falta la
+  sesión o sus permisos no alcanzan para el nivel. Con Google conectado y sin
+  `torvis-correo`, las entregas de Moodle se cruzan con la búsqueda de Gmail.
 - **Ver y controlar la pantalla** (conector `torvis-pantalla`, extra `pantalla`):
   `ver_escritorio` (ventanas y escritorios), `capturar_pantalla` (un monitor, la
   ventana enfocada o una zona, que el modelo ve como imagen), `leer_pantalla`
