@@ -60,6 +60,9 @@ local function loadCommand()
   return nil
 end
 
+-- Los niveles de Google que acepta --nivel (catalogo.GOOGLE.niveles).
+local CATALOG_LEVELS = { leer = true, organizar = true, borradores = true, enviar = true }
+
 local function argv(extra)
   local out = table.clone(command)
   for _, arg in ipairs(extra) do
@@ -350,6 +353,34 @@ local function handle(request)
       table.insert(ids, id)
     end
     run(argv({ "--set", "importar.usar", table.concat(ids, ",") }), function(result)
+      report(action, result)
+      refreshConfig()
+    end)
+  elseif action == "catalog_use" and type(request.ids) == "table" then
+    -- La lista de catalogo.activos entera. Torvis descarta un id que no esté
+    -- en su catálogo, pero aquí ya no pasa nada que no sea un id.
+    local ids = {}
+    for _, id in ipairs(request.ids) do
+      if type(id) ~= "string" or #id > 31 or not string.match(id, "^[a-z][a-z0-9-]*$") then return end
+      table.insert(ids, id)
+    end
+    run(argv({ "--set", "catalogo.activos", table.concat(ids, ",") }), function(result)
+      report(action, result)
+      refreshConfig()
+    end)
+  elseif action == "catalog_connect" and request.id == "google" then
+    -- Vuelve en seguida: el inicio de sesión sigue en segundo plano.
+    local args = { "--conectar", "google", "--segundo-plano" }
+    if CATALOG_LEVELS[request.level] then
+      table.insert(args, "--nivel")
+      table.insert(args, request.level)
+    end
+    run(argv(args), function(result)
+      report(action, result)
+      refreshConfig()
+    end)
+  elseif action == "catalog_disconnect" and (request.id == "google" or request.id == "spotify") then
+    run(argv({ "--desconectar", request.id }), function(result)
       report(action, result)
       refreshConfig()
     end)

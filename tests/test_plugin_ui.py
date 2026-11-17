@@ -41,7 +41,9 @@ class PanelInteractionTests(unittest.TestCase):
     def test_navigation_settings_approval_history_and_widget(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.dict(os.environ, {"HOME": directory, "XDG_CONFIG_HOME": directory}):
-            values = config.public_values(Path(directory) / "config.toml")
+            # Sin leer el llavero real: el catálogo sale sin sesión.
+            with patch("torvis.catalogo_estado.session", return_value={"connected": False}):
+                values = config.public_values(Path(directory) / "config.toml")
             fixture = Path(directory) / "config.lua"
             fixture.write_text("return {" + ",".join(
                 f"[{lua_value(key)}]={lua_value(value)}" for key, value in values.items()

@@ -215,3 +215,22 @@ local count = #jobs
 handle({ action = "connector_use", ids = { "bien.x", "mal; rm" } })
 handle({ action = "connector_use", ids = "claude-code.x" })
 assert(#jobs == count, "un identificador raro no lanza nada")
+
+-- Catálogo: activar, conectar Google en segundo plano y desconectar.
+handle({ action = "catalog_use", ids = { "google", "spotify" } })
+assert(jobs[#jobs].args[4] == "--set" and jobs[#jobs].args[5] == "catalogo.activos"
+  and jobs[#jobs].args[6] == "google,spotify")
+count = #jobs
+handle({ action = "catalog_use", ids = { "google", "mal; rm" } })
+handle({ action = "catalog_use", ids = "google" })
+handle({ action = "catalog_connect", id = "spotify" })
+handle({ action = "catalog_disconnect", id = "otro" })
+assert(#jobs == count, "ni un id raro ni Spotify (pide su secreto) se lanzan desde el panel")
+handle({ action = "catalog_connect", id = "google", level = "enviar" })
+local connect = jobs[#jobs].args
+assert(connect[4] == "--conectar" and connect[5] == "google" and connect[6] == "--segundo-plano"
+  and connect[7] == "--nivel" and connect[8] == "enviar")
+handle({ action = "catalog_connect", id = "google", level = "todo; rm" })
+assert(#jobs[#jobs].args == 6, "un nivel desconocido no se pasa")
+handle({ action = "catalog_disconnect", id = "spotify" })
+assert(jobs[#jobs].args[4] == "--desconectar" and jobs[#jobs].args[5] == "spotify")

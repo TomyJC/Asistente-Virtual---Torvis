@@ -239,5 +239,22 @@
   "settings.screen_vision": "Ver la pantalla",
   "settings.screen_vision_hint": "Torvis mira o lee tu pantalla cuando se lo pides («¿qué ves?», «lee esto»). La captura va solo al modelo y se borra al terminar la orden. Nunca mira gestores de contraseñas ni diálogos de clave.",
   "settings.screen_control": "Controlar la pantalla",
-  "settings.screen_control_hint": "Escribir, pulsar teclas, hacer clic y ordenar ventanas. Escribir y hacer clic se confirman la primera vez en cada orden; Enter, Supr y los clics que envían, borran o pagan, siempre. Nunca teclea contraseñas."
+  "settings.screen_control_hint": "Escribir, pulsar teclas, hacer clic y ordenar ventanas. Escribir y hacer clic se confirman la primera vez en cada orden; Enter, Supr y los clics que envían, borran o pagan, siempre. Nunca teclea contraseñas.",
+  "catalog.title": "Catálogo de Torvis",
+  "catalog.hint": "Paquetes revisados por Torvis, con su versión fijada y sus permisos decididos herramienta por herramienta: lo que lee va solo; enviar, invitar o borrar se pregunta siempre, también en modo auto.",
+  "catalog.none": "No se pudo leer el catálogo.",
+  "catalog.connected": "Conectado: {account} · {detail}",
+  "catalog.disconnected": "Sin conectar",
+  "catalog.login_pending": "Esperando el inicio de sesión en el navegador…",
+  "catalog.missing": "Falta: {what}",
+  "catalog.level": "Permisos",
+  "catalog.level_leer": "Leer",
+  "catalog.level_organizar": "Organizar (etiquetas)",
+  "catalog.level_borradores": "Borradores y editar",
+  "catalog.level_enviar": "Enviar",
+  "catalog.send_hint": "Torvis te preguntará antes de cada envío, también en modo auto.",
+  "catalog.connect": "Conectar",
+  "catalog.reconnect": "Volver a conectar con estos permisos",
+  "catalog.disconnect": "Desconectar",
+  "catalog.terminal": "Se conecta en la terminal, porque pide datos de tu app que no pasan por el panel: {command}"
 }

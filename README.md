@@ -765,6 +765,13 @@ lista se pregunta **siempre**, también en modo auto. Compartir archivos de
 Drive se rechaza. Una herramienta que traiga una versión nueva y no esté
 clasificada se pregunta siempre.
 
+**Desde el panel** (Ajustes → Conectores → Catálogo de Torvis) se ve cada
+paquete con su cuenta, su nivel y lo que le falta, y se activa o desactiva con
+un interruptor. Google se conecta, cambia de nivel y se desconecta ahí mismo:
+el navegador lo abre un proceso en segundo plano. Spotify se desconecta desde
+el panel, pero se conecta en la terminal, porque pide el Client Secret de tu
+app y ese dato nunca pasa por el panel, igual que la clave de Azure.
+
 **La sesión de Google** usa la misma credencial de Torvis que el correo, y pide
 solo los permisos del nivel elegido. Si en la pantalla de Google desmarcas uno,
 Torvis lo dice y no la guarda. Para subir de nivel hay que volver a conectar.

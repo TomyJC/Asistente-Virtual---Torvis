@@ -570,6 +570,7 @@ def public_values(path=None):
             out[setting.dest + "_set"] = bool(values.get(setting.dest))
         else:
             out[setting.key] = values[setting.dest]
-    from . import fuentes
+    from . import catalogo_estado, fuentes
     out["importables"] = fuentes.status(values["imported"])
+    out["catalogo"] = catalogo_estado.rows(set(values["catalog"]), {"google": values["catalog_google_level"]})
     return out

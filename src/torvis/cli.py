@@ -634,18 +634,8 @@ def build_owner(args):
 
 def catalog_rows(active, environ=None):
     """Cada paquete del catálogo: si está activo y lo que le falta para arrancar."""
-    from . import instalar
-    rows = []
-    for identifier, package in catalogo.PAQUETES.items():
-        missing = [name for name in package.origen.requisitos() if not lanzador.program(name, environ)]
-        if isinstance(package.origen, catalogo.Npm):
-            if not instalar.installed(package, environ):
-                missing.append("instalar el servidor")
-            elif not instalar.find_node(package.origen.node_minimo, environ):
-                missing.append(f"Node.js {package.origen.node_minimo}")
-        rows.append({"id": identifier, "nombre": package.nombre, "categoria": package.categoria,
-                     "descripcion": package.descripcion, "activo": identifier in active, "falta": missing})
-    return rows
+    from . import catalogo_estado
+    return catalogo_estado.rows(active, environ=environ, with_session=False)
 
 
 def session_note(identifier):
@@ -736,6 +726,32 @@ def connect_spotify(early, values, reader=None, secret_reader=None):
     return spotify_cuenta.login(client_id, client_secret)
 
 
+def connect_google_in_background(early, values, level):
+    """Para el panel: Noctalia corta las órdenes a los ~5 s y el inicio de
+    sesión espera al navegador. El hijo sigue solo y deja el resultado en
+    catalogo_estado.LOGIN_FILE; el panel vuelve a pedir el estado."""
+    from . import catalogo_estado, google_cuenta
+    catalogo_estado.save_login("google", {"estado": "en curso", "nivel": level})
+    if os.fork():
+        print_json({"ok": True, "started": True})
+        raise SystemExit(0)
+    os.setsid()
+    null = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(null, fd)
+    try:
+        account = google_cuenta.login(level)
+        if level != values.get("catalog_google_level"):
+            config.set_value("catalogo.google.nivel", level, early.config)
+        set_active(early.config, values, "google", True)
+        catalogo_estado.save_login("google", {"estado": "conectado", "cuenta": account})
+    except Exception as exc:
+        known = isinstance(exc, (google_cuenta.GoogleError, config.ConfigError))
+        catalogo_estado.save_login("google", {"estado": "error", "error": str(exc)[:300] if known
+                                              else "No se pudo iniciar sesión."})
+    os._exit(0)
+
+
 def connect_command(early, environ):
     """--conectar / --desconectar: la sesión de un paquete del catálogo."""
     from . import google_cuenta, instalar, spotify_cuenta
@@ -773,6 +789,8 @@ def connect_command(early, environ):
             # Google no instala nada: --borrar no tiene qué quitar.
             raise SystemExit(0)
         level = early.nivel or values.get("catalog_google_level") or package.nivel_defecto
+        if early.segundo_plano:
+            connect_google_in_background(early, values, level)
         echo("Abriendo el navegador para iniciar sesión en Google…")
         account = google_cuenta.login(level)
         if early.nivel and early.nivel != values.get("catalog_google_level"):

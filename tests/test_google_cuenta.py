@@ -225,7 +225,8 @@ class CliTests(unittest.TestCase):
             self.assertIn(message, str(raised.exception))
 
     def test_connect_google_saves_level_and_activates(self):
-        early = types.SimpleNamespace(conectar="google", desconectar=None, nivel="borradores", config=self.path)
+        early = types.SimpleNamespace(conectar="google", desconectar=None, nivel="borradores", config=self.path,
+                                      segundo_plano=False)
         with mock.patch.object(google_cuenta, "login", return_value="ana@ejemplo.com") as login, \
                 mock.patch.object(cli, "echo"), self.assertRaises(SystemExit) as raised:
             cli.connect_command(early, {})

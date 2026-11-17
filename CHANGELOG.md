@@ -56,6 +56,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   (`node --preserve-symlinks`), así que su configuración con los tokens no
   toca el disco, y el token renovado vuelve al llavero en cuanto cambia.
   `--desconectar spotify [--borrar]` y `--nueva-app`.
+- **El catálogo en el panel** (Ajustes → Conectores): cada paquete con su
+  cuenta, su nivel y lo que le falta, y un interruptor para activarlo. Google
+  se conecta (en segundo plano, con `--conectar google --segundo-plano`),
+  cambia de nivel y se desconecta desde el panel; Spotify se desconecta allí y
+  se conecta en la terminal, porque su Client Secret nunca pasa por el panel.
+  `--get-config` incluye el estado del catálogo, sin tokens.
 - **Ver y controlar la pantalla** (conector `torvis-pantalla`, extra `pantalla`):
   `ver_escritorio` (ventanas y escritorios), `capturar_pantalla` (un monitor, la
   ventana enfocada o una zona, que el modelo ve como imagen), `leer_pantalla`

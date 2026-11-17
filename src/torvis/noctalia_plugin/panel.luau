@@ -30,6 +30,7 @@ local sessionNotice = nil
 local serviceBusy = false
 -- Conectores: si hay un cambio de la lista en curso.
 local connectorBusy = false
+local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local level = noctalia.state.get("torvis.level")
 -- El medidor se anima como un vúmetro: cada evento fija el objetivo y
 -- onFrameTick acerca a él lo que se muestra (sube rápido, baja despacio).
@@ -571,6 +572,139 @@ local function voiceprintCard()
   return card({}, children)
 end
 
+-- Catálogo de Torvis: paquetes revisados (Google, Spotify) con su sesión. El
+-- interruptor cambia catalogo.activos al momento, sin borrador. Google se
+-- conecta desde aquí (el navegador lo abre un proceso en segundo plano);
+-- Spotify pide su Client Secret, que nunca pasa por el panel, y se conecta en
+-- la terminal.
+local CATALOG_LEVELS = { "leer", "organizar", "borradores", "enviar" }
+
+local function levelText(name)
+  local texts = { leer = tr("catalog.level_leer"), organizar = tr("catalog.level_organizar"),
+    borradores = tr("catalog.level_borradores"), enviar = tr("catalog.level_enviar") }
+  return texts[name] or tostring(name)
+end
+
+local function catalogRow(row, active)
+  local sesion = type(row.sesion) == "table" and row.sesion or {}
+  local login = type(row.login) == "table" and row.login or {}
+  local missing = type(row.falta) == "table" and row.falta or {}
+  local pending = login.estado == "en curso"
+  local connected = sesion.connected == true
+  local info = {
+    ui.label({ text = tostring(row.nombre or row.id), fontWeight = "medium" }),
+    ui.label({ text = tostring(row.descripcion or ""), fontSize = 11, color = "on_surface_variant",
+      maxWidth = TEXT_WIDTH - 90 }),
+  }
+  local status
+  if pending then
+    status = tr("catalog.login_pending")
+  elseif connected then
+    local detail = sesion.level and levelText(sesion.level)
+      or (sesion.product == "premium" and "Premium" or tostring(sesion.product or ""))
+    status = tr("catalog.connected", { account = tostring(sesion.account or ""), detail = detail })
+  else
+    status = tr("catalog.disconnected")
+  end
+  table.insert(info, ui.label({ text = status, fontSize = 11, color = connected and accent() or "on_surface_variant",
+    maxWidth = TEXT_WIDTH - 90 }))
+  if #missing > 0 then
+    table.insert(info, ui.label({ text = tr("catalog.missing", { what = table.concat(missing, ", ") }), fontSize = 11,
+      color = "error", maxWidth = TEXT_WIDTH - 90 }))
+  end
+  local err = sesion.error or (login.estado == "error" and login.error)
+  if err then
+    table.insert(info, ui.label({ text = tostring(err), fontSize = 11, color = "error", maxWidth = TEXT_WIDTH - 90 }))
+  end
+  local children = {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.glyph({ name = connected and "plug" or "plug-connected-x", size = 16,
+        color = (connected and row.activo) and accent() or "on_surface_variant" }),
+      ui.column({ gap = 2, flexGrow = 1 }, info),
+      ui.toggle({ checked = row.activo == true, enabled = connected and #missing == 0 and not connectorBusy,
+        onChange = function(checked)
+          local on = checked == true or checked == "true"
+          local ids = {}
+          for _, id in ipairs(active) do
+            if id ~= row.id then table.insert(ids, id) end
+          end
+          if on then table.insert(ids, row.id) end
+          connectorBusy = true
+          request({ action = "catalog_use", ids = ids })
+          render()
+        end }),
+    }),
+  }
+  if row.panel then
+    local level = tostring(row.nivel or "leer")
+    local labels = {}
+    for _, name in ipairs(CATALOG_LEVELS) do table.insert(labels, levelText(name)) end
+    local chosen = catalogLevel[row.id] or level
+    table.insert(children, ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("catalog.level"), fontSize = 12, color = "on_surface_variant", flexGrow = 1 }),
+      ui.select({ key = "select-catalog-" .. tostring(row.id), options = labels,
+        selectedIndex = indexOf(CATALOG_LEVELS, chosen),
+        onChange = function(index)
+          catalogLevel[row.id] = CATALOG_LEVELS[(tonumber(index) or 0) + 1]
+          render()
+        end }),
+    }))
+    if chosen == "enviar" then table.insert(children, note(tr("catalog.send_hint"))) end
+    local buttons = {}
+    local reconnect = connected and chosen ~= tostring(sesion.level or level)
+    if not connected or reconnect then
+      table.insert(buttons, button({ text = tr(reconnect and "catalog.reconnect" or "catalog.connect"), glyph = "login",
+        variant = "primary", flexGrow = 1, enabled = not pending and not connectorBusy,
+        onClick = function()
+          connectorBusy = true
+          request({ action = "catalog_connect", id = row.id, level = chosen })
+          render()
+        end }))
+    end
+    if connected then
+      table.insert(buttons, button({ text = tr("catalog.disconnect"), glyph = "logout", variant = "outline",
+        flexGrow = 1, enabled = not connectorBusy, onClick = function()
+          connectorBusy = true
+          request({ action = "catalog_disconnect", id = row.id })
+          render()
+        end }))
+    end
+    table.insert(children, ui.row({ gap = 8 }, buttons))
+  elseif connected then
+    table.insert(children, ui.row({ gap = 8 }, {
+      button({ text = tr("catalog.disconnect"), glyph = "logout", variant = "outline", flexGrow = 1,
+        enabled = not connectorBusy, onClick = function()
+          connectorBusy = true
+          request({ action = "catalog_disconnect", id = row.id })
+          render()
+        end }),
+    }))
+  else
+    table.insert(children, note(tr("catalog.terminal", { command = tostring(row.terminal or "") })))
+  end
+  return ui.column({ gap = 6 }, children)
+end
+
+local function catalogCard()
+  local list = type(cfg.catalogo) == "table" and cfg.catalogo or {}
+  local children = {
+    ui.label({ text = tr("catalog.title"), fontWeight = "bold" }),
+    note(tr("catalog.hint")),
+  }
+  if #list == 0 then
+    table.insert(children, note(tr("catalog.none")))
+    return card({}, children)
+  end
+  local active = {}
+  for _, row in ipairs(list) do
+    if type(row) == "table" and row.activo then table.insert(active, row.id) end
+  end
+  for _, row in ipairs(list) do
+    if type(row) == "table" then table.insert(children, catalogRow(row, active)) end
+  end
+  return card({}, children)
+end
+
 -- Conectores: los MCP de otras herramientas (Claude Code, Codex, Gemini…).
 -- Torvis los usa tal como están allí; el interruptor se aplica al momento,
 -- sin borrador, y solo cambia la lista importar.usar.
@@ -634,6 +768,7 @@ local function connectorFields()
       ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("connectors.refresh"),
         onClick = function() request({ action = "config" }) end }),
     }),
+    catalogCard(),
     importedCard(),
     note(tr("connectors.add_hint")),
   }
@@ -970,7 +1105,8 @@ noctalia.state.watch("torvis.result", function(result)
     -- conserva ante errores para corregirlo y volver a intentarlo.
     needsRestart = true
     if result.ok then draft = {}; inputRevision = inputRevision + 1 end
-  elseif string.sub(tostring(result.action), 1, 10) == "connector_" then
+  elseif string.sub(tostring(result.action), 1, 10) == "connector_"
+      or string.sub(tostring(result.action), 1, 8) == "catalog_" then
     connectorBusy = false
     if not result.ok then actionError = result.error or tr("notify.failed") end
     -- Torvis lee los conectores al arrancar: cualquier cambio pide reiniciar.

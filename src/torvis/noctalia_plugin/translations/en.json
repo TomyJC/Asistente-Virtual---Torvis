@@ -239,5 +239,22 @@
   "settings.screen_vision": "See the screen",
   "settings.screen_vision_hint": "Torvis looks at or reads your screen when you ask («what do you see?», «read this»). The capture only goes to the model and is deleted when the request ends. It never looks at password managers or password dialogs.",
   "settings.screen_control": "Control the screen",
-  "settings.screen_control_hint": "Type, press keys, click and arrange windows. Typing and clicking are confirmed the first time in each request; Enter, Delete and clicks that send, delete or pay, always. It never types passwords."
+  "settings.screen_control_hint": "Type, press keys, click and arrange windows. Typing and clicking are confirmed the first time in each request; Enter, Delete and clicks that send, delete or pay, always. It never types passwords.",
+  "catalog.title": "Torvis catalog",
+  "catalog.hint": "Packages reviewed by Torvis, with a pinned version and permissions decided tool by tool: reading runs on its own; sending, inviting or deleting always asks, in auto mode too.",
+  "catalog.none": "Could not read the catalog.",
+  "catalog.connected": "Connected: {account} · {detail}",
+  "catalog.disconnected": "Not connected",
+  "catalog.login_pending": "Waiting for the sign-in in the browser…",
+  "catalog.missing": "Missing: {what}",
+  "catalog.level": "Permissions",
+  "catalog.level_leer": "Read",
+  "catalog.level_organizar": "Organize (labels)",
+  "catalog.level_borradores": "Drafts and editing",
+  "catalog.level_enviar": "Send",
+  "catalog.send_hint": "Torvis will ask before every send, in auto mode too.",
+  "catalog.connect": "Connect",
+  "catalog.reconnect": "Reconnect with these permissions",
+  "catalog.disconnect": "Disconnect",
+  "catalog.terminal": "Connect it in the terminal, because it asks for your app's details, which never go through the panel: {command}"
 }

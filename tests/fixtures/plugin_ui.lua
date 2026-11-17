@@ -177,7 +177,7 @@ for key in pairs(cfg) do
       and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar"
       and key ~= "pantalla.vision" and key ~= "pantalla.control"
       -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
-      and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" then
+      and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
@@ -351,6 +351,7 @@ assert(text("mail.missing"))
 -- al momento, sin borrador.
 local withConnectors = clone(cfg)
 withConnectors["importar.usar"] = { "codex.otro" }
+withConnectors.catalogo = {}   -- el catálogo se prueba aparte, más abajo
 withConnectors.importables = {
   { id = "claude-code.packet-tracer", fuente = "claude-code", fuente_nombre = "Claude Code", nombre = "packet-tracer",
     detalle = "uvx packet-tracer-mcp --stdio", usar = false, variables = 1 },
@@ -383,6 +384,54 @@ assert(text("connectors.add_hint"))
 withConnectors.importables = {}
 watchers["torvis.config"](withConnectors)
 assert(text("connectors.import_none"))
+assert(text("catalog.none"))
+watchers["torvis.config"](cfg)
+
+-- Catálogo: Google conectado se activa, cambia de nivel y se desconecta desde
+-- aquí; Spotify sin sesión no se puede activar y se conecta en la terminal.
+local withCatalog = clone(cfg)
+withCatalog.catalogo = {
+  { id = "google", nombre = "Google", descripcion = "Gmail y Drive", activo = true, falta = {}, panel = true,
+    terminal = "torvis --conectar google", niveles = { "leer", "organizar", "borradores", "enviar" }, nivel = "leer",
+    sesion = { connected = true, account = "ana@ejemplo.com", level = "leer" } },
+  { id = "spotify", nombre = "Spotify", descripcion = "Listas", activo = false, falta = {}, panel = false,
+    terminal = "torvis --conectar spotify", sesion = { connected = false } },
+}
+withCatalog.importables = {}
+watchers["torvis.config"](withCatalog)
+category(5)
+assert(text("catalog.title") and text("catalog.connected") and text("catalog.disconnected"))
+assert(text("catalog.terminal"), "Spotify se conecta en la terminal")
+assert(not text("catalog.connect"), "Google ya está conectado")
+local toggles = {}
+local function gatherToggles(node)
+  if node.kind == "toggle" then table.insert(toggles, node) end
+  for _, child in ipairs(node.children) do gatherToggles(child) end
+end
+gatherToggles(tree)
+assert(toggles[1].props.checked == true and toggles[2].props.enabled == false, "sin sesión no se activa")
+toggles[1].props.onChange(false)
+assert(last().action == "catalog_use" and #last().ids == 0)
+watchers["torvis.result"]({ action = "catalog_use", ok = true })
+assert(text("settings.restart_hint"), "el catálogo se lee al arrancar")
+choose("catalog-google", 3)
+assert(text("catalog.send_hint") and text("catalog.reconnect"))
+click("catalog.reconnect")
+assert(last().action == "catalog_connect" and last().id == "google" and last().level == "enviar")
+watchers["torvis.result"]({ action = "catalog_connect", ok = true })
+click("catalog.disconnect")
+assert(last().action == "catalog_disconnect" and last().id == "google")
+watchers["torvis.result"]({ action = "catalog_disconnect", ok = true })
+withCatalog.catalogo[1].sesion = { connected = false }
+withCatalog.catalogo[1].login = { estado = "en curso" }
+watchers["torvis.config"](withCatalog)
+assert(text("catalog.login_pending") and text("catalog.connect").props.enabled == false)
+withCatalog.catalogo[1].login = { estado = "error", error = "Faltan permisos" }
+watchers["torvis.config"](withCatalog)
+assert(text("Faltan permisos"))
+click("catalog.connect")
+assert(last().action == "catalog_connect" and last().level == "enviar", "conserva el nivel elegido")
+watchers["torvis.result"]({ action = "catalog_connect", ok = true })
 watchers["torvis.config"](cfg)
 
 -- Nueva conversación: petición real y confirmación solo tras el evento del núcleo.
