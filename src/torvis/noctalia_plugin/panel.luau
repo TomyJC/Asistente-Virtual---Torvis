@@ -382,12 +382,17 @@ local function copyButton(id, content, label, tooltip)
     end })
 end
 
+-- El trim nativo de Noctalia: un patrón «^%s*(.-)%s*$» es cuadrático y, con
+-- el historial entero, el panel pasaba el límite de CPU de cada fotograma.
 local function trim(text)
-  return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
+  return noctalia.string.trim(text)
 end
 
+-- Cada mensaje se analiza una vez: el panel se redibuja en cada fotograma.
+local parsed, parsedCount = {}, 0
+
 -- Las partes de un mensaje: texto y bloques de código, en orden.
-local function segments(text)
+local function splitSegments(text)
   local parts, pos = {}, 1
   while true do
     local first, last, code = string.find(text, "```[%w_%+%-]*[ \t]*\r?\n(.-)\r?\n?```", pos)
@@ -400,6 +405,16 @@ local function segments(text)
   local rest = trim(string.sub(text, pos))
   if rest ~= "" then table.insert(parts, { kind = "text", text = rest }) end
   return parts
+end
+
+local function segments(text)
+  local cached = parsed[text]
+  if cached then return cached end
+  if parsedCount >= 200 then parsed, parsedCount = {}, 0 end
+  cached = { parts = splitSegments(text) }
+  parsed[text] = cached
+  parsedCount = parsedCount + 1
+  return cached
 end
 
 local function inlineCode(parts)
@@ -426,7 +441,8 @@ local function shorten(text, limit)
 end
 
 local function message(who, text, own, failed, id)
-  local parts = segments(text)
+  local entry = segments(text)
+  local parts = entry.parts
   local children = {
     ui.row({ gap = 6, align = "center" }, {
       ui.label({ text = who, fontSize = 11, fontWeight = "bold", flexGrow = 1,
@@ -447,7 +463,8 @@ local function message(who, text, own, failed, id)
     end
   end
   if id and not own then
-    for index, span in ipairs(inlineCode(parts)) do
+    entry.inline = entry.inline or inlineCode(parts)
+    for index, span in ipairs(entry.inline) do
       table.insert(children, copyButton(id .. ":`" .. index, span, shorten(span, 48), "copy.inline_hint"))
     end
   end

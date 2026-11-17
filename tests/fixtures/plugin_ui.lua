@@ -396,6 +396,22 @@ wholes[1].props.onClick()
 assert(text("copy.failed"))
 clipboardWorks = true
 
+-- Rendimiento: con el historial lleno de respuestas largas, redibujar (el
+-- panel lo hace en cada fotograma) no puede volver a analizar cada mensaje.
+-- Noctalia corta una llamada que se pasa de su presupuesto de CPU.
+local big = {}
+for i = 1, 40 do
+  big[i] = { time = 100 + i, you = "pregunta " .. i, ok = true,
+    torvis = string.rep("palabra con espacios ", 150) .. "`orden " .. i .. "`" }
+end
+watchers["torvis.history"](big)
+local started = os.clock()
+for _ = 1, 30 do send({ connected = false, state = "offline" }) end
+-- Medido el 17 de noviembre de 2026 en Lua 5.4: 3,5 ms por redibujo antes
+-- de guardar el análisis (Noctalia desactivó el panel), 0,4 ms después.
+local perFrame = (os.clock() - started) * 1000 / 30
+assert(perFrame < 2, string.format("redibujar con 40 respuestas largas tarda %.2f ms", perFrame))
+
 -- En la barra las autorizaciones siempre llevan texto, aunque se oculte.
 -- Correo: la fila de Google del catálogo, la misma que en Conectores; el
 -- panel nunca ve el token.
