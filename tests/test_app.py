@@ -26,7 +26,7 @@ class FakeEars:
     def render(self, text):
         return text
 
-    def play(self, audio):
+    def play(self, audio, stop=None):
         if self.on_playback:
             self.on_playback(True)
         try:

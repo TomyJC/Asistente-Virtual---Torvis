@@ -45,6 +45,7 @@ class Narrator:
         self.spoken_chars = 0
         self.truncated = False
         self.started = False
+        self.said = ""   # lo que va diciendo: su eco no debe contar como «Torvis»
         self.cancelled = threading.Event()
         self.texts = queue.Queue()
         self.audio = queue.Queue()
@@ -98,6 +99,7 @@ class Narrator:
         if self.on_sentence:
             self.on_sentence(text)
         self.started = True
+        self.said += " " + text
         if self.truncated:
             return   # en pantalla, sí; en voz, ya se avisó
         text = self.clean(text)
@@ -140,7 +142,7 @@ class Narrator:
             audio, = item
             try:
                 if audio is not None and not self.cancelled.is_set():
-                    self.ears.play(audio)
+                    self.ears.play(audio, stop=self.cancelled.is_set)
             except Exception as exc:
                 self.out(f"Aviso: no pude reproducir una frase ({exc}).")
             finally:

@@ -163,6 +163,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Interrumpir a Torvis mientras habla ya no lo cuelga.** Al decir «Torvis…»
+  mientras leía una respuesta, el hilo de escucha y el de voz cerraban a la vez
+  el mismo flujo de audio y Torvis se quedaba sin responder. Ahora solo el
+  hilo de voz toca el altavoz y se calla en unos 0,2 s.
+- **«Torvis, para» se oye aunque el micrófono capte su voz.** Si la frase
+  empezaba con el eco de lo que decía Torvis y tu «Torvis…» iba detrás, no
+  contaba como interrupción. Ahora vale el último «Torvis» de la frase, salvo
+  que Torvis acabe de decir su propio nombre.
+
 - **El inicio de sesión en Moodle a veces no se detectaba**: Playwright solo
   actualiza `page.url` durante una llamada, así que tras entrar seguía
   pareciendo la página de acceso. Ahora se comprueba el host en la propia página.

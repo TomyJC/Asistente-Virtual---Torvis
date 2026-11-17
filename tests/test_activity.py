@@ -23,6 +23,15 @@ def wav_bytes():
     return data.getvalue()
 
 
+
+def output(wait):
+    """sounddevice con un OutputStream falso: wait corre mientras suena lo
+    último (stream.stop espera a que termine)."""
+    noop = lambda *_: None  # noqa: E731
+    stream = types.SimpleNamespace(start=noop, write=noop, abort=noop, close=noop,
+                                   stop=lambda: wait())
+    return types.SimpleNamespace(OutputStream=lambda **_: stream)
+
 class ActivityTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -70,7 +79,7 @@ class ActivityTests(unittest.TestCase):
                     if fail:
                         raise RuntimeError("dispositivo desconectado")
                 ears.speaker = types.SimpleNamespace(name="prueba", synthesize=synthesize)
-                ears._sd = types.SimpleNamespace(play=lambda *_: None, wait=wait)
+                ears._sd = output(wait)
                 if fail:
                     with self.assertRaises(RuntimeError):
                         assistant.say("respuesta")
@@ -94,7 +103,7 @@ class ActivityTests(unittest.TestCase):
             started.set()
             if not release.wait(2):
                 raise AssertionError("el agente no liberó la reproducción")
-        ears._sd = types.SimpleNamespace(play=lambda *_: None, wait=wait)
+        ears._sd = output(wait)
         assistant = self.assistant(ears)
         def run(command, approve, progress, on_text):
             on_text("La primera frase ya puede escucharse. ")

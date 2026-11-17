@@ -51,7 +51,7 @@ class SlowEars(FakeEars):
             raise RuntimeError("Azure caído y sin respaldo")
         return text
 
-    def play(self, audio):
+    def play(self, audio, stop=None):
         time.sleep(self.delay)
         if not self.stopped:
             self.spoken.append(audio)

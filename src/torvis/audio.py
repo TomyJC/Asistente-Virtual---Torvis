@@ -152,17 +152,44 @@ class Voice:
         desde un hilo mientras otro reproduce la frase anterior."""
         return self.speaker.synthesize(text)
 
-    def play(self, audio):
+    PLAY_CHUNK = 0.05   # segundos que se escriben de una vez: lo que tarda en callarse
+
+    def play(self, audio, stop=None):
+        """Reproduce un WAV. stop() del Voice lo corta desde cualquier hilo, y
+        también el stop de la llamada en cuanto sea cierto.
+
+        Solo este hilo toca el flujo de salida. Antes se usaban sd.play,
+        sd.wait y sd.stop, que comparten un flujo global: interrumpir desde el
+        hilo de escucha lo cerraba a la vez que sd.wait y Torvis se colgaba."""
+        generation = getattr(self, "_generation", 0)
         if audio is None:
             return  # El motor falló sin respaldo; el texto ya está en pantalla.
         with wave.open(io.BytesIO(audio), "rb") as wav:
             if wav.getsampwidth() != 2:
                 raise RuntimeError(f"Formato de audio de {self.speaker.name} inesperado.")
+            channels, rate = wav.getnchannels(), wav.getframerate()
             samples = self._np.frombuffer(wav.readframes(wav.getnframes()), dtype=self._np.int16)
-            self._sd.play(samples.reshape(-1, wav.getnchannels()), wav.getframerate())
-            self._playback(True)
+        samples = samples.reshape(-1, channels)
+
+        def cut():
+            return getattr(self, "_generation", 0) != generation or bool(stop and stop())
+
+        if cut() or not len(samples):
+            return
+        step = max(1, int(rate * self.PLAY_CHUNK))
+        stream = self._sd.OutputStream(samplerate=rate, channels=channels, dtype="int16")
+        stream.start()
+        self._playback(True)
+        try:
+            for start in range(0, len(samples), step):
+                if cut():
+                    stream.abort()   # se calla ya, sin terminar lo que quede en el búfer
+                    return
+                stream.write(samples[start:start + step])
+            stream.stop()   # espera a que suene lo último
+        finally:
             try:
-                self._sd.wait()
+                stream.close()
             finally:
                 self._playback(False)
 
@@ -366,7 +393,9 @@ class Voice:
         return self.transcribe(audio)
 
     def stop(self):
-        self._sd.stop()
+        """Corta lo que esté sonando. Solo avisa: el hilo que reproduce cierra
+        su flujo, así nunca hay dos hilos cerrándolo a la vez."""
+        self._generation = getattr(self, "_generation", 0) + 1
 
 
 class Console:
@@ -383,7 +412,7 @@ class Console:
     def render(self, text):
         return None
 
-    def play(self, audio):
+    def play(self, audio, stop=None):
         pass
 
     def hear(self, timeout=None, max_seconds=20, stop=None):

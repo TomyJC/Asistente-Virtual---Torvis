@@ -2,6 +2,7 @@
 import queue
 import tempfile
 import threading
+import time
 import types
 import unittest
 from unittest.mock import patch
@@ -234,3 +235,81 @@ class WakeWordVariantsTests(unittest.TestCase):
             self.assertEqual(extract_command(text), "qué hora es", text)
         for text in ("Tortilla de patatas", "torre", "tórax", "Torrijas, qué hora es"):
             self.assertIsNone(extract_command(text), text)
+
+
+class FakeOutput:
+    """Un OutputStream bloqueante: cada write tarda lo que dura el trozo."""
+
+    def __init__(self, log, samplerate, channels, dtype):
+        self.log = log
+        self.rate = samplerate
+        log.append("open")
+
+    def start(self):
+        self.log.append("start")
+
+    def write(self, data):
+        self.log.append(len(data))
+        time.sleep(len(data) / self.rate)
+
+    def stop(self):
+        self.log.append("stop")
+
+    def abort(self):
+        self.log.append("abort")
+
+    def close(self):
+        self.log.append("close")
+
+
+def wav_of(seconds, rate=8000):
+    import io
+    import wave
+    data = io.BytesIO()
+    with wave.open(data, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(b"\0\0" * int(seconds * rate))
+    return data.getvalue()
+
+
+class PlaybackTests(unittest.TestCase):
+    def speaker(self):
+        v = Voice.__new__(Voice)
+        v._np = np
+        v.log = []
+        v._sd = types.SimpleNamespace(OutputStream=lambda **kw: FakeOutput(v.log, **kw))
+        v.on_playback = None
+        return v
+
+    def test_plays_everything_and_waits_for_the_end(self):
+        v = self.speaker()
+        v.play(wav_of(0.2))
+        self.assertEqual(v.log[:2], ["open", "start"])
+        self.assertEqual(v.log[-2:], ["stop", "close"])
+        self.assertEqual(sum(x for x in v.log if isinstance(x, int)), 1600)
+
+    def test_stop_from_another_thread_cuts_without_touching_the_stream(self):
+        # Antes sd.stop() cerraba el flujo desde el hilo de escucha a la vez
+        # que sd.wait() lo cerraba en el de voz, y Torvis se colgaba.
+        v = self.speaker()
+        threading.Timer(0.1, v.stop).start()
+        start = time.monotonic()
+        v.play(wav_of(3))
+        self.assertLess(time.monotonic() - start, 0.5)
+        self.assertEqual(v.log[-2:], ["abort", "close"])
+        self.assertEqual(v.log.count("close"), 1)
+
+    def test_a_stop_before_does_not_silence_the_next_phrase(self):
+        v = self.speaker()
+        v.stop()
+        v.play(wav_of(0.1))
+        self.assertIn("stop", v.log)
+
+    def test_the_callers_stop_also_cuts(self):
+        v = self.speaker()
+        cut = threading.Event()
+        threading.Timer(0.1, cut.set).start()
+        v.play(wav_of(3), stop=cut.is_set)
+        self.assertIn("abort", v.log)

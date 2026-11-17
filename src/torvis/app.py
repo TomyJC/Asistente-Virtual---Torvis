@@ -17,8 +17,10 @@ from .policy import (
     end_requested,
     enroll_requested,
     extract_command,
+    extract_interruption,
     hallucinated,
     hush_requested,
+    mentions_wake,
     reset_requested,
     stop_requested,
 )
@@ -404,6 +406,12 @@ class Assistant:
             if raw is None or hallucinated(raw):
                 continue
             command = extract_command(raw)
+            if command is None:
+                # El nombre en medio: su eco y después tu «Torvis…». Si Torvis
+                # acaba de decir su propio nombre, es su eco y no cuenta.
+                narrator = self.narrator
+                if not (narrator and mentions_wake(narrator.said)):
+                    command = extract_interruption(raw)
             if command is None:
                 continue   # sin «Torvis»: el eco de su propia voz, la tele, otra persona
             if self.show_transcripts:

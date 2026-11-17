@@ -12,7 +12,7 @@ from torvis import config, events
 from torvis.agent import Interrupted
 from torvis.app import Assistant
 from torvis.events import NullBus, from_engine
-from torvis.policy import hush_requested
+from torvis.policy import extract_interruption, hush_requested
 
 
 class TalkingEars(FakeEars):
@@ -37,8 +37,8 @@ class TalkingEars(FakeEars):
             time.sleep(0.01)
         return None
 
-    def play(self, audio):
-        super().play(audio)
+    def play(self, audio, stop=None):
+        super().play(audio, stop)
         if audio in self.long:
             self.halt.wait(3)
 
@@ -170,6 +170,40 @@ class InterruptTests(unittest.TestCase):
         agent = SlowAgent(self.temp.name, seconds=0.3)
         Assistant(agent, ears, "Andre", out=self.printed.append).converse()
         self.assertEqual(ears.interruptions, ["Torvis, para"])   # nadie la oyó
+
+
+    def test_the_name_after_its_own_echo_still_interrupts(self):
+        # El micrófono capta el final de su voz y después tu «Torvis, para».
+        assistant, ears, agent = self.build(["Torvis, tarea larga"],
+                                            ["las direcciones coinciden. Torvis, para"])
+        start = time.monotonic()
+        assistant.converse()
+        self.assertLess(time.monotonic() - start, 2)
+        self.assertNotIn("Hecho.", ears.spoken)
+
+    def test_its_own_name_in_its_own_echo_does_not_interrupt(self):
+        assistant, ears, agent = self.build(["Torvis, qué hora es"],
+                                            ["dime Torvis, configura mi voz"])
+        answer = "Dime Torvis, configura mi voz, cuando quieras.\n"
+
+        def run(command, approve, progress, on_text=None, cancel=None):
+            on_text(answer)   # lo dice mientras sigue trabajando
+            if cancel.wait(0.6):
+                raise Interrupted()
+            return answer
+
+        agent.run = run
+        assistant.converse()
+        self.assertFalse(any("Interrumpido" in line for line in self.printed))
+
+
+class InterruptionPhraseTests(unittest.TestCase):
+    def test_takes_what_follows_the_last_name(self):
+        self.assertEqual(extract_interruption("Torvis, para"), "para")
+        self.assertEqual(extract_interruption("coinciden las dos. Torbis, calla"), "calla")
+        self.assertEqual(extract_interruption("y luego torvis"), "")
+        self.assertIsNone(extract_interruption("eso es para mañana"))
+        self.assertIsNone(extract_interruption("los motores torvisco"))
 
 
 class HushWordsTests(unittest.TestCase):

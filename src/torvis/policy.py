@@ -168,10 +168,30 @@ def normalized(text):
     return re.sub(r"[^a-z0-9 ]", "", value).strip()
 
 
+# Whisper no siempre escribe «Torvis»: «Torbis», «Thorvis», «Torviz», «Torris», «Tolvis»…
+WAKE = r"\bth?o[rl][bvr]i[sz]\b"
+
+
 def extract_command(text):
-    # Whisper no siempre escribe «Torvis»: «Torbis», «Thorvis», «Torviz», «Torris», «Tolvis»…
-    match = re.match(r"^\s*[¡¿]*(?:hola[\s,]+|oye[\s,]+)?th?o[rl][bvr]i[sz]\b[\s,:.!?¡¿—-]*(.*)$", text, re.I)
+    match = re.match(r"^\s*[¡¿]*(?:hola[\s,]+|oye[\s,]+)?" + WAKE + r"[\s,:.!?¡¿—-]*(.*)$", text, re.I)
     return match.group(1).strip() if match else None
+
+
+def mentions_wake(text):
+    return re.search(WAKE, text, re.I) is not None
+
+
+def extract_interruption(text):
+    """Como extract_command, pero el nombre puede ir en medio de la frase.
+
+    Mientras Torvis habla, el micrófono puede captar el final de su voz antes
+    de tu «Torvis, para»: la frase empieza con su eco y tu orden va detrás.
+    Se toma lo que sigue al último «Torvis»."""
+    command = extract_command(text)
+    if command is not None:
+        return command
+    matches = list(re.finditer(WAKE + r"[\s,:.!?¡¿—-]*", text, re.I))
+    return text[matches[-1].end():].strip() if matches else None
 
 
 def stop_requested(text):
