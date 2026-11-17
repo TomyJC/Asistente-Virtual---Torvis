@@ -71,8 +71,13 @@ def catalog(identifier, level=None, environ=None):
         return [program("uvx", environ), f"{origin.paquete}@{origin.version}", *args], environ
     entry = data_dir(environ) / "paquetes" / package.id / origin.commit / origin.entrada
     if not entry.is_file():
-        raise ValueError(f"{package.nombre} no está instalado todavía.")
-    return [program("node", environ), str(entry), *args], environ
+        raise ValueError(f"{package.nombre} no está instalado. Instálalo con: torvis --conectar {package.id}")
+    from . import instalar
+    node = instalar.find_node(origin.node_minimo, environ)
+    if not node:
+        raise ValueError(f"{package.nombre} necesita Node.js {origin.node_minimo} o posterior. "
+                         f"Instálalo con: torvis --conectar {package.id}")
+    return [node, str(entry), *args], environ
 
 
 def alive(pid):
@@ -155,6 +160,26 @@ def google_session(level, folder, store):
     return path, session, extra
 
 
+def npm_session(package, command, folder, store):
+    """Prepara una carpeta en memoria con enlaces al servidor instalado y su
+    archivo de configuración con la sesión. Node arranca con
+    --preserve-symlinks para que el servidor busque ese archivo aquí, en
+    memoria, y no junto a su código en el disco. Devuelve (orden, archivo,
+    sesión, entorno extra)."""
+    origin = package.origen
+    session = store.read()
+    if not session:
+        raise ValueError(f"{package.nombre} no está conectado. Conéctalo con: torvis --conectar {package.id}")
+    installed = Path(command[1]).parents[len(Path(origin.entrada).parts) - 1]
+    for name in origin.enlaces:
+        (folder / name).symlink_to(installed / name)
+    path = folder / origin.config
+    write_private(path, store.server_file(session))
+    node = command[0]
+    return ([node, "--preserve-symlinks", "--preserve-symlinks-main", str(folder / origin.entrada), *command[2:]],
+            path, session, {})
+
+
 def supervise(command, env, path, session, store, folder, interval=1.0):
     """Ejecuta el servidor y devuelve al llavero lo que reescriba en su
     archivo (un token renovado) en cuanto lo hace, no al cerrar: si el
@@ -192,20 +217,28 @@ def supervise(command, env, path, session, store, folder, interval=1.0):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+# Dónde guarda cada forma de autenticación su sesión (en el llavero).
+STORES = {"google-torvis": "torvis.google_cuenta", "app-del-usuario": "torvis.spotify_cuenta"}
+
+
 def run_catalog(identifier, level, environ=None, store=None):
-    """Arranca un paquete del catálogo. Los que inician sesión con Torvis
-    reciben una copia en memoria de su sesión; los demás, exec directo."""
+    """Arranca un paquete del catálogo con una copia en memoria de su sesión,
+    que se devuelve al llavero si el servidor la renueva."""
     command, env = catalog(identifier, level, environ)
     package = catalogo.PAQUETES[identifier]
-    if package.autenticacion != "google-torvis":
+    if package.autenticacion not in STORES:
         os.execvpe(command[0], command, env)
     if store is None:
+        import importlib
         session_bus(env)
         os.environ.update({k: env[k] for k in ("DBUS_SESSION_BUS_ADDRESS",) if k in env})
-        from . import google_cuenta as store
+        store = importlib.import_module(STORES[package.autenticacion])
     folder = runtime_folder(identifier, env)
     try:
-        path, session, extra = google_session(level, folder, store)
+        if package.autenticacion == "google-torvis":
+            path, session, extra = google_session(level, folder, store)
+        else:
+            command, path, session, extra = npm_session(package, command, folder, store)
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise

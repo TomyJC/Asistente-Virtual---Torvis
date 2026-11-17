@@ -754,8 +754,8 @@ torvis --desconectar google                # revoca la sesión en Google, la bor
 
 - **Google** (`workspace-mcp` 2.5.0): Gmail, Drive, Docs, Calendar, Sheets y
   Tasks. Necesita `uvx`.
-- **Spotify** (`spotify-mcp-server`): buscar, listas, cola y biblioteca.
-  Necesita Node. Para pausar o pasar de canción sigue estando la música general
+- **Spotify** (`spotify-mcp-server`, en un commit fijo): buscar, listas, cola y
+  biblioteca. Para pausar o pasar de canción sigue estando la música general
   (MPRIS), sin cuenta.
 
 El motor los ve como `cat-<paquete>`, y sus herramientas se cargan solo cuando
@@ -776,7 +776,27 @@ borra, y también las de arranques que murieron sin limpiar. Mientras la app de
 Google de Torvis esté en modo prueba, la sesión caduca cada 7 días, como la del
 correo. Necesita el extra `correo`.
 
-Spotify todavía no se conecta desde Torvis: llega en una versión próxima.
+**Spotify** necesita una app tuya, porque Spotify no deja que una app
+compartida sirva a cualquiera. `torvis --conectar spotify`:
+
+1. Si falta algo, dice qué va a instalar y cuánto ocupa, y lo instala solo si
+   aceptas, en `~/.local/share/torvis/` y sin `sudo`: Node.js 26.13.1 si el del
+   sistema es anterior a 26.8.1 (bajado de nodejs.org y comprobado con su
+   SHA-256), y el servidor clonado con git en su commit fijo, con
+   `npm ci --ignore-scripts` y sin lo de desarrollo (unos 25 MB). Necesita git.
+2. Te guía para crear la app en el panel de Spotify, con la dirección de
+   vuelta `http://127.0.0.1:8888/callback`, y te pide el Client ID y el Client
+   Secret (este no se muestra al escribirlo).
+3. Abre el navegador para aceptar los permisos y guarda todo, secreto
+   incluido, **solo en el llavero**.
+
+Al arrancar, el servidor corre desde una carpeta en memoria con enlaces a su
+código, así que su `spotify-config.json`, con los tokens, nunca llega al
+disco; el token renovado vuelve al llavero en cuanto cambia. Controlar la
+reproducción por la API exige Spotify Premium; sin Premium funcionan la
+búsqueda y las listas. `torvis --desconectar spotify` borra la sesión (para
+quitarle el acceso del todo, entra en spotify.com/account/apps) y con
+`--borrar` también lo instalado. `--nueva-app` vuelve a pedir el Client ID.
 
 ## Uso
 

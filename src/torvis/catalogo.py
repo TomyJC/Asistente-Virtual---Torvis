@@ -40,14 +40,20 @@ class Uvx:
 
 @dataclass(frozen=True)
 class Npm:
-    """Un servidor de Node instalado desde git en un commit fijo (lo instala
-    Torvis en su carpeta, fase 4 del plan)."""
+    """Un servidor de Node que Torvis instala desde git en un commit fijo
+    (instalar.py), con Node propio si el del sistema no llega a node_minimo."""
     repositorio: str
     commit: str
     entrada: str          # el script que arranca el servidor, dentro del repositorio
+    node_minimo: str
+    # El archivo de configuración que el servidor lee junto a su código. Se
+    # arranca desde una carpeta en memoria con enlaces a `enlaces`, para que
+    # ese archivo (con los tokens) quede en memoria y no en el disco.
+    config: str = ""
+    enlaces: tuple = ()
 
     def requisitos(self):
-        return ("node",)
+        return ()         # lo que falte lo instala Torvis al conectar
 
 
 @dataclass(frozen=True)
@@ -215,7 +221,8 @@ SPOTIFY = Paquete(
     nombre="Spotify",
     categoria="musica",
     origen=Npm("https://github.com/marcelmarais/spotify-mcp-server.git",
-               "8c772fe5628bb63df41ed1358f6d84d20422e49a", "build/index.js"),
+               "8c772fe5628bb63df41ed1358f6d84d20422e49a", "build/index.js", node_minimo="26.8.1",
+               config="spotify-config.json", enlaces=("build", "node_modules", "package.json")),
     descripcion="Buscar, listas, cola y biblioteca de Spotify (Premium para controlar la reproducción).",
     autenticacion="app-del-usuario",
     instrucciones=("Spotify (cat-spotify): buscar, listas, cola y biblioteca. Para pausar, pasar de "
@@ -233,6 +240,15 @@ SPOTIFY = Paquete(
         "saveOrRemoveAlbumForUser",
     }),
     siempre=frozenset({"removeTracksFromPlaylist", "removeUsersSavedTracks", "unfollowPlaylist"}),
+)
+
+# Los permisos de Spotify que pide la sesión: los de SPOTIFY_SCOPES en
+# src/utils.ts del commit fijado.
+SPOTIFY_SCOPES = (
+    "user-read-private", "user-read-email", "user-read-playback-state", "user-modify-playback-state",
+    "user-read-currently-playing", "user-read-playback-position", "playlist-read-private",
+    "playlist-read-collaborative", "playlist-modify-private", "playlist-modify-public", "user-library-read",
+    "user-library-modify", "user-read-recently-played", "user-top-read", "user-follow-read",
 )
 
 PAQUETES = {p.id: p for p in (GOOGLE, SPOTIFY)}

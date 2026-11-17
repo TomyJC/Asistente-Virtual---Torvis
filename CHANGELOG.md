@@ -46,6 +46,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   la cuenta y el nivel, nunca el token, y Torvis avisa al arrancar si falta la
   sesión o sus permisos no alcanzan para el nivel. Con Google conectado y sin
   `torvis-correo`, las entregas de Moodle se cruzan con la búsqueda de Gmail.
+- **Conectar Spotify desde Torvis**: `torvis --conectar spotify` instala, si
+  aceptas, Node.js 26.13.1 (solo si el del sistema no llega a 26.8.1,
+  comprobado con su SHA-256) y el servidor en su commit fijo (git, `npm ci
+  --ignore-scripts`, sin dependencias de desarrollo), todo en
+  `~/.local/share/torvis/` y sin `sudo`. Guía la creación de tu app de
+  Spotify, inicia la sesión y la guarda, secreto incluido, solo en el llavero.
+  El servidor corre desde una carpeta en memoria con enlaces a su código
+  (`node --preserve-symlinks`), así que su configuración con los tokens no
+  toca el disco, y el token renovado vuelve al llavero en cuanto cambia.
+  `--desconectar spotify [--borrar]` y `--nueva-app`.
 - **Ver y controlar la pantalla** (conector `torvis-pantalla`, extra `pantalla`):
   `ver_escritorio` (ventanas y escritorios), `capturar_pantalla` (un monitor, la
   ventana enfocada o una zona, que el modelo ve como imagen), `leer_pantalla`

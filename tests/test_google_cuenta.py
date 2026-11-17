@@ -218,7 +218,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.values()["catalog"], ["spotify"])
 
     def test_connect_explains_what_cannot_connect_yet(self):
-        for name, message in (("spotify", "versión próxima"), ("inventado", "no está en el catálogo")):
+        for name, message in (("inventado", "no está en el catálogo"),):
             early = types.SimpleNamespace(conectar=name, desconectar=None, nivel=None, config=self.path)
             with self.assertRaises(SystemExit) as raised:
                 cli.connect_command(early, {})

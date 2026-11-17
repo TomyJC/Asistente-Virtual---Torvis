@@ -78,6 +78,10 @@ def parse_args(argv=None, environ=None):
                      help="Iniciar sesión en un paquete del catálogo (hoy, google) y activarlo")
     pre.add_argument("--desconectar", metavar="PAQUETE",
                      help="Cerrar la sesión de un paquete del catálogo, revocarla y desactivarlo")
+    pre.add_argument("--borrar", action="store_true",
+                     help="Con --desconectar: borrar también lo que Torvis instaló para ese paquete")
+    pre.add_argument("--nueva-app", action="store_true",
+                     help="Con --conectar spotify: volver a pedir el Client ID y el Client Secret")
     pre.add_argument("--nivel", choices=tuple(catalogo.GOOGLE.niveles),
                      help="Con --conectar google: los permisos que se piden (por defecto, catalogo.google.nivel)")
     aula = pre.add_argument_group("Moodle (aula virtual de moodle.url)")
@@ -630,9 +634,15 @@ def build_owner(args):
 
 def catalog_rows(active, environ=None):
     """Cada paquete del catálogo: si está activo y lo que le falta para arrancar."""
+    from . import instalar
     rows = []
     for identifier, package in catalogo.PAQUETES.items():
         missing = [name for name in package.origen.requisitos() if not lanzador.program(name, environ)]
+        if isinstance(package.origen, catalogo.Npm):
+            if not instalar.installed(package, environ):
+                missing.append("instalar el servidor")
+            elif not instalar.find_node(package.origen.node_minimo, environ):
+                missing.append(f"Node.js {package.origen.node_minimo}")
         rows.append({"id": identifier, "nombre": package.nombre, "categoria": package.categoria,
                      "descripcion": package.descripcion, "activo": identifier in active, "falta": missing})
     return rows
@@ -640,16 +650,20 @@ def catalog_rows(active, environ=None):
 
 def session_note(identifier):
     """La cuenta conectada a un paquete, si la hay; nunca el token."""
-    if catalogo.PAQUETES[identifier].autenticacion != "google-torvis":
+    if identifier == "google":
+        from . import google_cuenta as store
+    elif identifier == "spotify":
+        from . import spotify_cuenta as store
+    else:
         return ""
-    from . import google_cuenta
     try:
-        state = google_cuenta.status()
-    except google_cuenta.GoogleError:
+        state = store.status()
+    except RuntimeError:
         return " (sesión: no se pudo leer el llavero)"
     if not state["connected"]:
-        return " (sin sesión: torvis --conectar google)"
-    return f" (sesión: {state['account']}, nivel {state['level']})"
+        return f" (sin sesión: torvis --conectar {identifier})"
+    detail = f"nivel {state['level']}" if identifier == "google" else f"cuenta {state['product'] or 'desconocida'}"
+    return f" (sesión: {state['account']}, {detail})"
 
 
 def catalog_command(path, environ):
@@ -676,21 +690,87 @@ def set_active(path, values, identifier, active):
         config.set_value("catalogo.activos", ",".join(wanted), path)
 
 
+def ask(question, reader=None):
+    """Una pregunta de sí o no en la terminal; sin terminal, no."""
+    if not sys.stdin.isatty():
+        return False
+    return (reader or input)(question + " [s/N] ").strip().lower() in {"s", "si", "sí", "y", "yes"}
+
+
+def connect_spotify(early, values, reader=None, secret_reader=None):
+    """Instala lo que falte (con permiso), guía la creación de la app de
+    Spotify del usuario e inicia la sesión."""
+    import getpass
+
+    from . import instalar, spotify_cuenta
+    package = catalogo.SPOTIFY
+    origin = package.origen
+    reader = reader or input
+    secret_reader = secret_reader or getpass.getpass
+    node = instalar.find_node(origin.node_minimo)
+    needs = ([] if node else [f"Node.js {instalar.NODE_VERSION} (unos {instalar.NODE_MB} MB)"]) + \
+        ([] if instalar.installed(package) else ["el servidor de Spotify (unos 25 MB)"])
+    if needs:
+        echo(f"Spotify necesita {' y '.join(needs)}, en {lanzador.data_dir()}. No toca el sistema ni usa sudo.")
+        if not ask("¿Lo instalo?", reader):
+            raise SystemExit("No instalé nada.")
+        if not node:
+            echo("Bajando Node.js y comprobando su SHA-256…")
+            node = instalar.install_node()
+        if not instalar.installed(package):
+            echo("Instalando el servidor de Spotify en su versión fijada (tarda un poco)…")
+            instalar.install_package(package, node)
+    if spotify_cuenta.read() and not early.nueva_app:
+        account = spotify_cuenta.status()["account"]
+        echo(f"Spotify ya estaba conectado ({account}).")
+        return account, spotify_cuenta.status()["product"]
+    echo("Spotify necesita una app tuya (gratis, una sola vez):\n"
+         f"  1. Abre {spotify_cuenta.DASHBOARD} y pulsa «Create app».\n"
+         "  2. Ponle cualquier nombre y descripción.\n"
+         f"  3. En «Redirect URIs» escribe exactamente {spotify_cuenta.REDIRECT} y pulsa «Add».\n"
+         "  4. Marca «Web API», acepta las condiciones y guarda.\n"
+         "  5. En «Settings» copia el Client ID y, con «View client secret», el Client Secret.")
+    client_id = reader("Client ID: ")
+    client_secret = secret_reader("Client Secret (no se muestra): ")
+    echo("Abriendo el navegador para que aceptes los permisos…")
+    return spotify_cuenta.login(client_id, client_secret)
+
+
 def connect_command(early, environ):
     """--conectar / --desconectar: la sesión de un paquete del catálogo."""
-    from . import google_cuenta
+    from . import google_cuenta, instalar, spotify_cuenta
     identifier = early.conectar or early.desconectar
     package = catalogo.PAQUETES.get(identifier)
     if package is None:
         raise SystemExit(f"«{identifier}» no está en el catálogo. Mira cuáles hay con: torvis --catalogo")
-    if package.autenticacion != "google-torvis":
-        raise SystemExit(f"{package.nombre} todavía no se conecta desde Torvis; llega en una versión próxima.")
+    if identifier == "spotify":
+        try:
+            values, _ = config.resolve(early.config, environ)
+            if early.desconectar:
+                had = spotify_cuenta.logout()
+                set_active(early.config, values, identifier, False)
+                if getattr(early, "borrar", False):
+                    instalar.remove(package)
+                echo(("Sesión de Spotify borrada del llavero. " if had else "No había sesión de Spotify. ")
+                     + f"Para quitarle el acceso del todo, entra en {spotify_cuenta.APPS}.")
+                raise SystemExit(0)
+            account, product = connect_spotify(early, values)
+            set_active(early.config, values, identifier, True)
+        except (spotify_cuenta.SpotifyError, instalar.InstallError, config.ConfigError) as exc:
+            raise SystemExit(str(exc)) from None
+        note = "" if product == "premium" else (" Tu cuenta no es Premium: buscar y ver listas funciona, pero "
+                                                "controlar la reproducción por la API no; para eso sigue la "
+                                                "música general.")
+        echo(f"Conecté Spotify ({account}).{note} Si Torvis está en marcha como servicio, reinícialo: "
+             "systemctl --user restart torvis")
+        raise SystemExit(0)
     try:
         values, _ = config.resolve(early.config, environ)
         if early.desconectar:
             had = google_cuenta.logout()
             set_active(early.config, values, identifier, False)
             echo("Sesión de Google revocada y borrada del llavero." if had else "No había sesión de Google.")
+            # Google no instala nada: --borrar no tiene qué quitar.
             raise SystemExit(0)
         level = early.nivel or values.get("catalog_google_level") or package.nivel_defecto
         echo("Abriendo el navegador para iniciar sesión en Google…")
@@ -714,8 +794,8 @@ def catalog_warnings(agent, environ=None):
     for row in catalog_rows(set(agent.catalog), environ):
         if row["activo"] and row["falta"]:
             agent.catalog.pop(row["id"], None)
-            warnings.append(f"Aviso: {row['nombre']} necesita {', '.join(row['falta'])}, que no está "
-                            "instalado; no lo arranco.")
+            warnings.append(f"Aviso: a {row['nombre']} le falta {', '.join(row['falta'])}; no lo arranco. "
+                            f"Arréglalo con: torvis --conectar {row['id']}")
     if "google" in agent.catalog:
         from . import google_cuenta
         level = agent.catalog_levels.get("google") or catalogo.GOOGLE.nivel_defecto
@@ -733,6 +813,17 @@ def catalog_warnings(agent, environ=None):
                             f"arranco. Vuelve a conectar con: torvis --conectar google --nivel {level}")
         if not session:
             agent.catalog.pop("google", None)
+    if "spotify" in agent.catalog:
+        from . import spotify_cuenta
+        try:
+            connected = spotify_cuenta.read() is not None
+        except spotify_cuenta.SpotifyError as exc:
+            connected = False
+            warnings.append(f"Aviso: {exc}")
+        if not connected:
+            agent.catalog.pop("spotify", None)
+            warnings.append("Aviso: Spotify está activo pero sin sesión; no lo arranco. "
+                            "Conéctalo con: torvis --conectar spotify")
     if agent.catalog:
         warnings.append("Catálogo: " + ", ".join(catalogo.PAQUETES[i].nombre for i in sorted(agent.catalog)) + ".")
     return warnings

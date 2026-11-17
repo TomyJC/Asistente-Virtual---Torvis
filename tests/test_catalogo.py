@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from torvis import catalogo, config, lanzador
 from torvis.agent import Agent
@@ -162,15 +163,19 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "uvx"):
             lanzador.catalog("google", None, self.environ)
 
-    def test_torvis_runtime_is_used_when_the_system_lacks_it(self):
-        node = self.install("node", self.root / "data" / "torvis" / "runtime" / "bin")
-        with self.assertRaisesRegex(ValueError, "no está instalado todavía"):
+    def test_spotify_needs_its_server_and_a_recent_node(self):
+        from torvis import instalar
+        with self.assertRaisesRegex(ValueError, "--conectar spotify"):
             lanzador.catalog("spotify", None, self.environ)
         entry = self.root / "data/torvis/paquetes/spotify" / catalogo.SPOTIFY.origen.commit / "build/index.js"
         entry.parent.mkdir(parents=True)
         entry.write_text("")
-        command, _ = lanzador.catalog("spotify", None, self.environ)
-        self.assertEqual(command, [str(node), str(entry)])
+        with mock.patch.object(instalar, "find_node", return_value=None), \
+                self.assertRaisesRegex(ValueError, "Node.js 26.8.1"):
+            lanzador.catalog("spotify", None, self.environ)
+        with mock.patch.object(instalar, "find_node", return_value="/opt/node"):
+            command, _ = lanzador.catalog("spotify", None, self.environ)
+        self.assertEqual(command, ["/opt/node", str(entry)])
 
     def test_unknown_package_and_bad_arguments(self):
         with self.assertRaises(ValueError):
