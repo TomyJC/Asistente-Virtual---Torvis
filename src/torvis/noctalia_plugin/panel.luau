@@ -31,9 +31,7 @@ local serviceBusy = false
 local connectorBusy = false
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local copiedId = nil      -- lo último que se copió del chat
--- El mensaje que se muestra como texto seleccionable (uno a la vez: un campo
--- de texto por respuesta costaría en cada fotograma).
-local selectingId = nil
+
 -- Cuántas entradas del historial se dibujan: cada una cuesta en cada
 -- fotograma. «Mostrar más» suma otras tantas; al buscar, se buscan todas.
 local HISTORY_PAGE = 15
@@ -452,6 +450,18 @@ local function shorten(text, limit)
   return text
 end
 
+-- Alto de un campo de texto para que quepa sin barra: Noctalia no lo ajusta
+-- solo. Unos 62 caracteres por línea en el ancho del chat y 20 px por línea.
+local CHARS_PER_LINE, LINE_HEIGHT = 62, 20
+
+local function textHeight(text)
+  local lines = 0
+  for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
+    lines = lines + math.max(1, math.ceil((utf8.len(line) or #line) / CHARS_PER_LINE))
+  end
+  return math.min(480, lines * LINE_HEIGHT + 12)
+end
+
 local function message(who, text, own, failed, id)
   local entry = segments(text)
   local parts = entry.parts
@@ -461,26 +471,9 @@ local function message(who, text, own, failed, id)
         color = own and "on_surface_variant" or accent() }),
       -- Solo las respuestas: tu mensaje ya lo tienes, y cada botón cuesta en
       -- cada fotograma.
-      id and not own and text ~= "" and ui.button({ glyph = "cursor-text", variant = "ghost", controlSize = "sm",
-        selected = selectingId == id, tooltip = tr(selectingId == id and "copy.select_done" or "copy.select"),
-        onClick = function()
-          selectingId = selectingId ~= id and id or nil
-          render()
-        end }) or nil,
       id and not own and text ~= "" and copyButton(id, text, nil, "copy.message") or nil,
     }),
   }
-  if id and selectingId == id then
-    -- Un campo de texto de varias líneas sí deja seleccionar con el ratón y
-    -- copiar con Ctrl+C. Lo que se escriba en él no cambia el historial.
-    local lines = 1
-    for _ in string.gmatch(text, "\n") do lines = lines + 1 end
-    lines = lines + math.floor(#text / 70)
-    table.insert(children, ui.input({ key = "select-" .. id, value = text, multiline = true,
-      height = math.max(72, math.min(320, 20 * lines + 16)), onChange = function() end }))
-    table.insert(children, note(tr("copy.select_hint")))
-    return card({ fill = surfaceAccent(), border = accent(), borderWidth = 1 }, children)
-  end
   for index, part in ipairs(parts) do
     if part.kind == "code" then
       table.insert(children, ui.column({ gap = 4, padding = 8, radius = 8, fill = backdrop() }, {
@@ -488,6 +481,11 @@ local function message(who, text, own, failed, id)
           color = "on_surface" }),
         id and copyButton(id .. ":" .. index, part.text, tr("copy.code"), "copy.code_hint") or nil,
       }))
+    elseif id and not own and not failed then
+      -- Las etiquetas de Noctalia no dejan seleccionar: un campo de texto sin
+      -- marco sí, con el ratón y Ctrl+C. Lo que se escriba no cambia el historial.
+      table.insert(children, ui.input({ key = "msg-" .. id .. ":" .. index, value = part.text, multiline = true,
+        frameVisible = false, height = textHeight(part.text), onChange = function() end }))
     else
       table.insert(children, ui.label({ text = part.text, maxWidth = TEXT_WIDTH,
         color = failed and "error" or "on_surface" }))

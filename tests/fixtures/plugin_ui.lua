@@ -364,7 +364,11 @@ watchers["torvis.history"]({
 })
 local search = find(function(n) return n.props.key == "history-search" end)
 search.props.onChange("[x]")
-assert(text("respuesta uno") and not text("respuesta dos"))
+-- Las respuestas se muestran en un campo seleccionable; una fallida, en una etiqueta.
+local function shown(value)
+  return text(value) or find(function(n) return n.kind == "input" and n.props.value == value end)
+end
+assert(shown("respuesta uno") and not shown("respuesta dos"))
 search = find(function(n) return n.props.key == "history-search" end)
 search.props.onChange("no existe")
 assert(text("history.no_results"))
@@ -374,7 +378,10 @@ search.props.onChange("")
 -- Copiar: el mensaje entero, cada bloque de código y cada orden en línea.
 local answer = "Ejecuta `torvis --catalogo` y luego esto:\n```sh\nsudo pacman -S grim\nsystemctl --user restart torvis\n```\nListo."
 watchers["torvis.history"]({ { time = 30, you = "¿cómo instalo grim?", torvis = answer, ok = true } })
-assert(text("Ejecuta `torvis --catalogo` y luego esto:") and text("Listo."), "el texto rodea al bloque")
+local function field_with(value)
+  return find(function(n) return n.kind == "input" and n.props.value == value end)
+end
+assert(field_with("Ejecuta `torvis --catalogo` y luego esto:") and field_with("Listo."), "el texto rodea al bloque")
 local code = assert(text("sudo pacman -S grim\nsystemctl --user restart torvis"), "el bloque va aparte")
 assert(code.props.fontFamily == "monospace")
 click("copy.code")
@@ -396,13 +403,11 @@ wholes[1].props.onClick()
 assert(text("copy.failed"))
 clipboardWorks = true
 
--- Seleccionar: la respuesta pasa a un campo de varias líneas, uno a la vez.
-click("copy.select")
-local field = assert(find(function(n) return n.kind == "input" and n.props.multiline == true end))
-assert(field.props.value == answer and text("copy.select_hint"))
-assert(not text("Listo."), "el texto pasa al campo")
-click("copy.select_done")
-assert(not find(function(n) return n.kind == "input" and n.props.multiline == true end) and text("Listo."))
+-- Seleccionar: el texto de cada respuesta es un campo sin marco, para elegir
+-- un trozo con el ratón; tu mensaje sigue siendo una etiqueta.
+local field = assert(find(function(n) return n.kind == "input" and n.props.value == "Listo." end))
+assert(field.props.multiline == true and field.props.frameVisible == false and field.props.height >= 32)
+assert(text("¿cómo instalo grim?"), "tu mensaje no cambia")
 
 -- Rendimiento: con el historial lleno de respuestas largas, redibujar (el
 -- panel lo hace en cada fotograma) no puede volver a analizar cada mensaje.
