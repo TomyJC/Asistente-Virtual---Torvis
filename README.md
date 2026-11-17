@@ -160,6 +160,13 @@ noctalia msg config-set widget.torvis.type "'tomyjc/torvis:status'"
 noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu lista, con 'torvis' donde lo quieras
 ```
 
+- **Bienvenida**: la primera vez que abres el panel, seis pasos guiados: tu
+  nombre y navegador, el micrófono (con su medidor), la voz (con una muestra),
+  la huella de voz, tus cuentas (el catálogo y Moodle) y «Guardar y empezar»,
+  que guarda lo elegido y reinicia Torvis para usarlo. «Saltar» descarta lo
+  tocado en ese paso y «Ahora no» la cierra sin cambiar nada. Se vuelve a abrir
+  en Ajustes → Personal (opciones avanzadas); que ya se vio queda en
+  `panel.bienvenida`.
 - **Widget**: el estado de un vistazo (escuchando, pensando, hablando, en pausa,
   pidiendo autorización, apagado). Clic: abre el panel. Clic derecho: pausa.
 - **Inicio**: el robot original completo y animado, estado real y última respuesta,

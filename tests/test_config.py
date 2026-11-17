@@ -211,3 +211,14 @@ class AppListTests(unittest.TestCase):
                                         input=payload, capture_output=True, text=True, env=env, timeout=10)
                 return json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
             self.assertEqual(verdict("gedit,firefox"), "allow")
+
+
+class WelcomeSettingTests(unittest.TestCase):
+    def test_the_welcome_is_pending_until_the_panel_marks_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.toml"
+            config.write_template(path)
+            self.assertIs(config.resolve(path, {})[0]["welcome_done"], False)
+            config.set_value("panel.bienvenida", "true", path)
+            self.assertIs(config.resolve(path, {})[0]["welcome_done"], True)
+            self.assertIn("bienvenida = true", path.read_text())

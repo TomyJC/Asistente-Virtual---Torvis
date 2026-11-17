@@ -42,6 +42,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Bienvenida en el panel**: la primera vez que se abre, seis pasos guiados
+  (nombre y navegador, micrófono con su medidor, voz con muestra, huella de
+  voz, cuentas del catálogo y Moodle, y «Guardar y empezar», que guarda y
+  reinicia Torvis). Usa los mismos campos que Ajustes; «Saltar» descarta lo
+  tocado en ese paso y «Ahora no» la cierra sin cambios. Nuevo ajuste
+  `panel.bienvenida`; se vuelve a abrir desde Ajustes → Personal.
 - **Catálogo de conectores** (`catalogo.py`, primera fase): paquetes MCP
   revisados por Torvis, con la versión fijada y un perfil de permisos por
   herramienta. Hoy, Google (`workspace-mcp` 2.5.0: Gmail, Drive, Docs,

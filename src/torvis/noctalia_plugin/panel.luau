@@ -30,6 +30,12 @@ local serviceBusy = false
 -- Conectores: si hay un cambio de la lista en curso.
 local connectorBusy = false
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
+-- Bienvenida: el paso en curso, si se abrió a mano desde Ajustes y si ya se
+-- cerró en esta sesión (el archivo lo sabe después de guardar).
+local welcomeStep = 1
+local welcomeForced = false
+local welcomeClosed = false
+local welcomeFinishing = false
 local level = noctalia.state.get("torvis.level")
 -- El medidor se anima como un vúmetro: cada evento fija el objetivo y
 -- onFrameTick acerca a él lo que se muestra (sube rápido, baja despacio).
@@ -747,6 +753,45 @@ local function connectorFields()
   }
 end
 
+-- Motor y voz, con la muestra: los usan Ajustes → Voz y la bienvenida.
+local function voiceRows()
+  local engine = value("voice.engine")
+  local rows = {
+    selectField("voice.engine", "settings.engine", ENGINES,
+      { tr("engine.auto"), tr("engine.piper"), tr("engine.azure") }),
+    note(tr("settings.engine_hint")),
+  }
+  if engine ~= "azure" then
+    table.insert(rows, choiceField("voice.piper_model", "settings.piper", options and options.piper))
+  end
+  if engine ~= "piper" then
+    table.insert(rows, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
+    table.insert(rows, note(tr("settings.voices_suggested")))
+    table.insert(rows, percentSlider("azure.rate", "settings.rate_label"))
+    table.insert(rows, percentSlider("azure.pitch", "settings.pitch_label"))
+    table.insert(rows, note(tr(cfg.azure_key_set and "settings.key_set" or "settings.key_missing")))
+  end
+  table.insert(rows, button({ text = tr(previewing and "voice.testing" or "voice.test"),
+    glyph = "volume", variant = "outline", enabled = not previewing and not snap.approval
+      and snap.state ~= "thinking" and snap.state ~= "speaking",
+    onClick = function()
+      local changes = {}
+      for _, key in ipairs({ "voice.engine", "voice.piper_model", "azure.voice", "azure.region",
+          "azure.language", "azure.rate", "azure.pitch" }) do
+        changes[key] = textValue(value(key))
+      end
+      previewing = true
+      previewResult = nil
+      request({ action = "preview", changes = changes })
+      render()
+    end }))
+  table.insert(rows, note(tr("voice.test_hint")))
+  if previewResult then
+    table.insert(rows, note(previewResult.ok and tr("voice.test_done") or previewResult.error or tr("notify.failed")))
+  end
+  return rows
+end
+
 local function moreFields(rows, fields)
   table.insert(rows, ui.button({ text = tr(advanced[section] and "settings.less" or "settings.advanced"),
     variant = "ghost", controlSize = "sm", onClick = function()
@@ -777,42 +822,16 @@ local function settingsFields()
     }, {
       input("desktop.system", "settings.system"),
       input("desktop.apps", "settings.apps"), note(tr("settings.apps_hint")),
+      ui.button({ text = tr("welcome.reopen"), glyph = "sparkles", variant = "ghost", onClick = function()
+        welcomeForced = true
+        welcomeClosed = false
+        welcomeStep = 1
+        render()
+      end }),
     })
   elseif section == "voice" then
+    local rows = voiceRows()
     local engine = value("voice.engine")
-    local rows = {
-      selectField("voice.engine", "settings.engine", ENGINES,
-        { tr("engine.auto"), tr("engine.piper"), tr("engine.azure") }),
-      note(tr("settings.engine_hint")),
-    }
-    if engine ~= "azure" then
-      table.insert(rows, choiceField("voice.piper_model", "settings.piper", options and options.piper))
-    end
-    if engine ~= "piper" then
-      table.insert(rows, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
-      table.insert(rows, note(tr("settings.voices_suggested")))
-      table.insert(rows, percentSlider("azure.rate", "settings.rate_label"))
-      table.insert(rows, percentSlider("azure.pitch", "settings.pitch_label"))
-      table.insert(rows, note(tr(cfg.azure_key_set and "settings.key_set" or "settings.key_missing")))
-    end
-    table.insert(rows, button({ text = tr(previewing and "voice.testing" or "voice.test"),
-      glyph = "volume", variant = "outline", enabled = not previewing and not snap.approval
-        and snap.state ~= "thinking" and snap.state ~= "speaking",
-      onClick = function()
-        local changes = {}
-        for _, key in ipairs({ "voice.engine", "voice.piper_model", "azure.voice", "azure.region",
-            "azure.language", "azure.rate", "azure.pitch" }) do
-          changes[key] = textValue(value(key))
-        end
-        previewing = true
-        previewResult = nil
-        request({ action = "preview", changes = changes })
-        render()
-      end }))
-    table.insert(rows, note(tr("voice.test_hint")))
-    if previewResult then
-      table.insert(rows, note(previewResult.ok and tr("voice.test_done") or previewResult.error or tr("notify.failed")))
-    end
     local extra = { input("azure.region", "settings.region"), input("azure.language", "settings.language") }
     if engine == "azure" then
       table.insert(extra, choiceField("voice.piper_model", "settings.piper", options and options.piper))
@@ -922,6 +941,117 @@ local function settingsFields()
   }
 end
 
+-- Bienvenida: pasos guiados la primera vez que se abre el panel. Cada paso
+-- usa los mismos campos que Ajustes y escribe en el mismo borrador; nada se
+-- guarda hasta «Guardar y empezar». «Saltar» descarta lo tocado en ese paso y
+-- «Ahora no» solo marca que ya se vio (panel.bienvenida).
+local WELCOME = {
+  { id = "hello", keys = { "name", "desktop.browser" } },
+  { id = "mic", keys = { "audio.device" } },
+  { id = "voice", keys = { "voice.engine", "voice.piper_model", "azure.voice", "azure.rate", "azure.pitch" } },
+  { id = "voiceprint", keys = { "audio.voiceprint", "audio.voiceprint_strictness" } },
+  { id = "connect", keys = { "moodle.url" } },
+  { id = "done", keys = {} },
+}
+
+local function welcomeVisible()
+  if not cfg or cfg.error or welcomeClosed then return false end
+  return welcomeForced or cfg["panel.bienvenida"] ~= true
+end
+
+local function pendingCount()
+  local count = 0
+  for _ in pairs(draft) do count = count + 1 end
+  return count
+end
+
+local function closeWelcome(saveDraft)
+  local changes = { { key = "panel.bienvenida", value = "true" } }
+  if saveDraft then
+    for key, item in pairs(draft) do table.insert(changes, { key = key, value = textValue(item) }) end
+  end
+  welcomeFinishing = saveDraft and #changes > 1
+  welcomeClosed = true
+  welcomeForced = false
+  welcomeStep = 1
+  tab = "home"
+  saving = true
+  saveResult = nil
+  request({ action = "save", changes = changes })
+  render()
+end
+
+local function welcomeFields(id)
+  local rows = {
+    ui.label({ text = tr("welcome." .. id .. "_title"), fontSize = 20, fontWeight = "bold", color = accent() }),
+    note(tr("welcome." .. id .. "_text")),
+  }
+  if id == "hello" then
+    table.insert(rows, input("name", "settings.name"))
+    table.insert(rows, choiceField("desktop.browser", "settings.browser",
+      options and options.browsers and options.browsers.items, "choice.system"))
+    table.insert(rows, detectionNote("browsers"))
+  elseif id == "mic" then
+    table.insert(rows, choiceField("audio.device", "settings.microphone",
+      options and options.microphones and options.microphones.items, "choice.system"))
+    table.insert(rows, detectionNote("microphones"))
+    table.insert(rows, micMeter() or note(tr("welcome.mic_offline")))
+    table.insert(rows, note(tr("welcome.mic_meter_hint")))
+  elseif id == "voice" then
+    for _, row in ipairs(voiceRows()) do table.insert(rows, row) end
+  elseif id == "voiceprint" then
+    table.insert(rows, voiceprintCard())
+    if not snap.connected then table.insert(rows, note(tr("welcome.service_needed"))) end
+  elseif id == "connect" then
+    table.insert(rows, catalogCard())
+    table.insert(rows, input("moodle.url", "settings.moodle_url"))
+    table.insert(rows, note(tr("settings.moodle_hint")))
+  else
+    local count = pendingCount()
+    table.insert(rows, note(count > 0 and tr("welcome.done_pending", { count = tostring(count) })
+      or tr("welcome.done_nothing")))
+    table.insert(rows, note(tr("welcome.done_later")))
+  end
+  return rows
+end
+
+local function welcomeTab()
+  local step = WELCOME[welcomeStep] or WELCOME[1]
+  local last = welcomeStep == #WELCOME
+  local dots = {}
+  for index = 1, #WELCOME do
+    table.insert(dots, ui.glyph({ name = index <= welcomeStep and "circle-filled" or "circle", size = 10,
+      color = index <= welcomeStep and accent() or "on_surface_variant" }))
+  end
+  table.insert(dots, ui.label({ text = tr("welcome.step", { n = tostring(welcomeStep), total = tostring(#WELCOME) }),
+    fontSize = 11, color = "on_surface_variant", flexGrow = 1 }))
+  table.insert(dots, ui.button({ text = tr("welcome.later"), variant = "ghost", controlSize = "sm",
+    enabled = not saving, onClick = function() closeWelcome(false) end }))
+  local nav = {
+    ui.button({ text = tr("welcome.back"), glyph = "arrow-left", variant = "ghost", enabled = welcomeStep > 1,
+      onClick = function() welcomeStep = welcomeStep - 1; render() end }),
+    ui.label({ text = "", flexGrow = 1 }),
+  }
+  if not last then
+    table.insert(nav, ui.button({ text = tr("welcome.skip"), variant = "ghost", onClick = function()
+      for _, key in ipairs(step.keys) do draft[key] = nil; custom[key] = nil end
+      inputRevision = inputRevision + 1
+      welcomeStep = welcomeStep + 1
+      render()
+    end }))
+  end
+  table.insert(nav, button({ text = tr(last and "welcome.finish" or "welcome.next"),
+    glyph = last and "rocket" or "arrow-right", variant = "primary", enabled = not saving,
+    onClick = function()
+      if last then closeWelcome(true) else welcomeStep = welcomeStep + 1; render() end
+    end }))
+  return ui.column({ gap = 12, flexGrow = 1 }, {
+    ui.row({ gap = 6, align = "center" }, dots),
+    ui.scroll({ key = "welcome-" .. step.id, flexGrow = 1, gap = 14 }, welcomeFields(step.id)),
+    ui.row({ gap = 8, align = "center" }, nav),
+  })
+end
+
 local function settingsTab()
   if not cfg then return note(tr("settings.loading")) end
   if cfg.error then return note(cfg.error) end
@@ -1009,7 +1139,10 @@ local function settingsTab()
 end
 
 render = function()
-  local children = { header(), tabs(), ui.separator({ color = "outline_variant" }) }
+  local welcome = welcomeVisible()
+  local children = { header() }
+  if not welcome then table.insert(children, tabs()) end
+  table.insert(children, ui.separator({ color = "outline_variant" }))
   -- La autorización sigue visible aunque se estén editando los ajustes.
   if snap.connected and snap.approval then table.insert(children, approvalCard()) end
   if actionError then
@@ -1018,9 +1151,13 @@ render = function()
   -- Noctalia reutiliza los controles por posición y no borra las propiedades
   -- que desaparecen: al volver de Ajustes, Inicio heredaba su disposición.
   -- Con una clave por pestaña, cada una se construye de nuevo al cambiar.
-  table.insert(children, ui.column({ key = "tab-" .. tab, flexGrow = 1 }, {
-    tab == "home" and homeTab() or (tab == "chat" and chatTab() or settingsTab()),
-  }))
+  if welcome then
+    table.insert(children, ui.column({ key = "tab-welcome", flexGrow = 1 }, { welcomeTab() }))
+  else
+    table.insert(children, ui.column({ key = "tab-" .. tab, flexGrow = 1 }, {
+      tab == "home" and homeTab() or (tab == "chat" and chatTab() or settingsTab()),
+    }))
+  end
   if snap.error and tab ~= "chat" then
     table.insert(children, ui.label({ text = snap.error, color = "error", maxLines = 2, maxWidth = 660 }))
   end
@@ -1068,6 +1205,12 @@ noctalia.state.watch("torvis.result", function(result)
   elseif result.action == "save" then
     saving = false
     saveResult = result
+    -- Al terminar la bienvenida con cambios, Torvis se reinicia para usarlos.
+    if welcomeFinishing and result.ok then
+      request({ action = "systemd", verb = snap.connected and "restart" or "start" })
+      serviceBusy = true
+    end
+    welcomeFinishing = false
     -- Un guardado parcial también puede requerir reinicio; el borrador se
     -- conserva ante errores para corregirlo y volver a intentarlo.
     needsRestart = true

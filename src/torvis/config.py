@@ -113,6 +113,8 @@ SETTINGS = [
     Setting("screen_control", "pantalla.control", bool, True),
     # MCP de otras herramientas que usa Torvis: «<fuente>.<nombre>» (fuentes.py).
     Setting("imported", "importar.usar", list, []),
+    # El panel ya mostró la bienvenida: se marca sola al terminarla o cerrarla.
+    Setting("welcome_done", "panel.bienvenida", bool, False),
     # Paquetes del catálogo de Torvis (catalogo.py) y su nivel de permisos.
     Setting("catalog", "catalogo.activos", list, []),
     Setting("catalog_google_level", "catalogo.google.nivel", str, "leer",
@@ -340,6 +342,12 @@ system = {system}
 # auto, cada acción la revisa el clasificador de Claude Code, como un
 # comando; con --manual, Torvis te la pregunta.
 # usar = ["claude-code.packet-tracer"]
+
+[panel]
+# El panel ya mostró la bienvenida (nombre, micrófono, voz, huella y
+# conectores). Se marca sola al terminarla o cerrarla; en Ajustes → Personal
+# se puede volver a abrir.
+# bienvenida = false
 
 [catalogo]
 # Paquetes revisados por Torvis, con su versión fijada y sus permisos por

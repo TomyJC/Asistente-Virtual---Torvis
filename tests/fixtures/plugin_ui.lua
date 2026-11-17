@@ -100,7 +100,37 @@ local function last() return requests[#requests] end
 dofile(plugin .. "/panel.luau")
 onOpen()
 assert(last().action == "refresh")
-assert(text("home.title"))
+
+-- Bienvenida: la primera vez, pasos guiados sin pestañas. Escriben en el
+-- borrador y solo «Guardar y empezar» guarda, y reinicia para usarlo.
+assert(text("welcome.hello_title") and text("welcome.step") and not text("tab.home"))
+edit("name", "Ana")
+click("welcome.next")
+assert(text("welcome.mic_title") and text("welcome.mic_offline"), "sin servicio no hay medidor")
+choose("audio.device", 1)
+click("welcome.skip")
+assert(text("welcome.voice_title") and text("voice.test"))
+click("welcome.back")
+assert(text("welcome.mic_title"))
+click("welcome.next")
+click("welcome.next")
+assert(text("welcome.voiceprint_title") and text("welcome.service_needed"))
+click("welcome.next")
+assert(text("welcome.connect_title") and text("catalog.title"))
+click("welcome.next")
+assert(text("welcome.done_title") and text("welcome.done_pending") and not text("welcome.skip"))
+click("welcome.finish")
+local saved = {}
+for _, change in ipairs(last().changes) do saved[change.key] = change.value end
+assert(last().action == "save" and saved["panel.bienvenida"] == "true" and saved["name"] == "Ana")
+assert(saved["audio.device"] == nil, "«Saltar» descarta lo tocado en ese paso")
+result("save", true)
+assert(last().action == "systemd" and last().verb == "start", "arranca Torvis para usar lo elegido")
+result("systemd", true)
+assert(text("home.title") and text("tab.home"))
+-- Lo que habría guardado el núcleo: desde aquí la bienvenida ya se vio.
+cfg["panel.bienvenida"] = true
+watchers["torvis.config"](cfg)
 click("action.start")
 assert(last().action == "systemd" and last().verb == "start")
 result("systemd", true)
@@ -177,7 +207,8 @@ for key in pairs(cfg) do
       and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar"
       and key ~= "pantalla.vision" and key ~= "pantalla.control"
       -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
-      and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo" then
+      and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
+      and key ~= "panel.bienvenida" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
@@ -444,6 +475,17 @@ click("catalog.connect")
 assert(last().action == "catalog_connect" and last().level == "enviar", "conserva el nivel elegido")
 watchers["torvis.result"]({ action = "catalog_connect", ok = true })
 watchers["torvis.config"](cfg)
+
+-- La bienvenida se vuelve a abrir desde Ajustes → Personal; «Ahora no» solo
+-- marca que ya se vio.
+category(0)
+if not text("welcome.reopen") then click("settings.advanced") end
+click("welcome.reopen")
+assert(text("welcome.hello_title"))
+click("welcome.later")
+assert(last().action == "save" and #last().changes == 1 and last().changes[1].key == "panel.bienvenida")
+result("save", true)
+assert(not text("welcome.hello_title") and text("home.title"))
 
 -- Nueva conversación: petición real y confirmación solo tras el evento del núcleo.
 onIpc("tab", "chat")
