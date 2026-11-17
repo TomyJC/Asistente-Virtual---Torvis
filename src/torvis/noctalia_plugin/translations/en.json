@@ -273,5 +273,8 @@
   "copy.inline_hint": "Copy this command",
   "copy.done": "Copied",
   "copy.failed": "Could not copy to the clipboard.",
-  "history.more": "Show more ({count} earlier)"
+  "history.more": "Show more ({count} earlier)",
+  "copy.select": "Select part of the text",
+  "copy.select_done": "Back to the message",
+  "copy.select_hint": "Select what you want with the mouse and copy it with Ctrl+C. Typing here does not change the history."
 }

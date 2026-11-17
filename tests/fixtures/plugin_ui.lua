@@ -396,6 +396,14 @@ wholes[1].props.onClick()
 assert(text("copy.failed"))
 clipboardWorks = true
 
+-- Seleccionar: la respuesta pasa a un campo de varias líneas, uno a la vez.
+click("copy.select")
+local field = assert(find(function(n) return n.kind == "input" and n.props.multiline == true end))
+assert(field.props.value == answer and text("copy.select_hint"))
+assert(not text("Listo."), "el texto pasa al campo")
+click("copy.select_done")
+assert(not find(function(n) return n.kind == "input" and n.props.multiline == true end) and text("Listo."))
+
 -- Rendimiento: con el historial lleno de respuestas largas, redibujar (el
 -- panel lo hace en cada fotograma) no puede volver a analizar cada mensaje.
 -- Noctalia corta una llamada que se pasa de su presupuesto de CPU.

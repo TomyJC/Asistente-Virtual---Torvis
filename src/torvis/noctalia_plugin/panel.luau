@@ -31,6 +31,9 @@ local serviceBusy = false
 local connectorBusy = false
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local copiedId = nil      -- lo último que se copió del chat
+-- El mensaje que se muestra como texto seleccionable (uno a la vez: un campo
+-- de texto por respuesta costaría en cada fotograma).
+local selectingId = nil
 -- Cuántas entradas del historial se dibujan: cada una cuesta en cada
 -- fotograma. «Mostrar más» suma otras tantas; al buscar, se buscan todas.
 local HISTORY_PAGE = 15
@@ -458,9 +461,26 @@ local function message(who, text, own, failed, id)
         color = own and "on_surface_variant" or accent() }),
       -- Solo las respuestas: tu mensaje ya lo tienes, y cada botón cuesta en
       -- cada fotograma.
+      id and not own and text ~= "" and ui.button({ glyph = "cursor-text", variant = "ghost", controlSize = "sm",
+        selected = selectingId == id, tooltip = tr(selectingId == id and "copy.select_done" or "copy.select"),
+        onClick = function()
+          selectingId = selectingId ~= id and id or nil
+          render()
+        end }) or nil,
       id and not own and text ~= "" and copyButton(id, text, nil, "copy.message") or nil,
     }),
   }
+  if id and selectingId == id then
+    -- Un campo de texto de varias líneas sí deja seleccionar con el ratón y
+    -- copiar con Ctrl+C. Lo que se escriba en él no cambia el historial.
+    local lines = 1
+    for _ in string.gmatch(text, "\n") do lines = lines + 1 end
+    lines = lines + math.floor(#text / 70)
+    table.insert(children, ui.input({ key = "select-" .. id, value = text, multiline = true,
+      height = math.max(72, math.min(320, 20 * lines + 16)), onChange = function() end }))
+    table.insert(children, note(tr("copy.select_hint")))
+    return card({ fill = surfaceAccent(), border = accent(), borderWidth = 1 }, children)
+  end
   for index, part in ipairs(parts) do
     if part.kind == "code" then
       table.insert(children, ui.column({ gap = 4, padding = 8, radius = 8, fill = backdrop() }, {

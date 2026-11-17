@@ -47,6 +47,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   monoespaciada y con su propio «Copiar», y las órdenes en línea (`…`) salen
   debajo para copiarlas sueltas. Usa el portapapeles de Noctalia, sin lanzar
   procesos.
+  «Seleccionar» convierte una respuesta en un campo de texto para elegir con
+  el ratón solo un trozo y copiarlo con Ctrl+C.
   El historial muestra las 15 entradas más recientes, con «Mostrar más»: cada
   entrada dibujada cuesta en cada fotograma y Noctalia corta el panel que se
   pasa de su presupuesto de CPU.

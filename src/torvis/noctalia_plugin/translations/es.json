@@ -273,5 +273,8 @@
   "copy.inline_hint": "Copiar esta orden",
   "copy.done": "Copiado",
   "copy.failed": "No se pudo copiar al portapapeles.",
-  "history.more": "Mostrar más ({count} anteriores)"
+  "history.more": "Mostrar más ({count} anteriores)",
+  "copy.select": "Seleccionar parte del texto",
+  "copy.select_done": "Volver al mensaje",
+  "copy.select_hint": "Selecciona con el ratón lo que quieras y cópialo con Ctrl+C. Lo que escribas aquí no cambia el historial."
 }
