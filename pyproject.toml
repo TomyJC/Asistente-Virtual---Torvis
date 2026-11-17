@@ -32,7 +32,6 @@ cuda = [
 # el SDK de MCP de los conectores propios. El nombre «correo» se conserva por
 # compatibilidad con las instalaciones existentes.
 correo = [
-    "google-api-python-client==2.202.0",
     "google-auth-oauthlib==1.5.0",
     "mcp==2.3.0",
 ]

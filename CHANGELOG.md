@@ -36,6 +36,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   también conectar Google. El aviso de sesión caducada al arrancar es ahora el
   de Google. Las pautas para resumir correos en voz alta pasan a las
   instrucciones del paquete Google.
+- **`google-api-python-client` del extra `correo`**, que solo usaba el
+  conector retirado: el extra baja 8 paquetes y el inicio de sesión de Google
+  sigue con `google-auth-oauthlib`.
 
 ### Añadido
 
