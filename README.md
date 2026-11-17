@@ -178,7 +178,8 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
   La composición azul oscuro con acentos turquesa tiene una variante clara; los
   desplegables conservan el tema nativo de Noctalia, que no permite colorearlos.
 - **Conversación**: petición y respuesta progresiva, historial por fecha y búsqueda
-  literal en las últimas 40 entradas. Cada mensaje se copia con un botón; los
+  literal en las últimas 40 entradas (se ven las 15 más recientes y «Mostrar
+  más» suma otras 15; al buscar, se busca en todas). Cada respuesta se copia con un botón; los
   bloques de código se muestran aparte, en letra monoespaciada y con su propio
   «Copiar», y las órdenes en línea (`así`) aparecen debajo para copiarlas
   sueltas. **Nueva conversación** reinicia el contexto

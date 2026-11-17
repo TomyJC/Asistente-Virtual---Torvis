@@ -388,8 +388,8 @@ local function gatherCopies(node)
   for _, child in ipairs(node.children) do gatherCopies(child) end
 end
 gatherCopies(tree)
-assert(#wholes == 2, "tu mensaje y la respuesta")
-wholes[2].props.onClick()
+assert(#wholes == 1, "solo la respuesta: tu mensaje ya lo tienes")
+wholes[1].props.onClick()
 assert(clipboard[#clipboard] == answer, "la respuesta entera, tal cual")
 clipboardWorks = false
 wholes[1].props.onClick()
@@ -405,6 +405,15 @@ for i = 1, 40 do
     torvis = string.rep("palabra con espacios ", 150) .. "`orden " .. i .. "`" }
 end
 watchers["torvis.history"](big)
+-- Solo se dibujan las 15 más recientes; «Mostrar más» suma otras 15.
+assert(text("pregunta 40") and text("pregunta 26") and not text("pregunta 25"))
+click("history.more")
+assert(text("pregunta 11") and not text("pregunta 10"))
+local searchBox = find(function(n) return n.props.key == "history-search" end)
+searchBox.props.onChange("pregunta 3")
+assert(text("pregunta 3"), "al buscar se busca en todas")
+searchBox = find(function(n) return n.props.key == "history-search" end)
+searchBox.props.onChange("")
 local started = os.clock()
 for _ = 1, 30 do send({ connected = false, state = "offline" }) end
 -- Medido el 17 de noviembre de 2026 en Lua 5.4: 3,5 ms por redibujo antes

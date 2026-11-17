@@ -42,11 +42,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
-- **Copiar desde la conversación del panel**: cada mensaje tiene su botón de
+- **Copiar desde la conversación del panel**: cada respuesta tiene su botón de
   copiar; los bloques de código (```…```) se muestran aparte, en letra
   monoespaciada y con su propio «Copiar», y las órdenes en línea (`…`) salen
   debajo para copiarlas sueltas. Usa el portapapeles de Noctalia, sin lanzar
   procesos.
+  El historial muestra las 15 entradas más recientes, con «Mostrar más»: cada
+  entrada dibujada cuesta en cada fotograma y Noctalia corta el panel que se
+  pasa de su presupuesto de CPU.
 - **Bienvenida en el panel**: la primera vez que se abre, seis pasos guiados
   (nombre y navegador, micrófono con su medidor, voz con muestra, huella de
   voz, cuentas del catálogo y Moodle, y «Guardar y empezar», que guarda y

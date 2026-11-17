@@ -272,5 +272,6 @@
   "copy.code_hint": "Copiar este bloque de código",
   "copy.inline_hint": "Copiar esta orden",
   "copy.done": "Copiado",
-  "copy.failed": "No se pudo copiar al portapapeles."
+  "copy.failed": "No se pudo copiar al portapapeles.",
+  "history.more": "Mostrar más ({count} anteriores)"
 }

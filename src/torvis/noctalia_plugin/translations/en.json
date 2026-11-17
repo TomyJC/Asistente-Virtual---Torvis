@@ -272,5 +272,6 @@
   "copy.code_hint": "Copy this code block",
   "copy.inline_hint": "Copy this command",
   "copy.done": "Copied",
-  "copy.failed": "Could not copy to the clipboard."
+  "copy.failed": "Could not copy to the clipboard.",
+  "history.more": "Show more ({count} earlier)"
 }

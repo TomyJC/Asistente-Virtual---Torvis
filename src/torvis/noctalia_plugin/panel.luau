@@ -31,6 +31,10 @@ local serviceBusy = false
 local connectorBusy = false
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local copiedId = nil      -- lo último que se copió del chat
+-- Cuántas entradas del historial se dibujan: cada una cuesta en cada
+-- fotograma. «Mostrar más» suma otras tantas; al buscar, se buscan todas.
+local HISTORY_PAGE = 15
+local historyShown = HISTORY_PAGE
 -- Bienvenida: el paso en curso, si se abrió a mano desde Ajustes y si ya se
 -- cerró en esta sesión (el archivo lo sabe después de guardar).
 local welcomeStep = 1
@@ -410,6 +414,11 @@ end
 local function segments(text)
   local cached = parsed[text]
   if cached then return cached end
+  -- Casi ninguna respuesta lleva código: sin una comilla invertida no hay
+  -- nada que separar ni que copiar suelto.
+  if not string.find(text, "`", 1, true) then
+    return { parts = { { kind = "text", text = text } }, inline = {} }
+  end
   if parsedCount >= 200 then parsed, parsedCount = {}, 0 end
   cached = { parts = splitSegments(text) }
   parsed[text] = cached
@@ -447,7 +456,9 @@ local function message(who, text, own, failed, id)
     ui.row({ gap = 6, align = "center" }, {
       ui.label({ text = who, fontSize = 11, fontWeight = "bold", flexGrow = 1,
         color = own and "on_surface_variant" or accent() }),
-      id and text ~= "" and copyButton(id, text, nil, "copy.message") or ui.label({ text = "" }),
+      -- Solo las respuestas: tu mensaje ya lo tienes, y cada botón cuesta en
+      -- cada fotograma.
+      id and not own and text ~= "" and copyButton(id, text, nil, "copy.message") or nil,
     }),
   }
   for index, part in ipairs(parts) do
@@ -498,12 +509,16 @@ local function chatTab()
       onClick = function() request({ action = "history" }) end }),
   }))
   local count = 0
+  local hidden = 0
   local lastDay = nil
   for i = #history, 1, -1 do
     local entry = history[i]
     if type(entry) == "table" then
       local content = tostring(entry.you or "") .. " " .. tostring(entry.torvis or "")
-      if search == "" or string.find(string.lower(content), string.lower(search), 1, true) then
+      local matches = search == "" or string.find(string.lower(content), string.lower(search), 1, true)
+      if matches and search == "" and count >= historyShown then
+        hidden = hidden + 1
+      elseif matches then
         count = count + 1
         local day = os.date("%d/%m/%Y", entry.time or 0)
         if lastDay ~= day then
@@ -519,6 +534,10 @@ local function chatTab()
     end
   end
   if count == 0 then table.insert(rows, note(tr(search == "" and "history.empty" or "history.no_results"))) end
+  if hidden > 0 then
+    table.insert(rows, ui.button({ text = tr("history.more", { count = tostring(hidden) }), glyph = "chevron-down",
+      variant = "ghost", onClick = function() historyShown = historyShown + HISTORY_PAGE; render() end }))
+  end
   return ui.column({ gap = 8, flexGrow = 1 }, {
     ui.row({ gap = 8, align = "center" }, {
       ui.label({ text = tr("tab.chat"), fontSize = 18, fontWeight = "bold", flexGrow = 1 }),
