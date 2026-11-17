@@ -273,5 +273,7 @@
   "copy.inline_hint": "Copy this command",
   "copy.done": "Copied",
   "copy.failed": "Could not copy to the clipboard.",
-  "history.more": "Show more ({count} earlier)"
+  "history.more": "Show more ({count} earlier)",
+  "copy.select": "Select part of the text",
+  "copy.select_done": "Back to plain text"
 }

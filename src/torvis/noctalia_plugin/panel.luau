@@ -31,6 +31,11 @@ local serviceBusy = false
 local connectorBusy = false
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local copiedId = nil      -- lo último que se copió del chat
+-- Qué respuestas se dibujan como campo seleccionable: la más reciente y la que
+-- se pida con su botón. Un campo de varias líneas pesa mucho más que una
+-- etiqueta; con uno por respuesta el panel iba lento.
+local selectingId = nil
+local newestId = nil
 
 -- Cuántas entradas del historial se dibujan: cada una cuesta en cada
 -- fotograma. «Mostrar más» suma otras tantas; al buscar, se buscan todas.
@@ -465,15 +470,24 @@ end
 local function message(who, text, own, failed, id)
   local entry = segments(text)
   local parts = entry.parts
-  local children = {
-    ui.row({ gap = 6, align = "center" }, {
-      ui.label({ text = who, fontSize = 11, fontWeight = "bold", flexGrow = 1,
-        color = own and "on_surface_variant" or accent() }),
-      -- Solo las respuestas: tu mensaje ya lo tienes, y cada botón cuesta en
-      -- cada fotograma.
-      id and not own and text ~= "" and copyButton(id, text, nil, "copy.message") or nil,
-    }),
-  }
+  -- Sin huecos: un nil en medio de una lista corta todo lo que va detrás.
+  local head = { ui.label({ text = who, fontSize = 11, fontWeight = "bold", flexGrow = 1,
+    color = own and "on_surface_variant" or accent() }) }
+  -- Solo las respuestas: tu mensaje ya lo tienes, y cada botón cuesta en
+  -- cada fotograma.
+  if id and not own and text ~= "" then
+    if id ~= newestId then
+      table.insert(head, ui.button({ glyph = "cursor-text", variant = "ghost", controlSize = "sm",
+        selected = selectingId == id, tooltip = tr(selectingId == id and "copy.select_done" or "copy.select"),
+        onClick = function()
+          selectingId = selectingId ~= id and id or nil
+          render()
+        end }))
+    end
+    table.insert(head, copyButton(id, text, nil, "copy.message"))
+  end
+  local children = { ui.row({ gap = 6, align = "center" }, head) }
+  local selectable = id and not own and not failed and (id == newestId or id == selectingId)
   for index, part in ipairs(parts) do
     if part.kind == "code" then
       table.insert(children, ui.column({ gap = 4, padding = 8, radius = 8, fill = backdrop() }, {
@@ -481,7 +495,7 @@ local function message(who, text, own, failed, id)
           color = "on_surface" }),
         id and copyButton(id .. ":" .. index, part.text, tr("copy.code"), "copy.code_hint") or nil,
       }))
-    elseif id and not own and not failed then
+    elseif selectable then
       -- Las etiquetas de Noctalia no dejan seleccionar: un campo de texto sin
       -- marco sí, con el ratón y Ctrl+C. Lo que se escriba no cambia el historial.
       table.insert(children, ui.input({ key = "msg-" .. id .. ":" .. index, value = part.text, multiline = true,
@@ -503,6 +517,18 @@ end
 
 local function chatTab()
   local rows = {}
+  -- La respuesta más reciente es la que se puede seleccionar sin pulsar nada.
+  newestId = nil
+  if snap.connected and snap.heard and snap.heard ~= "" and snap.answer and snap.answer ~= "" then
+    newestId = "now-torvis"
+  elseif search == "" then
+    for i = #history, 1, -1 do
+      if type(history[i]) == "table" and history[i].ok ~= false then
+        newestId = tostring(history[i].time or i) .. "-" .. i .. "-torvis"
+        break
+      end
+    end
+  end
   if historyError then table.insert(rows, note(tr("history.failed"))) end
   if snap.approval then
     table.insert(rows, card({ border = "error", borderWidth = 1 }, {
@@ -1384,7 +1410,9 @@ function onFrameTick(deltaMs)
   local changed = false
   if ms > 0 and elapsed >= ms then
     frame, elapsed = frame % #anim.loop + 1, 0
-    changed = true
+    -- El robot solo se dibuja en Inicio: en las demás pestañas, redibujar por
+    -- su animación volvía lento el panel (el chat tiene un campo por respuesta).
+    changed = tab == "home"
   end
   -- Medidor: aproximación exponencial al objetivo. Noctalia repinta el panel
   -- entero en cada render, así que la barra se actualiza a ~30 fps como mucho

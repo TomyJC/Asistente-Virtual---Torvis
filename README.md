@@ -180,9 +180,10 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
 - **Conversación**: petición y respuesta progresiva, historial por fecha y búsqueda
   literal en las últimas 40 entradas (se ven las 15 más recientes y «Mostrar
   más» suma otras 15; al buscar, se busca en todas). Cada respuesta se copia con
-  un botón, o se selecciona un trozo arrastrando el ratón y se copia con Ctrl+C
-  (el texto es un campo sin marco, porque las etiquetas de Noctalia no dejan
-  seleccionar); los
+  un botón. La más reciente se selecciona arrastrando el ratón y se copia con
+  Ctrl+C (es un campo sin marco, porque las etiquetas de Noctalia no dejan
+  seleccionar); las anteriores, con su botón de selección, que convierte solo
+  esa, porque un campo por respuesta volvía lento el panel. Los
   bloques de código se muestran aparte, en letra monoespaciada y con su propio
   «Copiar», y las órdenes en línea (`así`) aparecen debajo para copiarlas
   sueltas. **Nueva conversación** reinicia el contexto

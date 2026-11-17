@@ -409,6 +409,27 @@ local field = assert(find(function(n) return n.kind == "input" and n.props.value
 assert(field.props.multiline == true and field.props.frameVisible == false and field.props.height >= 32)
 assert(text("¿cómo instalo grim?"), "tu mensaje no cambia")
 
+-- Solo la respuesta más reciente es un campo de entrada; las anteriores son
+-- etiquetas con su botón «Seleccionar», que convierte solo esa.
+watchers["torvis.history"]({
+  { time = 40, you = "vieja", torvis = "respuesta vieja", ok = true },
+  { time = 50, you = "nueva", torvis = "respuesta nueva", ok = true },
+})
+local function inputs()
+  local found = {}
+  local function walk(n)
+    if n.kind == "input" and n.props.multiline then table.insert(found, n.props.value) end
+    for _, c in ipairs(n.children) do walk(c) end
+  end
+  walk(tree)
+  return found
+end
+assert(#inputs() == 1 and inputs()[1] == "respuesta nueva" and text("respuesta vieja"))
+click("copy.select")
+assert(#inputs() == 2 and not text("respuesta vieja"), "la elegida pasa a campo")
+click("copy.select_done")
+assert(#inputs() == 1 and text("respuesta vieja"))
+
 -- Rendimiento: con el historial lleno de respuestas largas, redibujar (el
 -- panel lo hace en cada fotograma) no puede volver a analizar cada mensaje.
 -- Noctalia corta una llamada que se pasa de su presupuesto de CPU.
