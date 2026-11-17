@@ -178,6 +178,13 @@ def stop_requested(text):
     return normalized(text) in {"apagate", "salir", "terminar", "hasta luego"}
 
 
+def hush_requested(text):
+    """«Torvis, para»: corta lo que está haciendo o diciendo, sin otra orden."""
+    return normalized(text) in {"para", "parate", "detente", "basta", "calla", "callate", "silencio",
+                                "cancela", "cancelalo", "cancelar", "stop", "ya", "ya esta", "ya basta",
+                                "suficiente", "espera", "alto", "deja", "dejalo", "olvidalo"}
+
+
 def end_requested(text):
     """Cierra el modo conversación: Torvis vuelve a esperar su nombre."""
     return normalized(text) in {"gracias", "muchas gracias", "eso es todo", "gracias eso es todo",

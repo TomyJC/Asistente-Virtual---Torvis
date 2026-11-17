@@ -74,6 +74,29 @@ def approval_allowed(peer_pid, forbidden, parent=parent_of, exe=exe_of, session=
     return trusted
 
 
+def from_engine(peer_pid, forbidden, parent=parent_of, session=os.getsid):
+    """True si la petición viene del proceso de Claude o de uno de sus hijos."""
+    forbidden = {p for p in forbidden if p}
+    if not forbidden:
+        return False
+    try:
+        if session(peer_pid) in forbidden:
+            return True
+    except OSError:
+        return True
+    pid, seen = peer_pid, set()
+    while pid and pid > 1 and pid not in seen and len(seen) < 64:
+        if pid in forbidden:
+            return True
+        seen.add(pid)
+        pid = parent(pid)
+    return False
+
+
+# Estados en los que hay algo que interrumpir.
+BUSY = {"thinking", "speaking", "approval"}
+
+
 def peer_credentials(conn):
     data = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
     return struct.unpack("3i", data)   # pid, uid, gid
@@ -155,6 +178,9 @@ class NullBus:
     def set_microphone(self, name):
         pass
 
+    def take_interrupt(self):
+        return False
+
 
 class EventBus(NullBus):
     def __init__(self, path=None, pause=None, forbidden=lambda: (), out=partial(print, flush=True)):
@@ -172,6 +198,7 @@ class EventBus(NullBus):
         self.enroll = threading.Event()   # el panel pidió configurar la voz
         self.enroll_mode = "new"
         self.reset_requested = threading.Event()
+        self.interrupt_requested = threading.Event()   # el panel o una tecla piden parar
         self.last_error = None
         self.conversation = False
         self.microphone = None             # micrófono real en uso, si se sabe
@@ -278,6 +305,12 @@ class EventBus(NullBus):
         self.reset_requested.clear()
         return True
 
+    def take_interrupt(self):
+        if not self.interrupt_requested.is_set():
+            return False
+        self.interrupt_requested.clear()
+        return True
+
     def session_reset(self, error=None):
         if error is None:
             self.last_heard = ""
@@ -366,6 +399,17 @@ class EventBus(NullBus):
                     self._reply(conn, {"ok": True})
                 else:
                     self._reply(conn, {"ok": False, "error": "solo desde el panel de Noctalia o por voz"})
+            elif command == "interrupt":
+                # Parar es inofensivo: vale desde el panel, una tecla de Niri o
+                # la terminal, pero no desde el propio Claude.
+                if from_engine(pid, set(self.forbidden())):
+                    reply = {"ok": False, "error": "Claude no puede interrumpir a Torvis"}
+                elif self.state not in BUSY:
+                    reply = {"ok": False, "error": "Torvis no está haciendo nada ahora."}
+                else:
+                    self.interrupt_requested.set()
+                    reply = {"ok": True}
+                self._reply(conn, reply)
             elif command == "reset_conversation":
                 if not approval_allowed(pid, set(self.forbidden())):
                     reply = {"ok": False, "error": "solo desde el panel de Noctalia o por voz"}

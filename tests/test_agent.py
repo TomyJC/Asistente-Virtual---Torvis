@@ -2,12 +2,14 @@
 import json
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis.agent import TOOL_ARGUMENT, Agent, AutoModeUnavailable, check_version, failure
+from torvis.agent import TOOL_ARGUMENT, Agent, AutoModeUnavailable, Interrupted, check_version, failure
 from torvis.policy import TOOLS
 
 # Valores que acepta hoy `claude --permission-mode`. "default" era un alias
@@ -61,6 +63,9 @@ def finish(result, is_error=False):
 
 if prompt == "auto unavailable":
     finish("Auto permission mode is not available for this account.", is_error=True)
+if prompt == "slow":
+    import time
+    time.sleep(30)
 if prompt == "no result":
     print("not json at all")
     sys.exit(0)
@@ -95,6 +100,15 @@ finish(decision)
 
     def agent(self, manual=True, verbose=False):
         return Agent(self.cli, self.root, self.root / "state", timeout=20, manual=manual, verbose=verbose)
+
+    def test_an_interruption_ends_claude_at_once(self):
+        """«Torvis, para» no espera a que Claude termine: se le corta."""
+        cancel = threading.Event()
+        threading.Timer(0.5, cancel.set).start()
+        start = time.monotonic()
+        with self.assertRaises(Interrupted):
+            self.agent(manual=False).run("slow", lambda *_: True, lambda *_: None, cancel=cancel)
+        self.assertLess(time.monotonic() - start, 10)
 
     def test_auto_routine_without_confirmation_or_progress(self):
         def fail_if_called(*args):

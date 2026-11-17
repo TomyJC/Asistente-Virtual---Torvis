@@ -79,6 +79,7 @@ SETTINGS = [
     Setting("threshold", "audio.threshold", float, 0.008),
     Setting("silence", "audio.silence", float, 1.0),
     Setting("echo_cancel", "audio.echo_cancel", bool, True),
+    Setting("interrupt_voice", "audio.interrupt", bool, True),
     Setting("vad", "audio.vad", bool, True),
     Setting("duck", "audio.duck", bool, True),
     Setting("voiceprint", "audio.voiceprint", bool, True),
@@ -101,7 +102,6 @@ SETTINGS = [
     Setting("azure_pitch", "azure.pitch", str, "0%", env="AZURE_SPEECH_PITCH",
             pattern=r"[+-]?\d{1,2}%", example="-5%"),
     Setting("history", "history.enabled", bool, True),
-    Setting("quick", "quick.enabled", bool, True),
     Setting("media_player", "media.player", str, None, pattern=r"[A-Za-z0-9_-]+", example="spotifast"),
     Setting("moodle_url", "moodle.url", str, None, pattern=r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?",
             example="https://moodle.universidad.edu"),
@@ -126,6 +126,7 @@ BY_KEY = {s.key: s for s in SETTINGS}
 OBSOLETE = {
     "mail.domains": "el correo ahora va con el paquete Google del catálogo (torvis --conectar google), "
                     "que lee toda la bandeja",
+    "quick.enabled": "las órdenes rápidas se retiraron; todas las órdenes van a Claude",
 }
 
 
@@ -251,6 +252,10 @@ system = {system}
 # Quita del micrófono lo que suena por los altavoces y el ruido de fondo, con
 # el filtro de eco de PipeWire. Solo afecta a Torvis, no a otras apps.
 # echo_cancel = true
+# Mientras Torvis trabaja o habla, sigue escuchando: «Torvis, para» lo corta
+# y «Torvis, <otra orden>» lo corta y hace la nueva. Con false, solo se para
+# con Ctrl+C.
+# interrupt = true
 # Graba solo cuando oye voz humana (Silero VAD), no cualquier sonido fuerte.
 # vad = true
 # Baja la música mientras hablas y la devuelve al terminar la frase.
@@ -327,11 +332,6 @@ system = {system}
 # En modo auto no pregunta (lo revisa el modo auto, como un comando); con
 # --manual se confirman Enter, Supr y los clics que envían, borran o pagan.
 # control = true
-
-[quick]
-# Órdenes rápidas sin consultar a Claude: «pausa», «siguiente», «sube el
-# volumen», «escritorio 3», «qué hora es», «pon <canción>»…
-# enabled = true
 
 [importar]
 # Servidores MCP que ya tienes en otras herramientas (Claude Code, Claude

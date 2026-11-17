@@ -219,6 +219,16 @@ local function pauseButton(small)
     onClick = function() request({ action = "pause" }) end })
 end
 
+-- Mientras Torvis trabaja, habla o pregunta, «Parar» lo corta (lo mismo
+-- que decir «Torvis, para»).
+local function stopButton()
+  local busyNow = snap.connected and (snap.state == "thinking" or snap.state == "speaking"
+    or snap.state == "approval")
+  if not busyNow then return nil end
+  return button({ text = tr("action.interrupt"), glyph = "player-stop", variant = "primary",
+    tooltip = tr("action.interrupt_hint"), onClick = function() request({ action = "interrupt" }) end })
+end
+
 local function header()
   return ui.row({ gap = 8, align = "center" }, {
     ui.label({ text = tr("brand.name"), fontSize = 24, fontWeight = "bold", color = accent(), flexGrow = 1 }),
@@ -362,6 +372,7 @@ local function homeTab()
         micMeter() or ui.label({ text = "", fontSize = 1 }),
         not snap.connected and button({ text = tr("action.start"), glyph = "player-play", variant = "primary",
           enabled = not serviceBusy, onClick = function() serviceAction("start") end }) or pauseButton(false),
+        stopButton() or ui.label({ text = "", fontSize = 1 }),
         ui.button({ text = tr("home.privacy"), variant = "ghost", controlSize = "sm",
           onClick = function() openSettings("privacy") end }),
       }),
@@ -1011,12 +1022,12 @@ local function settingsFields()
       }), note(tr("settings.whisper_hint")),
       input("audio.conversation", "settings.conversation"), note(tr("settings.conversation_hint")),
       ui.row({ gap = 8, align = "center" }, {
-        ui.label({ text = tr("settings.quick"), flexGrow = 1 }),
-        ui.toggle({ checked = value("quick.enabled") ~= false, onChange = function(checked)
-          change("quick.enabled", checked == true or checked == "true")
+        ui.label({ text = tr("settings.interrupt"), flexGrow = 1 }),
+        ui.toggle({ checked = value("audio.interrupt") ~= false, onChange = function(checked)
+          change("audio.interrupt", checked == true or checked == "true")
         end }),
       }),
-      note(tr("settings.quick_hint")),
+      note(tr("settings.interrupt_hint")),
       ui.row({ gap = 8, align = "center" }, {
         ui.label({ text = tr("settings.echo"), flexGrow = 1 }),
         ui.toggle({ checked = value("audio.echo_cancel") ~= false, onChange = function(checked)

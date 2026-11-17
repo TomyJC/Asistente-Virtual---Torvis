@@ -87,6 +87,9 @@ render = function()
           request(not snap.connected and { action = "systemd", verb = "start" } or { action = "pause" })
           render()
         end }),
+      (snap.connected and (snap.state == "thinking" or snap.state == "speaking" or snap.state == "approval")) and
+        ui.button({ glyph = "player-stop", variant = "primary", tooltip = tr("action.interrupt"),
+          onClick = function() request({ action = "interrupt" }) end }) or ui.label({ text = "", fontSize = 1 }),
       ui.button({ glyph = "arrows-maximize", variant = "ghost", tooltip = tr("action.expand"),
         onClick = function() panel.close(); noctalia.togglePanel("tomyjc/torvis:panel") end }),
       ui.button({ glyph = "x", variant = "ghost", tooltip = tr("action.close"), onClick = function() panel.close() end }),

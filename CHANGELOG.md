@@ -27,6 +27,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Eliminado
 
+- **Las órdenes rápidas** (`rapidas.py`, `quick.enabled`). «Pausa», «sube el
+  volumen», «escritorio 3» o «qué hora es» van ahora a Claude como cualquier
+  otra orden. Si `[quick]` sigue en `config.toml`, Torvis avisa y lo ignora.
 - **El conector de correo propio (`torvis-correo`)**. El correo va ahora con el
   paquete Google del catálogo (`torvis --conectar google`, o en el panel,
   Ajustes → Correo), que lee toda la bandeja sin filtro de dominios y suma
@@ -42,6 +45,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Interrumpir a Torvis** (`audio.interrupt`, activado). Mientras trabaja o
+  habla sigue escuchando: «Torvis, para» corta la tarea de Claude y la voz al
+  instante, «Torvis, <otra orden>» la corta y hace la nueva, y «Torvis» a secas
+  la corta y espera la orden. Solo cuenta lo que empieza por «Torvis». Una
+  autorización interrumpida se rechaza. También con el botón «Parar» del panel
+  (Inicio y vista compacta), `torvis --interrupt` o `noctalia msg … interrupt`;
+  el propio Claude no puede interrumpirse.
 - **Copiar desde la conversación del panel**: cada respuesta tiene su botón de
   copiar; los bloques de código (```…```) se muestran aparte, en letra
   monoespaciada y con su propio «Copiar», y las órdenes en línea (`…`) salen

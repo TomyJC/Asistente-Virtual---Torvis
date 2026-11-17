@@ -125,6 +125,13 @@ handle({ action = "systemd", verb = "stop" })
 assert(not state["torvis.result"].ok)
 launch = true
 
+-- Parar: inofensivo, también por IPC (para una tecla de Niri).
+handle({ action = "interrupt" })
+assert(jobs[#jobs].args[4] == "--interrupt")
+local beforeInterruptIpc = #jobs
+onIpc("interrupt", "")
+assert(#jobs == beforeInterruptIpc + 1 and jobs[#jobs].args[4] == "--interrupt")
+
 -- Nueva conversación: aceptar la cola nunca borra antes el turno visible.
 incoming.snapshot = { event = "snapshot", state = "listening", answer = "respuesta anterior", error = "error anterior" }
 streamed("snapshot")

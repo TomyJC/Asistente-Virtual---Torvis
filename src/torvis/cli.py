@@ -16,8 +16,7 @@ from .app import Assistant, echo
 from .audio import Console, Voice
 from .eco import EchoCancel
 from .history import History
-from .multimedia import Ducker, Media, music_playing
-from .rapidas import Quick
+from .multimedia import Ducker, music_playing
 from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
 
 VOICE_MODEL = "es_ES-sharvard-medium.onnx"
@@ -38,6 +37,9 @@ def parse_args(argv=None, environ=None):
                      help="Instalar el servicio de systemd que arranca Torvis con la sesión y salir")
     pre.add_argument("--toggle-pause", action="store_true",
                      help="Pausar o reanudar la escucha del Torvis en marcha (para una tecla de Niri)")
+    pre.add_argument("--interrupt", action="store_true",
+                     help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
+                          "(para una tecla de Niri)")
     frontend = pre.add_argument_group("frontend (lo usa el plugin de Noctalia)")
     frontend.add_argument("--reset-conversation", action="store_true",
                           help="Pedir una conversación nueva al asistente en reposo (solo desde el panel)")
@@ -179,6 +181,13 @@ def frontend_command(early):
             raise SystemExit(1) from None
         print_json({"ok": True, "migrated": changed})
         raise SystemExit(0)
+    if early.interrupt:
+        try:
+            reply = events.request({"cmd": "interrupt"})
+        except OSError:
+            raise SystemExit("Torvis no está en marcha.") from None
+        print_json(reply)
+        raise SystemExit(0 if reply.get("ok") else 1)
     if early.reset_conversation:
         try:
             reply = events.request({"cmd": "reset_conversation"})
@@ -812,8 +821,7 @@ def run(argv=None):
         Assistant(agent, ears, args.name, verbose=args.verbose,
                   text_approvals=args.text_approvals,
                   show_transcripts=args.show_transcripts, bus=bus, history=history,
-                  conversation=args.conversation,
-                  quick=Quick(Media(preferred=args.media_player)) if args.quick else None,
+                  conversation=args.conversation, interruptible=args.interrupt_voice,
                   notices=startup_notices(args),
                   music_playing=music_playing if shutil.which("busctl") else None,
                   voiceprint={"file": voiceprint_file(), "enabled": args.voiceprint,

@@ -7,7 +7,7 @@ import traceback
 from functools import partial
 from pathlib import Path
 
-from .agent import AutoModeUnavailable
+from .agent import AutoModeUnavailable, Interrupted
 from .events import NullBus
 from .narrator import Narrator
 from .policy import (
@@ -18,6 +18,7 @@ from .policy import (
     enroll_requested,
     extract_command,
     hallucinated,
+    hush_requested,
     reset_requested,
     stop_requested,
 )
@@ -26,6 +27,7 @@ from .storage import atomic_json
 FOLLOWUP_SECONDS = 8      # ventana para continuar tras un «Torvis» a secas
 APPROVAL_TIMEOUT = 15     # espera máxima de una confirmación hablada
 APPROVAL_SECONDS = 5      # duración máxima de la frase de confirmación
+INTERRUPT_SECONDS = 10    # duración máxima de una frase que interrumpe
 
 # Torvis puede escribir a una tubería, y el usuario necesita ver cada línea
 # mientras el agente trabaja: toda la salida va sin tampón.
@@ -37,7 +39,8 @@ class Assistant:
 
     def __init__(self, agent, ears, name="usuario", *, verbose=False,
                  text_approvals=False, show_transcripts=False, out=echo, bus=None, history=None,
-                 conversation=0, quick=None, voiceprint=None, notices=(), music_playing=None):
+                 conversation=0, voiceprint=None, notices=(), music_playing=None,
+                 interruptible=False):
         self.agent = agent
         self.ears = ears
         self.name = name
@@ -65,8 +68,17 @@ class Assistant:
         # Con música sonando no se abre esa ventana: cada orden pide «Torvis» y
         # la música no baja mientras el usuario habla con otra persona.
         self.music_playing = music_playing or (lambda: False)
-        # Órdenes rápidas (rapidas.Quick): se resuelven sin consultar a Claude.
-        self.quick = quick
+        # Interrumpir: mientras Claude trabaja o Torvis habla, un hilo sigue
+        # escuchando por si dices «Torvis…». interrupt corta la tarea y la voz;
+        # next_command es lo que dijiste después del nombre (None con «para»).
+        # Con interruptible=False (el ajuste audio.interrupt) no se escucha
+        # durante la tarea ni la para el panel.
+        self.interruptible = interruptible
+        self.interrupt = threading.Event()
+        self.next_command = None
+        self.watching = False      # el hilo de interrupción tiene el micrófono
+        self.mic_paused = False    # una autorización necesita el micrófono
+        self.mic_lock = threading.Lock()
         self.woke = False   # si la última frase empezó por «Torvis»
         # Huella de voz: {"file": Path, "enabled": bool, "strictness": str}, o
         # None si no está instalado el extra.
@@ -138,8 +150,14 @@ class Assistant:
             return confirmation(answer) is True
         # La respuesta puede llegar por voz o con un clic en el panel; la
         # primera gana. hear() deja de escuchar en cuanto llega el clic.
+        # Interrumpir a Torvis también la responde: con un «no».
         request = self.bus.request_approval(tool, summary)
-        clicked = request.done.is_set if request else None
+        done = request.done.is_set if request else (lambda: False)
+        def clicked():
+            return done() or self.interrupt.is_set()
+        # El micrófono pasa del hilo de interrupción a la confirmación.
+        self.mic_paused = True
+        self.mic_lock.acquire()
         self.set_state("approval")
         decision = False
         try:
@@ -166,11 +184,16 @@ class Assistant:
                 decision = False
                 if attempt == 0:
                     self.say("No entendí. ¿Sí o no?")
-            if clicked and clicked():
+            if self.interrupt.is_set():
+                decision = False
+                self.out("Interrumpido: acción rechazada.")
+            elif clicked and clicked():
                 decision = request.answer
                 self.out("Respuesta desde el panel: " + ("sí" if decision else "no"))
             return decision
         finally:
+            self.mic_lock.release()
+            self.mic_paused = False
             self.bus.finish_approval(request, decision)
             self.set_state("thinking")
 
@@ -322,7 +345,9 @@ class Assistant:
             self.set_state("listening")
 
     def phrase_heard(self, started):
-        if self.phase in {"approval", "enrolling"}:
+        # Lo que oye el hilo de interrupción suele ser el eco de Torvis: no
+        # cambia el estado de la barra.
+        if self.phase in {"approval", "enrolling"} or self.watching:
             return
         if started:
             self.before_hearing = self.phase
@@ -332,41 +357,102 @@ class Assistant:
                 self.set_state(self.before_hearing)
             self.before_hearing = None
 
-    def try_quick(self, command):
-        """True si era una orden rápida y ya se respondió."""
-        if not self.quick:
-            return False
-        start = time.perf_counter()
-        try:
-            if not self.quick.recognizes(command):
-                return False
-            self.bus.heard(command)
-            self.set_state("thinking")
-            reply = self.quick.handle(command)
-        except Exception as exc:   # una orden rápida rota no deja a Torvis sin responder
-            self.out(f"Aviso: la orden rápida falló ({type(exc).__name__}); se la paso a Claude.")
-            return False
-        if reply is None:
-            return False
-        if self.verbose:
-            self.out(f"Orden rápida: {time.perf_counter() - start:.2f} s")
-        self.remember(command, reply)
-        self.say(reply)
-        return True
+    def stop_now(self, command=None):
+        """Interrumpe la tarea y la voz. command es la orden que sigue (None
+        si solo era «para»; "" si fue un «Torvis» a secas)."""
+        if self.interrupt.is_set():
+            return
+        self.next_command = command
+        self.interrupt.set()
+        narrator = self.narrator
+        if narrator:
+            narrator.cancelled.set()   # el hilo principal lo cierra; aquí solo se calla
+        self.ears.stop()
+
+    def watch_interrupt(self, done):
+        """Hilo: mientras se ejecuta una orden, atiende al botón «Parar» del
+        panel y, con voz, a cualquier frase que empiece por «Torvis»."""
+        def over():
+            return done.is_set() or self.interrupt.is_set()
+
+        def from_panel():
+            if self.bus.take_interrupt():
+                self.out("\nInterrumpido desde el panel.")
+                self.stop_now()
+            return self.interrupt.is_set()
+
+        while not over():
+            if from_panel():
+                return
+            if not self.ears.is_voice or self.mic_paused:
+                done.wait(0.1)
+                continue
+            if not self.mic_lock.acquire(timeout=0.1):
+                continue   # una autorización está usando el micrófono
+            try:
+                if self.mic_paused or over():
+                    continue
+                self.watching = True
+                raw = self.ears.hear(max_seconds=INTERRUPT_SECONDS,
+                                     stop=lambda: over() or self.mic_paused or from_panel())
+            except Exception as exc:   # un fallo aquí no puede romper la tarea en curso
+                self.out(f"Aviso: dejo de escuchar interrupciones ({type(exc).__name__}).")
+                return
+            finally:
+                self.watching = False
+                self.mic_lock.release()
+            if raw is None or hallucinated(raw):
+                continue
+            command = extract_command(raw)
+            if command is None:
+                continue   # sin «Torvis»: el eco de su propia voz, la tele, otra persona
+            if self.show_transcripts:
+                self.out("Transcripción local: " + raw)
+            self.out(f"\nInterrumpido: «{raw}».")
+            self.stop_now(None if hush_requested(command) else command)
+            return
 
     def execute(self, command):
         """Ejecuta una orden. Con voz, cada frase suena en cuanto Claude la
         escribe. Ctrl+C aquí cancela la tarea, no cierra Torvis: Agent.run
         termina el proceso de Claude en su finally. Un segundo Ctrl+C mientras
-        escucha sí lo cierra, porque llega a converse()."""
+        escucha sí lo cierra, porque llega a converse().
+
+        Mientras tanto se puede interrumpir: «Torvis, para» (o el botón del
+        panel) corta la tarea y la voz; «Torvis, <otra orden>» además la
+        ejecuta después. Devuelve esa orden siguiente, o None."""
         start = time.perf_counter()
+        self.interrupt.clear()
+        self.next_command = None
+        self.bus.take_interrupt()   # un «Parar» viejo no corta esta orden
         self.bus.heard(command)
         self.set_state("thinking")
         narrator = Narrator(self.ears, self.out, on_sentence=self.bus.say) if self.ears.is_voice else None
         self.narrator = narrator
+        done = threading.Event()
+        watcher = None
+        if self.interruptible:
+            watcher = threading.Thread(target=self.watch_interrupt, args=(done,), daemon=True)
+            watcher.start()
         try:
+            return self._execute(command, narrator, start)
+        finally:
+            done.set()
+            if watcher:
+                watcher.join()   # el micrófono vuelve libre al bucle principal
+            self.narrator = None
+
+    def _execute(self, command, narrator, start):
+        try:
+            extra = {"cancel": self.interrupt} if self.interruptible else {}
             answer = self.agent.run(command, self.approve, self.out,
-                                    on_text=narrator.feed if narrator else None)
+                                    on_text=narrator.feed if narrator else None, **extra)
+        except Interrupted:
+            if narrator:
+                narrator.cancel()
+            self.remember(command, "Tarea interrumpida.", ok=False)
+            self.out("Tarea interrumpida. Puede haber cambios ya realizados.")
+            return self.next_command
         except KeyboardInterrupt:
             if narrator:
                 narrator.cancel()
@@ -374,23 +460,22 @@ class Assistant:
             self.remember(command, "Tarea cancelada.", ok=False)
             self.out("\nTarea cancelada. Pulsa Ctrl+C otra vez para cerrar Torvis.")
             self.say("Tarea cancelada. Puede haber cambios ya realizados.")
-            return
+            return None
         except Exception as exc:
             if narrator:
                 narrator.cancel()
             self.remember(command, f"No pude terminar la tarea ({type(exc).__name__}).", ok=False)
             self.bus.error(str(exc)[:300])
             self.report(exc)
-            return
-        finally:
-            self.narrator = None
+            return None
         self.remember(command, answer)
         if self.verbose:
             self.out(f"Tiempo del agente: {time.perf_counter() - start:.2f} s")
         try:
             # Si llegó texto en streaming ya está dicho (o diciéndose); si no
             # llegó nada, se dice la respuesta completa como antes.
-            if not (narrator and narrator.finish()):
+            if not self.interrupt.is_set() and not (narrator and narrator.finish()) \
+                    and not self.interrupt.is_set():
                 self.say(answer)
         except KeyboardInterrupt:
             # Cortar la lectura no es cancelar: la tarea ya terminó.
@@ -398,6 +483,13 @@ class Assistant:
                 narrator.cancel()
             self.ears.stop()
             self.out("\nLectura interrumpida.")
+            return None
+        if self.interrupt.is_set():
+            if narrator:
+                narrator.cancel()
+            self.out("Lectura interrumpida.")
+            return self.next_command
+        return None
 
     def remember(self, command, answer, ok=True):
         """Guarda la orden en el historial. Un fallo al guardar no estropea la tarea."""
@@ -443,7 +535,7 @@ class Assistant:
             self.say(notice)
         self.suggest_voiceprint()
         followup_until = 0
-        called = False   # la ventana abierta viene de un «Torvis» a secas
+        queued = None   # lo que dijiste al interrumpir: se atiende sin volver a escuchar
         try:
             while True:
                 if self.bus.take_reset():
@@ -453,14 +545,17 @@ class Assistant:
                         self.bus.session_reset("No se pudo iniciar una conversación nueva.")
                     else:
                         self.bus.session_reset()
-                        followup_until, called = 0, False
+                        followup_until = 0
                 mode = self.bus.take_enroll()
                 if mode:
                     self.enroll(add=mode == "add")
                 self.offer_position()
-                previous_window, was_called = followup_until, called
-                command = self.heard(followup_until)
-                followup_until, called = 0, False
+                if queued is not None:
+                    command, queued = queued, None
+                    self.woke = True
+                else:
+                    command = self.heard(followup_until)
+                followup_until = 0
                 if self.bus.reset_pending():
                     continue
                 if command is None:
@@ -470,7 +565,6 @@ class Assistant:
                     if self.ears.is_voice:
                         self.say("Te escucho.")
                         followup_until = time.monotonic() + FOLLOWUP_SECONDS
-                        called = True
                     continue
                 if end_requested(command):
                     # Cierra la conversación; Torvis sigue esperando su nombre.
@@ -491,16 +585,10 @@ class Assistant:
                     self.bus.session_reset()
                     self.say("Empezamos una conversación nueva.")
                     continue
-                if self.quick and not (self.woke or was_called) and self.quick.recognizes(command):
-                    # Las órdenes rápidas son acciones: piden «Torvis» también
-                    # en modo conversación. Una frase suelta de la tele no
-                    # cambia la canción. La conversación sigue abierta.
-                    self.out(f"Oí «{command}» sin «Torvis»: no lo ejecuto.")
-                    followup_until = previous_window
-                    continue
                 self.out("Tú: " + command)
-                if not self.try_quick(command):
-                    self.execute(command)
+                queued = self.execute(command)
+                if self.interrupt.is_set():
+                    continue   # tras «para», silencio: vuelve a esperar «Torvis»
                 if self.conversation and not self.music_playing():
                     followup_until = time.monotonic() + self.conversation
         except (KeyboardInterrupt, EOFError):

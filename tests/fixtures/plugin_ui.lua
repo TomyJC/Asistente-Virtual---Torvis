@@ -148,6 +148,15 @@ assert(text("state.paused"))
 click("action.resume")
 assert(last().action == "pause")
 
+-- «Parar» solo aparece mientras hay algo que parar.
+send({ connected = true, state = "listening" })
+assert(not text("action.interrupt"))
+for _, busyState in ipairs({ "thinking", "speaking", "approval" }) do
+  send({ connected = true, state = busyState })
+  click("action.interrupt")
+  assert(last().action == "interrupt")
+end
+
 -- Espera pasiva y conversación usan los mismos estados y las mismas caras.
 send({ connected = true, state = "listening", conversation = false })
 assert(text("state.listening"))
@@ -208,7 +217,7 @@ for i = 0, 6 do
 end
 for key in pairs(cfg) do
   if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled"
-      and key ~= "quick.enabled" and key ~= "audio.echo_cancel" and key ~= "moodle.auto" and key ~= "moodle.unzip"
+      and key ~= "audio.echo_cancel" and key ~= "audio.interrupt" and key ~= "moodle.auto" and key ~= "moodle.unzip"
       and key ~= "audio.vad" and key ~= "audio.voiceprint"
       and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar"
       and key ~= "pantalla.vision" and key ~= "pantalla.control"

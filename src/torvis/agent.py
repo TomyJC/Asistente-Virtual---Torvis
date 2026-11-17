@@ -73,6 +73,10 @@ AUTO_UNAVAILABLE = re.compile(
     re.I | re.S)
 
 
+class Interrupted(Exception):
+    """El usuario interrumpió la tarea («Torvis, para» o el botón del panel)."""
+
+
 def failure(message, manual):
     """Traduce el texto de error de la CLI a una excepción con tipo."""
     if not manual and AUTO_UNAVAILABLE.search(message):
@@ -640,9 +644,11 @@ class Agent:
                                         "updated": time.time(), "context": context,
                                         "carry": self.carry})
 
-    def run(self, prompt, approve, progress=print, on_text=None):
+    def run(self, prompt, approve, progress=print, on_text=None, cancel=None):
         """Ejecuta una orden y devuelve la respuesta completa. on_text recibe
-        el texto a trozos mientras se genera, para empezar a hablar antes."""
+        el texto a trozos mientras se genera, para empezar a hablar antes.
+        Si cancel (un threading.Event) se activa, se termina Claude y se lanza
+        Interrupted: el usuario interrumpió a Torvis."""
         previous = self.session()
         with tempfile.TemporaryDirectory(prefix="pending-", dir=self.state_dir) as temp:
             directory = Path(temp)
@@ -700,6 +706,8 @@ class Agent:
                             allowed = self.decide(request, approve, granted)
                             atomic_json(path.with_suffix(".response"), {"approved": allowed is True})
                             seen_requests.add(path.name)
+                        if cancel is not None and cancel.is_set():
+                            raise Interrupted()
                         if time.monotonic() > deadline:
                             raise TimeoutError("La tarea superó el límite de tiempo; "
                                                "puede haber cambios ya realizados.")

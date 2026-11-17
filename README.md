@@ -799,14 +799,18 @@ Di «Torvis» al principio de cada orden, o di solo «Torvis», espera «Te escu
 y continúa. `Ctrl+C` durante una tarea la cancela y Torvis sigue escuchando;
 mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 
+**Interrumpir.** Mientras Torvis trabaja o habla sigue escuchando. «Torvis,
+para» (o «calla», «basta», «cancela»…) corta la tarea y la voz al instante;
+«Torvis, <otra orden>» la corta y hace la nueva; «Torvis» a secas la corta y
+espera tu orden. Solo cuenta lo que empieza por «Torvis»: su propio eco, la tele
+u otra persona no lo paran. Una autorización interrumpida se rechaza. También
+se para con el botón «Parar» del panel o con `torvis --interrupt` (sirve para
+una tecla de Niri, como la de pausa). `audio.interrupt = false` lo desactiva.
+
 Tras cada respuesta sigue escuchando unos segundos sin que repitas «Torvis»
 (modo conversación); «gracias, eso es todo» lo cierra antes. Si hay música
 sonando no lo hace: cada orden pide «Torvis» y la música no baja mientras
 hablas con otra persona.
-
-**Órdenes rápidas.** «Torvis, pausa», «siguiente», «sube el volumen», «volumen
-al 40», «escritorio 3», «pantalla completa», «qué hora es» o «pon Pictures of
-You» se resuelven al instante, sin consultar a Claude. Siempre piden «Torvis».
 
 **Música.** «Reproducir» prioriza el reproductor configurado y las aplicaciones de
 música frente al navegador; si hace falta, abre el reproductor y espera a que
@@ -840,6 +844,7 @@ Cada capa se desactiva en el panel, en Ajustes → Escucha.
 | `--init-config` | Crear el archivo de configuración comentado y salir. |
 | `--install-service` | Instalar el servicio de arranque automático y salir. |
 | `--toggle-pause` | Pausar o reanudar la escucha del Torvis en marcha. |
+| `--interrupt` | Cortar lo que el Torvis en marcha está haciendo o diciendo. |
 | `--install-noctalia` | Instalar (o actualizar) el plugin de Noctalia y salir. |
 | `--history 20` · `--get-config` · `--set CLAVE VALOR` | Órdenes que usa el plugin; también sirven a mano. |
 | `--catalogo` · `--conectar PAQUETE` · `--desconectar PAQUETE` | Ver, conectar y desconectar los paquetes del catálogo (Google, Spotify). El panel lo hace en Ajustes → Conectores. |

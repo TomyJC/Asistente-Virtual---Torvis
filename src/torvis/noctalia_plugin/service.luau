@@ -308,6 +308,10 @@ local function handle(request)
         publish()
       end
     end)
+  elseif action == "interrupt" then
+    run(argv({ "--interrupt" }), function(result)
+      report(action, result)
+    end)
   elseif action == "pause" then
     run(argv({ "--toggle-pause" }), function(result)
       report(action, result)
@@ -412,6 +416,8 @@ function onIpc(event, _payload)
   -- Solo acciones inofensivas. Aprobar no está aquí a propósito.
   if event == "pause" then
     handle({ action = "pause" })
+  elseif event == "interrupt" then
+    handle({ action = "interrupt" })
   elseif event == "refresh" then
     refreshHistory()
     refreshConfig()
