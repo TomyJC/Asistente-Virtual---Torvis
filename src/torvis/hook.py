@@ -12,14 +12,13 @@ from pathlib import Path
 from .policy import (
     ALLOWED,
     CONNECTOR_AUTO,
-    CONNECTOR_CONFIRM,
     DEFAULT_APPS,
-    SCREEN_ASK,
     SCREEN_LOOK,
     automatic,
     external,
     external_servers,
     opted_in,
+    screen_unattended,
 )
 from .storage import atomic_json
 
@@ -49,8 +48,6 @@ def main():
         apps = tuple(a for a in sys.argv[3].split(",") if a) if len(sys.argv) > 3 else DEFAULT_APPS
         unattended = opted_in(sys.argv[4]) if len(sys.argv) > 4 else set()
         servers = external_servers(sys.argv[5]) if len(sys.argv) > 5 else set()
-        # «ver»: el usuario pidió en esta orden que Torvis mire la pantalla.
-        look = len(sys.argv) > 6 and sys.argv[6] == "ver"
         if not directory.is_dir() or event not in {"PreToolUse", "PermissionRequest"}:
             output("deny", "El puente de permisos no está disponible.", event)
             return
@@ -72,12 +69,28 @@ def main():
             # política es de Torvis, no del modo de permisos del motor.
             output("allow", "Herramienta de bajo riesgo de un conector de Torvis.", event)
             return
-        if tool in SCREEN_LOOK and look:
-            output("allow", "El usuario pidió que Torvis mire la pantalla.", event)
+        if tool in SCREEN_LOOK:
+            # Mirar no pregunta: las ventanas con claves nunca se capturan
+            # (pantalla.py) y la imagen no se guarda.
+            output("allow", "Mirar la pantalla no necesita confirmación.", event)
             return
-        if mode == "auto" and event == "PreToolUse" and tool not in CONNECTOR_CONFIRM | SCREEN_ASK:
-            # No aprobar aquí: la decisión corresponde al modo auto de Claude Code.
-            print("{}", flush=True)
+        if mode == "auto":
+            # El modo auto no pregunta nunca. Torvis no aprueba aquí: decide el
+            # clasificador de Claude Code, también para la pantalla (Enter,
+            # Supr, clics) y los conectores que escriben. Las reglas propias
+            # de las herramientas (no teclear claves, no mirar ventanas de
+            # contraseñas) siguen dentro de cada herramienta.
+            if event == "PreToolUse":
+                print("{}", flush=True)
+            else:
+                # El motor quiere una confirmación: en auto no se pregunta.
+                output("deny", "Lo frenó el filtro de seguridad del modo automático. Dile al usuario "
+                       "qué no pudiste hacer y por qué, sin intentarlo por otra vía.", event)
+            return
+        if screen_unattended(tool, params):
+            # Teclear sin Enter, un clic que no envía ni borra, teclas sin
+            # Enter ni Supr: no pregunta. Lo arriesgado sigue preguntando.
+            output("allow", "Control de pantalla sin riesgo: no envía, no borra, no es una clave.", event)
             return
         if event == "PreToolUse" and automatic(tool, params, apps):
             output("allow", "Lectura o acción simple incluida en la política de Torvis.")

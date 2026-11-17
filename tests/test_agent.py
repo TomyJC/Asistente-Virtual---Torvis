@@ -103,16 +103,12 @@ finish(decision)
         self.assertEqual(self.agent(manual=False).run("normal task", fail_if_called, progress.append), "allow")
         self.assertEqual(progress, [])
 
-    def test_auto_exception_requests_permission(self):
-        requests = []
-        def approve(tool, data):
-            requests.append(tool)
-            return True
-        self.assertEqual(self.agent(manual=False).run("requires permission", approve, lambda s: None), "allow")
-        self.assertEqual(requests, ["Bash"])
-
-    def test_auto_exception_respects_denial(self):
-        self.assertEqual(self.agent(manual=False).run("requires permission", lambda *a: False, lambda s: None), "deny")
+    def test_auto_exception_is_refused_without_asking(self):
+        """El modo auto no pregunta nunca: si el motor pide una confirmación,
+        se rechaza y el usuario no oye ninguna pregunta."""
+        def fail_if_called(*args):
+            self.fail("El modo auto no debe preguntar")
+        self.assertEqual(self.agent(manual=False).run("requires permission", fail_if_called, lambda s: None), "deny")
         self.assertFalse((self.root / "action-executed").exists())
 
     def test_verbose_opt_in(self):

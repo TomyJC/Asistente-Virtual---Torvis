@@ -29,7 +29,6 @@ from .policy import (
     TOOLS,
     describe,
     screen_risky,
-    vision_requested,
 )
 from .storage import atomic_json
 
@@ -213,7 +212,7 @@ reciente y desplazar. Para abrir programas sigue usando niri msg action spawn.
 Antes de un clic o de escribir, enfoca la ventana correcta y mira dónde está lo que
 buscas; para un botón con texto, leer_pantalla con buscar da su posición. En clic
 pon en que lo que pulsas y destructivo true si envía, publica, borra, compra, paga,
-acepta o confirma: el usuario lo autoriza aparte. Después, comprueba el resultado
+acepta o confirma, para que el permiso sepa qué hace. Después, comprueba el resultado
 mirando de nuevo; no afirmes que funcionó sin verlo.
 """
 
@@ -620,8 +619,7 @@ class Agent:
             unattended = sorted(CONNECTOR_OPT_IN) if self.moodle_auto else []
             hook_command = shlex.join([sys.executable, "-m", "torvis.hook", temp,
                                       "manual" if self.manual else "auto", ",".join(self.apps),
-                                      ",".join(unattended), ",".join(sorted(self.connectors)),
-                                      "ver" if self.screen and vision_requested(prompt) else ""])
+                                      ",".join(unattended), ",".join(sorted(self.connectors))])
             hook_config = [{"matcher": ".*", "hooks": [{
                 "type": "command", "command": hook_command,
                 "timeout": 260, "onFailure": "block",

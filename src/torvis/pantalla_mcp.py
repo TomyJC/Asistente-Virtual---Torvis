@@ -3,9 +3,9 @@
     python -m torvis.pantalla_mcp [--sin-control]
 
 Ver (capturas, OCR, estado del escritorio) y controlar (teclado, ratón y
-ventanas). Los permisos los decide Torvis (policy.SCREEN_LOOK y
-policy.SCREEN_CONTROL): mirar solo sin preguntar cuando el usuario lo pidió;
-escribir y hacer clic, con confirmación.
+ventanas). Los permisos los deciden el hook de Torvis y el modo de permisos
+(policy.SCREEN_LOOK y policy.SCREEN_CONTROL): mirar no pregunta; en modo auto
+el control tampoco. Las claves y las ventanas de contraseñas se rechazan aquí.
 """
 import argparse
 import json
@@ -54,7 +54,7 @@ def build(control=True, screen=None):
     @server.tool(
         name="capturar_pantalla",
         description="Captura la pantalla y te devuelve la imagen para mirarla. zona: monitor (por "
-                    "defecto el enfocado, o monitor=<nombre>), ventana (la enfocada; solo para mirar) o "
+                    "defecto el enfocado, o monitor=<nombre>), ventana (la enfocada) o "
                     "region (region=[x, y, ancho, alto]; en coordenadas de una captura anterior si das "
                     "captura=<id>, para ver un detalle con más resolución). Devuelve un id de captura: "
                     "clic y desplazar usan coordenadas de esa imagen. Úsala solo cuando el usuario pida "
@@ -104,9 +104,9 @@ def build(control=True, screen=None):
     @server.tool(
         name="clic",
         description="Hace clic en el punto (x, y) de una captura reciente (capturar_pantalla o "
-                    "leer_pantalla de un monitor o zona). que: qué vas a pulsar, en palabras del usuario "
+                    "leer_pantalla). que: qué vas a pulsar, en palabras del usuario "
                     "(«el botón Enviar»). destructivo: true si el clic envía, publica, borra, compra, paga, "
-                    "acepta o confirma algo; el usuario lo autoriza aparte. Si la pantalla cambió, "
+                    "acepta o confirma algo. Si la pantalla cambió, "
                     "vuelve a capturar.",
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
     def clic(captura: str, x: int, y: int, que: str, destructivo: bool = False,
@@ -116,7 +116,7 @@ def build(control=True, screen=None):
     @server.tool(
         name="escribir",
         description="Escribe texto en la ventana enfocada, como si se tecleara (admite tildes y ñ). "
-                    "intro: pulsar Enter al final (suele enviar: el usuario lo autoriza aparte). Nunca "
+                    "intro: pulsar Enter al final (suele enviar o ejecutar). Nunca "
                     "escribas contraseñas, claves ni códigos de verificación: se rechazan.",
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
     def escribir(texto: str, intro: bool = False) -> str:
@@ -126,7 +126,7 @@ def build(control=True, screen=None):
         name="pulsar_teclas",
         description="Pulsa teclas o atajos en la ventana enfocada: «ctrl+l», «ctrl+shift+t», «tab tab», "
                     "«alt+tab». Nombres: enter, esc, tab, espacio, retroceso, supr, arriba, abajo, izquierda, "
-                    "derecha, inicio, fin, repag, avpag, f1-f12 o un carácter. Enter y Supr se autorizan aparte.",
+                    "derecha, inicio, fin, repag, avpag, f1-f12 o un carácter.",
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
     def pulsar_teclas(teclas: str) -> str:
         return answer(lambda: current().press(teclas))

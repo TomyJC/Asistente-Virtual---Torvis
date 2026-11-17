@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Cambiado
+
+- **El modo auto ya no pregunta nunca.** Torvis deja que el modo auto de Claude
+  Code decida también el control de la pantalla (Enter, Supr, clics) y las
+  descargas y el orden de Moodle. Si el motor pide una confirmación, se rechaza
+  sin preguntar y Torvis explica qué no pudo hacer. `--manual` sigue
+  preguntando como antes. El rechazo de claves y de ventanas de contraseñas no
+  cambia.
+- **Menos falsos positivos al teclear.** Un texto con estructura (nombre de
+  equipo como `usuario-VirtualBox`, MAC `08:00:27:dd:1f:df`, IP, archivo,
+  versión, fecha ISO) ya no se toma por una clave aunque mezcle mayúsculas,
+  números y símbolos. Las mezclas al azar y los textos con `! # $ & *…` se
+  siguen rechazando.
+
 ### Añadido
 
 - **Ver y controlar la pantalla** (conector `torvis-pantalla`, extra `pantalla`):
@@ -12,12 +26,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   (OCR con tesseract y la posición de cada línea, para hacer clic en un texto
   sin gastar una imagen), `escribir` y `pulsar_teclas` (wtype), `clic` y
   `desplazar` (ydotool, con coordenadas de una captura reciente) y `ventanas`
-  (niri). Mirar va sin pregunta solo si la orden lo pide. Escribir y hacer clic
-  se confirman la primera vez en cada orden, y Enter, Supr y los clics que
-  envían, borran o pagan, siempre. Las capturas no se guardan. Nunca mira
+  (niri). Mirar no pregunta. En modo auto, escribir, pulsar teclas y hacer clic
+  tampoco: los decide el modo auto del motor, como un comando. Con `--manual`
+  solo se confirman Enter, los saltos de línea, un texto que parece una clave,
+  Supr, Ctrl+W, Alt+F4 y los clics que envían, borran o pagan. Las capturas se
+  hacen con grim, en memoria, sin notificación ni portapapeles; la de una
+  ventana se recorta si niri da su posición y, si no, es su monitor con la
+  ventana enfocada indicada, y sirve para hacer clic. Nunca mira
   gestores de contraseñas ni diálogos de clave, ni teclea en una ventana que
-  pide una contraseña. La captura de ventana devuelve el portapapeles como
-  estaba. Si falta un programa, dice el comando de pacman. `pantalla.vision` y
+  pide una contraseña. Si falta un programa, dice el comando de pacman. `pantalla.vision` y
   `pantalla.control` lo apagan, también desde el panel.
 
 - **Usar los MCP que ya tienes en otras herramientas** (`importar.usar`):

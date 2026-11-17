@@ -27,15 +27,17 @@ CONNECTOR_READS = {"mcp__torvis-correo__leer_correos", "mcp__torvis-correo__leer
 CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-multimedia__poner_musica",
                      "mcp__torvis-pantalla__ventanas", "mcp__torvis-pantalla__desplazar"}
 CONNECTOR_AUTO = CONNECTOR_READS | CONNECTOR_ACTIONS
-# Herramientas de conectores que escriben (descargar a tu disco): siempre se
-# pregunta al usuario, también en modo auto. No las decide el clasificador del
-# motor, porque la política de los conectores es de Torvis.
+# Herramientas de conectores que escriben (descargar a tu disco): en modo
+# manual se pregunta al usuario. En modo auto no se pregunta nada: las decide
+# el clasificador del motor, como Bash.
 CONNECTOR_CONFIRM = {"mcp__torvis-moodle__descargar_material", "mcp__torvis-moodle__ordenar_material"}
 # Pantalla: mirar (la imagen o el texto de la pantalla van al modelo) y
-# controlar (teclear y hacer clic en lo que haya). La decide Torvis, nunca el
-# clasificador del motor: mirar solo va sin pregunta si el usuario pidió en
-# su orden que mire la pantalla (vision_requested); controlar se confirma la
-# primera vez en cada orden, y lo arriesgado (screen_risky) siempre.
+# controlar (teclear y hacer clic en lo que haya). Mirar va sin pregunta en
+# cualquier modo (las ventanas con claves nunca se capturan). Controlar, en
+# modo auto, lo decide el clasificador del motor sin preguntar; en modo
+# manual va sin pregunta salvo lo arriesgado (screen_risky) o un texto que
+# parece una clave (screen_unattended). Teclear una clave o en una ventana de
+# contraseñas lo rechaza la propia herramienta (pantalla.py) en ambos modos.
 SCREEN_LOOK = {"mcp__torvis-pantalla__capturar_pantalla", "mcp__torvis-pantalla__leer_pantalla"}
 SCREEN_CONTROL = {"mcp__torvis-pantalla__escribir", "mcp__torvis-pantalla__pulsar_teclas",
                   "mcp__torvis-pantalla__clic"}
@@ -79,11 +81,6 @@ def opted_in(text):
     CONNECTOR_OPT_IN: un argumento manipulado no puede ampliarlas."""
     return {t for t in (text or "").split(",") if t} & CONNECTOR_OPT_IN
 
-# Frases con las que el usuario pide que Torvis mire o use la pantalla.
-LOOK_WORDS = re.compile(
-    r"\b(?:pantalla|pantallazo|captura|mira|mirar|mirame|miras|mires|fijate|observa|que ves|ves esto|"
-    r"que hay en|lo que hay|lee esto|leeme esto|lee lo que|lee la ventana|clic|click|clickea|cliquea|"
-    r"pulsa en|presiona en|toca en|boton|pestana|escribe en|teclea)\b")
 # Lo que puede tener efecto fuera de la pantalla: siempre se pregunta.
 RISKY_KEYS = re.compile(r"(?:^|[\s,+])(?:enter|intro|return|kp_enter|supr|suprimir|delete|del)(?:$|[\s,+])"
                         r"|ctrl\s*\+\s*[wq]\b|alt\s*\+\s*f4\b|super\s*\+\s*q\b", re.I)
@@ -91,11 +88,6 @@ RISKY_TARGET = re.compile(
     r"enviar|envia|send|publicar|publica|post|borrar|borra|eliminar|elimina|delete|remove|quitar|"
     r"pagar|paga|pago|comprar|compra|checkout|buy|pay|transferir|confirmar|confirma|aceptar|acepta|"
     r"submit|suscrib|cancelar suscrip|desinstalar|formatear|vaciar", re.I)
-
-
-def vision_requested(text):
-    """El usuario pidió en esta orden que Torvis mire o use la pantalla."""
-    return bool(LOOK_WORDS.search(normalized(text or "")))
 
 
 def screen_risky(tool, data):
@@ -110,6 +102,58 @@ def screen_risky(tool, data):
         return data.get("destructivo") is True or bool(RISKY_TARGET.search(str(data.get("que", ""))))
     return True
 
+
+# Separadores de los textos con estructura: nombres de equipo, MAC, IP,
+# archivos, fechas, versiones. Un texto hecho de piezas normales unidas por
+# ellos no es una clave aunque mezcle mayúsculas, números y símbolos.
+SEPARATOR = re.compile(r"[-_.:/@+~,]")
+# CamelCase con siglas de dos o más letras: «VirtualBox», «MiPC», «XMLHttp».
+_UP, _LOW = "A-ZÀ-ÖØ-Þ", "a-zß-öø-ÿ"
+CAMEL = re.compile(rf"(?:[{_UP}]{{2,}}(?=[{_UP}][{_LOW}]|$)|[{_UP}]?[{_LOW}]+)+")
+
+
+def natural_piece(piece):
+    """Una pieza que escribe una persona: una palabra (minúsculas, MAYÚSCULAS,
+    Inicial o CamelCase, como «VirtualBox»), un número, o una palabra con un
+    número delante o detrás («LAB07», «1080p», «1f»). Una mezcla al azar
+    («AbC123xyz», «aGVsbG8») no lo es."""
+    runs = re.findall(r"\d+|[^\W\d_]+", piece)
+    if "".join(runs) != piece or len(runs) > 2:
+        return False
+    return all(run.isdigit() or run.islower() or run.isupper() or CAMEL.fullmatch(run) for run in runs)
+
+
+def looks_secret(text):
+    """Una sola «palabra» larga que mezcla clases de caracteres al azar:
+    parece una clave o un token. No se teclea; las direcciones, rutas y los
+    textos con estructura («usuario-VirtualBox», «08:00:27:dd:1f:df») no cuentan."""
+    if any(c.isspace() for c in text) or not 8 <= len(text) <= 128:
+        return False
+    if re.match(r"(?:[a-z]+://|www\.|[~/.])", text, re.I) or re.fullmatch(r"[^@\s]+@[^@\s]+\.\w+", text):
+        return False
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?", text):
+        return False   # fecha y hora ISO
+    classes = sum((any(c.islower() for c in text), any(c.isupper() for c in text),
+                   any(c.isdigit() for c in text), any(not c.isalnum() for c in text)))
+    if classes < 3:
+        return False
+    return not all(natural_piece(piece) for piece in SEPARATOR.split(text))
+
+
+def screen_unattended(tool, data):
+    """Control de pantalla que no pregunta: escribir sin Enter ni saltos de
+    línea y sin nada que parezca una clave, un clic que no envía, borra ni
+    paga, y teclas sin Enter, Supr ni cierres. Lo arriesgado (screen_risky)
+    sigue preguntando siempre."""
+    if tool not in SCREEN_CONTROL or not isinstance(data, dict) or screen_risky(tool, data):
+        return False
+    if tool == "mcp__torvis-pantalla__escribir":
+        text = data.get("texto")
+        return isinstance(text, str) and bool(text) and not looks_secret(text)
+    if tool == "mcp__torvis-pantalla__pulsar_teclas":
+        return isinstance(data.get("teclas"), str) and bool(data["teclas"].strip())
+    # Un clic sin decir qué pulsa no se aprueba solo.
+    return isinstance(data.get("que"), str) and bool(data["que"].strip())
 
 # Programas que en modo --manual se abren sin confirmación. La configuración
 # (desktop.apps) los cambia; el hook los recibe como argumento.

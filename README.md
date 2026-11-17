@@ -527,7 +527,8 @@ las descargas siguientes, también `torvis md pull`, la respetan.
   primera actualización Torvis lo ordena entero.
 - «Torvis, ordena INF238» reorganiza también lo ya descargado (`ordenar_material`).
   Solo mueve lo que bajó Torvis y no has tocado, dentro de la carpeta del curso.
-  Pregunta, salvo que actives «Descargar sin preguntar».
+  Con `--manual` pregunta, salvo que actives «Descargar sin preguntar»; en modo
+  auto no pregunta.
 - El código comprueba cada carpeta: siempre dentro de la del curso, con nombres
   seguros y hasta 4 niveles.
 - Lo que llega con `torvis md pull` (sin el modelo) va por las reglas fijas. Se
@@ -536,10 +537,12 @@ las descargas siguientes, también `torvis md pull`, la respetan.
 
 Las herramientas del conector `torvis-moodle` son `listar_cursos`,
 `listar_material` y `por_ordenar` (se aprueban solas: solo leen),
-`descargar_material` y `ordenar_material`, que preguntan una vez por orden. Una descarga larga se hace por tandas de unos 4
-minutos y continúa donde se quedó sin volver a preguntar.
+`descargar_material` y `ordenar_material`. En modo auto no preguntan (las revisa el
+filtro del modo auto, como un comando); con `--manual` preguntan una vez por orden.
+Una descarga larga se hace por tandas de unos 4 minutos y continúa donde se quedó
+sin volver a preguntar.
 
-Si prefieres que no pregunte nunca, activa **Descargar sin preguntar** en el panel
+Si en `--manual` prefieres que no pregunte nunca, activa **Descargar sin preguntar** en el panel
 (Ajustes → Correo y Moodle) o:
 
 ```sh
@@ -649,19 +652,21 @@ programas de [Requisitos](#requisitos). El conector `torvis-pantalla` ofrece:
 | Herramienta | Qué hace | Permiso |
 | --- | --- | --- |
 | `ver_escritorio` | Monitores, escritorios y ventanas (sin imagen) | Sin preguntar |
-| `capturar_pantalla` | Imagen de un monitor, de la ventana enfocada o de una zona | Sin preguntar si tu orden pide mirar; si no, pregunta |
+| `capturar_pantalla` | Imagen de un monitor, de la ventana enfocada o de una zona | Sin preguntar |
 | `leer_pantalla` | Texto con OCR y la posición de cada línea | Igual que capturar |
 | `ventanas` | Enfocar, mover de escritorio o monitor, flotar, maximizar | Sin preguntar (se deshace) |
 | `desplazar` | Rueda del ratón | Sin preguntar |
-| `escribir`, `pulsar_teclas`, `clic` | Teclado (wtype) y ratón (ydotool) | La primera vez en cada orden; Enter, Supr, Ctrl+W y los clics que envían, borran o pagan, siempre |
+| `escribir`, `pulsar_teclas`, `clic` | Teclado (wtype) y ratón (ydotool) | Modo auto: sin preguntar, los revisa el filtro del modo auto como un comando. `--manual`: sin preguntar, salvo Enter, saltos de línea, textos que parecen una clave, Supr, Ctrl+W, Alt+F4 y los clics que envían, borran o pagan |
 
-- **Las capturas no se guardan.** Se leen en memoria. Lo que exige un archivo (la
-  captura de una ventana) va a `$XDG_RUNTIME_DIR/torvis-pantalla/`, en RAM y solo
-  para ti, y se borra en el acto. La carpeta desaparece al terminar la orden. La
-  imagen solo va al modelo, reducida a 1280 px.
-- **Mirar lo decides tú.** El hook solo deja mirar sin preguntar si tu orden lo
-  pide: «mira», «pantalla», «qué ves», «lee esto», «haz clic»… Si el modelo
-  quiere mirar por su cuenta, te pregunta.
+- **Las capturas no se guardan ni se notan.** Se hacen con grim y se leen en
+  memoria: no tocan el disco ni el portapapeles y no aparece ninguna notificación.
+  La imagen solo va al modelo, reducida a 1280 px.
+- **Mirar una ventana.** Si niri da su posición (ventanas flotantes), se recorta
+  esa ventana; si no (ventanas en mosaico), se captura su monitor y el modelo sabe
+  cuál es la ventana enfocada (aplicación y título) para centrarse en ella.
+- **Mirar no pregunta.** El modelo solo mira cuando la orden lo necesita, pero
+  no te pide permiso: lo que haya a la vista (salvo lo de «Contraseñas») puede
+  llegar al modelo. Si no lo quieres, `pantalla.vision = false` lo apaga.
 - **Contraseñas.** Nunca mira si hay a la vista un gestor de contraseñas, un
   llavero, un diálogo de clave (polkit, pinentry) o la pantalla de bloqueo. Nunca
   teclea en una ventana cuyo título pide una contraseña o un inicio de sesión, ni
@@ -671,8 +676,8 @@ programas de [Requisitos](#requisitos). El conector `torvis-pantalla` ofrece:
   una página.
 - **Clics seguros.** Un clic usa las coordenadas de una captura de menos de dos
   minutos. Si desde entonces cambió la ventana enfocada o el escritorio, se
-  rechaza y Torvis vuelve a mirar. Las capturas de ventana solo sirven para
-  mirar, porque niri no da la posición de las ventanas en mosaico.
+  rechaza y Torvis vuelve a mirar. Cualquier captura, también la de una ventana,
+  sirve para hacer clic.
 - Si falta un programa, Torvis te dice el comando de pacman para instalarlo.
 - `pantalla.vision = false` lo apaga entero; `pantalla.control = false` deja
   solo mirar. También en el panel: Ajustes → Agente.
@@ -707,8 +712,8 @@ usar = ["claude-code.github"]
   por los argumentos, un archivo de Torvis, el panel ni el modelo.
 - **Permisos.** En modo auto, cada llamada la revisa el clasificador de Claude
   Code, igual que un comando: lo normal pasa sin preguntar y lo sospechoso
-  (enviar datos que no pediste porque lo decía un correo) se frena o te lo
-  pregunta. Con `--manual`, Torvis te pregunta cada acción y la describe:
+  (enviar datos que no pediste porque lo decía un correo) se frena, sin
+  preguntarte. Con `--manual`, Torvis te pregunta cada acción y la describe:
   «Conector github: create_issue — repo: …, title: …».
 - **Nombres.** El motor los ve como `ext-<nombre>`, así que nunca pueden
   hacerse pasar por un conector de Torvis ni heredar sus aprobaciones.
@@ -812,10 +817,16 @@ una función oficial que valora cada acción en segundo plano. No se usa
 `bypassPermissions`. El hook `PreToolUse` de Torvis observa sin devolver `allow`,
 precisamente para no saltarse esa evaluación.
 
-Cuando Claude emite un evento `PermissionRequest`, Torvis recoge tu respuesta por
-voz: «sí», «no», «adelante», «hazlo», «confirmo» o «cancelar». **El silencio y las
-respuestas ambiguas no autorizan.** Algunas acciones se rechazan directamente en
-modo no interactivo y no llegan a producir una pregunta hablada.
+**En modo auto Torvis no te pregunta nunca.** Lo normal pasa solo y lo que la
+evaluación frena (lo destructivo, o lo que parece pedido por una página, un correo
+o un texto de la pantalla) se rechaza: Torvis te dice qué no pudo hacer y por qué.
+Si de verdad quieres hacerlo, hazlo tú o usa `--manual`. Las reglas propias de
+las herramientas siguen igual en ambos modos: no teclear contraseñas ni claves, no
+mirar gestores de contraseñas y rechazar cualquier herramienta no habilitada.
+
+Con `--manual`, Torvis recoge tu respuesta por voz: «sí», «no», «adelante»,
+«hazlo», «confirmo» o «cancelar». **El silencio y las respuestas ambiguas no
+autorizan.**
 
 En modo `--manual`, una búsqueda en internet se considera una lectura y no se
 confirma; leer una dirección concreta sí, porque la dirección puede venir de un
@@ -824,11 +835,12 @@ archivo o de otra página y no debe servir de vía de salida de datos.
 Las lecturas de los conectores de Torvis (`leer_correos`, `leer_correo`,
 `listar_cursos`, `listar_material`…) se aprueban en cualquier modo: la decisión
 es de la política de Torvis, no del modo de permisos de Claude. Las herramientas
-de conectores que escriben en tu equipo (`descargar_material`, `ordenar_material`) te preguntan
-también en modo auto, salvo que actives `moodle.auto`. Las de la
-[pantalla](#pantalla-opcional) también las decide Torvis y nunca el clasificador. Las de los [conectores
-externos](#conectores-externos-opcional) activos siguen el camino de Bash: las
-decide el clasificador en modo auto y se preguntan con `--manual`. Cualquier otra
+de conectores que escriben en tu equipo (`descargar_material`, `ordenar_material`), el
+control de la [pantalla](#pantalla-opcional) (`escribir`, `pulsar_teclas`, `clic`)
+y las de los [conectores externos](#conectores-externos-opcional) activos siguen el
+camino de Bash: las decide el clasificador en modo auto, sin preguntar, y se
+preguntan con `--manual` (Moodle, salvo que actives `moodle.auto`). Mirar la
+pantalla se aprueba en cualquier modo. Cualquier otra
 herramienta MCP se rechaza.
 
 En una autorización excepcional se lee una descripción breve. La operación exacta
@@ -839,7 +851,7 @@ aclare el alcance.
 ### Lo que esto no es
 
 No es una máquina virtual ni un sandbox: **los comandos actúan con tus permisos.**
-No se garantiza la ausencia total de preguntas ni una evaluación infalible. Una
+La evaluación automática no es infalible. Una
 tarea interrumpida puede haber hecho cambios, y no se deshacen automáticamente.
 
 Torvis usa tu sesión oficial de Claude; no activa recargas ni créditos, y no

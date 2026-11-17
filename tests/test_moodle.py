@@ -783,9 +783,9 @@ class MoodlePolicyTests(unittest.TestCase):
         self.assertIn("2 cursos: 5, 6", policy.describe("mcp__torvis-moodle__descargar_material",
                                                         {"cursos": [5, 6]})[1])
 
-    def test_auto_mode_still_asks_before_downloading(self):
+    def test_manual_mode_asks_before_downloading(self):
         with tempfile.TemporaryDirectory() as directory:
-            hook = subprocess.Popen([sys.executable, "-m", "torvis.hook", directory, "auto"],
+            hook = subprocess.Popen([sys.executable, "-m", "torvis.hook", directory, "manual"],
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
             hook.stdin.write(json.dumps({"hook_event_name": "PreToolUse",
                                          "tool_name": "mcp__torvis-moodle__descargar_material",
@@ -801,6 +801,18 @@ class MoodlePolicyTests(unittest.TestCase):
             hook.stdout.close()
             hook.wait(5)
             self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+
+
+    def test_auto_mode_leaves_the_download_to_the_engine(self):
+        """En modo auto Torvis no pregunta: decide el modo auto del motor."""
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run([sys.executable, "-m", "torvis.hook", directory, "auto"],
+                                    input=json.dumps({"hook_event_name": "PreToolUse",
+                                                      "tool_name": "mcp__torvis-moodle__descargar_material",
+                                                      "tool_input": {"cursos": [5]}}),
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(json.loads(result.stdout), {})
+            self.assertFalse(list(Path(directory).glob("*.request")))
 
 
 class UnattendedDownloadTests(unittest.TestCase):

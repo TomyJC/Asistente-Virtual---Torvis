@@ -83,8 +83,13 @@ class HookTests(unittest.TestCase):
                 verdict = self.run_hook(tool, servers=servers)
                 self.assertEqual(verdict["hookSpecificOutput"]["permissionDecision"], "deny")
 
-    def test_manual_mode_and_permission_requests_ask_the_user(self):
-        for mode, event in (("manual", "PreToolUse"), ("auto", "PermissionRequest")):
+    def test_auto_mode_refuses_a_confirmation_without_asking(self):
+        verdict = self.run_hook("mcp__ext-github__create_issue", event="PermissionRequest")
+        self.assertEqual(verdict["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        self.assertFalse(list(self.directory.glob("*.request")))
+
+    def test_manual_mode_asks_the_user(self):
+        for mode, event in (("manual", "PreToolUse"), ("manual", "PermissionRequest")):
             with self.subTest(mode=mode, event=event):
                 for old in self.directory.iterdir():
                     old.unlink()

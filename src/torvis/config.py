@@ -294,9 +294,9 @@ system = {system}
 # «torvis md pull» o pidiéndoselo. Requiere: uv sync --inexact --extra moodle
 # url = "https://moodle.universidad.edu"
 # folder = "~/Documentos/Universidad"
-# Descargar y ordenar sin pedir confirmación cada vez. Solo crea archivos
-# dentro de folder y mueve los que bajó Torvis sin tocarlos; no envía nada.
-# Aun así, viene apagado.
+# Con --manual, descargar y ordenar sin pedir confirmación cada vez (en modo
+# auto nunca se pregunta). Solo crea archivos dentro de folder y mueve los que
+# bajó Torvis sin tocarlos; no envía nada. Aun así, viene apagado.
 # auto = false
 # Descomprimir cada zip en una carpeta con su nombre y borrar el zip. Si
 # editas algo dentro, la versión nueva del profesor llega aparte.
@@ -311,13 +311,13 @@ system = {system}
 
 [pantalla]
 # Ver la pantalla cuando se lo pidas («¿qué ves?», «lee esto»): capturas que
-# van al modelo y se borran al terminar cada orden, y texto con OCR (tesseract).
+# van al modelo sin guardarse ni avisar, y texto con OCR (tesseract).
 # Nunca mira gestores de contraseñas ni diálogos de clave. Requiere grim y
 # uv sync --inexact --extra pantalla.
 # vision = true
 # Controlarla: escribir (wtype), clic y rueda (ydotool) y ordenar ventanas.
-# Escribir y hacer clic se confirman la primera vez en cada orden; Enter, Supr
-# y los clics que envían, borran o pagan, siempre.
+# En modo auto no pregunta (lo revisa el modo auto, como un comando); con
+# --manual se confirman Enter, Supr y los clics que envían, borran o pagan.
 # control = true
 
 [quick]

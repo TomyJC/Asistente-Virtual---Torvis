@@ -1,6 +1,7 @@
 """Conector de pantalla: permisos, privacidad, coordenadas, teclas y OCR."""
 import asyncio
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -58,14 +59,7 @@ class FakeDesk:
 
 
 class PolicyTests(unittest.TestCase):
-    def test_looking_is_only_free_when_the_user_asked_for_it(self):
-        for text in ("¿Qué ves en la pantalla?", "mira esto", "lee lo que dice la ventana",
-                     "haz clic en Enviar", "Fíjate en el error"):
-            self.assertTrue(policy.vision_requested(text), text)
-        for text in ("pon música", "lee mis correos", "qué tengo mañana", "abre el navegador", ""):
-            self.assertFalse(policy.vision_requested(text), text)
-
-    def test_screen_tools_never_go_to_the_classifier(self):
+    def test_screen_tools_are_enabled_but_not_simple_actions(self):
         for tool in (LOOK, READ, TYPE, KEYS, CLICK):
             self.assertIn(tool, policy.ALLOWED)
             self.assertNotIn(tool, policy.CONNECTOR_AUTO)
@@ -87,6 +81,17 @@ class PolicyTests(unittest.TestCase):
         for tool, data in calm:
             self.assertFalse(policy.screen_risky(tool, data), (tool, data))
 
+    def test_only_calm_control_goes_unattended(self):
+        for tool, data in [(TYPE, {"texto": "hola mundo"}), (TYPE, {"texto": "hola", "intro": False}),
+                           (KEYS, {"teclas": "tab tab"}), (CLICK, {"que": "el campo de búsqueda"})]:
+            self.assertTrue(policy.screen_unattended(tool, data), (tool, data))
+        for tool, data in [(TYPE, {"texto": "hola", "intro": True}), (TYPE, {"texto": "a\nb"}),
+                           (TYPE, {"texto": "Xk9#mP2q!"}), (TYPE, {"texto": ""}), (TYPE, {}),
+                           (KEYS, {"teclas": "enter"}), (KEYS, {"teclas": "supr"}), (KEYS, {}),
+                           (CLICK, {"que": "el icono", "destructivo": True}), (CLICK, {"que": "Enviar"}),
+                           (CLICK, {}), (LOOK, {}), (TYPE, "no es un dict")]:
+            self.assertFalse(policy.screen_unattended(tool, data), (tool, data))
+
     def test_descriptions_say_what_will_happen(self):
         self.assertEqual(policy.describe(LOOK, {})[0], "Mirar tu pantalla")
         self.assertIn("monitor HDMI-A-1", policy.describe(LOOK, {"monitor": "HDMI-A-1"})[1])
@@ -98,14 +103,16 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(policy.describe(CLICK, {"que": "x", "doble": True})[0], "Doble clic")
 
 
-class HookTests(unittest.TestCase):
-    def hook(self, directory, tool, *extra):
-        return subprocess.Popen([sys.executable, "-m", "torvis.hook", directory, "auto", "zen", "", "", *extra],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True), tool
+class HookCase:
+    """Llama al hook como Claude Code y contesta «no» a lo que pregunte."""
+    mode = "manual"
 
-    def ask(self, directory, tool, *extra):
-        process, _ = self.hook(directory, tool, *extra)
-        process.stdin.write(json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {}}))
+    def ask(self, directory, tool, params=None, event="PreToolUse"):
+        """(decisión, preguntas hechas); «{}» si el hook deja decidir al motor."""
+        process = subprocess.Popen([sys.executable, "-m", "torvis.hook", directory, self.mode, "zen", "", ""],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        process.stdin.write(json.dumps({"hook_event_name": event, "tool_name": tool,
+                                        "tool_input": params or {}}))
         process.stdin.close()
         deadline = time.monotonic() + 10
         while process.poll() is None and not list(Path(directory).glob("*.request")) \
@@ -117,21 +124,57 @@ class HookTests(unittest.TestCase):
         out = json.loads(process.stdout.read())
         process.stdout.close()
         process.wait(5)
-        return out["hookSpecificOutput"]["permissionDecision"], len(requests)
+        if not out:
+            return "{}", len(requests)
+        specific = out["hookSpecificOutput"]
+        decision = specific.get("permissionDecision") or specific["decision"]["behavior"]
+        return decision, len(requests)
 
-    def test_looking_without_being_asked_needs_confirmation(self):
+    def test_looking_does_not_ask(self):
         with tempfile.TemporaryDirectory() as directory:
-            self.assertEqual(self.ask(directory, LOOK), ("deny", 1))
+            self.assertEqual(self.ask(directory, LOOK), ("allow", 0))
+            self.assertEqual(self.ask(directory, READ), ("allow", 0))
 
-    def test_looking_when_asked_does_not_ask_again(self):
+
+class ManualHookTests(HookCase, unittest.TestCase):
+    """Modo manual: lo arriesgado se pregunta."""
+
+    def test_typing_without_enter_does_not_ask(self):
         with tempfile.TemporaryDirectory() as directory:
-            self.assertEqual(self.ask(directory, LOOK, "ver"), ("allow", 0))
-            self.assertEqual(self.ask(directory, READ, "ver"), ("allow", 0))
+            self.assertEqual(self.ask(directory, TYPE, params={"texto": "hola mundo"}), ("allow", 0))
 
-    def test_the_look_flag_does_not_cover_typing_or_clicking(self):
-        for tool in (TYPE, CLICK, KEYS):
+    def test_typing_with_enter_asks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(self.ask(directory, TYPE, params={"texto": "hola", "intro": True}), ("deny", 1))
+
+    def test_risky_control_still_asks(self):
+        for tool, params in ((TYPE, {"texto": "Xk9#mP2q!"}), (TYPE, {"texto": "a\nb"}),
+                             (KEYS, {"teclas": "enter"}), (KEYS, {"teclas": "supr"}),
+                             (CLICK, {"que": "el icono", "destructivo": True}), (CLICK, {"que": "Enviar"})):
             with tempfile.TemporaryDirectory() as directory:
-                self.assertEqual(self.ask(directory, tool, "ver"), ("deny", 1))
+                self.assertEqual(self.ask(directory, tool, params=params), ("deny", 1), (tool, params))
+
+    def test_calm_clicks_and_keys_do_not_ask(self):
+        for tool, params in ((CLICK, {"que": "la pestaña Archivos"}), (KEYS, {"teclas": "ctrl+l"})):
+            with tempfile.TemporaryDirectory() as directory:
+                self.assertEqual(self.ask(directory, tool, params=params), ("allow", 0), (tool, params))
+
+
+class AutoHookTests(HookCase, unittest.TestCase):
+    """Modo auto: Torvis no pregunta nunca; el control lo decide el motor."""
+    mode = "auto"
+
+    def test_control_goes_to_the_engine_without_asking(self):
+        for tool, params in ((TYPE, {"texto": "ls", "intro": True}), (KEYS, {"teclas": "enter"}),
+                             (KEYS, {"teclas": "supr"}), (TYPE, {"texto": "a\nb"}), (TYPE, {"texto": "hola"}),
+                             (CLICK, {"que": "Enviar", "destructivo": True}), (CLICK, {"que": "la pestaña"})):
+            with tempfile.TemporaryDirectory() as directory:
+                self.assertEqual(self.ask(directory, tool, params=params), ("{}", 0), (tool, params))
+
+    def test_a_permission_request_is_refused_without_asking(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(self.ask(directory, TYPE, params={"texto": "ls", "intro": True},
+                                      event="PermissionRequest"), ("deny", 0))
 
 
 class OncePerOrderTests(unittest.TestCase):
@@ -191,7 +234,7 @@ class AgentTests(unittest.TestCase):
         self.assertNotIn("torvis-pantalla", json.loads(off.mcp_config())["mcpServers"])
         self.assertIn("No puedes ver ni controlar la pantalla", off.system_prompt())
 
-    def test_the_order_decides_the_look_flag_of_the_hook(self):
+    def test_the_hook_gets_no_hint_from_the_order(self):
         with patch("torvis.agent.pantalla.available", return_value=True):
             agent = Agent("claude", self.root, self.root / "s")
         launched = []
@@ -207,8 +250,10 @@ class AgentTests(unittest.TestCase):
                     pass
         hooks = [json.loads(c[c.index("--settings") + 1])["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
                  for c in launched]
-        self.assertTrue(hooks[0].endswith(" ver"))
-        self.assertTrue(hooks[1].endswith(" ''"))
+        # Lo único que cambia entre órdenes es la carpeta temporal.
+        first, second = (shlex.split(h) for h in hooks)
+        self.assertEqual(first[:3] + first[4:], second[:3] + second[4:])
+        self.assertNotIn("ver", first[4:])
 
 
 class PrivacyTests(unittest.TestCase):
@@ -229,23 +274,29 @@ class PrivacyTests(unittest.TestCase):
         for title in ("Iniciar sesión - Banco", "Enter password", "Contraseña"):
             desk = FakeDesk(windows=[{"id": 7, "app_id": "zen", "title": title, "workspace_id": 1}])
             with patch("torvis.pantalla.run") as run, self.assertRaises(ScreenError):
-                Screen(desk, workdir=Path("/nonexistent")).type_text("hola")
+                Screen(desk).type_text("hola")
             run.assert_not_called()
 
     def test_it_does_not_type_something_that_looks_like_a_key(self):
-        for secret in ("Tr0ub4dor&3x", "hunter2!Abc", "sk-AbC123xyz"):
+        for secret in ("Tr0ub4dor&3x", "hunter2!Abc", "sk-AbC123xyz", "Xk9#mP2q!", "P4ssw0rd-2024",
+                       "ghp_A1b2C3d4E5f6G7h8", "aGVsbG8gd29ybGQ=", "Contraseña1!", "x7Kq-9Lmz-Pw2a"):
             self.assertTrue(pantalla.looks_secret(secret), secret)
         for text in ("hola mundo", "https://ejemplo.com/Pagina1", "usuario@correo.com", "~/Documentos/Tarea1",
                      "ab", "informe2026"):
             self.assertFalse(pantalla.looks_secret(text), text)
+        # Textos con estructura que Torvis rechazaba por error.
+        for text in ("usuario-VirtualBox", "08:00:27:dd:1f:df", "08:00:27:DD:1F:DF", "INF238-LAB07",
+                     "Informe_Final2.docx", "192.168.56.101", "Ubuntu-22.04", "x86_64-Linux", "MiPC-Casa",
+                     "Laboratorio-07_Ñandú", "2026-11-16T08:00", "user@host:22", "Semana01-Tema3"):
+            self.assertFalse(pantalla.looks_secret(text), text)
         with patch("torvis.pantalla.run") as run, self.assertRaises(ScreenError):
-            Screen(FakeDesk(), workdir=Path("/nonexistent")).type_text("Tr0ub4dor&3x")
+            Screen(FakeDesk()).type_text("Tr0ub4dor&3x")
         run.assert_not_called()
 
     def test_sensitive_titles_are_hidden_from_the_model(self):
         desk = FakeDesk(windows=[{"id": 3, "app_id": "com.bitwarden.desktop", "title": "Mis claves",
                                   "workspace_id": 1}])
-        state = Screen(desk, workdir=Path("/nonexistent")).describe()
+        state = Screen(desk).describe()
         self.assertNotIn("Mis claves", json.dumps(state))
 
     def test_missing_programs_name_the_pacman_package(self):
@@ -261,8 +312,44 @@ class CoordinateTests(unittest.TestCase):
         self.assertEqual(capture.to_global(640, 360), (-960, 540))
         with self.assertRaises(ScreenError):
             capture.to_global(1280, 10)
-        with self.assertRaises(ScreenError):
-            Capture("c2", "ventana", (0, 0), 1, (100, 100), None).to_global(5, 5)
+        # Una captura de ventana es un trozo real de la pantalla: sirve para clic.
+        self.assertEqual(Capture("c2", "ventana", (100, 40), 1, (800, 600), None).to_global(5, 5), (105, 45))
+
+    def test_a_window_with_a_position_is_cropped(self):
+        window = {"layout": {"tile_pos_in_workspace_view": [10.0, 20.0], "window_size": [800, 600],
+                             "window_offset_in_tile": [2.0, 3.0]}}
+        self.assertEqual(pantalla.window_rect(window, LAYOUT[1]), (-1908, 23, 800, 600))
+        # Lo que sale del monitor se recorta; sin posición, no hay rectángulo.
+        window["layout"]["tile_pos_in_workspace_view"] = [1500.0, 0.0]
+        self.assertEqual(pantalla.window_rect(window, LAYOUT[0]), (1502, 3, 418, 600))
+        self.assertIsNone(pantalla.window_rect({"layout": {"tile_pos_in_workspace_view": None,
+                                                           "window_size": [940, 1020]}}, LAYOUT[0]))
+        self.assertIsNone(pantalla.window_rect({}, LAYOUT[0]))
+
+    def test_looking_at_a_window_is_silent(self):
+        """grim, nunca la captura de niri, que lanza una notificación y pisa
+        el portapapeles."""
+        from PIL import Image
+        shots = []
+
+        def grim(geometry=None, output=None):
+            shots.append((geometry, output))
+            size = geometry[2:] if geometry else (1920, 1080)
+            return Image.new("RGB", tuple(size))
+        desk = FakeDesk()
+        screen = Screen(desk)
+        with patch("torvis.pantalla.grim", side_effect=grim):
+            _, info = screen.look("ventana")
+            self.assertEqual(shots, [(None, "DP-3")])
+            self.assertIn("monitor entero", info["ventana"])
+            self.assertIn("zen «Documento»", info["ventana"])
+            desk._windows[0]["layout"] = {"tile_pos_in_workspace_view": [0.0, 0.0], "window_size": [800, 600]}
+            _, info = screen.look("ventana")
+            self.assertEqual(shots[-1], ((0, 0, 800, 600), None))
+            self.assertIn("Solo la ventana", info["ventana"])
+        self.assertEqual(desk.actions, [])
+        # La captura de ventana sirve para hacer clic en lo que se ve.
+        self.assertEqual(screen.capture(info["captura"]).to_global(10, 10), (10, 10))
 
     def test_the_pointer_path_reaches_each_monitor(self):
         def simulate(start, steps):
@@ -286,7 +373,7 @@ class CoordinateTests(unittest.TestCase):
 
     def test_stale_or_changed_captures_are_refused(self):
         desk = FakeDesk()
-        screen = Screen(desk, workdir=Path("/nonexistent"))
+        screen = Screen(desk)
         screen.captures["c1"] = Capture("c1", "monitor", (0, 0), 1, (1920, 1080), desk.snapshot())
         desk.focused = 9
         with patch("torvis.pantalla.run") as run, self.assertRaises(ScreenError):
@@ -300,7 +387,7 @@ class CoordinateTests(unittest.TestCase):
 
     def test_a_click_moves_and_presses(self):
         desk = FakeDesk()
-        screen = Screen(desk, workdir=Path("/nonexistent"))
+        screen = Screen(desk)
         screen.captures["c1"] = Capture("c1", "monitor", (-1920, 0), 0.5, (960, 540), desk.snapshot())
         with patch("torvis.pantalla.run") as run, patch("torvis.pantalla.time.sleep"):
             result = screen.click("c1", 100, 50, "derecho")
@@ -326,7 +413,7 @@ class KeyTests(unittest.TestCase):
 
     def test_window_actions_validate_their_target(self):
         desk = FakeDesk()
-        screen = Screen(desk, workdir=Path("/nonexistent"))
+        screen = Screen(desk)
         screen.windows_action("a_escritorio", 9, "3")
         screen.windows_action("a_monitor", None, "HDMI-A-1")
         self.assertEqual(desk.actions, [("move-window-to-workspace", "--window-id", "9", "3"),
@@ -352,7 +439,7 @@ class OcrTests(unittest.TestCase):
 class ServerTests(unittest.TestCase):
     def tools(self, **kwargs):
         from torvis import pantalla_mcp
-        server = pantalla_mcp.build(screen=Screen(FakeDesk(), workdir=Path("/nonexistent")), **kwargs)
+        server = pantalla_mcp.build(screen=Screen(FakeDesk()), **kwargs)
         return {tool.name for tool in asyncio.run(server.list_tools())}
 
     def test_without_control_only_looking_tools_exist(self):
