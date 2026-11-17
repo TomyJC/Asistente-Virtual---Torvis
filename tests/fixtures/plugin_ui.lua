@@ -4,6 +4,7 @@
 local plugin, configFile = arg[1], arg[2]
 local cfg = dofile(configFile)
 local tree, requests, watchers = nil, {}, {}
+clipboard, clipboardWorks = {}, true
 local detected = {
   browsers = { status = "ok", items = {
     { value = "rare.desktop", label = "Navegador poco común", default = true },
@@ -42,6 +43,11 @@ end
 panel = { render = function(t) tree = t end, close = function() end, setNeedsFrameTick = function() end }
 noctalia = {
   isDarkMode = function() return true end,
+  copyToClipboard = function(value, mime)
+    assert(mime == "text/plain")
+    table.insert(clipboard, value)
+    return clipboardWorks
+  end,
   togglePanel = function(id) state.openPanel = id end,
   tr = function(key, _subst) used[key] = true; return key end,
   getConfig = function(key) return widgetConfig[key] end,
@@ -362,6 +368,33 @@ assert(text("respuesta uno") and not text("respuesta dos"))
 search = find(function(n) return n.props.key == "history-search" end)
 search.props.onChange("no existe")
 assert(text("history.no_results"))
+search = find(function(n) return n.props.key == "history-search" end)
+search.props.onChange("")
+
+-- Copiar: el mensaje entero, cada bloque de código y cada orden en línea.
+local answer = "Ejecuta `torvis --catalogo` y luego esto:\n```sh\nsudo pacman -S grim\nsystemctl --user restart torvis\n```\nListo."
+watchers["torvis.history"]({ { time = 30, you = "¿cómo instalo grim?", torvis = answer, ok = true } })
+assert(text("Ejecuta `torvis --catalogo` y luego esto:") and text("Listo."), "el texto rodea al bloque")
+local code = assert(text("sudo pacman -S grim\nsystemctl --user restart torvis"), "el bloque va aparte")
+assert(code.props.fontFamily == "monospace")
+click("copy.code")
+assert(clipboard[#clipboard] == "sudo pacman -S grim\nsystemctl --user restart torvis")
+assert(text("copy.code").props.glyph == "check", "marca lo copiado")
+click("torvis --catalogo")
+assert(clipboard[#clipboard] == "torvis --catalogo")
+local wholes = {}
+local function gatherCopies(node)
+  if node.kind == "button" and node.props.tooltip == "copy.message" then table.insert(wholes, node) end
+  for _, child in ipairs(node.children) do gatherCopies(child) end
+end
+gatherCopies(tree)
+assert(#wholes == 2, "tu mensaje y la respuesta")
+wholes[2].props.onClick()
+assert(clipboard[#clipboard] == answer, "la respuesta entera, tal cual")
+clipboardWorks = false
+wholes[1].props.onClick()
+assert(text("copy.failed"))
+clipboardWorks = true
 
 -- En la barra las autorizaciones siempre llevan texto, aunque se oculte.
 -- Correo: la fila de Google del catálogo, la misma que en Conectores; el

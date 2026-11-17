@@ -266,5 +266,11 @@
   "welcome.done_text": "When you save, Torvis restarts to use what you chose. Then say “Torvis” and ask me for what you need.",
   "welcome.done_pending": "You are about to save {count} changes.",
   "welcome.done_nothing": "You did not change anything: Torvis stays as it was.",
-  "welcome.done_later": "You can change all of this later in Settings, and reopen the welcome from Settings → Personal."
+  "welcome.done_later": "You can change all of this later in Settings, and reopen the welcome from Settings → Personal.",
+  "copy.message": "Copy the message",
+  "copy.code": "Copy",
+  "copy.code_hint": "Copy this code block",
+  "copy.inline_hint": "Copy this command",
+  "copy.done": "Copied",
+  "copy.failed": "Could not copy to the clipboard."
 }

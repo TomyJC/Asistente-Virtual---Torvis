@@ -266,5 +266,11 @@
   "welcome.done_text": "Al guardar, Torvis se reinicia para usar lo que elegiste. Luego di «Torvis» y pídeme lo que necesites.",
   "welcome.done_pending": "Vas a guardar {count} cambios.",
   "welcome.done_nothing": "No cambiaste nada: Torvis sigue como estaba.",
-  "welcome.done_later": "Todo esto se puede cambiar después en Ajustes, y la bienvenida se puede volver a abrir desde Ajustes → Personal."
+  "welcome.done_later": "Todo esto se puede cambiar después en Ajustes, y la bienvenida se puede volver a abrir desde Ajustes → Personal.",
+  "copy.message": "Copiar el mensaje",
+  "copy.code": "Copiar",
+  "copy.code_hint": "Copiar este bloque de código",
+  "copy.inline_hint": "Copiar esta orden",
+  "copy.done": "Copiado",
+  "copy.failed": "No se pudo copiar al portapapeles."
 }

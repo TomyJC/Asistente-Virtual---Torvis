@@ -30,6 +30,7 @@ local serviceBusy = false
 -- Conectores: si hay un cambio de la lista en curso.
 local connectorBusy = false
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
+local copiedId = nil      -- lo último que se copió del chat
 -- Bienvenida: el paso en curso, si se abrió a mano desde Ajustes y si ya se
 -- cerró en esta sesión (el archivo lo sabe después de guardar).
 local welcomeStep = 1
@@ -364,14 +365,94 @@ local function homeTab()
   return ui.column({ flexGrow = 1, justify = "center" }, { content })
 end
 
-local function message(who, text, own, failed)
+-- Copiar: el mensaje entero, cada bloque de código (```…```) y cada orden en
+-- línea (`…`), con el portapapeles de Noctalia (copyToClipboard, sin lanzar
+-- procesos). El botón pasa a «check» hasta la siguiente copia.
+local MAX_INLINE = 4
+
+local function copyButton(id, content, label, tooltip)
+  local done = copiedId == id
+  return ui.button({ text = label, glyph = done and "check" or "copy", variant = "ghost", controlSize = "sm",
+    tooltip = tr(done and "copy.done" or tooltip), contentAlign = "start",
+    onClick = function()
+      local ok = noctalia.copyToClipboard(content, "text/plain")
+      copiedId = ok ~= false and id or nil
+      actionError = ok == false and tr("copy.failed") or nil
+      render()
+    end })
+end
+
+local function trim(text)
+  return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
+end
+
+-- Las partes de un mensaje: texto y bloques de código, en orden.
+local function segments(text)
+  local parts, pos = {}, 1
+  while true do
+    local first, last, code = string.find(text, "```[%w_%+%-]*[ \t]*\r?\n(.-)\r?\n?```", pos)
+    if not first then break end
+    local before = trim(string.sub(text, pos, first - 1))
+    if before ~= "" then table.insert(parts, { kind = "text", text = before }) end
+    if trim(code) ~= "" then table.insert(parts, { kind = "code", text = code }) end
+    pos = last + 1
+  end
+  local rest = trim(string.sub(text, pos))
+  if rest ~= "" then table.insert(parts, { kind = "text", text = rest }) end
+  return parts
+end
+
+local function inlineCode(parts)
+  local found, seen = {}, {}
+  for _, part in ipairs(parts) do
+    if part.kind == "text" then
+      for raw in string.gmatch(part.text, "`([^`\n]+)`") do
+        local span = trim(raw)
+        if #span > 1 and not seen[span] and #found < MAX_INLINE then
+          seen[span] = true
+          table.insert(found, span)
+        end
+      end
+    end
+  end
+  return found
+end
+
+local function shorten(text, limit)
+  if utf8.len(text) and utf8.len(text) > limit then
+    return string.sub(text, 1, utf8.offset(text, limit) - 1) .. "…"
+  end
+  return text
+end
+
+local function message(who, text, own, failed, id)
+  local parts = segments(text)
+  local children = {
+    ui.row({ gap = 6, align = "center" }, {
+      ui.label({ text = who, fontSize = 11, fontWeight = "bold", flexGrow = 1,
+        color = own and "on_surface_variant" or accent() }),
+      id and text ~= "" and copyButton(id, text, nil, "copy.message") or ui.label({ text = "" }),
+    }),
+  }
+  for index, part in ipairs(parts) do
+    if part.kind == "code" then
+      table.insert(children, ui.column({ gap = 4, padding = 8, radius = 8, fill = backdrop() }, {
+        ui.label({ text = part.text, fontFamily = "monospace", fontSize = 12, maxWidth = TEXT_WIDTH - 20,
+          color = "on_surface" }),
+        id and copyButton(id .. ":" .. index, part.text, tr("copy.code"), "copy.code_hint") or nil,
+      }))
+    else
+      table.insert(children, ui.label({ text = part.text, maxWidth = TEXT_WIDTH,
+        color = failed and "error" or "on_surface" }))
+    end
+  end
+  if id and not own then
+    for index, span in ipairs(inlineCode(parts)) do
+      table.insert(children, copyButton(id .. ":`" .. index, span, shorten(span, 48), "copy.inline_hint"))
+    end
+  end
   return card({ fill = own and surface() or surfaceAccent(),
-    border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, {
-    ui.label({ text = who, fontSize = 11, fontWeight = "bold",
-      color = own and "on_surface_variant" or accent() }),
-    ui.label({ text = text, maxWidth = TEXT_WIDTH,
-      color = failed and "error" or "on_surface" }),
-  })
+    border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, children)
 end
 
 local function chatTab()
@@ -386,9 +467,9 @@ local function chatTab()
   end
   if snap.connected and snap.heard and snap.heard ~= "" then
     table.insert(rows, ui.label({ text = tr("chat.current"), fontWeight = "bold" }))
-    table.insert(rows, message(tr("chat.you"), snap.heard, true, false))
+    table.insert(rows, message(tr("chat.you"), snap.heard, true, false, "now-you"))
     if snap.answer and snap.answer ~= "" then
-      table.insert(rows, message(tr("app.name"), snap.answer, false, false))
+      table.insert(rows, message(tr("app.name"), snap.answer, false, false, "now-torvis"))
     elseif snap.state == "thinking" then
       table.insert(rows, message(tr("app.name"), tr("state.thinking"), false, false))
     end
@@ -412,9 +493,11 @@ local function chatTab()
           table.insert(rows, note(day))
           lastDay = day
         end
+        local id = tostring(entry.time or i) .. "-" .. i
         table.insert(rows, message(tr("chat.you") .. " · " .. os.date("%H:%M", entry.time or 0),
-          tostring(entry.you or ""), true, false))
-        table.insert(rows, message(tr("app.name"), tostring(entry.torvis or ""), false, entry.ok == false))
+          tostring(entry.you or ""), true, false, id .. "-you"))
+        table.insert(rows, message(tr("app.name"), tostring(entry.torvis or ""), false, entry.ok == false,
+          id .. "-torvis"))
       end
     end
   end
