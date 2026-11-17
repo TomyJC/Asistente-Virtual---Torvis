@@ -85,11 +85,34 @@ def alive(pid):
     return True
 
 
+def default_runtime():
+    """/run/user/<uid>, donde systemd deja XDG_RUNTIME_DIR, si es de este
+    usuario y solo suya: algunos clientes MCP arrancan el servidor con un
+    entorno mínimo, sin esa variable."""
+    path = f"/run/user/{os.getuid()}"
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return path if info.st_uid == os.getuid() and info.st_mode & 0o077 == 0 else None
+
+
+def session_bus(environ):
+    """El bus de sesión de D-Bus, que necesita el llavero (Secret Service).
+    Con un entorno mínimo falta la variable: se usa el socket estándar de
+    systemd si existe en la carpeta del usuario."""
+    if environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        return
+    base = environ.get("XDG_RUNTIME_DIR") or default_runtime()
+    if base and os.path.exists(os.path.join(base, "bus")):
+        environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(base, "bus")
+
+
 def runtime_folder(identifier, environ=None):
     """Una carpeta en memoria ($XDG_RUNTIME_DIR, tmpfs) solo para este
     arranque. Antes borra las de arranques que murieron sin limpiar."""
     environ = os.environ if environ is None else environ
-    base = environ.get("XDG_RUNTIME_DIR")
+    base = environ.get("XDG_RUNTIME_DIR") or default_runtime()
     if not base or not os.path.isdir(base):
         raise ValueError("Falta XDG_RUNTIME_DIR: sin una carpeta en memoria no copio la sesión.")
     root = Path(base) / "torvis" / "conectores"
@@ -177,6 +200,8 @@ def run_catalog(identifier, level, environ=None, store=None):
     if package.autenticacion != "google-torvis":
         os.execvpe(command[0], command, env)
     if store is None:
+        session_bus(env)
+        os.environ.update({k: env[k] for k in ("DBUS_SESSION_BUS_ADDRESS",) if k in env})
         from . import google_cuenta as store
     folder = runtime_folder(identifier, env)
     try:

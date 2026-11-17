@@ -127,8 +127,23 @@ class RuntimeTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_without_runtime_dir_nothing_is_copied(self):
-        with self.assertRaisesRegex(ValueError, "XDG_RUNTIME_DIR"):
+        with mock.patch.object(lanzador, "default_runtime", return_value=None), \
+                self.assertRaisesRegex(ValueError, "XDG_RUNTIME_DIR"):
             lanzador.runtime_folder("google", {})
+
+    def test_the_session_bus_falls_back_to_the_standard_socket(self):
+        (self.runtime / "bus").write_text("")
+        environ = dict(self.environ)
+        lanzador.session_bus(environ)
+        self.assertEqual(environ["DBUS_SESSION_BUS_ADDRESS"], f"unix:path={self.runtime}/bus")
+        environ = {**self.environ, "DBUS_SESSION_BUS_ADDRESS": "unix:path=/otro"}
+        lanzador.session_bus(environ)
+        self.assertEqual(environ["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/otro")
+
+    def test_the_standard_runtime_dir_is_the_fallback(self):
+        with mock.patch.object(lanzador, "default_runtime", return_value=str(self.runtime)):
+            folder = lanzador.runtime_folder("google", {})
+        self.assertEqual(folder.parent, self.runtime / "torvis" / "conectores")
 
     def test_folders_of_dead_launches_are_removed(self):
         dead = subprocess.Popen([sys.executable, "-c", "pass"])
