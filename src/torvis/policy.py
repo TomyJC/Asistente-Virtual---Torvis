@@ -3,6 +3,8 @@ import json
 import re
 import unicodedata
 
+from . import catalogo
+
 # Única fuente de verdad: agent.py construye --tools a partir de este conjunto
 # y el hook deniega cualquier herramienta que no esté aquí.
 TOOLS = {"Bash", "Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch"}
@@ -323,6 +325,9 @@ def describe(tool, data):
     match = EXTERNAL_TOOL.fullmatch(tool or "")
     if match:
         return f"Conector {match.group(1)}: {match.group(2)}", summarize(data)
+    match = catalogo.TOOL.fullmatch(tool or "")
+    if match and match.group(1) in catalogo.PAQUETES:
+        return f"{catalogo.PAQUETES[match.group(1)].nombre}: {match.group(2)}", summarize(data)
     return "Usar herramienta " + tool, str(data)
 
 

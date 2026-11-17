@@ -20,6 +20,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Catálogo de conectores** (`catalogo.py`, primera fase): paquetes MCP
+  revisados por Torvis, con la versión fijada y un perfil de permisos por
+  herramienta. Hoy, Google (`workspace-mcp` 2.5.0: Gmail, Drive, Docs,
+  Calendar, Sheets y Tasks, con nivel `leer`, `organizar`, `borradores` o
+  `enviar`) y Spotify (`spotify-mcp-server` en un commit fijo). El motor los ve
+  como `cat-<paquete>` y sus herramientas se cargan bajo demanda. Lo que lee se
+  aprueba solo; enviar un correo, crear un filtro o borrar una lista se
+  pregunta siempre, también en modo auto; compartir en Drive se rechaza. Una
+  herramienta sin clasificar se pregunta siempre. Se activan con
+  `catalogo.activos` y se listan con `torvis --catalogo`. El inicio de sesión
+  y la instalación llegan en las fases siguientes.
 - **Ver y controlar la pantalla** (conector `torvis-pantalla`, extra `pantalla`):
   `ver_escritorio` (ventanas y escritorios), `capturar_pantalla` (un monitor, la
   ventana enfocada o una zona, que el modelo ve como imagen), `leer_pantalla`

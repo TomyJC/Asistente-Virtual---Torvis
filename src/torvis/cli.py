@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, config, events, huella, memory, service
+from . import __version__, catalogo, config, events, huella, lanzador, memory, service
 from . import history as history_module
 from .agent import Agent, check_version
 from .app import Assistant, echo
@@ -72,6 +72,8 @@ def parse_args(argv=None, environ=None):
                       help="Estado de la sesión del correo y la cuenta, en JSON (nunca el token)")
     mail.add_argument("--segundo-plano", action="store_true",
                       help="Con --correo-login: abrir el navegador y volver en seguida (lo usa el panel)")
+    pre.add_argument("--catalogo", action="store_true",
+                     help="Los paquetes del catálogo de Torvis, si están activos y qué les falta")
     aula = pre.add_argument_group("Moodle (aula virtual de moodle.url)")
     aula.add_argument("--moodle-login", action="store_true",
                       help="Iniciar sesión en Moodle en una ventana y guardar la sesión en el llavero")
@@ -82,6 +84,8 @@ def parse_args(argv=None, environ=None):
     aula.add_argument("--moodle-pull", action="store_true",
                       help="Traer el material nuevo de tus cursos a moodle.folder, como un git pull")
     early, rest = pre.parse_known_args(argv)
+    if early.catalogo:
+        catalog_command(early.config, environ)
     frontend_command(early)
     mail_command(early)
     moodle_command(early)
@@ -616,6 +620,40 @@ def build_owner(args):
     return verifier
 
 
+def catalog_rows(active, environ=None):
+    """Cada paquete del catálogo: si está activo y lo que le falta para arrancar."""
+    rows = []
+    for identifier, package in catalogo.PAQUETES.items():
+        missing = [name for name in package.origen.requisitos() if not lanzador.program(name, environ)]
+        rows.append({"id": identifier, "nombre": package.nombre, "categoria": package.categoria,
+                     "descripcion": package.descripcion, "activo": identifier in active, "falta": missing})
+    return rows
+
+
+def catalog_command(path, environ):
+    try:
+        values, _ = config.resolve(path, environ)
+    except config.ConfigError as exc:
+        raise SystemExit(f"Configuración no válida: {exc}") from None
+    for row in catalog_rows(set(values.get("catalog") or []), environ):
+        state = "activo" if row["activo"] else "inactivo"
+        missing = f" (falta {', '.join(row['falta'])})" if row["falta"] else ""
+        echo(f"{row['id']:<10} {row['nombre']}: {row['descripcion']} [{state}]{missing}")
+    echo("Para activar uno: torvis --set catalogo.activos google,spotify")
+    raise SystemExit(0)
+
+
+def catalog_warnings(agent, environ=None):
+    """Avisa al arrancar de un paquete desconocido o al que le falta algo."""
+    for identifier in agent.unknown_catalog:
+        yield f"Aviso: «{identifier}» no está en el catálogo de Torvis; lo omito."
+    for row in catalog_rows(set(agent.catalog), environ):
+        if row["activo"] and row["falta"]:
+            yield f"Aviso: {row['nombre']} necesita {', '.join(row['falta'])}, que no está instalado."
+    if agent.catalog:
+        yield "Catálogo: " + ", ".join(catalogo.PAQUETES[i].nombre for i in sorted(agent.catalog)) + "."
+
+
 def connector_warnings(connectors):
     """Avisa al arrancar de un conector que no podrá funcionar, en vez de
     dejar que falle en silencio en mitad de una orden."""
@@ -649,8 +687,11 @@ def run(argv=None):
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
                   moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
                   agenda_folder=args.agenda_folder, recall=args.history, imported=args.imported,
-                  screen=args.screen, screen_control=args.screen_control)
+                  screen=args.screen, screen_control=args.screen_control,
+                  catalog=args.catalog, catalog_levels={"google": args.catalog_google_level})
     for warning in connector_warnings(agent.connectors):
+        echo(warning)
+    for warning in catalog_warnings(agent):
         echo(warning)
     for identifier in agent.missing_imports:
         echo(f"Aviso: «{identifier}» ya no está en su herramienta o no se puede usar; lo omito.")

@@ -175,7 +175,9 @@ for key in pairs(cfg) do
       and key ~= "quick.enabled" and key ~= "audio.echo_cancel" and key ~= "moodle.auto" and key ~= "moodle.unzip"
       and key ~= "audio.vad" and key ~= "audio.voiceprint"
       and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar"
-      and key ~= "pantalla.vision" and key ~= "pantalla.control" then
+      and key ~= "pantalla.vision" and key ~= "pantalla.control"
+      -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
+      and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end

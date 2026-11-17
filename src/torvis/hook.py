@@ -9,6 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
+from . import catalogo
 from .policy import (
     ALLOWED,
     CONNECTOR_AUTO,
@@ -48,14 +49,17 @@ def main():
         apps = tuple(a for a in sys.argv[3].split(",") if a) if len(sys.argv) > 3 else DEFAULT_APPS
         unattended = opted_in(sys.argv[4]) if len(sys.argv) > 4 else set()
         servers = external_servers(sys.argv[5]) if len(sys.argv) > 5 else set()
+        packages = catalogo.activos(sys.argv[6]) if len(sys.argv) > 6 else set()
         if not directory.is_dir() or event not in {"PreToolUse", "PermissionRequest"}:
             output("deny", "El puente de permisos no está disponible.", event)
             return
         tool, params = data.get("tool_name"), data.get("tool_input")
+        # Las de un paquete del catálogo siguen su perfil (catalogo.py).
+        group = catalogo.grupo(tool, packages)
         # Las herramientas de un conector externo activo siguen el camino de
         # Bash: en modo auto decide el clasificador del motor y en modo
         # manual se pregunta. Nunca se aprueban aquí sin más.
-        if (tool not in ALLOWED and not external(tool, servers)) or not isinstance(params, dict):
+        if (tool not in ALLOWED and not external(tool, servers) and group is None) or not isinstance(params, dict):
             output("deny", "Herramienta no habilitada por Torvis.", event)
             return
         request_id = uuid.uuid4().hex
@@ -74,7 +78,14 @@ def main():
             # (pantalla.py) y la imagen no se guarda.
             output("allow", "Mirar la pantalla no necesita confirmación.", event)
             return
-        if mode == "auto":
+        if group == "nunca":
+            output("deny", "Torvis no permite esta acción de este conector. Díselo al usuario.", event)
+            return
+        if group == "auto":
+            output("allow", "Herramienta del catálogo que su perfil aprueba sin preguntar.", event)
+            return
+        # «siempre» (enviar, borrar) se pregunta también en modo auto.
+        if mode == "auto" and group != "siempre":
             # El modo auto no pregunta nunca. Torvis no aprueba aquí: decide el
             # clasificador de Claude Code, también para la pantalla (Enter,
             # Supr, clics) y los conectores que escriben. Las reglas propias

@@ -735,6 +735,34 @@ cuenta (como el Gmail de claude.ai, que puede enviar y borrar), que se
 saltarían los límites del correo de Torvis. Esos conectores de cuenta solo
 existen dentro de Claude y no se pueden activar uno a uno.
 
+## Catálogo de conectores (en desarrollo)
+
+Además de los conectores propios y los externos, Torvis trae un catálogo de
+paquetes MCP revisados, con la versión fijada y permisos decididos por
+herramienta:
+
+```sh
+torvis --catalogo                          # qué hay, si está activo y qué le falta
+torvis --set catalogo.activos google
+torvis --set catalogo.google.nivel leer    # leer, organizar, borradores o enviar
+```
+
+- **Google** (`workspace-mcp` 2.5.0): Gmail, Drive, Docs, Calendar, Sheets y
+  Tasks. Necesita `uvx`.
+- **Spotify** (`spotify-mcp-server`): buscar, listas, cola y biblioteca.
+  Necesita Node. Para pausar o pasar de canción sigue estando la música general
+  (MPRIS), sin cuenta.
+
+El motor los ve como `cat-<paquete>`, y sus herramientas se cargan solo cuando
+la orden las necesita. Lo que lee o se deshace solo (buscar, pausar) se aprueba
+sin preguntar. Enviar un correo, crear un filtro, una invitación o borrar una
+lista se pregunta **siempre**, también en modo auto. Compartir archivos de
+Drive se rechaza. Una herramienta que traiga una versión nueva y no esté
+clasificada se pregunta siempre.
+
+Todavía falta el inicio de sesión desde Torvis (Google) y la instalación de
+Spotify: llegan en las próximas versiones.
+
 ## Uso
 
 ```sh

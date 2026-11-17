@@ -114,6 +114,10 @@ SETTINGS = [
     Setting("screen_control", "pantalla.control", bool, True),
     # MCP de otras herramientas que usa Torvis: «<fuente>.<nombre>» (fuentes.py).
     Setting("imported", "importar.usar", list, []),
+    # Paquetes del catálogo de Torvis (catalogo.py) y su nivel de permisos.
+    Setting("catalog", "catalogo.activos", list, []),
+    Setting("catalog_google_level", "catalogo.google.nivel", str, "leer",
+            choices=("leer", "organizar", "borradores", "enviar")),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 
@@ -334,6 +338,18 @@ system = {system}
 # auto, cada acción la revisa el clasificador de Claude Code, como un
 # comando; con --manual, Torvis te la pregunta.
 # usar = ["claude-code.packet-tracer"]
+
+[catalogo]
+# Paquetes revisados por Torvis, con su versión fijada y sus permisos por
+# herramienta: «google» (Gmail, Drive, Docs, Calendar, Sheets y Tasks) y
+# «spotify». Lista con «torvis --catalogo». Lo que lee se aprueba solo; lo que
+# envía o borra se pregunta siempre, también en modo auto.
+# activos = ["google"]
+
+[catalogo.google]
+# leer (por defecto), organizar (etiquetas), borradores (y editar Drive y
+# Docs) o enviar. Enviar un correo se pregunta siempre.
+# nivel = "leer"
 """
 
 

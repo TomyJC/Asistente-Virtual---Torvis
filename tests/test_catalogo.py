@@ -1,0 +1,241 @@
+"""Catálogo de conectores: perfiles, hook, arranque y configuración."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from torvis import catalogo, config, lanzador
+from torvis.agent import Agent
+from torvis.policy import describe
+
+FIXTURES = Path(__file__).parent / "fixtures" / "catalogo"
+# Las herramientas de cada versión fijada, tal como las registra el servidor
+# (workspace-mcp con --tool-tier complete; spotify-mcp-server desde su código).
+TOOL_LISTS = {
+    "google": FIXTURES / "google-workspace-mcp-2.5.0.json",
+    "spotify": FIXTURES / "spotify-mcp-server-8c772fe.json",
+}
+HOOK = [sys.executable, "-m", "torvis.hook"]
+
+
+class ProfileTests(unittest.TestCase):
+    def test_every_pinned_tool_is_classified_and_nothing_else(self):
+        """Al subir la versión de un paquete hay que regenerar su lista y
+        clasificar lo nuevo: sin clasificar, se preguntaría siempre."""
+        self.assertEqual(set(TOOL_LISTS), set(catalogo.PAQUETES))
+        for identifier, path in TOOL_LISTS.items():
+            package = catalogo.PAQUETES[identifier]
+            tools = set(json.loads(path.read_text()))
+            profile = package.auto | package.preguntar | package.siempre | package.nunca
+            with self.subTest(identifier):
+                self.assertEqual(tools - profile, set(), "sin clasificar")
+                self.assertEqual(profile - tools, set(), "no existen en la versión fijada")
+
+    def test_groups_do_not_overlap(self):
+        for package in catalogo.PAQUETES.values():
+            groups = [getattr(package, name) for name in catalogo.GROUPS]
+            self.assertEqual(sum(map(len, groups)), len(set().union(*groups)), package.id)
+
+    def test_sending_and_sharing_are_never_automatic(self):
+        google = catalogo.GOOGLE
+        self.assertEqual(google.grupo("send_gmail_message"), "siempre")
+        self.assertEqual(google.grupo("manage_gmail_filter"), "siempre")
+        self.assertEqual(google.grupo("manage_drive_access"), "nunca")
+        self.assertEqual(google.grupo("set_drive_file_permissions"), "nunca")
+        self.assertEqual(catalogo.SPOTIFY.grupo("unfollowPlaylist"), "siempre")
+        self.assertEqual(catalogo.SPOTIFY.grupo("skipToNext"), "auto")
+
+    def test_an_unknown_tool_asks_always(self):
+        self.assertEqual(catalogo.GOOGLE.grupo("nueva_herramienta"), "siempre")
+
+    def test_only_active_known_packages_count(self):
+        self.assertEqual(catalogo.activos("google,inventado,,spotify"), {"google", "spotify"})
+        self.assertIsNone(catalogo.grupo("mcp__cat-google__search_gmail_messages", {"spotify"}))
+        self.assertIsNone(catalogo.grupo("mcp__ext-google__search_gmail_messages", {"google"}))
+        self.assertEqual(catalogo.grupo("mcp__cat-google__search_gmail_messages", {"google"}), "auto")
+
+    def test_google_levels(self):
+        reading = catalogo.GOOGLE.argumentos()
+        self.assertIn("gmail:readonly", reading)
+        self.assertNotIn("gmail:send", reading)
+        self.assertIn("--disabled-tools", reading)
+        self.assertIn("manage_drive_access", reading)
+        self.assertIn("gmail:send", catalogo.GOOGLE.argumentos("enviar"))
+        with self.assertRaises(ValueError):
+            catalogo.GOOGLE.argumentos("todo")
+
+    def test_describe_names_the_package(self):
+        title, detail = describe("mcp__cat-google__send_gmail_message", {"to": "ana@x.com"})
+        self.assertEqual(title, "Google: send_gmail_message")
+        self.assertIn("ana@x.com", detail)
+
+
+class HookTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.directory = self.temp.name
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def args(self, mode, packages="google"):
+        return HOOK + [self.directory, mode, "", "", "", packages]
+
+    def run_hook(self, tool, mode, packages="google"):
+        result = subprocess.run(self.args(mode, packages), capture_output=True, text=True, input=json.dumps(
+            {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"x": 1}}))
+        return json.loads(result.stdout)
+
+    @staticmethod
+    def decision(verdict):
+        return verdict["hookSpecificOutput"]["permissionDecision"]
+
+    def test_reads_pass_in_both_modes(self):
+        for mode in ("auto", "manual"):
+            self.assertEqual(self.decision(self.run_hook("mcp__cat-google__search_gmail_messages", mode)), "allow")
+
+    def test_never_is_denied(self):
+        for mode in ("auto", "manual"):
+            self.assertEqual(self.decision(self.run_hook("mcp__cat-google__manage_drive_access", mode)), "deny")
+
+    def test_an_inactive_package_is_denied(self):
+        verdict = self.run_hook("mcp__cat-google__search_gmail_messages", "auto", packages="spotify")
+        self.assertEqual(self.decision(verdict), "deny")
+
+    def test_ask_group_goes_to_the_classifier_in_auto(self):
+        self.assertEqual(self.run_hook("mcp__cat-google__draft_gmail_message", "auto"), {})
+        self.assertFalse(list(Path(self.directory).glob("*.request")))
+
+    def test_always_group_asks_even_in_auto(self):
+        process = subprocess.Popen(self.args("auto"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, text=True)
+        try:
+            process.stdin.write(json.dumps({"hook_event_name": "PreToolUse",
+                                            "tool_name": "mcp__cat-google__send_gmail_message",
+                                            "tool_input": {"to": "ana@x.com"}}))
+            process.stdin.close()
+            deadline = time.monotonic() + 30
+            while not list(Path(self.directory).glob("*.request")) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            requests = list(Path(self.directory).glob("*.request"))
+            self.assertEqual(len(requests), 1)
+            requests[0].with_suffix(".response").write_text(json.dumps({"approved": False}))
+            verdict = json.loads(process.stdout.read())
+            self.assertEqual(self.decision(verdict), "deny")
+        finally:
+            process.kill()
+            process.wait()
+            process.stdout.close()
+
+
+class LauncherTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.environ = {"PATH": str(self.bin), "HOME": str(self.root), "XDG_DATA_HOME": str(self.root / "data")}
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def install(self, name, folder=None):
+        path = (folder or self.bin) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/sh\n")
+        path.chmod(0o755)
+        return path
+
+    def test_google_runs_the_pinned_version(self):
+        uvx = self.install("uvx")
+        command, _ = lanzador.catalog("google", "enviar", self.environ)
+        self.assertEqual(command[:2], [str(uvx), "workspace-mcp@2.5.0"])
+        self.assertIn("gmail:send", command)
+
+    def test_a_missing_requirement_is_explained(self):
+        with self.assertRaisesRegex(ValueError, "uvx"):
+            lanzador.catalog("google", None, self.environ)
+
+    def test_torvis_runtime_is_used_when_the_system_lacks_it(self):
+        node = self.install("node", self.root / "data" / "torvis" / "runtime" / "bin")
+        with self.assertRaisesRegex(ValueError, "no está instalado todavía"):
+            lanzador.catalog("spotify", None, self.environ)
+        entry = self.root / "data/torvis/paquetes/spotify" / catalogo.SPOTIFY.origen.commit / "build/index.js"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("")
+        command, _ = lanzador.catalog("spotify", None, self.environ)
+        self.assertEqual(command, [str(node), str(entry)])
+
+    def test_unknown_package_and_bad_arguments(self):
+        with self.assertRaises(ValueError):
+            lanzador.catalog("inventado", None, self.environ)
+        result = subprocess.run([sys.executable, "-m", "torvis.lanzador", "--catalogo"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Uso", result.stderr)
+
+
+class AgentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.cli = self.root / "claude"
+        self.cli.write_text("#!/bin/sh\n")
+        self.cli.chmod(0o700)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_active_packages_reach_the_engine(self):
+        agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "inventado"],
+                      catalog_levels={"google": "borradores"})
+        self.assertEqual(agent.unknown_catalog, ["inventado"])
+        servers = json.loads(agent.mcp_config())["mcpServers"]
+        self.assertEqual(servers["cat-google"]["args"],
+                         ["-m", "torvis.lanzador", "--catalogo", "google", "--nivel", "borradores"])
+        self.assertNotIn("alwaysLoad", servers["cat-google"])
+        self.assertIn("ToolSearch", agent.tools())
+        self.assertEqual(agent.engine_env().get("ENABLE_TOOL_SEARCH"), "true")
+        self.assertIn(catalogo.GOOGLE.instrucciones, agent.system_prompt())
+
+    def test_without_packages_nothing_changes(self):
+        agent = Agent(self.cli, self.root, self.root / "state")
+        self.assertFalse(any(name.startswith("cat-") for name in json.loads(agent.mcp_config())["mcpServers"]))
+        self.assertNotIn("ToolSearch", agent.tools())
+        self.assertNotIn("catálogo", agent.system_prompt())
+
+
+class ConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "config.toml"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def resolve(self, text):
+        self.path.write_text(text)
+        os.chmod(self.path, 0o600)
+        return config.resolve(self.path, {})[0]
+
+    def test_packages_and_level_are_read(self):
+        values = self.resolve('[catalogo]\nactivos = ["google"]\n[catalogo.google]\nnivel = "enviar"\n')
+        self.assertEqual(values["catalog"], ["google"])
+        self.assertEqual(values["catalog_google_level"], "enviar")
+
+    def test_defaults(self):
+        values = self.resolve("")
+        self.assertEqual(values["catalog"], [])
+        self.assertEqual(values["catalog_google_level"], "leer")
+
+    def test_an_unknown_level_is_an_error(self):
+        with self.assertRaises(config.ConfigError):
+            self.resolve('[catalogo.google]\nnivel = "todo"\n')
+
+
+if __name__ == "__main__":
+    unittest.main()
