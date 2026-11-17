@@ -266,10 +266,25 @@ class AgentTests(unittest.TestCase):
     def test_startup_warns_about_a_missing_session(self):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"],
                       catalog_levels={"google": "enviar"})
-        with mock.patch.object(google_cuenta, "read", return_value=None):
-            self.assertTrue(any("sin sesión" in w for w in cli.catalog_warnings(agent)))
-        with mock.patch.object(google_cuenta, "read", return_value=session()):
+        with mock.patch.object(google_cuenta, "read", return_value=session()), \
+                mock.patch.object(lanzador, "program", return_value="/usr/bin/uvx"):
             self.assertTrue(any("--nivel enviar" in w for w in cli.catalog_warnings(agent)))
+        # Sin los permisos del nivel no arranca: fallaría en cada orden.
+        self.assertNotIn("cat-google", agent.servers())
+
+    def test_a_package_without_session_does_not_start(self):
+        agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
+        with mock.patch.object(google_cuenta, "read", return_value=None), \
+                mock.patch.object(lanzador, "program", return_value="/usr/bin/uvx"):
+            self.assertTrue(any("sin sesión" in w for w in cli.catalog_warnings(agent)))
+        self.assertNotIn("cat-google", agent.servers())
+
+    def test_a_connected_package_starts(self):
+        agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
+        with mock.patch.object(google_cuenta, "read", return_value=session()), \
+                mock.patch.object(lanzador, "program", return_value="/usr/bin/uvx"):
+            self.assertEqual(cli.catalog_warnings(agent), ["Catálogo: Google."])
+        self.assertIn("cat-google", agent.servers())
 
 
 if __name__ == "__main__":

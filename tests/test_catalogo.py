@@ -20,6 +20,8 @@ TOOL_LISTS = {
     "spotify": FIXTURES / "spotify-mcp-server-8c772fe.json",
 }
 HOOK = [sys.executable, "-m", "torvis.hook"]
+# Caracteres del prompt de Torvis con todo activo (unos 3 por token).
+PROMPT_BUDGET = 10_500   # 9 700 el 17 de noviembre de 2026
 
 
 class ProfileTests(unittest.TestCase):
@@ -203,10 +205,41 @@ class AgentTests(unittest.TestCase):
         self.assertIn(catalogo.GOOGLE.instrucciones, agent.system_prompt())
 
     def test_without_packages_nothing_changes(self):
-        agent = Agent(self.cli, self.root, self.root / "state")
+        agent = Agent(self.cli, self.root, self.root / "state", recall=False)
         self.assertFalse(any(name.startswith("cat-") for name in json.loads(agent.mcp_config())["mcpServers"]))
         self.assertNotIn("ToolSearch", agent.tools())
         self.assertNotIn("catálogo", agent.system_prompt())
+
+
+class BudgetTests(unittest.TestCase):
+    """El presupuesto de una orden simple: lo que va siempre al modelo. Si una
+    de estas pruebas falla, mide antes de subir el límite (ver ALWAYS_LOADED)."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.cli = self.root / "claude"
+        self.cli.write_text("#!/bin/sh\n")
+        self.cli.chmod(0o700)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_only_music_and_screen_load_always(self):
+        from torvis.agent import ALWAYS_LOADED
+        self.assertEqual(ALWAYS_LOADED, {"torvis-multimedia", "torvis-pantalla"})
+        agent = Agent(self.cli, self.root, self.root / "state", mail_domains=["uni.edu"], catalog=["google"])
+        for name, server in agent.servers().items():
+            self.assertEqual(server.get("alwaysLoad"), True if name in ALWAYS_LOADED else None, name)
+        self.assertTrue(agent.on_demand())
+
+    def test_the_prompt_does_not_grow_unnoticed(self):
+        agent = Agent(self.cli, self.root, self.root / "state", mail_domains=["uni.edu"], catalog=["google", "spotify"],
+                      agenda_folder=str(self.root))
+        agent.moodle_url = "https://moodle.ejemplo.edu"
+        agent.media = agent.screen = agent.screen_control = True
+        agent.connectors = {"github": {"type": "stdio"}}
+        self.assertLess(len(agent.system_prompt()), PROMPT_BUDGET)
 
 
 class ConfigTests(unittest.TestCase):

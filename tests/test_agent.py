@@ -149,9 +149,12 @@ finish(decision)
     def test_the_tool_list_cannot_drift_from_the_policy(self):
         """Lo que recibe Claude y lo que acepta el hook son el mismo conjunto."""
         self.assertEqual(set(TOOL_ARGUMENT.split(",")), TOOLS)
-        self.agent().run("prueba", lambda *a: True, lambda s: None)
+        agent = self.agent()
+        agent.run("prueba", lambda *a: True, lambda s: None)
         args = json.loads((self.root / "last-args.json").read_text())
-        self.assertEqual(set(args[args.index("--tools") + 1].split(",")), TOOLS)
+        # ToolSearch solo se añade si hay herramientas bajo demanda (historial).
+        expected = TOOLS | ({"ToolSearch"} if agent.on_demand() else set())
+        self.assertEqual(set(args[args.index("--tools") + 1].split(",")), expected)
 
     def test_memory_is_created_and_survives_a_reset(self):
         agent = self.agent()

@@ -6,6 +6,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- **Menos tokens por orden.** Solo la música y la pantalla se cargan siempre;
+  Moodle, el correo, el historial y la agenda se cargan cuando la orden los
+  necesita. «¿Qué hora es?» pasa de unos 24 000 tokens a unos 21 000 con el
+  mismo tiempo de respuesta; la primera vez que una orden usa uno de esos
+  conectores tarda un par de segundos más. Un paquete del catálogo al que le
+  falta la sesión, sus permisos o un programa ya no arranca para fallar en cada
+  orden: Torvis avisa al empezar y lo deja fuera.
 - **El modo auto ya no pregunta nunca.** Torvis deja que el modo auto de Claude
   Code decida también el control de la pantalla (Enter, Supr, clics) y las
   descargas y el orden de Moodle. Si el motor pide una confirmación, se rechaza

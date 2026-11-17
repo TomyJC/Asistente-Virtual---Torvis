@@ -706,12 +706,16 @@ def connect_command(early, environ):
 
 
 def catalog_warnings(agent, environ=None):
-    """Avisa al arrancar de un paquete desconocido o al que le falta algo."""
-    for identifier in agent.unknown_catalog:
-        yield f"Aviso: «{identifier}» no está en el catálogo de Torvis; lo omito."
+    """Revisa al arrancar los paquetes activos: quita del motor los que no
+    podrían funcionar (falta un programa, la sesión o sus permisos), para que
+    no arranquen y fallen en cada orden, y devuelve los avisos."""
+    warnings = [f"Aviso: «{identifier}» no está en el catálogo de Torvis; lo omito."
+                for identifier in agent.unknown_catalog]
     for row in catalog_rows(set(agent.catalog), environ):
         if row["activo"] and row["falta"]:
-            yield f"Aviso: {row['nombre']} necesita {', '.join(row['falta'])}, que no está instalado."
+            agent.catalog.pop(row["id"], None)
+            warnings.append(f"Aviso: {row['nombre']} necesita {', '.join(row['falta'])}, que no está "
+                            "instalado; no lo arranco.")
     if "google" in agent.catalog:
         from . import google_cuenta
         level = agent.catalog_levels.get("google") or catalogo.GOOGLE.nivel_defecto
@@ -719,14 +723,19 @@ def catalog_warnings(agent, environ=None):
             session = google_cuenta.read()
         except google_cuenta.GoogleError as exc:
             session = None
-            yield f"Aviso: {exc}"
+            warnings.append(f"Aviso: {exc}")
         if not session:
-            yield "Aviso: Google está activo pero sin sesión. Conéctalo con: torvis --conectar google"
+            warnings.append("Aviso: Google está activo pero sin sesión; no lo arranco. "
+                            "Conéctalo con: torvis --conectar google")
         elif not google_cuenta.covers(session, level):
-            yield (f"Aviso: la sesión de Google no tiene los permisos del nivel «{level}». "
-                   f"Vuelve a conectar con: torvis --conectar google --nivel {level}")
+            session = None
+            warnings.append(f"Aviso: la sesión de Google no tiene los permisos del nivel «{level}»; no lo "
+                            f"arranco. Vuelve a conectar con: torvis --conectar google --nivel {level}")
+        if not session:
+            agent.catalog.pop("google", None)
     if agent.catalog:
-        yield "Catálogo: " + ", ".join(catalogo.PAQUETES[i].nombre for i in sorted(agent.catalog)) + "."
+        warnings.append("Catálogo: " + ", ".join(catalogo.PAQUETES[i].nombre for i in sorted(agent.catalog)) + ".")
+    return warnings
 
 
 def connector_warnings(connectors):

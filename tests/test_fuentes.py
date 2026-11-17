@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from torvis import config, fuentes, lanzador
-from torvis.agent import Agent
+from torvis.agent import ALWAYS_LOADED, Agent
 
 
 class SourcesTestCase(unittest.TestCase):
@@ -160,7 +160,7 @@ class DeferredToolsTests(SourcesTestCase):
     def agent(self, imported):
         workdir = self.home / "trabajo"
         workdir.mkdir(exist_ok=True)
-        return Agent("claude", workdir, self.home / "estado", imported=imported)
+        return Agent("claude", workdir, self.home / "estado", imported=imported, recall=False)
 
     def test_imported_tools_load_on_demand_and_own_ones_always(self):
         self.all_sources()
@@ -169,7 +169,8 @@ class DeferredToolsTests(SourcesTestCase):
         self.assertEqual(agent.engine_env()["ENABLE_TOOL_SEARCH"], "true")
         servers = json.loads(agent.mcp_config())["mcpServers"]
         own = {name: s for name, s in servers.items() if name.startswith("torvis-")}
-        self.assertTrue(own and all(s["alwaysLoad"] is True for s in own.values()))
+        self.assertTrue(all(s.get("alwaysLoad") is (True if name in ALWAYS_LOADED else None)
+                            for name, s in own.items()))
         self.assertNotIn("alwaysLoad", servers["ext-packet-tracer"])
 
     def test_without_imports_nothing_changes(self):

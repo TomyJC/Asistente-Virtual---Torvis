@@ -724,9 +724,13 @@ usar = ["claude-code.github"]
 - **Sus herramientas se cargan bajo demanda.** Un servidor puede traer cien
   herramientas; en vez de enviarlas todas en cada orden, el modelo busca la que
   necesita cuando la necesita (`ToolSearch`). Con `packet-tracer`, de 111
-  herramientas, una orden pasa de unos 55 000 tokens a unos 8 000. Los
-  conectores de Torvis se cargan siempre, así que «¿qué suena?» no espera.
-  Aun así, cada servidor arranca con cada orden: activa solo los que uses.
+  herramientas, una orden pasa de unos 55 000 tokens a unos 8 000. De los
+  conectores de Torvis, solo la música y la pantalla se cargan siempre, así que
+  «¿qué suena?» o «¿qué ventanas hay?» no esperan. Moodle, el correo, el
+  historial y la agenda se cargan cuando la orden los necesita: ahorran unos
+  3 000 tokens por orden (de 24 000 a 21 000 en «¿qué hora es?») a cambio de
+  un par de segundos la vez que se usan. Aun así, cada servidor arranca con
+  cada orden: activa solo los que uses.
 
 Por qué no se usa sin más todo lo que tiene Claude: con su configuración
 entera, cada orden carga unas 160 herramientas y unos 100 000 tokens, frente a
