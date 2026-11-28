@@ -320,3 +320,13 @@ class ClientTests(unittest.TestCase):
                     reply = b""        # cerrada con datos sin leer: también es un rechazo
                 self.assertEqual(reply, b"")   # sin respuesta
                 conn.close()
+
+
+class DayTests(BusTests):
+    def test_the_day_is_published_and_kept_in_the_snapshot(self):
+        reader = self.subscriber()
+        self.bus.set_day([{"dia": "mañana", "texto": "examen de Redes"}],
+                         [{"de": "Marina", "asunto": "Cambio de aula", "fragmento": "no viaja", "direccion": "x"}])
+        event = reader.wait_for(lambda e: e["event"] == "day")
+        self.assertEqual(event["correos"], [{"de": "Marina", "asunto": "Cambio de aula"}])
+        self.assertEqual(self.subscriber().events()[0]["day"]["items"][0]["texto"], "examen de Redes")

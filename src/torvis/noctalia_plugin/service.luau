@@ -162,6 +162,7 @@ local function onLine(line)
     snap.reset_pending = event.reset_pending == true
     snap.conversation = event.conversation == true
     snap.microphone = event.microphone
+    snap.day = event.day
     refreshHistory()
   elseif kind == "state" then
     local finished = (snap.state == "speaking" or snap.state == "thinking") and event.state == "listening"
@@ -174,6 +175,8 @@ local function onLine(line)
     end
   elseif kind == "microphone" then
     snap.microphone = event.name
+  elseif kind == "day" then
+    snap.day = { items = event.items or {}, correos = event.correos or {} }
   elseif kind == "conversation" then
     snap.conversation = event.active == true
   elseif kind == "paused" then

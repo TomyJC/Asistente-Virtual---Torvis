@@ -14,7 +14,7 @@ from datetime import date, datetime
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
-from . import agenda
+from . import agenda, google_calendario
 
 SERVER_NAME = "torvis-agenda"
 KINDS = {"examenes": {"examen"}, "laboratorios": {"laboratorio"}, "clases": {"clase"},
@@ -37,7 +37,8 @@ def build(folder, moodle_url=None, state_dir=None):
         name="ver_agenda",
         description=(
             "La agenda del usuario por días: clases, laboratorios y exámenes (con aula) del horario de la "
-            "universidad, y las entregas de Moodle. desde: día inicial AAAA-MM-DD (vacío es hoy). dias: "
+            "universidad, los eventos de su Google Calendar (los próximos 14 días) "
+            "y las entregas de Moodle. desde: día inicial AAAA-MM-DD (vacío es hoy). dias: "
             "cuántos días (1 a 120). solo: examenes, laboratorios, clases o entregas para filtrar (vacío es "
             "todo). Las entregas de las 00:00 cuentan para el día anterior, a medianoche. Solo lectura."),
         annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
@@ -51,8 +52,9 @@ def build(folder, moodle_url=None, state_dir=None):
         if solo and solo not in KINDS:
             return json.dumps({"error": "solo admite: " + ", ".join(KINDS) + "."})
         ahead = (start - date.today()).days + dias
+        google = google_calendario.load_cache(state_dir) if state_dir else []
         days = agenda.window(folder, deadlines(ahead) if ahead > 0 else None, start, dias,
-                             KINDS.get(solo))
+                             KINDS.get(solo), extra=google)
         return json.dumps({"aviso": agenda.NOTICE, "hoy": agenda.spoken_day(date.today()), "dias": days},
                           ensure_ascii=False)
 
@@ -61,7 +63,7 @@ def build(folder, moodle_url=None, state_dir=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="torvis.agenda_mcp")
-    parser.add_argument("--carpeta", required=True, help="Carpeta con los .ics de la agenda")
+    parser.add_argument("--carpeta", help="Carpeta con los .ics de la agenda (sin ella, solo Google y Moodle)")
     parser.add_argument("--moodle", help="Dirección del Moodle, para sumar sus entregas")
     parser.add_argument("--estado", help="Carpeta de estado de Torvis (caché de entregas)")
     args = parser.parse_args(argv)

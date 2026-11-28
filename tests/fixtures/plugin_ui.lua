@@ -220,7 +220,7 @@ for key in pairs(cfg) do
       and key ~= "audio.echo_cancel" and key ~= "audio.interrupt" and key ~= "moodle.auto" and key ~= "moodle.unzip"
       and key ~= "audio.vad" and key ~= "audio.voiceprint"
       and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar"
-      and key ~= "pantalla.vision" and key ~= "pantalla.control"
+      and key ~= "pantalla.vision" and key ~= "pantalla.control" and key ~= "resumen.activado" and key ~= "resumen.correo"
       -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
       and key ~= "panel.bienvenida" then
@@ -630,6 +630,16 @@ assert(askInput().props.key ~= oldKey and askInput().props.value == "", "aceptad
 send({ connected = true, state = "listening", approval = { id = "a1", summary = "x" } })
 assert(sendButton().props.enabled == false)
 
+-- Tu día: la tarjeta del resumen sustituye a los ejemplos de Inicio.
+onIpc("tab", "home")
+send({ connected = true, state = "listening", day = {
+  items = { { dia = "mañana", hora = "15:00", tipo = "examen", texto = "examen de Redes" } },
+  correos = { { de = "Marina Vega", asunto = "Cambio de aula" } } } })
+assert(text("home.day") and text("examen de Redes") and text("mañana · 15:00") and text("Cambio de aula"))
+assert(not text("home.example.desktop"))
+send({ connected = true, state = "listening", day = { items = {}, correos = {} } })
+assert(not text("home.day") and text("home.example.desktop"))
+
 -- Panel con las imágenes del robot: la cara del estado en la cabecera.
 robotFiles = true
 dofile(plugin .. "/panel.luau")
@@ -718,3 +728,4 @@ widgetConfig.robot = false
 send({ connected = true, state = "listening" })
 assert(inBar("glyph") and not inBar("image"))
 for key in pairs(used) do print(key) end
+

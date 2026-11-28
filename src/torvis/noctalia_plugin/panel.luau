@@ -350,7 +350,34 @@ local function homeTab()
     ui.label({ text = tr("home.title"), fontSize = 24, fontWeight = "bold", maxWidth = TEXT_WIDTH }),
     note(tr("home.body")),
   }
-  for _, example in ipairs({ { "layout", "desktop" }, { "music", "music" }, { "mail", "mail" } }) do
+  local day = snap.connected and type(snap.day) == "table" and snap.day or nil
+  local hasDay = day and ((#(day.items or {}) > 0) or (#(day.correos or {}) > 0))
+  if hasDay then
+    -- Tu día: lo que dijo el resumen al arrancar, más lo que no cupo en voz alta.
+    local rows = { ui.label({ text = tr("home.day"), fontSize = 11, color = accent() }) }
+    local glyphs = { examen = "school", laboratorio = "flask", entrega = "clock", clase = "book" }
+    for _, item in ipairs(day.items or {}) do
+      local when = tostring(item.dia or "") .. ((item.hora and item.hora ~= "") and (" · " .. item.hora) or "")
+      table.insert(rows, ui.row({ gap = 10, align = "center" }, {
+        ui.glyph({ name = glyphs[item.tipo] or "calendar", color = accent(), size = 18 }),
+        ui.column({ gap = 1, flexGrow = 1 }, {
+          ui.label({ text = tostring(item.texto or ""), fontSize = 13, maxWidth = TEXT_WIDTH - 60, maxLines = 2 }),
+          ui.label({ text = when, fontSize = 11, color = "on_surface_variant" }),
+        }),
+      }))
+    end
+    for _, mail in ipairs(day.correos or {}) do
+      table.insert(rows, ui.row({ gap = 10, align = "center" }, {
+        ui.glyph({ name = "mail", color = accent(), size = 18 }),
+        ui.column({ gap = 1, flexGrow = 1 }, {
+          ui.label({ text = tostring(mail.asunto or ""), fontSize = 13, maxWidth = TEXT_WIDTH - 60, maxLines = 2 }),
+          ui.label({ text = tostring(mail.de or ""), fontSize = 11, color = "on_surface_variant" }),
+        }),
+      }))
+    end
+    table.insert(intro, card({ border = "outline_variant", borderWidth = 1, padding = 14, gap = 8 }, rows))
+  end
+  for _, example in ipairs(hasDay and {} or { { "layout", "desktop" }, { "music", "music" }, { "mail", "mail" } }) do
     table.insert(intro, ui.separator({ color = "outline_variant" }))
     table.insert(intro, ui.row({ gap = 10, align = "center" }, {
       ui.glyph({ name = example[1], color = accent(), size = 20 }),
@@ -1125,6 +1152,20 @@ local function settingsFields()
         end }),
       }),
       note(tr("settings.screen_control_hint")),
+      ui.label({ text = tr("settings.briefing"), fontWeight = "bold" }),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.briefing_on"), flexGrow = 1 }),
+        ui.toggle({ checked = value("resumen.activado") ~= false, onChange = function(checked)
+          change("resumen.activado", checked == true or checked == "true")
+        end }),
+      }),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tr("settings.briefing_mail"), flexGrow = 1 }),
+        ui.toggle({ checked = value("resumen.correo") ~= false, onChange = function(checked)
+          change("resumen.correo", checked == true or checked == "true")
+        end }),
+      }),
+      note(tr("settings.briefing_hint")),
       ui.label({ text = tr("settings.admin"), fontWeight = "bold" }),
       selectField("admin.terminal", "settings.admin_terminal", ADMIN_TERMINALS, adminTerminalLabels()),
       note(tr("settings.admin_hint")),

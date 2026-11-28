@@ -17,6 +17,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -206,16 +207,31 @@ def when_due(event):
     return event["inicio"].date()
 
 
-def combined(folder, deadlines=None):
-    return sorted(load(folder) + due_items(deadlines), key=lambda e: (when_due(e), e["inicio"]))
+def _plain(text):
+    """Sin tildes ni mayúsculas: «Programación 3» y «PROGRAMACION 3» son el mismo curso."""
+    decomposed = unicodedata.normalize("NFKD", str(text))
+    return " ".join("".join(c for c in decomposed if not unicodedata.combining(c)).casefold().split())
 
 
-def window(folder, deadlines=None, start=None, days=7, kinds=None):
+def combined(folder, deadlines=None, extra=None):
+    """La agenda de los .ics, las entregas y otros eventos (Google Calendar),
+    sin repetir: un examen subido a Google desde el .ics es el mismo examen.
+    Gana el de Google, que suele estar mejor escrito (con tildes)."""
+    seen, events = set(), []
+    for event in list(extra or []) + (load(folder) if folder else []) + due_items(deadlines):
+        key = (event["inicio"], event["tipo"], _plain(event.get("curso", "")), event.get("que", ""))
+        if key not in seen:
+            seen.add(key)
+            events.append(event)
+    return sorted(events, key=lambda e: (when_due(e), e["inicio"]))
+
+
+def window(folder, deadlines=None, start=None, days=7, kinds=None, extra=None):
     """Los eventos de [start, start + days), por día, listos para la herramienta."""
     start = start or date.today()
     end = start + timedelta(days=days)
     out = []
-    for event in combined(folder, deadlines):
+    for event in combined(folder, deadlines, extra):
         day = when_due(event)
         if not start <= day < end or (kinds and event["tipo"] not in kinds):
             continue
@@ -228,11 +244,11 @@ def window(folder, deadlines=None, start=None, days=7, kinds=None):
     return out
 
 
-def section(folder, deadlines=None, today=None):
+def section(folder, deadlines=None, today=None, extra=None):
     """El bloque del prompt: hoy y mañana completos; el resto de la semana,
     solo laboratorios, exámenes y entregas. Vacío si no hay nada."""
     today = today or date.today()
-    events = combined(folder, deadlines)
+    events = combined(folder, deadlines, extra)
     if not events:
         return ""
     lines = []

@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, catalogo, config, events, huella, lanzador, memory, service
+from . import __version__, catalogo, config, events, huella, lanzador, memory, resumen, service
 from . import history as history_module
 from .agent import Agent, check_version
 from .app import Assistant, echo
@@ -521,6 +521,20 @@ def whisper_model(name, device, memory=gpu_memory_mib):
     return chosen
 
 
+def build_briefing(args, agent):
+    """El resumen del día, con el correo si Google está conectado y se quiere."""
+    if not args.briefing:
+        return None
+    mail = None
+    if args.briefing_mail and "google" in agent.catalog:
+        from . import correo_importante, google_cuenta
+
+        def mail():
+            return correo_importante.check(google_cuenta.read, agent.cli, agent.env)
+    return resumen.Daily(agent.state_dir, agent.briefing_events, agent.briefing_pending,
+                         name=args.name, out=echo, mail=mail)
+
+
 def voiceprint_file():
     return state_dir() / huella.FILENAME
 
@@ -833,6 +847,7 @@ def run(argv=None):
                   show_transcripts=args.show_transcripts, bus=bus, history=history,
                   conversation=args.conversation, interruptible=args.interrupt_voice,
                   notices=startup_notices(args),
+                  briefing=build_briefing(args, agent),
                   music_playing=music_playing if shutil.which("busctl") else None,
                   voiceprint={"file": voiceprint_file(), "enabled": args.voiceprint,
                               "strictness": args.voiceprint_strictness} if huella.available() else None

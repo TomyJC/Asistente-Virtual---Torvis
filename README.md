@@ -616,8 +616,36 @@ Calendar u Outlook), déjala en una carpeta e indícala:
   entregas.
 - **Con Moodle conectado** suma sus entregas. Se guardan en una caché que se
   refresca cada media hora en segundo plano: una orden nunca espera a Moodle.
+- **Con Google conectado** (catálogo) suma tu Google Calendar: todos tus
+  calendarios, con las repeticiones, los próximos 14 días. También en caché,
+  cada media hora. Funciona aunque no tengas carpeta de `.ics`, y un examen
+  que esté en los dos sitios no se repite.
 - Varias exportaciones que se solapan no duplican nada. Un aula `0000` se dice
   «sin aula asignada».
+
+### Resumen del día
+
+La primera vez que Torvis arranca cada día te dice lo que viene, en vez de
+«Listo»:
+
+```
+«Buenos días, Ana. Hoy no tienes nada en la agenda. Lo próximo: el martes,
+examen de Algoritmos Avanzados a las 15:00; el viernes, examen de Programación 3
+a las 15:00. Dejaste a medias la práctica de FAT32.»
+```
+
+- Lo de hoy completo y, de los próximos 7 días, exámenes, laboratorios,
+  entregas y tareas apuntadas en el calendario. Dice como mucho tres cosas;
+  hasta cinco aparecen en la tarjeta **Tu día** de Inicio, en el panel.
+- Sin Claude: es instantáneo y no gasta uso. «¿Qué tengo hoy?» o «dame el
+  resumen» lo repiten cuando quieras.
+- **Correos importantes** (con Google conectado): unos segundos después,
+  «Por cierto, tienes un correo importante de …». Haiku elige entre tus no
+  leídos de los últimos dos días, viendo solo remitente, asunto y el fragmento
+  de Gmail, sin herramientas. Lo que se dice sale de Gmail, no de Haiku: un
+  correo no puede hacer que Torvis diga otra cosa. Una llamada corta al día.
+- `resumen.activado` y `resumen.correo` (los dos, `true`), también en el
+  panel, en Ajustes → Asistente.
 
 ## Pantalla (opcional)
 

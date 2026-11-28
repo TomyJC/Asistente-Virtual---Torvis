@@ -240,6 +240,13 @@ def add_position_requested(text):
                              r"(?:desde aqui|desde aca|desde este sitio|aqui|tambien desde aqui)", value))
 
 
+def briefing_requested(text):
+    """«¿Qué tengo hoy?»: el resumen del día, al instante y sin Claude."""
+    return normalized(text) in {"que tengo hoy", "que tengo para hoy", "que tengo esta semana", "que hay para hoy",
+                                "que me toca hoy", "dame el resumen", "dame el resumen del dia",
+                                "resumen del dia", "el resumen del dia", "mi resumen del dia"}
+
+
 def reset_requested(text):
     return normalized(text) in {"nueva conversacion", "reinicia la conversacion"}
 

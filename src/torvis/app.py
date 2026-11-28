@@ -12,6 +12,7 @@ from .events import NullBus
 from .narrator import Narrator
 from .policy import (
     add_position_requested,
+    briefing_requested,
     confirmation,
     describe,
     end_requested,
@@ -42,8 +43,9 @@ class Assistant:
     def __init__(self, agent, ears, name="usuario", *, verbose=False,
                  text_approvals=False, show_transcripts=False, out=echo, bus=None, history=None,
                  conversation=0, voiceprint=None, notices=(), music_playing=None,
-                 interruptible=False):
+                 interruptible=False, briefing=None):
         self.agent = agent
+        self.briefing = briefing   # resumen.Daily o None
         self.ears = ears
         self.name = name
         self.verbose = verbose
@@ -216,7 +218,7 @@ class Assistant:
         try:
             raw = self.ears.hear(timeout=remaining or None,
                                  stop=lambda: self.bus.enroll_pending() or self.bus.reset_pending()
-                                 or self.bus.ask_pending())
+                                 or self.bus.ask_pending() or self.mail_waiting())
         finally:
             self.ears.duck_now = False
             self.bus.set_conversation(False)
@@ -234,6 +236,10 @@ class Assistant:
         if command is None or not raw:
             return None
         return command
+
+    def mail_waiting(self):
+        """El aviso del correo está listo y no estás a mitad de una frase."""
+        return bool(self.briefing and self.briefing.mail_ready() and self.phase != "hearing")
 
     def suggest_voiceprint(self):
         """Una sola vez: si se puede reconocer la voz y aún no se configuró."""
@@ -549,7 +555,12 @@ class Assistant:
         stop_watch = threading.Event()
         if hasattr(self.ears, "microphone"):
             threading.Thread(target=self.watch_microphone, args=(stop_watch,), daemon=True).start()
-        self.say(f"Listo, {self.name}. Te escucho.")
+        # La primera vez de cada día, el resumen de lo que viene en vez del «listo».
+        opening = self.briefing.text() if self.briefing and self.briefing.due() else None
+        self.say(f"{opening} Te escucho." if opening else f"Listo, {self.name}. Te escucho.")
+        if opening:
+            self.bus.set_day(self.briefing.last)
+            self.briefing.start_mail()   # el correo llega unos segundos después
         for notice in self.notices:
             self.say(notice)
         self.suggest_voiceprint()
@@ -569,6 +580,10 @@ class Assistant:
                 if mode:
                     self.enroll(add=mode == "add")
                 self.offer_position()
+                notice = self.briefing.take_mail() if self.briefing else None
+                if notice:
+                    self.bus.set_day(self.briefing.last, self.briefing.mails)
+                    self.say(notice)
                 typed = self.bus.take_ask() if queued is None else None
                 if typed is not None:
                     # Escrita en el panel: va directa al agente. Las frases de
@@ -606,6 +621,11 @@ class Assistant:
                     continue
                 if enroll_requested(command):
                     self.enroll()
+                    continue
+                if self.briefing and briefing_requested(command):
+                    self.out("Tú: " + command)
+                    self.say(self.briefing.text(mark=False) or "No pude preparar el resumen ahora.")
+                    self.bus.set_day(self.briefing.last, self.briefing.mails)
                     continue
                 if reset_requested(command):
                     self.agent.reset()

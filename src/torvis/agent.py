@@ -420,7 +420,7 @@ class Agent:
             prompt += MEDIA
         if self.screen:
             prompt += SCREEN.format(control=SCREEN_CONTROL_TEXT if self.screen_control else "")
-        if self.agenda_folder:
+        if self.agenda_folder or "google" in self.catalog:
             prompt += AGENDA
         if self.connectors:
             prompt += EXTERNAL.format(names=", ".join(sorted(self.connectors)))
@@ -476,8 +476,10 @@ class Agent:
             if self.media_player:
                 args += ["--preferido", self.media_player]
             servers["torvis-multimedia"] = {"command": sys.executable, "args": args}
-        if self.agenda_folder:
-            args = ["-m", "torvis.agenda_mcp", "--carpeta", self.agenda_folder, "--estado", str(self.state_dir)]
+        if (self.agenda_folder or "google" in self.catalog) and moodle_available():
+            # Con Google Calendar, la agenda sirve aunque no haya carpeta de .ics.
+            args = ["-m", "torvis.agenda_mcp"] + (["--carpeta", self.agenda_folder] if self.agenda_folder else [])
+            args += ["--estado", str(self.state_dir)]
             if self.moodle_url:
                 args += ["--moodle", self.moodle_url]
             servers["torvis-agenda"] = {"command": sys.executable, "args": args}
@@ -558,21 +560,43 @@ class Agent:
             granted.add(key)
         return allowed
 
-    def agenda_section(self):
-        """Esta semana, para el prompt de cada orden. Las entregas de Moodle
-        salen de una caché que se refresca en segundo plano. Nunca impide
-        trabajar."""
-        if not self.agenda_folder:
-            return ""
+    def deadlines(self):
+        """Las entregas de Moodle, de la caché que se refresca en segundo plano."""
         refresh = None
         if self.moodle_url:
             def refresh():
                 from . import moodle
                 return moodle.deadlines(moodle.stored_session(self.moodle_url), 14)
+        return agenda.cached_deadlines(self.state_dir, refresh)
+
+    def agenda_section(self):
+        """Esta semana, para el prompt de cada orden. Nunca impide trabajar."""
+        google = self.google_events()
+        if not self.agenda_folder and not google:
+            return ""
         try:
-            return agenda.section(self.agenda_folder, agenda.cached_deadlines(self.state_dir, refresh))
+            return agenda.section(self.agenda_folder, self.deadlines(), extra=google)
         except Exception:
             return ""
+
+    def google_events(self, wait=None):
+        """Los eventos de Google Calendar (caché), si el paquete Google está activo."""
+        if "google" not in self.catalog:
+            return []
+        from . import google_calendario, google_cuenta
+        try:
+            return google_calendario.cached(self.state_dir, google_cuenta.read, wait=wait)
+        except Exception:
+            return []
+
+    def briefing_events(self):
+        """Los eventos para el resumen del día: la agenda, Google y las
+        entregas. Espera unos segundos a Google: al arrancar, la caché es de ayer."""
+        return agenda.combined(self.agenda_folder, self.deadlines(), self.google_events(wait=5))
+
+    def briefing_pending(self):
+        """Las tareas a medias, si el historial está activado."""
+        return continuity.load(self.pending_file) if self.recall else ""
 
     def reset(self):
         # Un reinicio explícito también olvida los pendientes, no la memoria personal.

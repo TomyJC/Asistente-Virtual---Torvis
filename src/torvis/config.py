@@ -111,6 +111,10 @@ SETTINGS = [
     Setting("agenda_folder", "agenda.folder", str, None),
     Setting("screen", "pantalla.vision", bool, True),
     Setting("screen_control", "pantalla.control", bool, True),
+    # Resumen del día al arrancar (resumen.py).
+    Setting("briefing", "resumen.activado", bool, True),
+    # Con Google conectado, Haiku elige los correos importantes (correo_importante.py).
+    Setting("briefing_mail", "resumen.correo", bool, True),
     # Terminal para las tareas de administrador (admin.TERMINALS); auto: la primera instalada.
     Setting("admin_terminal", "admin.terminal", str, "auto",
             choices=("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal",
@@ -336,6 +340,16 @@ system = {system}
 # En modo auto no pregunta (lo revisa el modo auto, como un comando); con
 # --manual se confirman Enter, Supr y los clics que envían, borran o pagan.
 # control = true
+
+[resumen]
+# La primera vez que Torvis arranca cada día, te dice lo que viene: lo de
+# hoy y los exámenes, laboratorios y entregas de la semana, y tus tareas a
+# medias. «¿Qué tengo hoy?» lo repite. Sin Claude: es instantáneo.
+# activado = true
+# Con Google conectado, además los correos que importan hoy: Haiku elige
+# entre los no leídos (solo remitente, asunto y fragmento) y Torvis los dice
+# unos segundos después. Una llamada corta al día.
+# correo = true
 
 [admin]
 # Para instalar programas o cambiar el sistema, Torvis abre una terminal con

@@ -52,6 +52,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Resumen del día al arrancar.** La primera vez de cada día, en vez de
+  «Listo», Torvis te saluda y te dice lo que viene: lo de hoy y los
+  exámenes, laboratorios y entregas de la semana, y tus tareas a medias.
+  Sin Claude, al instante; «¿qué tengo hoy?» lo repite. Con Google
+  conectado, Haiku elige además los correos importantes entre los no leídos
+  (solo remitente, asunto y fragmento) y Torvis los dice unos segundos
+  después, con los datos de Gmail. Tarjeta nueva **Tu día** en Inicio y
+  ajustes `resumen.activado` y `resumen.correo`.
+- **Google Calendar en la agenda.** Con el paquete Google, tus calendarios
+  de Google (los próximos 14 días) entran en la agenda de cada orden y en
+  `ver_agenda`, sin repetir lo que ya esté en los `.ics`, y la agenda
+  funciona aunque no tengas carpeta de `.ics`.
+
 - **Tareas de administrador sin copiar comandos.** «Torvis, instala
   Discord»: Torvis abre una terminal con la orden exacta, tú escribes tu
   contraseña (Torvis nunca la ve), la ventana se cierra sola y Torvis

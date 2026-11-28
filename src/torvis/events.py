@@ -190,6 +190,9 @@ class NullBus:
     def take_ask(self):
         return None
 
+    def set_day(self, items, mails=()):
+        pass
+
 
 class EventBus(NullBus):
     def __init__(self, path=None, pause=None, forbidden=lambda: (), out=partial(print, flush=True)):
@@ -213,6 +216,7 @@ class EventBus(NullBus):
         self.last_error = None
         self.conversation = False
         self.microphone = None             # micrófono real en uso, si se sabe
+        self.day = None                    # el resumen del día, para la tarjeta del panel
         self.server = None
         self.running = False
         self.thread = None
@@ -256,7 +260,7 @@ class EventBus(NullBus):
                 "heard": self.last_heard, "answer": " ".join(self.answer),
                 "approval": self.approval.public() if self.approval else None,
                 "error": self.last_error, "reset_pending": self.reset_pending(),
-                "conversation": self.conversation, "microphone": self.microphone}
+                "conversation": self.conversation, "microphone": self.microphone, "day": self.day}
 
     def publish(self, event):
         line = (json.dumps(event, ensure_ascii=False) + "\n").encode()
@@ -301,6 +305,13 @@ class EventBus(NullBus):
         if not self.subscribers:
             return
         self.publish({"event": "level", "rms": round(float(rms), 5), "threshold": threshold})
+
+    def set_day(self, items, mails=()):
+        """El resumen del día: lo que viene y los correos importantes (remitente
+        y asunto de Gmail). Son datos para mostrar, nunca órdenes."""
+        self.day = {"items": list(items or [])[:10],
+                    "correos": [{"de": m.get("de", ""), "asunto": m.get("asunto", "")} for m in (mails or [])][:5]}
+        self.publish({"event": "day", **self.day})
 
     def set_microphone(self, name):
         if name != self.microphone:
