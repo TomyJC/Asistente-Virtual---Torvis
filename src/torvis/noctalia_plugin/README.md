@@ -6,7 +6,8 @@ El frontend de [Torvis](../../../README.md) para Noctalia 5, API 42 o posterior
 - **Inicio**: robot original completo y animado, estado real, última respuesta,
   medidor del micrófono (nivel frente al umbral; el nombre, en el tooltip), pausa/reanudación y
   controles para iniciar, reiniciar y detener el servicio.
-- **Conversación**: turno actual, historial por fecha, búsqueda literal y nueva
+- **Conversación**: turno actual, historial por fecha, búsqueda literal, un
+  campo para escribir órdenes (contestadas en el panel, sin voz) y nueva
   conversación. Esta última espera confirmación del núcleo y solo se puede pedir
   en reposo, con escucha activa; conserva historial y memoria.
 - **Ajustes**: Personal, Voz, Escucha, Asistente, Correo y Privacidad en una

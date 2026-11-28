@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from torvis.agent import AutoModeUnavailable
 from torvis.app import Assistant
+from torvis.events import NullBus
 
 
 class FakeEars:
@@ -167,6 +168,46 @@ class AssistantTests(unittest.TestCase):
         assistant.converse()
         self.assertTrue(ears.stopped)
         self.assertEqual(agent.ran, [])
+
+    def build_typed(self, typed, heard=(), **kwargs):
+        """Un bus con órdenes escritas en el panel, que se entregan una a una."""
+        class TypingBus(NullBus):
+            def __init__(self):
+                self.typed = list(typed)
+                self.said = []
+            def ask_pending(self):
+                return bool(self.typed)
+            def take_ask(self):
+                return self.typed.pop(0) if self.typed else None
+            def say(self, text):
+                self.said.append(text)
+        bus = TypingBus()
+        ears = FakeEars(list(heard))
+        agent = FakeAgent(self.temp.name, **kwargs)
+        assistant = Assistant(agent, ears, "Andre", out=self.printed.append, bus=bus)
+        return assistant, ears, agent, bus
+
+    def test_a_typed_order_runs_without_the_wake_word_and_answers_silently(self):
+        assistant, ears, agent, bus = self.build_typed(["abre el navegador"], answer="Ya abrí el navegador.",
+                                                       stream=["Ya abrí ", "el navegador."])
+        assistant.converse()
+        self.assertEqual(agent.ran, ["abre el navegador"])
+        self.assertIn("Ya abrí el navegador.", bus.said)   # en el panel…
+        self.assertNotIn("Ya abrí el navegador.", ears.spoken)   # …pero sin voz
+        self.assertIn("Tú (escrito): abre el navegador", self.printed)
+
+    def test_voice_answers_still_speak_after_a_typed_order(self):
+        assistant, ears, agent, _ = self.build_typed(["primera"], heard=["Torvis, segunda"], answer="Hecho.")
+        assistant.converse()
+        self.assertEqual(agent.ran, ["primera", "segunda"])
+        self.assertEqual(ears.spoken.count("Hecho."), 1)
+
+    def test_typed_text_is_not_a_voice_control_phrase(self):
+        """Escribir «apágate» en el panel no cierra Torvis: va al agente."""
+        assistant, ears, agent, _ = self.build_typed(["apágate"], heard=["Torvis, abre Zen"])
+        assistant.converse()
+        self.assertEqual(agent.ran, ["apágate", "abre Zen"])
+        self.assertNotIn("Hasta luego, Andre.", ears.spoken)
 
     def test_ctrl_d_stops_the_audio_device(self):
         assistant, ears, _ = self.build([])

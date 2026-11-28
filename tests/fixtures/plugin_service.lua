@@ -132,6 +132,16 @@ local beforeInterruptIpc = #jobs
 onIpc("interrupt", "")
 assert(#jobs == beforeInterruptIpc + 1 and jobs[#jobs].args[4] == "--interrupt")
 
+-- Orden escrita: un único argumento «--ask=…», aunque empiece por «-», y
+-- nunca por IPC (solo el panel escribe a Torvis).
+handle({ action = "ask", text = "--help; rm -rf ~" })
+assert(jobs[#jobs].args[4] == "--ask=--help; rm -rf ~" and jobs[#jobs].args[5] == nil)
+local beforeAskIpc = #jobs
+onIpc("ask", "abre Zen")
+assert(#jobs == beforeAskIpc, "escribir a Torvis no se expone por IPC")
+handle({ action = "ask", text = 42 })
+assert(#jobs == beforeAskIpc, "solo texto")
+
 -- Nueva conversación: aceptar la cola nunca borra antes el turno visible.
 incoming.snapshot = { event = "snapshot", state = "listening", answer = "respuesta anterior", error = "error anterior" }
 streamed("snapshot")

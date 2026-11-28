@@ -123,6 +123,17 @@ class PersistentMicTests(unittest.TestCase):
         self.assertIsNone(v._stream)
         self.assertTrue(v.opened[0].closed)
 
+    def test_a_typed_order_ends_the_wait_while_paused(self):
+        """En pausa, una orden escrita en el panel corta la espera sin plazo."""
+        v = voice()
+        v.pause.toggle()
+        typed = []
+        threading.Timer(0.2, lambda: typed.append("abre Zen")).start()
+        start = time.monotonic()
+        self.assertIsNone(v.record(stop=lambda: bool(typed)))
+        self.assertLess(time.monotonic() - start, 2)
+        self.assertTrue(v.pause.is_paused())   # sigue en pausa
+
     def test_a_dead_stream_is_reopened(self):
         v = voice()
         v._open()

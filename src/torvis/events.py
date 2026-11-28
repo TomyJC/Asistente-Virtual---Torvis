@@ -6,10 +6,12 @@ carpeta 0700. Cada cliente manda una línea JSON con "cmd":
   {"cmd": "subscribe"}                              un snapshot y luego un evento por línea
   {"cmd": "approve", "id": "...", "answer": true}   responde {"ok": ...}
   {"cmd": "toggle_pause"}                           responde {"ok": true}
+  {"cmd": "ask", "text": "..."}                     una orden escrita; responde {"ok": ...}
 
-Solo se aceptan procesos del mismo usuario (SO_PEERCRED). Aprobar exige además
-que quien lo pide descienda de Noctalia y no del proceso de Claude: si no,
-Claude podría aprobarse a sí mismo una acción ejecutando `torvis --approve`.
+Solo se aceptan procesos del mismo usuario (SO_PEERCRED). Aprobar y escribir
+una orden exigen además que quien lo pide descienda de Noctalia y no del
+proceso de Claude: si no, Claude podría aprobarse a sí mismo una acción
+ejecutando `torvis --approve`, o darse órdenes con `torvis --ask`.
 
 Un fallo aquí nunca debe tumbar a Torvis: el frontend es un extra.
 """
@@ -24,6 +26,7 @@ from functools import partial
 from pathlib import Path
 
 MAX_LINE = 64 * 1024
+MAX_ASK = 2000   # caracteres de una orden escrita; una orden por voz rara vez pasa de 300
 TRUSTED_FRONTENDS = {"noctalia"}
 
 
@@ -181,6 +184,12 @@ class NullBus:
     def take_interrupt(self):
         return False
 
+    def ask_pending(self):
+        return False
+
+    def take_ask(self):
+        return None
+
 
 class EventBus(NullBus):
     def __init__(self, path=None, pause=None, forbidden=lambda: (), out=partial(print, flush=True)):
@@ -199,6 +208,8 @@ class EventBus(NullBus):
         self.enroll_mode = "new"
         self.reset_requested = threading.Event()
         self.interrupt_requested = threading.Event()   # el panel o una tecla piden parar
+        self.ask_lock = threading.Lock()
+        self.ask_text = None               # orden escrita en el panel, aún sin atender
         self.last_error = None
         self.conversation = False
         self.microphone = None             # micrófono real en uso, si se sabe
@@ -311,6 +322,15 @@ class EventBus(NullBus):
         self.interrupt_requested.clear()
         return True
 
+    def ask_pending(self):
+        return self.ask_text is not None
+
+    def take_ask(self):
+        """La orden escrita pendiente, o None. Cada orden se entrega una vez."""
+        with self.ask_lock:
+            text, self.ask_text = self.ask_text, None
+        return text
+
     def session_reset(self, error=None):
         if error is None:
             self.last_heard = ""
@@ -387,6 +407,8 @@ class EventBus(NullBus):
                 keep = True
             elif command == "approve":
                 self._reply(conn, self._approve(pid, request))
+            elif command == "ask":
+                self._reply(conn, self._ask(pid, request))
             elif command == "toggle_pause" and self.pause:
                 self.pause.toggle()
                 self._reply(conn, {"ok": True})
@@ -453,6 +475,27 @@ class EventBus(NullBus):
             self.out("Aviso: se rechazó una aprobación que no venía del panel de Noctalia.")
             return {"ok": False, "error": "solo se aprueba desde el panel de Noctalia o por voz"}
         approval.resolve(request["answer"])
+        return {"ok": True}
+
+    def _ask(self, pid, request):
+        """Una orden escrita en el panel. Pasa por la misma cola y la misma
+        política de permisos que la voz. En pausa también se acepta: la pausa
+        cierra el micrófono, no el asistente. Mientras Torvis trabaja, no: la
+        orden se perdería o cortaría la tarea en curso sin que se note."""
+        if not approval_allowed(pid, set(self.forbidden())):
+            self.out("Aviso: se rechazó una orden escrita que no venía del panel de Noctalia.")
+            return {"ok": False, "error": "solo se escribe a Torvis desde el panel de Noctalia"}
+        text = request.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return {"ok": False, "error": "La orden está vacía."}
+        text = text.strip()
+        if len(text) > MAX_ASK:
+            return {"ok": False, "error": f"La orden es demasiado larga (máximo {MAX_ASK} caracteres)."}
+        with self.ask_lock:
+            if (self.state != "listening" or self.approval or self.enroll_pending()
+                    or self.reset_pending() or self.ask_text is not None):
+                return {"ok": False, "error": "Torvis está ocupado. Espera a que termine o pulsa Parar."}
+            self.ask_text = text
         return {"ok": True}
 
     @staticmethod

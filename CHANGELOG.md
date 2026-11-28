@@ -45,6 +45,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Escribir a Torvis desde el panel.** El campo de la pestaña Conversación
+  ya funciona: escribe la orden y pulsa Enter o «Enviar». La respuesta sale
+  en el panel, sin voz, para cuando no puedes hablar (en clase, en una
+  llamada). Va al mismo agente y con los mismos permisos que la voz; no hace
+  falta decir «Torvis» y las frases de control por voz («apágate») no
+  aplican. Solo se acepta con Torvis en reposo, también en pausa (la pausa
+  cierra el micrófono, no el asistente), y solo desde el panel de Noctalia:
+  igual que aprobar, una orden que venga de Claude se rechaza. Nueva orden
+  `torvis --ask=TEXTO`, que usa el plugin.
+
 - **Interrumpir a Torvis** (`audio.interrupt`, activado). Mientras trabaja o
   habla sigue escuchando: «Torvis, para» corta la tarea de Claude y la voz al
   instante, «Torvis, <otra orden>» la corta y hace la nueva, y «Torvis» a secas

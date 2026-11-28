@@ -603,7 +603,32 @@ send({ connected = true, state = "listening", paused = true })
 assert(not text("chat.new").props.enabled)
 send({ connected = false })
 assert(not text("chat.new").props.enabled)
-assert(find(function(n) return n.props.key == "future-chat" and n.props.enabled == false end))
+-- Escribir a Torvis: solo en reposo (también en pausa), Enter o el botón
+-- envían, y el campo se vacía solo cuando el núcleo acepta la orden.
+local function askInput() return find(function(n) return n.kind == "input" and string.sub(tostring(n.props.key), 1, 4) == "ask-" end) end
+local function sendButton() return find(function(n) return n.props.tooltip == "chat.send" end) end
+assert(text("chat.ask_offline") and sendButton().props.enabled == false)
+send({ connected = true, state = "thinking" })
+assert(text("chat.ask_busy") and sendButton().props.enabled == false)
+send({ connected = true, state = "listening", paused = true })
+assert(text("chat.ask_hint") and sendButton().props.enabled ~= false)
+local before = #requests
+askInput().props.onChange("   ")
+click("chat.send")
+assert(#requests == before, "una orden vacía no se envía")
+askInput().props.onChange("  abre Zen  ")
+click("chat.send")
+assert(last().action == "ask" and last().text == "abre Zen")
+assert(sendButton().props.enabled == false, "no se envía otra mientras espera")
+result("ask", false)
+assert(text("fallo simulado") and askInput().props.value == "  abre Zen  ", "el texto se conserva")
+askInput().props.onSubmit("qué tengo mañana")
+assert(last().action == "ask" and last().text == "qué tengo mañana")
+local oldKey = askInput().props.key
+result("ask", true)
+assert(askInput().props.key ~= oldKey and askInput().props.value == "", "aceptada: el campo se vacía")
+send({ connected = true, state = "listening", approval = { id = "a1", summary = "x" } })
+assert(sendButton().props.enabled == false)
 
 -- Panel con las imágenes del robot: la cara del estado en la cabecera.
 robotFiles = true

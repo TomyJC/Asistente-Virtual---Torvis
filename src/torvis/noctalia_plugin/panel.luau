@@ -27,6 +27,10 @@ local answeredId = nil
 local actionError = nil
 local sessionNotice = nil
 local serviceBusy = false
+-- Orden escrita: el texto se conserva si Torvis la rechaza, para no perderlo.
+local askDraft = ""
+local askRevision = 0
+local asking = false
 -- Conectores: si hay un cambio de la lista en curso.
 local connectorBusy = false
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
@@ -526,6 +530,43 @@ local function message(who, text, own, failed, id)
     border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, children)
 end
 
+-- Escribir a Torvis: solo en reposo, igual que el núcleo, que rechaza el
+-- resto. En pausa sí: la pausa cierra el micrófono, no el asistente.
+local function canAsk()
+  return snap.connected and snap.state == "listening" and not snap.approval and not snap.reset_pending
+    and not asking
+end
+
+local function sendAsk()
+  local text = noctalia.string.trim(askDraft)
+  if text == "" or not canAsk() then return end
+  asking = true
+  actionError = nil
+  request({ action = "ask", text = text })
+  render()
+end
+
+local function askBox()
+  local ready = canAsk()
+  local hint = not snap.connected and "chat.ask_offline" or (ready or asking) and "chat.ask_hint" or "chat.ask_busy"
+  return ui.column({ gap = 4 }, {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.column({ flexGrow = 1, align = "stretch" }, {
+        textInput({ key = "ask-" .. askRevision, value = askDraft, placeholder = tr("chat.ask"),
+          submitOnEnter = true,
+          onChange = function(text) askDraft = text end,
+          onSubmit = function(text)
+            if type(text) == "string" then askDraft = text end
+            sendAsk()
+          end }),
+      }),
+      button({ glyph = asking and "loader-2" or "send", variant = "primary", tooltip = tr("chat.send"),
+        enabled = ready, onClick = sendAsk }),
+    }),
+    note(tr(hint)),
+  })
+end
+
 local function chatTab()
   local rows = {}
   -- La respuesta más reciente es la que se puede seleccionar sin pulsar nada.
@@ -608,7 +649,7 @@ local function chatTab()
     textInput({ key = "history-search", value = search, placeholder = tr("history.search"),
       onChange = function(text) search = text; render() end }),
     ui.scroll({ flexGrow = 1, gap = 8 }, rows),
-    textInput({ key = "future-chat", placeholder = tr("chat.future"), enabled = false }),
+    askBox(),
   })
 end
 
@@ -1395,6 +1436,16 @@ noctalia.state.watch("torvis.result", function(result)
     if not result.ok then actionError = result.error or tr("notify.failed") end
     -- Torvis lee los conectores al arrancar: cualquier cambio pide reiniciar.
     if result.ok then needsRestart = true end
+  elseif result.action == "ask" then
+    asking = false
+    if result.ok then
+      -- Un input nuevo (otra key) es la única forma de vaciarlo.
+      askDraft = ""
+      askRevision = askRevision + 1
+      actionError = nil
+    else
+      actionError = result.error or tr("notify.failed")
+    end
   elseif result.action == "session_reset" then
     sessionNotice = result.ok and tr("chat.reset_done") or nil
     actionError = not result.ok and (result.error or tr("notify.failed")) or nil

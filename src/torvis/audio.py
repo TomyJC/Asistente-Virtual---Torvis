@@ -46,14 +46,17 @@ class PauseSwitch:
     def is_paused(self):
         return self.paused.is_set()
 
-    def wait(self, deadline=None):
-        """Bloquea mientras esté en pausa. False si se agota el plazo antes."""
+    def wait(self, deadline=None, stop=None):
+        """Bloquea mientras esté en pausa. False si se agota el plazo antes o
+        si stop() pasa a ser cierto (una orden escrita en el panel)."""
         if self.paused.is_set() and not self.announced:
             self.announced = True
             self.out("En pausa: el micrófono está cerrado.")
             self.notify("En pausa: no escucho.")
         while self.paused.is_set():
             if deadline is not None and time.monotonic() >= deadline:
+                return False
+            if stop and stop():
                 return False
             time.sleep(0.1)
         if self.announced:
@@ -254,7 +257,7 @@ class Voice:
         # En pausa el micrófono se cierra: cerrado de verdad, no ignorado.
         if self.pause.is_paused():
             self.close()
-        if not self.pause.wait(deadline):
+        if not self.pause.wait(deadline, stop):
             return None
         self._open()
         self._flush()

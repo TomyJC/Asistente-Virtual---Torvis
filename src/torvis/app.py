@@ -82,6 +82,9 @@ class Assistant:
         self.mic_paused = False    # una autorización necesita el micrófono
         self.mic_lock = threading.Lock()
         self.woke = False   # si la última frase empezó por «Torvis»
+        # Una orden escrita en el panel se contesta en el panel, sin voz: se
+        # escribe cuando no se puede hablar (en clase, en una llamada).
+        self.silent = False
         # Huella de voz: {"file": Path, "enabled": bool, "strictness": str}, o
         # None si no está instalado el extra.
         self.voiceprint = voiceprint
@@ -115,6 +118,8 @@ class Assistant:
     def say(self, text):
         self.out("Torvis: " + text)
         self.bus.say(text)
+        if self.silent:
+            return
         if self.ears.is_voice and self.phase not in {"approval", "enrolling"}:
             self.set_state("thinking")
         self.ears.say(text)
@@ -210,7 +215,8 @@ class Assistant:
         self.set_state("listening")
         try:
             raw = self.ears.hear(timeout=remaining or None,
-                                 stop=lambda: self.bus.enroll_pending() or self.bus.reset_pending())
+                                 stop=lambda: self.bus.enroll_pending() or self.bus.reset_pending()
+                                 or self.bus.ask_pending())
         finally:
             self.ears.duck_now = False
             self.bus.set_conversation(False)
@@ -420,7 +426,7 @@ class Assistant:
             self.stop_now(None if hush_requested(command) else command)
             return
 
-    def execute(self, command):
+    def execute(self, command, typed=False):
         """Ejecuta una orden. Con voz, cada frase suena en cuanto Claude la
         escribe. Ctrl+C aquí cancela la tarea, no cierra Torvis: Agent.run
         termina el proceso de Claude en su finally. Un segundo Ctrl+C mientras
@@ -428,14 +434,18 @@ class Assistant:
 
         Mientras tanto se puede interrumpir: «Torvis, para» (o el botón del
         panel) corta la tarea y la voz; «Torvis, <otra orden>» además la
-        ejecuta después. Devuelve esa orden siguiente, o None."""
+        ejecuta después. Devuelve esa orden siguiente, o None.
+
+        typed: la orden se escribió en el panel; la respuesta va solo al panel."""
         start = time.perf_counter()
         self.interrupt.clear()
         self.next_command = None
         self.bus.take_interrupt()   # un «Parar» viejo no corta esta orden
         self.bus.heard(command)
         self.set_state("thinking")
-        narrator = Narrator(self.ears, self.out, on_sentence=self.bus.say) if self.ears.is_voice else None
+        self.silent = typed
+        narrator = (Narrator(self.ears, self.out, on_sentence=self.bus.say)
+                    if self.ears.is_voice and not typed else None)
         self.narrator = narrator
         done = threading.Event()
         watcher = None
@@ -449,6 +459,7 @@ class Assistant:
             if watcher:
                 watcher.join()   # el micrófono vuelve libre al bucle principal
             self.narrator = None
+            self.silent = False
 
     def _execute(self, command, narrator, start):
         try:
@@ -558,6 +569,14 @@ class Assistant:
                 if mode:
                     self.enroll(add=mode == "add")
                 self.offer_position()
+                typed = self.bus.take_ask() if queued is None else None
+                if typed is not None:
+                    # Escrita en el panel: va directa al agente. Las frases de
+                    # control por voz («adiós», «apágate») no aplican aquí, y
+                    # no abre la ventana para seguir hablando.
+                    self.out("Tú (escrito): " + typed)
+                    queued = self.execute(typed, typed=True)
+                    continue
                 if queued is not None:
                     command, queued = queued, None
                     self.woke = True

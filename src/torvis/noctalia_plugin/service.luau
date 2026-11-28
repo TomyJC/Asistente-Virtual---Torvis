@@ -308,6 +308,12 @@ local function handle(request)
         publish()
       end
     end)
+  elseif action == "ask" and type(request.text) == "string" then
+    -- Un solo argumento con «=»: un texto que empiece por «-» no se toma por
+    -- otra opción de la línea de órdenes.
+    run(argv({ "--ask=" .. request.text }), function(result)
+      report(action, result)
+    end)
   elseif action == "interrupt" then
     run(argv({ "--interrupt" }), function(result)
       report(action, result)

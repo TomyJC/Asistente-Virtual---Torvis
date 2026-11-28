@@ -186,7 +186,9 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
   esa, porque un campo por respuesta volvía lento el panel. Los
   bloques de código se muestran aparte, en letra monoespaciada y con su propio
   «Copiar», y las órdenes en línea (`así`) aparecen debajo para copiarlas
-  sueltas. **Nueva conversación** reinicia el contexto
+  sueltas. **Escribir a Torvis**: el campo del pie envía una orden escrita
+  (Enter o «Enviar») cuando Torvis está en reposo, también en pausa; la
+  respuesta sale en el panel, sin voz. **Nueva conversación** reinicia el contexto
   conservando la memoria y el historial. Solo está disponible con la escucha activa
   y Torvis en reposo: el panel espera la confirmación del núcleo. No cancela tareas.
 - **Ajustes**: navegación lateral por Personal, Voz, Escucha, Asistente, Correo y
@@ -211,7 +213,6 @@ síntesis fallida se muestra como habla. Pausa, desconexión, error y autorizaci
 siguen teniendo su indicación propia; una autorización permanece visible aunque
 Torvis pronuncie la pregunta.
 
-El campo para escribir órdenes permanece deshabilitado y marcado «próximamente».
 No se añaden medidores de micrófono ficticios, diagnósticos de GPU, portapapeles,
 Outlook ni una aplicación independiente. El detalle exacto y la cuenta atrás de
 las autorizaciones siguen pendientes: se muestra la descripción que publica el núcleo.
@@ -253,7 +254,9 @@ Torvis funciona igual.
 **Aprobar con clic** solo se acepta si el proceso que lo pide desciende de
 Noctalia y no del proceso de Claude: así Claude no puede aprobarse a sí mismo
 ejecutando `torvis --approve` desde Bash. El plugin tampoco ofrece la aprobación
-por `noctalia msg plugin`; solo un clic en el panel o tu voz.
+por `noctalia msg plugin`; solo un clic en el panel o tu voz. Lo mismo vale
+para **escribir una orden** (`torvis --ask`): solo desde el panel, nunca desde
+Claude ni por `noctalia msg`.
 
 `noctalia msg plugin tomyjc/torvis:panel all tab settings` abre el panel en los
 ajustes, por si quieres asignarlo a una tecla.
@@ -845,6 +848,7 @@ Cada capa se desactiva en el panel, en Ajustes → Escucha.
 | `--install-service` | Instalar el servicio de arranque automático y salir. |
 | `--toggle-pause` | Pausar o reanudar la escucha del Torvis en marcha. |
 | `--interrupt` | Cortar lo que el Torvis en marcha está haciendo o diciendo. |
+| `--ask=TEXTO` | Orden escrita al Torvis en marcha, contestada sin voz. La usa el panel; solo se acepta desde él. |
 | `--install-noctalia` | Instalar (o actualizar) el plugin de Noctalia y salir. |
 | `--history 20` · `--get-config` · `--set CLAVE VALOR` | Órdenes que usa el plugin; también sirven a mano. |
 | `--catalogo` · `--conectar PAQUETE` · `--desconectar PAQUETE` | Ver, conectar y desconectar los paquetes del catálogo (Google, Spotify). El panel lo hace en Ajustes → Conectores. |

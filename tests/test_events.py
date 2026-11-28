@@ -179,6 +179,60 @@ class ApprovalOverSocketTests(BusTests):
         self.assertIsNone(self.bus.approval)
 
 
+class AskOverSocketTests(BusTests):
+    """Órdenes escritas en el panel."""
+
+    def ask(self, text, trusted=True):
+        with patch("torvis.events.approval_allowed", return_value=trusted):
+            return events.request({"cmd": "ask", "text": text}, self.path)
+
+    def test_a_typed_order_is_queued_once_and_trimmed(self):
+        self.bus.set_state("listening")
+        self.assertEqual(self.ask("  abre el navegador \n"), {"ok": True})
+        self.assertTrue(self.bus.ask_pending())
+        self.assertEqual(self.bus.take_ask(), "abre el navegador")
+        self.assertIsNone(self.bus.take_ask())
+        self.assertFalse(self.bus.ask_pending())
+
+    def test_claude_cannot_type_orders(self):
+        """Este proceso de prueba no desciende de Noctalia: como Claude desde Bash."""
+        self.bus.set_state("listening")
+        reply = events.request({"cmd": "ask", "text": "borra mis documentos"}, self.path)
+        self.assertFalse(reply["ok"])
+        self.assertIsNone(self.bus.take_ask())
+        self.assertTrue(any("orden escrita" in line for line in self.printed))
+
+    def test_empty_long_or_malformed_orders_are_refused(self):
+        self.bus.set_state("listening")
+        for text in ("", "   ", None, 42, "x" * (events.MAX_ASK + 1)):
+            with self.subTest(text=text):
+                self.assertFalse(self.ask(text)["ok"])
+        self.assertIsNone(self.bus.take_ask())
+
+    def test_a_busy_torvis_refuses_typed_orders(self):
+        self.bus.set_state("thinking")
+        self.assertFalse(self.ask("abre Zen")["ok"])
+        self.bus.set_state("listening")
+        self.bus.request_approval("Bash", "x")
+        self.assertFalse(self.ask("abre Zen")["ok"])
+        self.bus.approval = None
+        self.bus.reset_requested.set()
+        self.assertFalse(self.ask("abre Zen")["ok"])
+        self.assertIsNone(self.bus.take_ask())
+
+    def test_only_one_typed_order_waits_at_a_time(self):
+        self.bus.set_state("listening")
+        self.assertTrue(self.ask("primera")["ok"])
+        self.assertFalse(self.ask("segunda")["ok"])
+        self.assertEqual(self.bus.take_ask(), "primera")
+
+    def test_a_paused_torvis_still_takes_typed_orders(self):
+        """La pausa cierra el micrófono, no el asistente."""
+        self.bus.set_state("listening")
+        self.pause.toggle()
+        self.assertTrue(self.ask("qué tengo mañana")["ok"])
+
+
 class TrustTests(unittest.TestCase):
     """Árbol de procesos simulado: pid -> (padre, ejecutable)."""
 
