@@ -60,7 +60,7 @@ def main():
             return
         tool, params = data.get("tool_name"), data.get("tool_input")
         # Las de un paquete del catálogo siguen su perfil (catalogo.py).
-        group = catalogo.grupo(tool, packages)
+        group = catalogo.grupo(tool, packages, params)
         # Las herramientas de un conector externo activo siguen el camino de
         # Bash: en modo auto decide el clasificador del motor y en modo
         # manual se pregunta. Nunca se aprueban aquí sin más.

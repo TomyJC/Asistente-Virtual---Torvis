@@ -6,6 +6,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- **Menos preguntas con Google Calendar.** Crear o cambiar un evento tuyo,
+  sin invitados ni avisos a nadie, ya no pregunta en cada uno: en modo auto
+  lo decide el filtro de seguridad, como un comando. Subir siete exámenes ya
+  no son siete «¿lo hago?». Invitar, avisar a invitados y borrar se siguen
+  preguntando, pero una sola vez por orden y por acción: borrar siete eventos
+  es una pregunta. Enviar correos se sigue preguntando uno a uno.
+
 - **Menos tokens por orden.** Solo la música y la pantalla se cargan siempre;
   Moodle, el correo, el historial y la agenda se cargan cuando la orden los
   necesita. «¿Qué hora es?» pasa de unos 24 000 tokens a unos 21 000 con el

@@ -277,3 +277,61 @@ class ConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CalendarEventTests(unittest.TestCase):
+    """Crear eventos propios no pregunta en cada uno; invitar y borrar, sí, una vez por orden."""
+
+    TOOL = "mcp__cat-google__manage_event"
+    EXAM = {"action": "create", "summary": "Examen de Redes", "start_time": "2026-12-11T15:00:00",
+            "end_time": "2026-12-11T18:00:00", "timezone": "America/Lima", "send_updates": "none"}
+
+    def group(self, datos):
+        return catalogo.grupo(self.TOOL, {"google"}, datos)
+
+    def test_a_private_event_follows_the_bash_path(self):
+        self.assertEqual(self.group(self.EXAM), "preguntar")
+        self.assertEqual(self.group({**self.EXAM, "send_updates": None}), "preguntar")
+        self.assertEqual(self.group({"action": "update", "event_id": "x", "send_updates": "none"}), "preguntar")
+
+    def test_inviting_notifying_or_deleting_is_still_asked(self):
+        for datos in ({**self.EXAM, "attendees": ["ana@ejemplo.org"]},
+                      {**self.EXAM, "send_updates": "all"},
+                      {**self.EXAM, "add_google_meet": True},
+                      {"action": "update", "event_id": "x"},          # sin «none»: avisaría a los invitados
+                      {"action": "delete", "event_id": "x"},
+                      {"action": "algo-nuevo"},
+                      {}):
+            with self.subTest(datos=datos):
+                self.assertEqual(self.group(datos), "siempre")
+        self.assertEqual(catalogo.grupo(self.TOOL, {"google"}), "siempre")   # sin datos
+
+    def test_softening_never_reaches_other_tools(self):
+        self.assertEqual(catalogo.grupo("mcp__cat-google__send_gmail_message", {"google"}, self.EXAM), "siempre")
+
+    def test_one_approval_per_action_within_an_order(self):
+        asked, granted = [], set()
+
+        def approve(tool, data):
+            asked.append(data.get("event_id"))
+            return True
+        for event in ("a", "b", "c"):
+            self.assertTrue(Agent.decide({"tool": self.TOOL, "input": {"action": "delete", "event_id": event}},
+                                         approve, granted))
+        self.assertEqual(asked, ["a"])
+        Agent.decide({"tool": self.TOOL, "input": {"action": "create", "summary": "x"}}, approve, granted)
+        self.assertEqual(len(asked), 2, "crear es otra acción: se pregunta aparte")
+
+    def test_a_refusal_is_not_remembered(self):
+        asked, granted = [], set()
+        for _ in range(2):
+            Agent.decide({"tool": self.TOOL, "input": {"action": "delete", "event_id": "a"}},
+                         lambda *a: asked.append(1) or False, granted)
+        self.assertEqual(len(asked), 2)
+
+    def test_emails_are_still_asked_one_by_one(self):
+        asked, granted = [], set()
+        for to in ("a@x.org", "b@x.org"):
+            Agent.decide({"tool": "mcp__cat-google__send_gmail_message", "input": {"to": to}},
+                         lambda *a: asked.append(1) or True, granted)
+        self.assertEqual(len(asked), 2)

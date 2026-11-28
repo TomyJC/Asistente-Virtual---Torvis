@@ -74,11 +74,25 @@ class Paquete:
     preguntar: frozenset = frozenset()
     siempre: frozenset = frozenset()
     nunca: frozenset = frozenset()
+    # Herramienta de «siempre» → función(datos) que dice si esa llamada concreta
+    # es inofensiva y puede seguir el camino de «preguntar» (crear un evento
+    # sin invitados). Solo puede suavizar «siempre» a «preguntar», nunca más.
+    suavizar: dict = field(default_factory=dict)
+    # Herramienta → el dato que agrupa sus aprobaciones: dentro de una orden,
+    # aprobar una vez vale para las demás llamadas con ese mismo valor
+    # (borrar siete eventos es una pregunta, no siete).
+    una_vez: dict = field(default_factory=dict)
 
-    def grupo(self, herramienta):
+    def grupo(self, herramienta, datos=None):
         """El grupo de una herramienta del paquete; sin clasificar, «siempre»."""
         for name in GROUPS:
             if herramienta in getattr(self, name):
+                if name == "siempre" and herramienta in self.suavizar and isinstance(datos, dict):
+                    try:
+                        if self.suavizar[herramienta](datos) is True:
+                            return "preguntar"
+                    except Exception:
+                        pass
                 return name
         return "siempre"
 
@@ -97,6 +111,19 @@ class Paquete:
 # Drive, Docs, Calendar, Sheets y Tasks. --permissions limita a la vez los
 # scopes que se piden a Google y las herramientas que se registran.
 _GOOGLE_SERVICES = ("drive", "docs", "calendar", "sheets", "tasks")
+
+
+def _event_stays_private(datos):
+    """Crear o cambiar un evento propio, sin invitados ni avisos a nadie. Lo
+    demás (borrar, invitar, avisar a los invitados) sigue preguntándose."""
+    action = datos.get("action")
+    quiet = datos.get("send_updates") in (None, "none")
+    if action == "create":
+        return not datos.get("attendees") and quiet and not datos.get("add_google_meet")
+    if action == "update":
+        # Un evento que ya tiene invitados los avisaría salvo con «none» explícito.
+        return not datos.get("attendees") and datos.get("send_updates") == "none"
+    return False
 
 
 def _google_level(gmail, others):
@@ -199,9 +226,11 @@ GOOGLE = Paquete(
     siempre=frozenset({
         "send_gmail_message",
         "manage_gmail_filter",     # un filtro puede reenviar todo el correo
-        "manage_event",            # puede enviar invitaciones
+        "manage_event",            # puede enviar invitaciones y borrar (ver suavizar)
         "manage_out_of_office",    # responde solo a quien escriba
     }),
+    suavizar={"manage_event": _event_stays_private},
+    una_vez={"manage_event": "action"},
     nunca=frozenset({
         # Torvis inicia la sesión; compartir y cambiar permisos no va por voz.
         "start_google_auth", "manage_drive_access", "set_drive_file_permissions",
@@ -274,8 +303,22 @@ def herramienta(tool, active):
     return PAQUETES[match.group(1)], match.group(2)
 
 
-def grupo(tool, active):
+def grupo(tool, active, datos=None):
     """El grupo («auto», «preguntar», «siempre», «nunca») de una herramienta
     del catálogo, o None si no es de un paquete activo."""
     found = herramienta(tool, active)
-    return found[0].grupo(found[1]) if found else None
+    return found[0].grupo(found[1], datos) if found else None
+
+
+def clave_una_vez(tool, datos):
+    """La clave con la que se recuerda una aprobación dentro de una orden, si
+    la herramienta agrupa sus aprobaciones (Paquete.una_vez), o None."""
+    found = herramienta(tool, set(PAQUETES))
+    if not found or not isinstance(datos, dict):
+        return None
+    paquete, nombre = found
+    campo = paquete.una_vez.get(nombre)
+    valor = datos.get(campo) if campo else None
+    if not isinstance(valor, str) or not valor:
+        return None
+    return f"{tool}:{campo}={valor}"

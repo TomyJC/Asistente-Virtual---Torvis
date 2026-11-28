@@ -125,3 +125,26 @@ class AdminHookTests(unittest.TestCase):
                                   "tool_input": {"command": 'notify-send "Terminó su descarga"'}}),
                 capture_output=True, text=True, timeout=10)
             self.assertEqual(json.loads(result.stdout), {}, "«su» en un texto no es la orden su")
+
+
+class CalendarHookTests(unittest.TestCase):
+    def call(self, directory, params):
+        result = subprocess.run(HOOK + [directory, "auto", "", "", "", "google"],
+            input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "mcp__cat-google__manage_event",
+                              "tool_input": params}),
+            capture_output=True, text=True, timeout=5)
+        return json.loads(result.stdout)
+
+    def test_auto_mode_does_not_ask_for_a_private_event(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = self.call(directory, {"action": "create", "summary": "Examen", "send_updates": "none"})
+            self.assertEqual(out, {})   # decide el clasificador, sin preguntar
+            self.assertFalse(list(Path(directory).glob("*.request")))
+
+    def test_auto_mode_still_asks_before_deleting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            try:
+                self.call(directory, {"action": "delete", "event_id": "x"})
+            except subprocess.TimeoutExpired:
+                pass   # espera la respuesta del usuario
+            self.assertTrue(list(Path(directory).glob("*.request")))

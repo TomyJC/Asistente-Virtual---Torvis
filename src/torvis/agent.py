@@ -532,7 +532,11 @@ class Agent:
         capturas de esa orden no preguntan; tras autorizar el primer control
         (escribir, teclas, clic), los siguientes tampoco, salvo los
         arriesgados (Enter, Supr, un clic que envía, borra o paga), que se
-        preguntan siempre."""
+        preguntan siempre.
+
+        Un paquete del catálogo puede agrupar las aprobaciones de una
+        herramienta por un dato (Paquete.una_vez): borrar siete eventos del
+        calendario es una pregunta, no siete."""
         tool, data = request["tool"], request["input"]
         if tool in SCREEN_LOOK:
             key = "pantalla:ver"
@@ -545,11 +549,12 @@ class Agent:
                 granted.add(key)
             return allowed
         else:
-            key = json.dumps([tool, data], sort_keys=True)
+            key = catalogo.clave_una_vez(tool, data) or json.dumps([tool, data], sort_keys=True)
         if key in granted:
             return True
         allowed = approve(tool, data)
-        if allowed is True and (tool in CONNECTOR_CONFIRM or tool in SCREEN_LOOK):
+        if allowed is True and (tool in CONNECTOR_CONFIRM or tool in SCREEN_LOOK
+                                or catalogo.clave_una_vez(tool, data)):
             granted.add(key)
         return allowed
 
