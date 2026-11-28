@@ -86,7 +86,7 @@ local function edit(key, value)
 end
 local function category(index)
   onIpc("tab", "settings")
-  local names = { "personal", "voice", "listen", "agent", "mail", "connectors", "privacy" }
+  local names = { "personal", "voice", "listen", "agent", "connectors", "privacy" }
   local node = assert(find(function(n) return n.props.key == "section-" .. names[index + 1] end))
   node.props.onClick()
 end
@@ -122,7 +122,7 @@ click("welcome.next")
 click("welcome.next")
 assert(text("welcome.voiceprint_title") and text("welcome.service_needed"))
 click("welcome.next")
-assert(text("welcome.connect_title") and text("catalog.title"))
+assert(text("welcome.connect_title") and text("connectors.group.estudios"), "la bienvenida muestra las tarjetas de Integraciones")
 click("welcome.next")
 assert(text("welcome.done_title") and text("welcome.done_pending") and not text("welcome.skip"))
 click("welcome.finish")
@@ -202,7 +202,7 @@ watchers["torvis.level"](nil)
 
 -- Cada preferencia pública aparece en alguna categoría; ningún secreto.
 local inputs = {}
-for i = 0, 6 do
+for i = 0, 5 do
   category(i)
   if text("settings.advanced") then click("settings.advanced") end
   local function collect(node)
@@ -214,6 +214,13 @@ for i = 0, 6 do
     for _, child in ipairs(node.children) do collect(child) end
   end
   collect(tree)
+  if i == 4 then
+    -- Moodle guarda sus ajustes en su tarjeta: se abre su diálogo.
+    click(text("integ.configure") and "integ.configure" or "integ.manage")
+    if text("settings.advanced") then click("settings.advanced") end
+    collect(tree)
+    click("integ.close")
+  end
 end
 for key in pairs(cfg) do
   if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled"
@@ -297,7 +304,7 @@ click("action.discard")
 assert(selected("azure.voice").props.selectedIndex == 2, "conservar la voz guardada fuera de catálogo")
 
 -- Se acepta tanto el booleano como el texto que puede enviar Noctalia.
-category(6)
+category(5)
 local toggle = find(function(n) return n.kind == "toggle" end)
 toggle.props.onChange(false)
 click("action.save")
@@ -464,37 +471,68 @@ for _ = 1, 30 do send({ connected = false, state = "offline" }) end
 local perFrame = (os.clock() - started) * 1000 / 30
 assert(perFrame < 2, string.format("redibujar con 40 respuestas largas tarda %.2f ms", perFrame))
 
--- En la barra las autorizaciones siempre llevan texto, aunque se oculte.
--- Correo: la fila de Google del catálogo, la misma que en Conectores; el
--- panel nunca ve el token.
+-- Integraciones · Explorar: tarjetas por grupo, una acción cada una; Google
+-- va una sola vez, en Cuentas y calendario; Moodle, en Estudios.
 local withMail = clone(cfg)
 withMail.catalogo = {
-  { id = "google", nombre = "Google", descripcion = "Gmail", activo = false, falta = {}, panel = true,
+  { id = "google", categoria = "cuentas", nombre = "Google", descripcion = "Gmail", activo = false, falta = {}, panel = true,
     terminal = "torvis --conectar google", niveles = { "leer", "organizar", "borradores", "enviar" }, nivel = "leer",
     sesion = { connected = false } },
 }
 watchers["torvis.config"](withMail)
 category(4)
-assert(text("settings.mail_google") and text("catalog.disconnected"))
-click("catalog.connect")
+assert(text("integ.title") and text("connectors.group.cuentas") and text("integ.not_connected"))
+assert(text("connectors.group.estudios") and text("integ.sub.moodle"))
+assert(not text("connectors.group.trabajo"), "un grupo vacío no se muestra")
+assert(not text("action.save"), "en Integraciones no hay Guardar si no hay nada que guardar")
+-- Conectar abre el diálogo con los permisos reales del nivel; nada se pide aún.
+local before = #requests
+click("integ.connect")
+assert(text("integ.connect_title") and text("integ.cap.read") and text("integ.readonly"))
+assert(not text("integ.cap.send"), "solo lectura no promete enviar")
+assert(#requests == before, "abrir el diálogo no conecta nada")
+choose("catalog-google", 3)
+assert(text("integ.cap.send") and text("catalog.send_hint"))
+choose("catalog-google", 0)
+click("integ.continue")
 assert(last().action == "catalog_connect" and last().id == "google" and last().level == "leer")
 watchers["torvis.result"]({ action = "catalog_connect", ok = true })
+-- Esperando al navegador: el estado viene del núcleo, nunca de un temporizador.
+withMail.catalogo[1].login = { estado = "en curso" }
+watchers["torvis.config"](withMail)
+assert(text("integ.waiting_title") and not text("integ.done_title"))
+withMail.catalogo[1].login = { estado = "error", error = "Faltan permisos" }
+watchers["torvis.config"](withMail)
+assert(text("Faltan permisos") and text("integ.retry"))
+click("integ.retry")
+assert(last().action == "catalog_connect")
+watchers["torvis.result"]({ action = "catalog_connect", ok = true })
+withMail.catalogo[1].login = nil
 withMail.catalogo[1].sesion = { connected = true, account = "ana@universidad.edu", level = "leer" }
 watchers["torvis.config"](withMail)
-assert(text("catalog.connected"))
+assert(text("integ.done_title"), "conectado solo cuando el núcleo lo confirma")
+click("integ.done")
+assert(text("integ.title") and text("integ.manage"))
+-- Conectadas · N y Gestionar: cuenta, permisos y Desconectar.
+click("integ.connected")
+assert(text("integ.connected_title") and text("ana@universidad.edu · catalog.level_leer"))
+click("integ.manage")
+assert(text("integ.manage_title") and text("integ.use") and text("integ.disconnect_note"))
 click("catalog.disconnect")
-assert(last().action == "catalog_disconnect")
+assert(last().action == "catalog_disconnect" and last().id == "google")
 watchers["torvis.result"]({ action = "catalog_disconnect", ok = true })
+assert(text("integ.connected_title"), "tras desconectar vuelve a la lista")
 withMail.catalogo = {}
 watchers["torvis.config"](withMail)
-assert(text("catalog.none"))
+assert(text("integ.none_connected"))
+click("integ.explore")
 watchers["torvis.config"](cfg)
 
--- Conectores: los MCP de otras herramientas, con un interruptor que se aplica
--- al momento, sin borrador.
+-- De tus otras herramientas: los MCP de Claude Code, Codex…, con un
+-- interruptor que se aplica al momento, sin borrador.
 local withConnectors = clone(cfg)
 withConnectors["importar.usar"] = { "codex.otro" }
-withConnectors.catalogo = {}   -- el catálogo se prueba aparte, más abajo
+withConnectors.catalogo = {}
 withConnectors.importables = {
   { id = "claude-code.packet-tracer", fuente = "claude-code", fuente_nombre = "Claude Code", nombre = "packet-tracer",
     detalle = "uvx packet-tracer-mcp --stdio", usar = false, variables = 1 },
@@ -504,8 +542,7 @@ withConnectors.importables = {
     usar = true, variables = 0 },
 }
 watchers["torvis.config"](withConnectors)
-category(5)
--- Los de otras herramientas, agrupados por herramienta; uno sin soporte, sin interruptor útil.
+category(4)
 assert(text("connectors.import_title") and text("Claude Code") and text("Codex") and text("packet-tracer"))
 assert(text("Necesita cabeceras"))
 local switches = {}
@@ -513,7 +550,12 @@ local function gatherSwitches(node)
   if node.kind == "toggle" then table.insert(switches, node) end
   for _, child in ipairs(node.children) do gatherSwitches(child) end
 end
-gatherSwitches(tree)
+local importCard = assert(find(function(n)
+  for _, child in ipairs(n.children) do
+    if child.props.text == "connectors.import_title" then return true end
+  end
+end))
+gatherSwitches(importCard)
 assert(switches[1].props.checked == false and switches[2].props.enabled == false and switches[3].props.checked == true)
 switches[1].props.onChange("true")
 assert(last().action == "connector_use" and #last().ids == 2 and last().ids[1] == "codex.otro"
@@ -527,54 +569,44 @@ assert(text("connectors.add_hint"))
 withConnectors.importables = {}
 watchers["torvis.config"](withConnectors)
 assert(text("connectors.import_none"))
-assert(text("catalog.none"))
 watchers["torvis.config"](cfg)
 
--- Catálogo: Google conectado se activa, cambia de nivel y se desconecta desde
--- aquí; Spotify sin sesión no se puede activar y se conecta en la terminal.
+-- Gestionar un Google conectado: activarlo, cambiar de nivel (reautoriza) y
+-- desconectar. Spotify se conecta en la terminal: su secreto no pasa por aquí.
 local withCatalog = clone(cfg)
 withCatalog.catalogo = {
-  { id = "google", nombre = "Google", descripcion = "Gmail y Drive", activo = true, falta = {}, panel = true,
+  { id = "google", categoria = "cuentas", nombre = "Google", descripcion = "Gmail y Drive", activo = true, falta = {}, panel = true,
     terminal = "torvis --conectar google", niveles = { "leer", "organizar", "borradores", "enviar" }, nivel = "leer",
     sesion = { connected = true, account = "ana@ejemplo.com", level = "leer" } },
-  { id = "spotify", nombre = "Spotify", descripcion = "Listas", activo = false, falta = {}, panel = false,
+  { id = "spotify", categoria = "musica", nombre = "Spotify", descripcion = "Listas", activo = false, falta = {}, panel = false,
     terminal = "torvis --conectar spotify", sesion = { connected = false } },
 }
 withCatalog.importables = {}
 watchers["torvis.config"](withCatalog)
-category(5)
-assert(text("catalog.title") and text("catalog.connected") and text("catalog.disconnected"))
-assert(text("catalog.terminal"), "Spotify se conecta en la terminal")
-assert(not text("catalog.connect"), "Google ya está conectado")
+category(4)
+assert(text("connectors.group.musica") and text("integ.connected"))
+click("integ.connect")   -- la única tarjeta sin conectar: Spotify
+assert(text("integ.terminal_title") and text("catalog.terminal"))
+click("integ.close")
+click("integ.manage")
+assert(text("integ.manage_title"))
 local toggles = {}
 local function gatherToggles(node)
   if node.kind == "toggle" then table.insert(toggles, node) end
   for _, child in ipairs(node.children) do gatherToggles(child) end
 end
 gatherToggles(tree)
-assert(toggles[1].props.checked == true and toggles[2].props.enabled == false, "sin sesión no se activa")
+assert(toggles[1].props.checked == true)
 toggles[1].props.onChange(false)
 assert(last().action == "catalog_use" and #last().ids == 0)
 watchers["torvis.result"]({ action = "catalog_use", ok = true })
-assert(text("settings.restart_hint"), "el catálogo se lee al arrancar")
 choose("catalog-google", 3)
 assert(text("catalog.send_hint") and text("catalog.reconnect"))
 click("catalog.reconnect")
 assert(last().action == "catalog_connect" and last().id == "google" and last().level == "enviar")
-watchers["torvis.result"]({ action = "catalog_connect", ok = true })
-click("catalog.disconnect")
-assert(last().action == "catalog_disconnect" and last().id == "google")
-watchers["torvis.result"]({ action = "catalog_disconnect", ok = true })
-withCatalog.catalogo[1].sesion = { connected = false }
-withCatalog.catalogo[1].login = { estado = "en curso" }
-watchers["torvis.config"](withCatalog)
-assert(text("catalog.login_pending") and text("catalog.connect").props.enabled == false)
-withCatalog.catalogo[1].login = { estado = "error", error = "Faltan permisos" }
-watchers["torvis.config"](withCatalog)
-assert(text("Faltan permisos"))
-click("catalog.connect")
-assert(last().action == "catalog_connect" and last().level == "enviar", "conserva el nivel elegido")
-watchers["torvis.result"]({ action = "catalog_connect", ok = true })
+watchers["torvis.result"]({ action = "catalog_connect", ok = false, error = "cancelado" })
+assert(text("integ.connect_title"), "un fallo no da por conectado")
+click("integ.close")
 watchers["torvis.config"](cfg)
 
 -- La bienvenida se vuelve a abrir desde Ajustes → Personal; «Ahora no» solo
@@ -629,6 +661,12 @@ result("ask", true)
 assert(askInput().props.key ~= oldKey and askInput().props.value == "", "aceptada: el campo se vacía")
 send({ connected = true, state = "listening", approval = { id = "a1", summary = "x" } })
 assert(sendButton().props.enabled == false)
+
+-- Una sección de Ajustes por IPC; una desconocida no hace nada.
+onIpc("section", "connectors")
+assert(text("connectors.import_title"))
+onIpc("section", "otra-cosa")
+assert(text("connectors.import_title"))
 
 -- Tu día: la tarjeta del resumen sustituye a los ejemplos de Inicio.
 onIpc("tab", "home")

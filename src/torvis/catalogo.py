@@ -159,7 +159,7 @@ def _google_scopes(gmail, others):
 GOOGLE = Paquete(
     id="google",
     nombre="Google",
-    categoria="correo",
+    categoria="cuentas",
     origen=Uvx("workspace-mcp", "2.5.0"),
     descripcion="Gmail, Drive, Docs, Calendar, Sheets y Tasks con un solo inicio de sesión.",
     autenticacion="google-torvis",

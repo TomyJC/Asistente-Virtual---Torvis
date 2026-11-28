@@ -6,7 +6,7 @@ local ENGINES = { "auto", "piper", "azure" }
 local DEVICES = { "cuda", "cpu" }
 -- config.admin_terminal: las terminales que sabe abrir Torvis (admin.TERMINALS).
 local ADMIN_TERMINALS = { "auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm" }
-local SECTIONS = { "personal", "voice", "listen", "agent", "mail", "connectors", "privacy" }
+local SECTIONS = { "personal", "voice", "listen", "agent", "connectors", "privacy" }
 local TEXT_WIDTH = 448
 local tab = "home"
 local section = "personal"
@@ -35,6 +35,8 @@ local askRevision = 0
 local asking = false
 -- Conectores: si hay un cambio de la lista en curso.
 local connectorBusy = false
+local integTab = "explore"   -- Integraciones: «explore» o «connected»
+local dialog = nil           -- { kind = "connect"|"manage"|"moodle", id, started }
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local copiedId = nil      -- lo último que se copió del chat
 -- Qué respuestas se dibujan como campo seleccionable: la más reciente y la que
@@ -797,143 +799,16 @@ local function levelText(name)
   return texts[name] or tostring(name)
 end
 
-local function catalogRow(row, active)
-  local sesion = type(row.sesion) == "table" and row.sesion or {}
-  local login = type(row.login) == "table" and row.login or {}
-  local missing = type(row.falta) == "table" and row.falta or {}
-  local pending = login.estado == "en curso"
-  local connected = sesion.connected == true
-  local info = {
-    ui.label({ text = tostring(row.nombre or row.id), fontWeight = "medium" }),
-    ui.label({ text = tostring(row.descripcion or ""), fontSize = 11, color = "on_surface_variant",
-      maxWidth = TEXT_WIDTH - 90 }),
-  }
-  local status
-  if pending then
-    status = tr("catalog.login_pending")
-  elseif connected then
-    local detail = sesion.level and levelText(sesion.level)
-      or (sesion.product == "premium" and "Premium" or tostring(sesion.product or ""))
-    status = tr("catalog.connected", { account = tostring(sesion.account or ""), detail = detail })
-  else
-    status = tr("catalog.disconnected")
+local function moreFields(rows, fields)
+  table.insert(rows, ui.button({ text = tr(advanced[section] and "settings.less" or "settings.advanced"),
+    variant = "ghost", controlSize = "sm", onClick = function()
+      advanced[section] = not advanced[section]
+      render()
+    end }))
+  if advanced[section] then
+    for _, item in ipairs(fields) do table.insert(rows, item) end
   end
-  table.insert(info, ui.label({ text = status, fontSize = 11, color = connected and accent() or "on_surface_variant",
-    maxWidth = TEXT_WIDTH - 90 }))
-  if #missing > 0 then
-    table.insert(info, ui.label({ text = tr("catalog.missing", { what = table.concat(missing, ", ") }), fontSize = 11,
-      color = "error", maxWidth = TEXT_WIDTH - 90 }))
-  end
-  local err = sesion.error or (login.estado == "error" and login.error)
-  if err then
-    table.insert(info, ui.label({ text = tostring(err), fontSize = 11, color = "error", maxWidth = TEXT_WIDTH - 90 }))
-  end
-  local children = {
-    ui.row({ gap = 8, align = "center" }, {
-      ui.glyph({ name = connected and "plug" or "plug-connected-x", size = 16,
-        color = (connected and row.activo) and accent() or "on_surface_variant" }),
-      ui.column({ gap = 2, flexGrow = 1 }, info),
-      ui.toggle({ checked = row.activo == true, enabled = connected and #missing == 0 and not connectorBusy,
-        onChange = function(checked)
-          local on = checked == true or checked == "true"
-          local ids = {}
-          for _, id in ipairs(active) do
-            if id ~= row.id then table.insert(ids, id) end
-          end
-          if on then table.insert(ids, row.id) end
-          connectorBusy = true
-          request({ action = "catalog_use", ids = ids })
-          render()
-        end }),
-    }),
-  }
-  if row.panel then
-    local level = tostring(row.nivel or "leer")
-    local labels = {}
-    for _, name in ipairs(CATALOG_LEVELS) do table.insert(labels, levelText(name)) end
-    local chosen = catalogLevel[row.id] or level
-    table.insert(children, ui.row({ gap = 8, align = "center" }, {
-      ui.label({ text = tr("catalog.level"), fontSize = 12, color = "on_surface_variant", flexGrow = 1 }),
-      ui.select({ key = "select-catalog-" .. tostring(row.id), options = labels,
-        selectedIndex = indexOf(CATALOG_LEVELS, chosen),
-        onChange = function(index)
-          catalogLevel[row.id] = CATALOG_LEVELS[(tonumber(index) or 0) + 1]
-          render()
-        end }),
-    }))
-    if chosen == "enviar" then table.insert(children, note(tr("catalog.send_hint"))) end
-    local buttons = {}
-    local reconnect = connected and chosen ~= tostring(sesion.level or level)
-    if not connected or reconnect then
-      table.insert(buttons, button({ text = tr(reconnect and "catalog.reconnect" or "catalog.connect"), glyph = "login",
-        variant = "primary", flexGrow = 1, enabled = not pending and not connectorBusy,
-        onClick = function()
-          connectorBusy = true
-          request({ action = "catalog_connect", id = row.id, level = chosen })
-          render()
-        end }))
-    end
-    if connected then
-      table.insert(buttons, button({ text = tr("catalog.disconnect"), glyph = "logout", variant = "outline",
-        flexGrow = 1, enabled = not connectorBusy, onClick = function()
-          connectorBusy = true
-          request({ action = "catalog_disconnect", id = row.id })
-          render()
-        end }))
-    end
-    table.insert(children, ui.row({ gap = 8 }, buttons))
-  elseif connected then
-    table.insert(children, ui.row({ gap = 8 }, {
-      button({ text = tr("catalog.disconnect"), glyph = "logout", variant = "outline", flexGrow = 1,
-        enabled = not connectorBusy, onClick = function()
-          connectorBusy = true
-          request({ action = "catalog_disconnect", id = row.id })
-          render()
-        end }),
-    }))
-  else
-    table.insert(children, note(tr("catalog.terminal", { command = tostring(row.terminal or "") })))
-  end
-  return ui.column({ gap = 6 }, children)
-end
-
-local function catalogCard()
-  local list = type(cfg.catalogo) == "table" and cfg.catalogo or {}
-  local children = {
-    ui.label({ text = tr("catalog.title"), fontWeight = "bold" }),
-    note(tr("catalog.hint")),
-  }
-  if #list == 0 then
-    table.insert(children, note(tr("catalog.none")))
-    return card({}, children)
-  end
-  local active = {}
-  for _, row in ipairs(list) do
-    if type(row) == "table" and row.activo then table.insert(active, row.id) end
-  end
-  for _, row in ipairs(list) do
-    if type(row) == "table" then table.insert(children, catalogRow(row, active)) end
-  end
-  return card({}, children)
-end
-
--- Correo: el paquete Google del catálogo, con la misma fila que en
--- Conectores (cuenta, nivel, conectar y desconectar).
-local function mailCard()
-  local list = type(cfg.catalogo) == "table" and cfg.catalogo or {}
-  local active, google = {}, nil
-  for _, row in ipairs(list) do
-    if type(row) == "table" then
-      if row.activo then table.insert(active, row.id) end
-      if row.id == "google" then google = row end
-    end
-  end
-  local children = {
-    ui.label({ text = tr("settings.mail_connect"), fontWeight = "bold" }),
-    note(tr("settings.mail_google")),
-  }
-  table.insert(children, google and catalogRow(google, active) or note(tr("catalog.none")))
-  return card({}, children)
+  return rows
 end
 
 -- Conectores: los MCP de otras herramientas (Claude Code, Codex, Gemini…).
@@ -989,20 +864,458 @@ local function importedCard()
   return card({}, children)
 end
 
--- Para añadir uno se instala en su herramienta («claude mcp add …»), que ya
--- guarda sus tokens: Torvis no tiene un camino propio que duplique ese.
-local function connectorFields()
-  return {
-    ui.row({ gap = 8, align = "center" }, {
-      ui.label({ text = tr("connectors.hint"), fontSize = 12, color = "on_surface_variant", flexGrow = 1,
-        maxWidth = TEXT_WIDTH - 40 }),
-      ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("connectors.refresh"),
-        onClick = function() request({ action = "config" }) end }),
+
+-- Integraciones (Ajustes → Integraciones, id «connectors»): Explorar y
+-- Conectadas, y un «diálogo» que ocupa el panel para conectar o gestionar.
+-- Noctalia no tiene ventanas emergentes y Escape cierra el panel entero, así
+-- que se vuelve con ✕. Todo lo que se muestra sale del núcleo: una cuenta
+-- solo aparece conectada cuando el núcleo lo confirma.
+local BRAND = { google = "brand-google", spotify = "brand-spotify", github = "brand-github", moodle = "school" }
+-- Lo que podrá hacer Torvis según el nivel de Google (catalogo.GOOGLE.niveles).
+local CAPABILITIES = {
+  google = { leer = { "read" }, organizar = { "read", "organize" }, borradores = { "read", "organize", "drafts" },
+             enviar = { "read", "organize", "drafts", "send" } },
+  spotify = { "music" },
+}
+
+local function logo(id, size)
+  return ui.column({ radius = 12, border = "outline_variant", borderWidth = 1, fill = surface(), padding = 9,
+    align = "center", justify = "center" }, {
+    ui.glyph({ name = BRAND[id] or "plug", size = size or 22, color = accent() }),
+  })
+end
+
+local function eyebrow(text)
+  return ui.label({ text = text, fontSize = 11, color = "on_surface_variant" })
+end
+
+local function pageTitle(top, title, subtitle)
+  return ui.column({ gap = 4 }, {
+    eyebrow(top),
+    ui.label({ text = title, fontSize = 24, fontWeight = "bold", maxWidth = TEXT_WIDTH }),
+    note(subtitle),
+  })
+end
+
+local function catalogList()
+  return type(cfg.catalogo) == "table" and cfg.catalogo or {}
+end
+
+local function catalogItem(id)
+  for _, row in ipairs(catalogList()) do
+    if type(row) == "table" and row.id == id then return row end
+  end
+end
+
+local function activeIds()
+  local ids = {}
+  for _, row in ipairs(catalogList()) do
+    if type(row) == "table" and row.activo then table.insert(ids, row.id) end
+  end
+  return ids
+end
+
+local function sessionOf(row)
+  return type(row.sesion) == "table" and row.sesion or {}
+end
+
+local function loginOf(row)
+  return type(row.login) == "table" and row.login or {}
+end
+
+local function moodleConfigured()
+  return textValue(value("moodle.url")) ~= ""
+end
+
+local function accountDetail(row)
+  local sesion = sessionOf(row)
+  local detail = sesion.level and levelText(sesion.level)
+    or (sesion.product == "premium" and "Premium" or tostring(sesion.product or ""))
+  return tostring(sesion.account or "") .. (detail ~= "" and (" · " .. detail) or "")
+end
+
+local function openDialog(kind, id)
+  dialog = { kind = kind, id = id }
+  render()
+end
+
+local function closeDialog()
+  dialog = nil
+  render()
+end
+
+local function capabilityRows(row, level)
+  local keys = CAPABILITIES[row.id]
+  if type(keys) == "table" and keys[level] then keys = keys[level] end
+  local rows = {}
+  for _, key in ipairs(type(keys) == "table" and keys or {}) do
+    table.insert(rows, ui.row({ gap = 10, align = "start" }, {
+      ui.glyph({ name = "check", size = 16, color = accent() }),
+      ui.column({ gap = 2, flexGrow = 1 }, {
+        ui.label({ text = tr("integ.cap." .. key), fontWeight = "bold" }),
+        ui.label({ text = tr("integ.cap." .. key .. "_hint"), fontSize = 12, color = "on_surface_variant",
+          maxWidth = TEXT_WIDTH - 40 }),
+      }),
+    }))
+    table.insert(rows, ui.separator({ color = "outline_variant" }))
+  end
+  table.insert(rows, ui.row({ gap = 10, align = "start" }, {
+    ui.glyph({ name = "check", size = 16, color = accent() }),
+    ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({ text = tr("integ.cap.identify"), fontWeight = "bold" }),
+      ui.label({ text = tr("integ.cap.identify_hint"), fontSize = 12, color = "on_surface_variant" }),
     }),
-    catalogCard(),
-    importedCard(),
-    note(tr("connectors.add_hint")),
+  }))
+  return rows
+end
+
+-- Un aviso con la barra lateral del mockup.
+local function callout(text, color)
+  return ui.row({ gap = 10, fill = surface(), radius = 6 }, {
+    ui.column({ width = 3, fill = color or accent() }, {}),
+    ui.label({ text = text, fontSize = 13, maxWidth = TEXT_WIDTH - 30 }),
+  })
+end
+
+local function dialogFrame(id, title, subtitle, body, actions)
+  local children = {
+    ui.row({ align = "start" }, {
+      logo(id, 26),
+      ui.column({ flexGrow = 1 }, {}),
+      ui.button({ glyph = "x", variant = "ghost", controlSize = "sm", tooltip = tr("integ.close"),
+        onClick = closeDialog }),
+    }),
+    ui.label({ text = title, fontSize = 22, fontWeight = "bold", maxWidth = TEXT_WIDTH }),
+    note(subtitle),
   }
+  for _, item in ipairs(body) do table.insert(children, item) end
+  table.insert(children, ui.row({ gap = 8, justify = "end" }, actions))
+  return card({ padding = 20, gap = 14 }, children)
+end
+
+local function connectDialog(row)
+  local name = tostring(row.nombre or row.id)
+  local sesion, login = sessionOf(row), loginOf(row)
+  if not row.panel then
+    -- Spotify: su secreto se escribe en la terminal y nunca pasa por el panel.
+    return dialogFrame(row.id, tr("integ.terminal_title", { name = name }), tr("integ.terminal_body"),
+      { callout(tr("catalog.terminal", { command = tostring(row.terminal or "") })) },
+      { button({ text = tr("integ.close"), variant = "outline", onClick = closeDialog }) })
+  end
+  if dialog.started and sesion.connected then
+    return dialogFrame(row.id, tr("integ.done_title"), tr("integ.done_body", { account = tostring(sesion.account or "") }),
+      {}, { button({ text = tr("integ.done"), variant = "primary", onClick = closeDialog }) })
+  end
+  if login.estado == "en curso" then
+    return dialogFrame(row.id, tr("integ.waiting_title"), tr("integ.waiting_body"), {
+      card({ gap = 4 }, {
+        ui.label({ text = tr("integ.waiting_box_title"), fontWeight = "bold" }),
+        note(tr("integ.waiting_box", { name = name })),
+      }),
+      note(tr("integ.waiting_note")),
+    }, { button({ text = tr("integ.close"), variant = "outline", onClick = closeDialog }) })
+  end
+  local level = catalogLevel[row.id] or tostring(row.nivel or "leer")
+  local labels = {}
+  for _, item in ipairs(CATALOG_LEVELS) do table.insert(labels, levelText(item)) end
+  local body = capabilityRows(row, level)
+  table.insert(body, ui.row({ gap = 8, align = "center" }, {
+    ui.label({ text = tr("catalog.level"), fontSize = 12, color = "on_surface_variant", flexGrow = 1 }),
+    ui.select({ key = "select-catalog-" .. tostring(row.id), options = labels,
+      selectedIndex = indexOf(CATALOG_LEVELS, level),
+      onChange = function(index)
+        catalogLevel[row.id] = CATALOG_LEVELS[(tonumber(index) or 0) + 1]
+        render()
+      end }),
+  }))
+  table.insert(body, callout(tr(level == "leer" and "integ.readonly" or (level == "enviar" and "catalog.send_hint"
+    or "integ.writes"))))
+  local err = login.estado == "error" and login.error or sesion.error
+  if err then table.insert(body, ui.label({ text = tostring(err), color = "error", maxWidth = TEXT_WIDTH })) end
+  table.insert(body, note(tr("integ.provider_note", { name = name })))
+  local missing = type(row.falta) == "table" and row.falta or {}
+  if #missing > 0 then
+    table.insert(body, ui.label({ text = tr("catalog.missing", { what = table.concat(missing, ", ") }),
+      color = "error", maxWidth = TEXT_WIDTH }))
+  end
+  return dialogFrame(row.id, tr("integ.connect_title", { name = name }), tr("integ.connect_body", { name = name }),
+    body, {
+      button({ text = tr("integ.cancel"), variant = "outline", onClick = closeDialog }),
+      button({ text = tr(err and "integ.retry" or "integ.continue", { name = name }), variant = "primary",
+        enabled = not connectorBusy and #missing == 0, onClick = function()
+          dialog.started = true
+          connectorBusy = true
+          request({ action = "catalog_connect", id = row.id, level = level })
+          render()
+        end }),
+    })
+end
+
+local function manageDialog(row)
+  local name = tostring(row.nombre or row.id)
+  local sesion = sessionOf(row)
+  local level = catalogLevel[row.id] or tostring(sesion.level or row.nivel or "leer")
+  local body = {
+    card({ gap = 4 }, {
+      ui.label({ text = tostring(sesion.account or name), fontWeight = "bold" }),
+      note(accountDetail(row) .. " · " .. tr("integ.badge_connected")),
+    }),
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("integ.use"), flexGrow = 1 }),
+      ui.toggle({ checked = row.activo == true, enabled = not connectorBusy, onChange = function(checked)
+        local on = checked == true or checked == "true"
+        local ids = {}
+        for _, id in ipairs(activeIds()) do
+          if id ~= row.id then table.insert(ids, id) end
+        end
+        if on then table.insert(ids, row.id) end
+        connectorBusy = true
+        request({ action = "catalog_use", ids = ids })
+        render()
+      end }),
+    }),
+  }
+  for _, item in ipairs(capabilityRows(row, level)) do table.insert(body, item) end
+  if row.panel then
+    local labels = {}
+    for _, item in ipairs(CATALOG_LEVELS) do table.insert(labels, levelText(item)) end
+    table.insert(body, ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("catalog.level"), fontSize = 12, color = "on_surface_variant", flexGrow = 1 }),
+      ui.select({ key = "select-catalog-" .. tostring(row.id), options = labels,
+        selectedIndex = indexOf(CATALOG_LEVELS, level),
+        onChange = function(index)
+          catalogLevel[row.id] = CATALOG_LEVELS[(tonumber(index) or 0) + 1]
+          render()
+        end }),
+    }))
+    if level == "enviar" then table.insert(body, note(tr("catalog.send_hint"))) end
+  end
+  if sesion.error then table.insert(body, ui.label({ text = tostring(sesion.error), color = "error", maxWidth = TEXT_WIDTH })) end
+  table.insert(body, note(tr("integ.disconnect_note")))
+  local actions = {
+    button({ text = tr("catalog.disconnect"), variant = "outline", enabled = not connectorBusy, onClick = function()
+      connectorBusy = true
+      request({ action = "catalog_disconnect", id = row.id })
+      render()
+    end }),
+  }
+  if row.panel and level ~= tostring(sesion.level or level) then
+    table.insert(actions, button({ text = tr("catalog.reconnect"), variant = "primary", enabled = not connectorBusy,
+      onClick = function()
+        dialog = { kind = "connect", id = row.id, started = true }
+        connectorBusy = true
+        request({ action = "catalog_connect", id = row.id, level = level })
+        render()
+      end }))
+  else
+    table.insert(actions, button({ text = tr("integ.done"), variant = "primary", onClick = closeDialog }))
+  end
+  return dialogFrame(row.id, tr("integ.manage_title", { name = name }), tr("integ.manage_body"), body, actions)
+end
+
+local function moodleDialog()
+  local rows = {
+    input("moodle.url", "settings.moodle_url"),
+    note(tr("settings.moodle_login_hint")),
+  }
+  moreFields(rows, {
+    input("moodle.folder", "settings.moodle_folder"),
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("settings.moodle_auto"), flexGrow = 1 }),
+      ui.toggle({ checked = value("moodle.auto") == true, onChange = function(checked)
+        change("moodle.auto", checked == true or checked == "true")
+      end }),
+    }),
+    note(tr("settings.moodle_auto_hint")),
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("settings.moodle_unzip"), flexGrow = 1 }),
+      ui.toggle({ checked = value("moodle.unzip") == true, onChange = function(checked)
+        change("moodle.unzip", checked == true or checked == "true")
+      end }),
+    }),
+    note(tr("settings.moodle_unzip_hint")),
+  })
+  table.insert(rows, note(tr("integ.moodle_save")))
+  return dialogFrame("moodle", tr("settings.moodle"), tr("settings.moodle_hint"), rows,
+    { button({ text = tr("integ.done"), variant = "primary", onClick = closeDialog }) })
+end
+
+local function dialogView()
+  if dialog.kind == "moodle" then return moodleDialog() end
+  local row = catalogItem(dialog.id)
+  if not row then
+    dialog = nil
+    return note(tr("catalog.none"))
+  end
+  return dialog.kind == "manage" and manageDialog(row) or connectDialog(row)
+end
+
+-- Una tarjeta de Explorar: logo, nombre, para qué sirve, estado y una acción.
+local function exploreCard(id, name, subtitle, description, status, connected, action, onAction, primary)
+  return card({ gap = 10, padding = 16 }, {
+    ui.row({ gap = 12, align = "center" }, {
+      logo(id),
+      ui.column({ gap = 2, flexGrow = 1 }, {
+        ui.label({ text = name, fontSize = 16, fontWeight = "bold" }),
+        ui.label({ text = subtitle, fontSize = 12, color = "on_surface_variant" }),
+      }),
+    }),
+    ui.label({ text = description, fontSize = 13, maxWidth = TEXT_WIDTH - 30 }),
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = status, fontSize = 12, color = connected and accent() or "on_surface_variant",
+        flexGrow = 1, maxWidth = TEXT_WIDTH - 150, maxLines = 1 }),
+      button({ text = action, variant = primary and "primary" or "outline", controlSize = "sm",
+        enabled = not connectorBusy, onClick = onAction }),
+    }),
+  })
+end
+
+local function catalogExploreCard(row)
+  local sesion, login = sessionOf(row), loginOf(row)
+  local connected = sesion.connected == true
+  local status = login.estado == "en curso" and tr("catalog.login_pending")
+    or (connected and accountDetail(row) or tr("integ.not_connected"))
+  return exploreCard(row.id, tostring(row.nombre or row.id), tr("integ.sub." .. tostring(row.id)),
+    tostring(row.descripcion or ""), status, connected, tr(connected and "integ.manage" or "integ.connect"),
+    function() openDialog(connected and "manage" or "connect", row.id) end, not connected)
+end
+
+local function moodleExploreCard()
+  local ready = moodleConfigured()
+  return exploreCard("moodle", "Moodle", tr("integ.sub.moodle"), tr("integ.moodle_description"),
+    tr(ready and "integ.configured" or "integ.not_configured"), ready,
+    tr(ready and "integ.manage" or "integ.configure"), function() openDialog("moodle") end, not ready)
+end
+
+-- Lo de Torvis que no necesita cuenta: filas compactas con su estado real.
+local function includedRow(glyph, title, hint, on)
+  return ui.row({ gap = 12, align = "center" }, {
+    ui.column({ radius = 10, border = "outline_variant", borderWidth = 1, padding = 8 }, {
+      ui.glyph({ name = glyph, size = 18, color = "on_surface_variant" }),
+    }),
+    ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({ text = title, fontWeight = "bold" }),
+      ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 120 }),
+    }),
+    ui.label({ text = "● " .. tr(on and "integ.active" or "integ.off"), fontSize = 12,
+      color = on and accent() or "on_surface_variant" }),
+  })
+end
+
+-- Por para qué sirven: Torvis es para estudiar, trabajar o llevar proyectos.
+-- Un grupo sin nada no se muestra (no promete lo que no hay).
+local CONNECTOR_GROUPS = { "cuentas", "musica", "estudios", "trabajo", "proyectos", "otros" }
+
+local function knownGroup(id)
+  for _, group in ipairs(CONNECTOR_GROUPS) do
+    if group == id and group ~= "otros" then return true end
+  end
+  return false
+end
+
+local function exploreItems()
+  local out = {}
+  for _, group in ipairs(CONNECTOR_GROUPS) do
+    local cards = {}
+    for _, row in ipairs(catalogList()) do
+      if type(row) == "table" and (row.categoria == group or (group == "otros" and not knownGroup(row.categoria))) then
+        table.insert(cards, catalogExploreCard(row))
+      end
+    end
+    if group == "estudios" then table.insert(cards, moodleExploreCard()) end
+    if #cards > 0 then
+      table.insert(out, eyebrow(tr("connectors.group." .. group)))
+      for _, item in ipairs(cards) do table.insert(out, item) end
+    end
+  end
+  return out
+end
+
+local function connectedCount()
+  local count = moodleConfigured() and 1 or 0
+  for _, row in ipairs(catalogList()) do
+    if type(row) == "table" and sessionOf(row).connected then count = count + 1 end
+  end
+  for _, item in ipairs(type(cfg.importables) == "table" and cfg.importables or {}) do
+    if type(item) == "table" and item.usar then count = count + 1 end
+  end
+  return count
+end
+
+local function connectedRow(id, name, detail, onManage)
+  return card({ padding = 14 }, {
+    ui.row({ gap = 12, align = "center" }, {
+      logo(id, 20),
+      ui.column({ gap = 2, flexGrow = 1 }, {
+        ui.row({ gap = 8, align = "center" }, {
+          ui.label({ text = name, fontSize = 15, fontWeight = "bold" }),
+          ui.label({ text = tr("integ.badge_connected"), fontSize = 11, color = accent() }),
+        }),
+        ui.label({ text = detail, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 160,
+          maxLines = 1 }),
+      }),
+      button({ text = tr("integ.manage"), variant = "outline", controlSize = "sm", onClick = onManage }),
+    }),
+  })
+end
+
+local function connectedItems()
+  local out = {}
+  for _, row in ipairs(catalogList()) do
+    if type(row) == "table" and sessionOf(row).connected then
+      table.insert(out, connectedRow(row.id, tostring(row.nombre or row.id), accountDetail(row),
+        function() openDialog("manage", row.id) end))
+    end
+  end
+  if moodleConfigured() then
+    table.insert(out, connectedRow("moodle", "Moodle", textValue(value("moodle.url")),
+      function() openDialog("moodle") end))
+  end
+  if #out == 0 then table.insert(out, note(tr("integ.none_connected"))) end
+  return out
+end
+
+local function integrationTabs()
+  local count = connectedCount()
+  local function tabButton(id, text)
+    return ui.column({ gap = 4 }, {
+      ui.button({ key = "integ-" .. id, text = text, variant = "ghost", controlSize = "sm",
+        onClick = function() integTab = id; render() end }),
+      ui.column({ height = 2, radius = 1, fill = integTab == id and accent() or backdrop() }, {}),
+    })
+  end
+  return ui.row({ gap = 8, align = "end" }, {
+    tabButton("explore", tr("integ.explore")),
+    tabButton("connected", tr("integ.connected", { count = tostring(count) })),
+    ui.column({ flexGrow = 1 }, {}),
+    ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("connectors.refresh"),
+      onClick = function() request({ action = "config" }) end }),
+  })
+end
+
+local function connectorFields()
+  if dialog then return { dialogView() } end
+  local explore = integTab ~= "connected"
+  local rows = {
+    pageTitle(tr("integ.eyebrow"), tr(explore and "integ.title" or "integ.connected_title"),
+      tr(explore and "integ.subtitle" or "integ.connected_subtitle")),
+    integrationTabs(),
+  }
+  if explore then
+    for _, item in ipairs(exploreItems()) do table.insert(rows, item) end
+    table.insert(rows, eyebrow(tr("integ.included")))
+    table.insert(rows, ui.separator({ color = "outline_variant" }))
+    table.insert(rows, includedRow("device-desktop", tr("integ.desktop"), tr("integ.desktop_hint"), true))
+    table.insert(rows, includedRow("eye", tr("integ.screen"), tr("integ.screen_hint"), value("pantalla.vision") ~= false))
+    table.insert(rows, includedRow("calendar", tr("integ.agenda"), tr("integ.agenda_hint"),
+      textValue(value("agenda.folder")) ~= "" or (catalogItem("google") and sessionOf(catalogItem("google")).connected) or false))
+    table.insert(rows, importedCard())
+    table.insert(rows, note(tr("connectors.add_hint")))
+  else
+    for _, item in ipairs(connectedItems()) do table.insert(rows, item) end
+  end
+  table.insert(rows, note(tr("integ.footnote")))
+  return rows
 end
 
 -- Motor y voz, con la muestra: los usan Ajustes → Voz y la bienvenida.
@@ -1044,17 +1357,6 @@ local function voiceRows()
   return rows
 end
 
-local function moreFields(rows, fields)
-  table.insert(rows, ui.button({ text = tr(advanced[section] and "settings.less" or "settings.advanced"),
-    variant = "ghost", controlSize = "sm", onClick = function()
-      advanced[section] = not advanced[section]
-      render()
-    end }))
-  if advanced[section] then
-    for _, item in ipairs(fields) do table.insert(rows, item) end
-  end
-  return rows
-end
 
 local function detectionNote(group)
   if not options then return note(tr("discovery.loading")) end
@@ -1137,6 +1439,9 @@ local function settingsFields()
     return {
       input("model", "settings.model"), input("workdir", "settings.workdir"),
       input("timeout", "settings.timeout"), note(tr("settings.agent_hint")),
+      ui.label({ text = tr("settings.agenda"), fontWeight = "bold" }),
+      input("agenda.folder", "settings.agenda_folder"),
+      note(tr("settings.agenda_hint")),
       ui.label({ text = tr("settings.screen"), fontWeight = "bold" }),
       ui.row({ gap = 8, align = "center" }, {
         ui.label({ text = tr("settings.screen_vision"), flexGrow = 1 }),
@@ -1169,31 +1474,6 @@ local function settingsFields()
       ui.label({ text = tr("settings.admin"), fontWeight = "bold" }),
       selectField("admin.terminal", "settings.admin_terminal", ADMIN_TERMINALS, adminTerminalLabels()),
       note(tr("settings.admin_hint")),
-    }
-  elseif section == "mail" then
-    return {
-      mailCard(),
-      ui.label({ text = tr("settings.moodle"), fontWeight = "bold" }),
-      note(tr("settings.moodle_hint")),
-      input("moodle.url", "settings.moodle_url"),
-      input("moodle.folder", "settings.moodle_folder"),
-      ui.row({ gap = 8, align = "center" }, {
-        ui.label({ text = tr("settings.moodle_auto"), flexGrow = 1 }),
-        ui.toggle({ checked = value("moodle.auto") == true, onChange = function(checked)
-          change("moodle.auto", checked == true or checked == "true")
-        end }),
-      }),
-      note(tr("settings.moodle_auto_hint")),
-      ui.row({ gap = 8, align = "center" }, {
-        ui.label({ text = tr("settings.moodle_unzip"), flexGrow = 1 }),
-        ui.toggle({ checked = value("moodle.unzip") == true, onChange = function(checked)
-          change("moodle.unzip", checked == true or checked == "true")
-        end }),
-      }),
-      note(tr("settings.moodle_unzip_hint")),
-      note(tr("settings.moodle_login_hint")),
-      input("agenda.folder", "settings.agenda_folder"),
-      note(tr("settings.agenda_hint")),
     }
   elseif section == "connectors" then
     return connectorFields()
@@ -1272,9 +1552,11 @@ local function welcomeFields(id)
     table.insert(rows, voiceprintCard())
     if not snap.connected then table.insert(rows, note(tr("welcome.service_needed"))) end
   elseif id == "connect" then
-    table.insert(rows, catalogCard())
-    table.insert(rows, input("moodle.url", "settings.moodle_url"))
-    table.insert(rows, note(tr("settings.moodle_hint")))
+    if dialog then
+      table.insert(rows, dialogView())
+    else
+      for _, item in ipairs(exploreItems()) do table.insert(rows, item) end
+    end
   else
     local count = pendingCount()
     table.insert(rows, note(count > 0 and tr("welcome.done_pending", { count = tostring(count) })
@@ -1332,7 +1614,8 @@ local function settingsTab()
         onClick = function() section = id; render() end }),
     }))
   end
-  local form = {
+  -- Integraciones lleva su propio título grande (connectorFields).
+  local form = section == "connectors" and {} or {
     ui.label({ text = tr("section." .. section), fontSize = 18, fontWeight = "bold" }),
     ui.row({ align = "center", gap = 6 }, {
       ui.label({ text = tr("settings.apply_hint"), fontSize = 12, flexGrow = 1, color = "on_surface_variant" }),
@@ -1352,6 +1635,17 @@ local function settingsTab()
   local count = 0
   for _ in pairs(draft) do count = count + 1 end
   if count > 0 then table.insert(footer, note(tr("settings.pending", { count = tostring(count) }))) end
+  -- En Integraciones casi todo se aplica al momento: Guardar solo aparece si
+  -- hay algo que guardar (los ajustes de Moodle).
+  if section == "connectors" and count == 0 then
+    table.insert(form, saving and note(tr("settings.saving")) or ui.scroll({ flexGrow = 1, gap = 14 }, settingsFields()))
+    table.insert(form, ui.column({ gap = 6 }, footer))
+    return ui.row({ gap = 18, flexGrow = 1 }, {
+      ui.column({ width = 150, gap = 5, justify = "start" }, sections),
+      ui.separator({ orientation = "vertical", color = "outline_variant" }),
+      ui.column({ flexGrow = 1, gap = 10 }, form),
+    })
+  end
   table.insert(footer, ui.row({ gap = 8 }, {
     ui.button({ text = tr("action.discard"), variant = "ghost", flexGrow = 1, enabled = not saving and count > 0,
       onClick = function()
@@ -1487,6 +1781,8 @@ noctalia.state.watch("torvis.result", function(result)
   elseif string.sub(tostring(result.action), 1, 10) == "connector_"
       or string.sub(tostring(result.action), 1, 8) == "catalog_" then
     connectorBusy = false
+    if dialog and result.ok and result.action == "catalog_disconnect" then dialog = nil end
+    if dialog and not result.ok and result.action == "catalog_connect" then dialog.started = false end
     if not result.ok then actionError = result.error or tr("notify.failed") end
     -- Torvis lee los conectores al arrancar: cualquier cambio pide reiniciar.
     if result.ok then needsRestart = true end
@@ -1562,5 +1858,14 @@ function onIpc(event, payload)
     tab = payload
     if payload == "settings" then request({ action = "config" }) end
     render()
+  elseif event == "section" then
+    -- Abrir una sección de Ajustes («section connectors»): solo navega.
+    for _, id in ipairs(SECTIONS) do
+      if payload == id then
+        tab, section = "settings", id
+        request({ action = "config" })
+        render()
+      end
+    end
   end
 end

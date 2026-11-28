@@ -260,7 +260,9 @@ Claude ni por `noctalia msg`.
 
 `noctalia msg plugin tomyjc/torvis:panel all tab settings` abre el panel en los
 ajustes, por si quieres asignarlo a una tecla.
-También acepta `home` (Inicio) y `chat` (Conversación). Para abrir directamente:
+También acepta `home` (Inicio) y `chat` (Conversación), y
+`… all section connectors` abre una sección de Ajustes (`personal`, `voice`,
+`listen`, `agent`, `connectors` o `privacy`). Para abrir directamente:
 
 ```sh
 noctalia msg panel-open tomyjc/torvis:panel
@@ -344,7 +346,7 @@ Calendar, Sheets y Tasks:
 ```
 
 ```sh
-.venv/bin/torvis --conectar google      # o en el panel: Ajustes → Correo
+.venv/bin/torvis --conectar google      # o en el panel: Ajustes → Conectores
 ```
 
 Lee **toda la bandeja** (no hay filtro de dominios) y, según el nivel, puede
@@ -528,7 +530,7 @@ Una descarga larga se hace por tandas de unos 4 minutos y continúa donde se que
 sin volver a preguntar.
 
 Si en `--manual` prefieres que no pregunte nunca, activa **Descargar sin preguntar** en el panel
-(Ajustes → Correo y Moodle) o:
+(Ajustes → Conectores → Estudios) o:
 
 ```sh
 .venv/bin/torvis --set moodle.auto true

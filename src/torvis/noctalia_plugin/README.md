@@ -13,12 +13,14 @@ El frontend de [Torvis](../../../README.md) para Noctalia 5, API 42 o posterior
   campo para escribir órdenes (contestadas en el panel, sin voz) y nueva
   conversación. Esta última espera confirmación del núcleo y solo se puede pedir
   en reposo, con escucha activa; conserva historial y memoria.
-- **Ajustes**: Personal, Voz, Escucha, Asistente (modelo, pantalla, resumen del
-  día y terminal para las tareas de administrador), Correo y Moodle,
-  Conectores y Privacidad en una navegación lateral. Borrador, validación,
-  cambios pendientes, guardar y descartar. Conectores muestra el catálogo de
-  Torvis (Google y Spotify: estado, nivel de permisos, conectar y
-  desconectar) y lista los servidores MCP de Claude Code, Codex, Gemini y otras
+- **Ajustes**: Personal, Voz, Escucha, Asistente (modelo, agenda, pantalla,
+  resumen del día y terminal para las tareas de administrador), Conectores y
+  Privacidad en una navegación lateral. Borrador, validación, cambios
+  pendientes, guardar y descartar. Conectores agrupa los servicios por para
+  qué sirven, porque Torvis es para estudiar, trabajar o llevar proyectos:
+  Cuentas y calendario (Google), Música (Spotify), Estudios (Moodle, con sus
+  ajustes) y, cuando los haya, Trabajo y Proyectos; un grupo vacío no se
+  muestra. Debajo, los servidores MCP de Claude Code, Codex, Gemini y otras
   herramientas, con un interruptor para usarlos en Torvis; su entorno y sus
   tokens nunca pasan por el panel.
 - **Bienvenida**: la primera vez, unos pasos para el micrófono, la voz, la

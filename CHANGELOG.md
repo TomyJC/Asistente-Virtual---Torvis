@@ -6,6 +6,24 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- **Ajustes → Integraciones, con el diseño del mockup V2** (antes
+  «Conectores» y «Correo y Moodle»). Explorar: tarjetas con el logo de cada
+  servicio, agrupadas por para qué sirven (Cuentas y calendario, Música,
+  Estudios…), una acción cada una, y «Incluido en Torvis» (escritorio,
+  pantalla, agenda). Conectadas · N: cuenta, nivel y Gestionar. Conectar y
+  Gestionar abren un diálogo con los permisos reales del nivel, la espera del
+  navegador y el resultado del núcleo: nada aparece conectado hasta que el
+  núcleo lo confirma. Moodle se configura en su diálogo y la carpeta de la
+  agenda pasa a Asistente. Ningún ajuste cambia de valor.
+
+- **Ajustes ordenados para cualquier uso, no solo para estudiar.**
+  Desaparece la sección «Correo y Moodle»: todos los servicios están en
+  Conectores, agrupados por para qué sirven (Cuentas y calendario, Música,
+  Estudios y, cuando los haya, Trabajo y Proyectos; un grupo vacío no se
+  muestra). Google sale una sola vez y Moodle es una tarjeta más, con sus
+  ajustes dentro. La carpeta de la agenda pasa a Asistente. Ningún ajuste
+  cambia: solo dónde está.
+
 - **Plugin 1.4.0.** Textos del panel revisados en los dos idiomas: fuera los
   que ya no se usaban (dominios del correo antiguo, ejemplos y deslizadores
   retirados), y al día los de la agenda (Google Calendar), el control de la
