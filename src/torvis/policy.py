@@ -43,7 +43,11 @@ SCREEN_LOOK = {"mcp__torvis-pantalla__capturar_pantalla", "mcp__torvis-pantalla_
 SCREEN_CONTROL = {"mcp__torvis-pantalla__escribir", "mcp__torvis-pantalla__pulsar_teclas",
                   "mcp__torvis-pantalla__clic"}
 SCREEN_ASK = SCREEN_LOOK | SCREEN_CONTROL
-ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM | SCREEN_ASK
+# Tareas de administrador (admin_mcp.py): las decide Torvis con admin_level,
+# nunca el clasificador del motor. La contraseña en la terminal es la
+# confirmación; lo de nivel «aviso» se pregunta antes y lo prohibido se rechaza.
+ADMIN_TOOL = "mcp__torvis-admin__ejecutar_como_admin"
+ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM | SCREEN_ASK | {ADMIN_TOOL}
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
 # archivos en una carpeta propia, sin pisar nada fuera ni enviar datos, o que
@@ -287,7 +291,24 @@ def automatic(tool, data, apps=DEFAULT_APPS):
     return re.fullmatch(r"niri msg action focus-workspace [1-9][0-9]?", command) is not None
 
 
+# sudo y compañía en Bash: el modelo debe usar ejecutar_como_admin.
+# sudo, pkexec, doas y run0 cuentan en cualquier parte («xargs sudo …»); «su»,
+# solo como orden, porque en un texto en español es una palabra corriente.
+ELEVATE = re.compile(r"(?:^|[;&|`(\s]|\$\()(?:\S*/)?(?:sudo|pkexec|doas|run0)(?=\s|$|[;&|)])"
+                     r"|(?:^|[;&|`(]|\$\()\s*(?:\S*/)?su(?=\s|$|[;&|)])")
+
+
+def elevates(command):
+    """True si una orden de Bash intenta ganar privilegios de administrador."""
+    return isinstance(command, str) and ELEVATE.search(command) is not None
+
+
 def describe(tool, data):
+    if tool == ADMIN_TOOL:
+        command = data.get("comando")
+        shown = " ".join(command) if isinstance(command, list) else str(command)
+        _, why = admin_level(command)
+        return "Ejecutar como administrador", shown + (f". {why}" if why else "")
     if tool == "Bash":
         return "Ejecutar comando", str(data.get("command", ""))
     if tool == "Write":
@@ -390,3 +411,173 @@ def summarize(data, limit=4, width=80):
     if len(data) > limit:
         parts.append(f"y {len(data) - limit} dato{'s' if len(data) - limit != 1 else ''} más")
     return ", ".join(parts)
+
+
+# --- Tareas de administrador (ejecutar_como_admin) -----------------------------
+#
+# Cada orden con sudo se abre en una terminal donde el usuario ve el comando y
+# pone su contraseña: esa es la confirmación de verdad. Esta clasificación es
+# solo una red de seguridad, corta a propósito:
+#   normal     terminal y contraseña, sin más preguntas;
+#   aviso      Torvis explica qué implica y pregunta antes, también en modo auto;
+#   prohibido  no se abre nada: puede destrozar el equipo sin vuelta atrás.
+# Un programa desconocido no se prohíbe: va con aviso.
+
+ADMIN_NORMAL, ADMIN_WARN, ADMIN_FORBIDDEN = "normal", "aviso", "prohibido"
+
+# Carpetas del sistema: dentro, cambiar permisos o escribir lleva aviso; sobre
+# la carpeta entera, borrar o cambiar permisos en recursivo está prohibido.
+SYSTEM_DIRS = ("/etc", "/usr", "/boot", "/var", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/root", "/srv",
+               "/efi")
+# Lo que nunca se borra ni se cambia entero, ni siquiera con contraseña.
+PROTECTED_ROOTS = frozenset(("/", "/home") + SYSTEM_DIRS)
+# Archivos de cuentas y de sudo: tocarlos (también leerlos como root) está prohibido.
+ACCOUNT_FILES = ("/etc/sudoers", "/etc/sudoers.d", "/etc/shadow", "/etc/gshadow", "/etc/passwd",
+                 "/etc/group", "/etc/pam.d", "/etc/polkit-1")
+# Programas que ejecutan otro comando o código que esta lista no ve.
+ADMIN_WRAPPERS = frozenset({
+    "sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh", "busybox", "env", "xargs", "exec",
+    "sudo", "su", "doas", "pkexec", "run0", "nohup", "setsid", "chroot", "nsenter", "unshare",
+    "python", "python3", "perl", "ruby", "node", "lua", "php", "awk", "gawk", "find", "systemd-run",
+})
+ADMIN_FORBIDDEN_TOOLS = {
+    "mkfs": "formatea un disco o una partición",
+    "mkswap": "formatea una partición",
+    "wipefs": "borra las firmas de un disco",
+    "fdisk": "cambia las particiones de un disco", "sfdisk": "cambia las particiones de un disco",
+    "cfdisk": "cambia las particiones de un disco", "gdisk": "cambia las particiones de un disco",
+    "sgdisk": "cambia las particiones de un disco", "parted": "cambia las particiones de un disco",
+    "blkdiscard": "borra un disco entero", "shred": "destruye datos sin posibilidad de recuperarlos",
+    "cryptsetup": "cifra o borra discos",
+    "passwd": "cambia contraseñas", "chpasswd": "cambia contraseñas", "chage": "cambia las cuentas",
+    "useradd": "crea usuarios", "userdel": "borra usuarios", "usermod": "cambia usuarios",
+    "groupadd": "cambia los grupos", "groupdel": "cambia los grupos", "groupmod": "cambia los grupos",
+    "gpasswd": "cambia los grupos", "visudo": "cambia quién puede usar sudo",
+    "vipw": "cambia las cuentas", "vigr": "cambia los grupos",
+    "grub-install": "cambia el arranque del sistema", "bootctl": "cambia el arranque del sistema",
+    "efibootmgr": "cambia el arranque del sistema", "kexec": "cambia el arranque del sistema",
+}
+# Ajustes del núcleo que bajan una protección, con lo que implican.
+SECURITY_SYSCTL = {
+    "kernel.yama.ptrace_scope": "permite que un programa lea la memoria de otros",
+    "kernel.kptr_restrict": "muestra direcciones internas del núcleo",
+    "kernel.dmesg_restrict": "deja leer los mensajes del núcleo a cualquier programa",
+    "kernel.unprivileged_bpf_disabled": "deja cargar programas en el núcleo sin privilegios",
+    "kernel.perf_event_paranoid": "deja espiar el rendimiento de otros programas",
+    "kernel.randomize_va_space": "desactiva una defensa contra ataques a la memoria",
+    "fs.protected_symlinks": "desactiva una defensa del sistema de archivos",
+    "fs.protected_hardlinks": "desactiva una defensa del sistema de archivos",
+}
+SECURITY_UNITS = ("firewalld", "ufw", "nftables", "iptables", "ip6tables", "apparmor", "auditd", "fail2ban")
+# Programas habituales que no necesitan aviso cuando no tocan carpetas del sistema.
+ADMIN_COMMON = frozenset({
+    "pacman", "systemctl", "flatpak", "snap", "apt", "apt-get", "dnf", "zypper", "modprobe", "mount", "umount",
+    "journalctl", "dmesg", "fwupdmgr", "timedatectl", "hostnamectl", "localectl", "chmod", "chown", "chgrp",
+    "mkdir", "cp", "mv", "ln", "install", "touch", "tee", "rm", "rmdir", "ufw", "sysctl", "lsblk", "blkid",
+    "ip", "nmcli", "resolvectl", "powerprofilesctl", "cpupower", "mkinitcpio", "grub-mkconfig",
+    "reflector", "paccache", "updatedb", "ldconfig", "fc-cache", "setenforce",
+})
+
+
+def _clean_path(arg):
+    """La ruta absoluta normalizada de un argumento, o None si no es una."""
+    if not arg.startswith("/"):
+        return None
+    parts = []
+    for part in arg.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts:
+                parts.pop()
+            continue
+        parts.append(part)
+    return "/" + "/".join(parts)
+
+
+def _inside(path, roots):
+    return any(path == root or path.startswith(root.rstrip("/") + "/") for root in roots)
+
+
+def admin_level(command):
+    """(nivel, motivo) de una orden con sudo, dada como lista de argumentos.
+
+    El motivo es una frase para el usuario: qué implica (aviso) o por qué no
+    se hace (prohibido)."""
+    if (not isinstance(command, list) or not command
+            or not all(isinstance(arg, str) and arg and "\0" not in arg for arg in command)):
+        return ADMIN_FORBIDDEN, "La orden no es una lista de argumentos válida."
+    program = command[0].rsplit("/", 1)[-1]
+    args = command[1:]
+    if "=" in command[0] or not re.fullmatch(r"[A-Za-z0-9_.+-]+", program):
+        return ADMIN_FORBIDDEN, "El programa no tiene un nombre válido."
+    lower = [arg.lower() for arg in args]
+    words = [arg for arg in lower if not arg.startswith("-")]   # «--now disable ufw» -> disable, ufw
+    verb = words[0] if words else ""
+    paths = [p for p in (_clean_path(arg.split("=", 1)[-1]) for arg in args) if p]
+    base = re.sub(r"[0-9.]+$", "", program)   # python3.13 -> python
+    if program in ADMIN_WRAPPERS or base in ADMIN_WRAPPERS:
+        return ADMIN_FORBIDDEN, ("Ejecutaría otra orden o código que no se puede revisar. "
+                                 "Pide el comando concreto.")
+    key = program.split(".", 1)[0] if program.startswith("mkfs") else program
+    if key in ADMIN_FORBIDDEN_TOOLS:
+        return ADMIN_FORBIDDEN, f"No lo hago: {ADMIN_FORBIDDEN_TOOLS[key]}."
+    if program == "dd" and any(arg.startswith("of=/dev/") for arg in args):
+        return ADMIN_FORBIDDEN, "No lo hago: escribe directamente en un disco."
+    if any(_inside(path, ACCOUNT_FILES) for path in paths):
+        return ADMIN_FORBIDDEN, "No lo hago: toca las cuentas, las contraseñas o quién puede usar sudo."
+    recursive = any(arg in ("-r", "-R", "-rf", "-fr", "-Rf", "-fR", "--recursive") for arg in args) \
+        or any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*", arg) for arg in args)
+    if program in ("rm", "rmdir") and ("--no-preserve-root" in args or any(p in PROTECTED_ROOTS for p in paths)):
+        return ADMIN_FORBIDDEN, "No lo hago: borraría una carpeta entera del sistema."
+    if program in ("chmod", "chown", "chgrp", "setfacl", "chattr") and recursive \
+            and any(p in PROTECTED_ROOTS for p in paths):
+        return ADMIN_FORBIDDEN, "No lo hago: cambiaría los permisos de una carpeta entera del sistema."
+    homes = [p for p in paths if re.fullmatch(r"/home/[^/]+", p)]
+    if program in ("rm", "rmdir") and homes:
+        return ADMIN_FORBIDDEN, "No lo hago: borraría una carpeta personal entera."
+    if program in ("mv", "cp") and any(p in PROTECTED_ROOTS for p in paths):
+        return ADMIN_FORBIDDEN, "No lo hago: movería o pisaría una carpeta entera del sistema."
+    # Aviso: se puede deshacer, pero baja la seguridad o toca el sistema.
+    if program == "sysctl":
+        changes = [arg for arg in args if "=" in arg]
+        for change in changes:
+            name = change.split("=", 1)[0].strip()
+            if name in SECURITY_SYSCTL:
+                return ADMIN_WARN, (f"Esto {SECURITY_SYSCTL[name]} hasta que reinicies. "
+                                    "Baja la seguridad del equipo mientras tanto.")
+        if changes or "-w" in args or "-p" in args or "--load" in args or "--system" in args:
+            return ADMIN_WARN, "Cambia un ajuste del núcleo hasta que reinicies."
+        return ADMIN_NORMAL, ""
+    if program == "ufw" and verb in ("disable", "reset"):
+        return ADMIN_WARN, "Deja el equipo sin cortafuegos."
+    if program in ("iptables", "ip6tables", "nft"):
+        return ADMIN_WARN, "Cambia las reglas del cortafuegos; puede dejar el equipo sin protección."
+    if program == "setenforce":
+        return ADMIN_WARN, "Desactiva una protección de seguridad del sistema (SELinux)."
+    if program == "systemctl" and verb in ("stop", "disable", "mask", "kill") \
+            and any(arg.removesuffix(".service") in SECURITY_UNITS for arg in words[1:]):
+        return ADMIN_WARN, "Apaga una protección de seguridad del equipo."
+    if program == "systemctl" and verb in ("reboot", "poweroff", "halt", "kexec", "soft-reboot"):
+        return ADMIN_WARN, "Apaga o reinicia el equipo: se cierra todo lo que tengas abierto."
+    if program in ("reboot", "poweroff", "shutdown", "halt"):
+        return ADMIN_WARN, "Apaga o reinicia el equipo: se cierra todo lo que tengas abierto."
+    if program == "pacman" and any(re.fullmatch(r"-R\w*", arg) and arg.count("d") >= 2 for arg in args):
+        return ADMIN_WARN, "Quita paquetes sin mirar qué depende de ellos; algún programa puede dejar de funcionar."
+    if program == "pacman" and any(re.fullmatch(r"-U\w*", arg) for arg in args) \
+            and any(re.match(r"https?://", arg) for arg in args):
+        return ADMIN_WARN, "Instala un paquete descargado de internet, no de los repositorios."
+    if program in ("mkinitcpio", "grub-mkconfig"):
+        return ADMIN_WARN, "Regenera archivos del arranque; si sale mal, el equipo puede no arrancar."
+    if program in ("insmod", "rmmod"):
+        return ADMIN_WARN, "Carga o quita un módulo del núcleo."
+    writes = program in ("chmod", "chown", "chgrp", "setfacl", "chattr", "mkdir", "cp", "mv", "ln", "install",
+                         "touch", "tee", "rm", "rmdir")
+    if program in ("chmod", "chown", "chgrp", "setfacl", "chattr") and recursive and homes:
+        return ADMIN_WARN, "Cambia los permisos de toda una carpeta personal."
+    if writes and any(_inside(p, SYSTEM_DIRS) for p in paths):
+        return ADMIN_WARN, ("Cambia archivos o permisos del sistema; si sale mal, algún programa "
+                            "o el arranque pueden fallar.")
+    if program not in ADMIN_COMMON:
+        return ADMIN_WARN, "Torvis no conoce este programa: revisa bien el comando antes de poner la contraseña."
+    return ADMIN_NORMAL, ""

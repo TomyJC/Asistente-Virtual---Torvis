@@ -210,7 +210,7 @@ class AgentTests(unittest.TestCase):
         self.assertIn(catalogo.GOOGLE.instrucciones, agent.system_prompt())
 
     def test_without_packages_nothing_changes(self):
-        agent = Agent(self.cli, self.root, self.root / "state", recall=False)
+        agent = Agent(self.cli, self.root, self.root / "state", recall=False, admin=False)
         self.assertFalse(any(name.startswith("cat-") for name in json.loads(agent.mcp_config())["mcpServers"]))
         self.assertNotIn("ToolSearch", agent.tools())
         self.assertNotIn("catálogo", agent.system_prompt())

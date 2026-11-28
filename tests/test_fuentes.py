@@ -160,7 +160,7 @@ class DeferredToolsTests(SourcesTestCase):
     def agent(self, imported):
         workdir = self.home / "trabajo"
         workdir.mkdir(exist_ok=True)
-        return Agent("claude", workdir, self.home / "estado", imported=imported, recall=False)
+        return Agent("claude", workdir, self.home / "estado", imported=imported, recall=False, admin=False)
 
     def test_imported_tools_load_on_demand_and_own_ones_always(self):
         self.all_sources()

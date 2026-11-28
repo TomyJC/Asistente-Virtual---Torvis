@@ -1,0 +1,114 @@
+"""Niveles de las órdenes de administrador (ejecutar_como_admin)."""
+import unittest
+
+from torvis.policy import ADMIN_FORBIDDEN, ADMIN_NORMAL, ADMIN_WARN, admin_level
+
+
+def level(*command):
+    return admin_level(list(command))[0]
+
+
+class AdminLevelTests(unittest.TestCase):
+    def test_everyday_tasks_only_need_the_password(self):
+        for command in (
+            ["pacman", "-S", "--needed", "discord"],
+            ["/usr/bin/pacman", "-Syu"],
+            ["pacman", "-Rns", "discord"],
+            ["systemctl", "restart", "bluetooth"],
+            ["systemctl", "enable", "--now", "cups"],
+            ["chmod", "+x", "/home/ana/Juegos/lanzador.sh"],
+            ["chown", "-R", "ana:ana", "/home/ana/Juegos"],
+            ["modprobe", "v4l2loopback"],
+            ["flatpak", "install", "-y", "flathub", "com.discordapp.Discord"],
+            ["sysctl", "kernel.yama.ptrace_scope"],   # solo leer
+            ["ufw", "allow", "22"],
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(admin_level(command), (ADMIN_NORMAL, ""))
+
+    def test_the_megaman_case_warns_and_explains(self):
+        """La orden real del 27 de noviembre de 2026 para leer la memoria del juego."""
+        result, reason = admin_level(["sysctl", "kernel.yama.ptrace_scope=0"])
+        self.assertEqual(result, ADMIN_WARN)
+        self.assertIn("memoria de otros", reason)
+        self.assertIn("reinicies", reason)
+        self.assertEqual(level("sysctl", "-w", "kernel.yama.ptrace_scope=0"), ADMIN_WARN)
+
+    def test_lowering_security_or_touching_the_system_warns(self):
+        for command in (
+            ["sysctl", "vm.swappiness=10"],
+            ["ufw", "disable"],
+            ["systemctl", "--now", "disable", "ufw"],
+            ["systemctl", "stop", "firewalld.service"],
+            ["iptables", "-F"],
+            ["setenforce", "0"],
+            ["chmod", "777", "/etc/hosts"],
+            ["chown", "ana", "/usr/local/bin/juego"],
+            ["tee", "/etc/modprobe.d/joystick.conf"],
+            ["rm", "/usr/local/bin/viejo"],
+            ["systemctl", "reboot"],
+            ["pacman", "-Rdd", "glibc"],
+            ["pacman", "-U", "https://ejemplo.org/paquete.pkg.tar.zst"],
+            ["mkinitcpio", "-P"],
+            ["chmod", "-R", "777", "/home/ana"],
+            ["programa-raro", "--hacer-algo"],   # desconocido: aviso, no prohibido
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(level(*command), ADMIN_WARN)
+
+    def test_destroying_the_computer_is_forbidden(self):
+        for command in (
+            ["rm", "-rf", "/"],
+            ["rm", "-rf", "--no-preserve-root", "/"],
+            ["rm", "-rf", "/usr"],
+            ["rm", "-rf", "/etc/"],
+            ["rm", "-rf", "/usr/../etc"],
+            ["rm", "-rf", "/home/ana"],
+            ["mkfs.ext4", "/dev/sda1"],
+            ["dd", "if=imagen.iso", "of=/dev/sdb"],
+            ["fdisk", "/dev/nvme0n1"],
+            ["wipefs", "-a", "/dev/sda"],
+            ["passwd", "ana"],
+            ["usermod", "-aG", "wheel", "intruso"],
+            ["visudo"],
+            ["tee", "-a", "/etc/sudoers"],
+            ["cp", "x", "/etc/sudoers.d/torvis"],
+            ["cat", "/etc/shadow"],
+            ["grub-install", "/dev/sda"],
+            ["efibootmgr", "-b", "0001", "-B"],
+            ["chmod", "-R", "777", "/"],
+            ["chown", "-R", "ana", "/usr"],
+            ["mv", "/etc", "/tmp/etc"],
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(level(*command), ADMIN_FORBIDDEN)
+
+    def test_commands_that_hide_other_commands_are_forbidden(self):
+        for command in (
+            ["bash", "-c", "pacman -S discord"],
+            ["sh", "-c", "rm -rf /"],
+            ["/usr/bin/env", "rm", "-rf", "/"],
+            ["sudo", "pacman", "-S", "x"],
+            ["xargs", "rm"],
+            ["python3.13", "-c", "import os"],
+            ["find", "/", "-delete"],
+            ["awk", "BEGIN{system(\"rm -rf /\")}"],
+            ["FOO=bar", "pacman", "-S", "x"],
+            ["pac man"],
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(level(*command), ADMIN_FORBIDDEN)
+
+    def test_malformed_orders_are_forbidden(self):
+        for command in ([], "pacman -S discord", [""], ["pacman", 3], ["pacman", "-S", "a\0b"], None):
+            with self.subTest(command=command):
+                self.assertEqual(admin_level(command)[0], ADMIN_FORBIDDEN)
+
+    def test_every_forbidden_answer_says_why(self):
+        result, reason = admin_level(["mkfs.ext4", "/dev/sda1"])
+        self.assertEqual(result, ADMIN_FORBIDDEN)
+        self.assertIn("formatea", reason)
+
+
+if __name__ == "__main__":
+    unittest.main()

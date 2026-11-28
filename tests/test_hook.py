@@ -67,3 +67,61 @@ class HookTests(unittest.TestCase):
                                   "tool_input": {}}),
                 capture_output=True, text=True, timeout=10)
             self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+
+ADMIN = "mcp__torvis-admin__ejecutar_como_admin"
+
+
+class AdminHookTests(unittest.TestCase):
+    """Las órdenes de administrador las decide Torvis, también en modo auto."""
+
+    def call(self, directory, tool, params, mode="auto"):
+        result = subprocess.run(HOOK + [directory, mode],
+            input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": params}),
+            capture_output=True, text=True, timeout=20)
+        return json.loads(result.stdout)["hookSpecificOutput"]
+
+    def test_an_everyday_order_goes_to_the_terminal_without_asking(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = self.call(directory, ADMIN, {"comando": ["pacman", "-S", "discord"], "motivo": "Discord"})
+            self.assertEqual(out["permissionDecision"], "allow")
+            self.assertIn("contraseña", out["permissionDecisionReason"])
+            self.assertFalse(list(Path(directory).glob("*.request")))
+
+    def test_a_forbidden_order_is_refused_with_the_reason(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = self.call(directory, ADMIN, {"comando": ["mkfs.ext4", "/dev/sda1"], "motivo": "x"})
+            self.assertEqual(out["permissionDecision"], "deny")
+            self.assertIn("formatea", out["permissionDecisionReason"])
+
+    def test_a_warning_order_is_asked_even_in_auto_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def answer():
+                import time
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    requests = list(Path(directory).glob("*.request"))
+                    if requests:
+                        requests[0].with_suffix(".response").write_text(json.dumps({"approved": False}))
+                        return
+                    time.sleep(0.05)
+            import threading
+            thread = threading.Thread(target=answer)
+            thread.start()
+            out = self.call(directory, ADMIN, {"comando": ["sysctl", "kernel.yama.ptrace_scope=0"], "motivo": "x"})
+            thread.join()
+            self.assertEqual(out["permissionDecision"], "deny")
+            self.assertIn("no autorizó", out["permissionDecisionReason"])
+
+    def test_sudo_in_bash_points_to_the_admin_tool(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for command in ("sudo pacman -S discord", "ls | xargs sudo rm", "pkexec id", "su -c id"):
+                with self.subTest(command=command):
+                    out = self.call(directory, "Bash", {"command": command})
+                    self.assertEqual(out["permissionDecision"], "deny")
+                    self.assertIn("ejecutar_como_admin", out["permissionDecisionReason"])
+            result = subprocess.run(HOOK + [directory, "auto"],
+                input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash",
+                                  "tool_input": {"command": 'notify-send "Terminó su descarga"'}}),
+                capture_output=True, text=True, timeout=10)
+            self.assertEqual(json.loads(result.stdout), {}, "«su» en un texto no es la orden su")

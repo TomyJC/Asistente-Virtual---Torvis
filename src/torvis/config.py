@@ -111,6 +111,10 @@ SETTINGS = [
     Setting("agenda_folder", "agenda.folder", str, None),
     Setting("screen", "pantalla.vision", bool, True),
     Setting("screen_control", "pantalla.control", bool, True),
+    # Terminal para las tareas de administrador (admin.TERMINALS); auto: la primera instalada.
+    Setting("admin_terminal", "admin.terminal", str, "auto",
+            choices=("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal",
+                     "xterm")),
     # MCP de otras herramientas que usa Torvis: «<fuente>.<nombre>» (fuentes.py).
     Setting("imported", "importar.usar", list, []),
     # El panel ya mostró la bienvenida: se marca sola al terminarla o cerrarla.
@@ -332,6 +336,14 @@ system = {system}
 # En modo auto no pregunta (lo revisa el modo auto, como un comando); con
 # --manual se confirman Enter, Supr y los clics que envían, borran o pagan.
 # control = true
+
+[admin]
+# Para instalar programas o cambiar el sistema, Torvis abre una terminal con
+# la orden exacta y tú escribes tu contraseña (Torvis nunca la ve). Al
+# terminar comprueba el resultado. Lo que baja la seguridad se pregunta antes
+# y lo que puede destrozar el equipo (formatear, particiones, cuentas,
+# arranque) no se hace. auto usa la primera terminal instalada.
+# terminal = "auto"
 
 [importar]
 # Servidores MCP que ya tienes en otras herramientas (Claude Code, Claude

@@ -903,6 +903,30 @@ preguntan con `--manual` (Moodle, salvo que actives `moodle.auto`). Mirar la
 pantalla se aprueba en cualquier modo. Cualquier otra
 herramienta MCP se rechaza.
 
+### Tareas de administrador
+
+«Torvis, instala Discord»: Torvis te avisa y abre una terminal con la orden
+exacta (`pacman -S discord`) y el motivo. Escribes tu contraseña, ves el
+progreso y la ventana se cierra sola si todo fue bien; si falla, se queda
+abierta hasta que pulses Enter. Después Torvis comprueba el resultado y te lo
+dice. **La contraseña la pide sudo en la terminal: Torvis nunca la ve.**
+
+- La orden va como lista de argumentos, sin shell, y el programa tiene que ser
+  del sistema (`/usr/bin`…, de root). Claude no puede usar `sudo`, `su`,
+  `pkexec` ni `doas` en Bash: tiene que pasar por esta herramienta.
+- Tres niveles, en `policy.admin_level`: **normal** (instalar, actualizar,
+  servicios, permisos de tus archivos) abre la terminal sin más; **aviso** (lo
+  que baja la seguridad, como `sysctl kernel.yama.ptrace_scope=0` o apagar el
+  cortafuegos, o lo que toca `/etc` o `/usr`) te explica antes qué implica y
+  pregunta, también en modo auto; **prohibido** (formatear, particiones,
+  cuentas y contraseñas, sudoers, arranque, borrar carpetas enteras del
+  sistema) no se hace: Torvis te explica cómo hacerlo a mano.
+- Cerrar la terminal sin poner la contraseña cancela la tarea. Interrumpir a
+  Torvis no corta una orden que ya empezó (cortar `pacman` a medias lo
+  dejaría bloqueado): termina en su ventana.
+- `admin.terminal` elige la terminal (por defecto, la primera instalada).
+  Sin ninguna, Torvis te da la orden como antes.
+
 En una autorización excepcional se lee una descripción breve. La operación exacta
 queda en `~/.local/state/torvis/ultima-operacion.json` y se muestra con
 `--verbose`. Si la descripción te resulta ambigua, responde «no» y pide que se

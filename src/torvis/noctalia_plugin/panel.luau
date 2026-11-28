@@ -4,6 +4,8 @@
 
 local ENGINES = { "auto", "piper", "azure" }
 local DEVICES = { "cuda", "cpu" }
+-- config.admin_terminal: las terminales que sabe abrir Torvis (admin.TERMINALS).
+local ADMIN_TERMINALS = { "auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm" }
 local SECTIONS = { "personal", "voice", "listen", "agent", "mail", "connectors", "privacy" }
 local TEXT_WIDTH = 448
 local tab = "home"
@@ -671,6 +673,14 @@ local function selectField(key, label, options, labels)
     onChange = function(index) change(key, options[(tonumber(index) or 0) + 1]) end }))
 end
 
+local function adminTerminalLabels()
+  local labels = {}
+  for _, name in ipairs(ADMIN_TERMINALS) do
+    table.insert(labels, name == "auto" and tr("settings.admin_terminal_auto") or name)
+  end
+  return labels
+end
+
 -- Siempre se conserva el valor guardado, aunque haya desaparecido un
 -- dispositivo o una aplicación. Descubrir opciones nunca escribe el borrador.
 local function choiceField(key, label, entries, defaultLabel)
@@ -1115,6 +1125,9 @@ local function settingsFields()
         end }),
       }),
       note(tr("settings.screen_control_hint")),
+      ui.label({ text = tr("settings.admin"), fontWeight = "bold" }),
+      selectField("admin.terminal", "settings.admin_terminal", ADMIN_TERMINALS, adminTerminalLabels()),
+      note(tr("settings.admin_hint")),
     }
   elseif section == "mail" then
     return {

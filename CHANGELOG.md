@@ -45,6 +45,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Tareas de administrador sin copiar comandos.** «Torvis, instala
+  Discord»: Torvis abre una terminal con la orden exacta, tú escribes tu
+  contraseña (Torvis nunca la ve), la ventana se cierra sola y Torvis
+  comprueba el resultado. Antes respondía «ejecuta tú este comando». Lo que
+  baja la seguridad del equipo se explica y se pregunta antes, también en
+  modo auto, y lo que puede destrozarlo (formatear, particiones, cuentas,
+  arranque) no se hace. `sudo`, `su`, `pkexec` y `doas` en Bash se rechazan.
+  Ajuste nuevo `admin.terminal` (también en el panel, en Ajustes →
+  Asistente).
+
 - **Escribir a Torvis desde el panel.** El campo de la pestaña Conversación
   ya funciona: escribe la orden y pulsa Enter o «Enviar». La respuesta sale
   en el panel, sin voz, para cuando no puedes hablar (en clase, en una

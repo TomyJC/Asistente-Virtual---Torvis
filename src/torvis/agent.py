@@ -109,8 +109,8 @@ No pidas otra confirmación para lo que ya se solicitó ni narres tus pasos.
 En la descripción de cada herramienta escribe en español el efecto concreto.
 No intentes rodear una denegación con otra herramienta o comando equivalente.
 No modifiques el programa Torvis, sus hooks ni su configuración de permisos.
-No uses sudo interactivo, no pidas contraseñas por voz y no desactives permisos.
-Si hace falta privilegio, prepara y explica el comando para la terminal del usuario.
+No pidas contraseñas por voz ni por escrito y no desactives permisos.
+{admin}
 No ejecutes tareas con run_in_background ni procesos de trabajo desatendidos.
 Puedes abrir aplicaciones gráficas que sigan abiertas. No programes tareas futuras.
 Mantén el alcance solicitado. No envíes mensajes ni publiques contenido sin una
@@ -201,6 +201,14 @@ que se cargan cuando hacen falta:
 
 
 # Solo si el conector de pantalla puede arrancar (mcp, Pillow y niri).
+# Una sola línea: va dentro de SYSTEM, en el sitio de {admin}.
+ADMIN = ("Para lo que necesite administrador (instalar o quitar programas, servicios o ajustes del "
+         "sistema) usa ejecutar_como_admin\n(conector torvis-admin), una orden por llamada: abre una "
+         "terminal donde el usuario ve la orden\ny escribe su contraseña. Avísale antes en una frase y "
+         "comprueba el resultado después. No uses\nsudo, su ni pkexec en Bash.")
+ADMIN_UNAVAILABLE = ("No uses sudo, su ni pkexec. Si hace falta privilegio, prepara y explica el comando "
+                     "para la terminal\ndel usuario.")
+
 SCREEN = """Puedes ver la pantalla: ver_escritorio (ventanas y escritorios, sin imagen),
 leer_pantalla (su texto con OCR y la posición de cada línea) y capturar_pantalla (la
 imagen). Mira solo cuando el usuario lo pida o cuando su orden exija ver o usar la
@@ -335,6 +343,7 @@ class Agent:
                  name="usuario", system="Linux", browser=None, apps=None,
                  media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False, moodle_unzip=False,
                  agenda_folder=None, recall=True, imported=None, screen=True, screen_control=True,
+                 admin=True, admin_terminal="auto",
                  catalog=None, catalog_levels=None):
         self.cli = str(cli)
         self.workdir = Path(workdir).expanduser().resolve()
@@ -365,6 +374,9 @@ class Agent:
         # Ver la pantalla y, aparte, controlarla (pantalla.vision y pantalla.control).
         self.screen = bool(screen) and pantalla.available()
         self.screen_control = self.screen and bool(screen_control)
+        # Tareas de administrador: necesitan el SDK de MCP para el conector.
+        self.admin = bool(admin) and moodle_available()
+        self.admin_terminal = admin_terminal or "auto"
         self.recall = recall   # con el historial desactivado no se recuerda nada de él
         # Los MCP de otras herramientas que eligió el usuario, leídos de su
         # archivo ahora, con el nombre con que los verá el motor.
@@ -402,7 +414,8 @@ class Agent:
             browser = f" El navegador del usuario es {self.browser}."
         visual = ("" if self.screen else "No puedes ver ni controlar la pantalla en esta versión. ") \
             + "No tienes un plugin de navegador."
-        prompt = SYSTEM.format(name=self.name, system=self.system, browser=browser, visual=visual)
+        prompt = SYSTEM.format(name=self.name, system=self.system, browser=browser, visual=visual,
+                               admin=ADMIN if self.admin else ADMIN_UNAVAILABLE)
         if self.media:
             prompt += MEDIA
         if self.screen:
@@ -472,6 +485,10 @@ class Agent:
             servers["torvis-pantalla"] = {
                 "command": sys.executable,
                 "args": ["-m", "torvis.pantalla_mcp"] + ([] if self.screen_control else ["--sin-control"]),
+            }
+        if self.admin:
+            servers["torvis-admin"] = {
+                "command": sys.executable, "args": ["-m", "torvis.admin_mcp", "--terminal", self.admin_terminal],
             }
         if self.recall:
             servers["torvis-historial"] = {

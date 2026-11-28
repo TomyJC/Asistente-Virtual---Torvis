@@ -11,11 +11,16 @@ from pathlib import Path
 
 from . import catalogo
 from .policy import (
+    ADMIN_FORBIDDEN,
+    ADMIN_NORMAL,
+    ADMIN_TOOL,
     ALLOWED,
     CONNECTOR_AUTO,
     DEFAULT_APPS,
     SCREEN_LOOK,
+    admin_level,
     automatic,
+    elevates,
     external,
     external_servers,
     opted_in,
@@ -64,6 +69,24 @@ def main():
             return
         request_id = uuid.uuid4().hex
         atomic_json(directory / (request_id + ".event"), {"tool": tool, "input": params})
+        if tool == "Bash" and elevates(params.get("command")):
+            output("deny", "En Torvis no se usa sudo, su ni pkexec en Bash. Para lo que necesite administrador "
+                   "usa ejecutar_como_admin (conector torvis-admin): abre una terminal donde el usuario ve la "
+                   "orden y pone su contraseña.", event)
+            return
+        ask_always = False
+        if tool == ADMIN_TOOL:
+            # Lo decide Torvis, no el clasificador del modo auto.
+            level, why = admin_level(params.get("comando"))
+            if level == ADMIN_FORBIDDEN:
+                output("deny", f"Torvis no ejecuta esta orden de administrador: {why} Díselo al usuario y, "
+                       "si lo necesita, explícale cómo hacerlo a mano.", event)
+                return
+            if level == ADMIN_NORMAL:
+                output("allow", "Orden de administrador habitual: la confirmación es la contraseña que el "
+                       "usuario escribe en la terminal.", event)
+                return
+            ask_always = True   # aviso: se pregunta antes, también en modo auto
         if tool in unattended:
             # El usuario eligió en su configuración no confirmar esta acción.
             output("allow", "Acción de conector que el usuario dejó sin confirmación.", event)
@@ -85,7 +108,7 @@ def main():
             output("allow", "Herramienta del catálogo que su perfil aprueba sin preguntar.", event)
             return
         # «siempre» (enviar, borrar) se pregunta también en modo auto.
-        if mode == "auto" and group != "siempre":
+        if mode == "auto" and group != "siempre" and not ask_always:
             # El modo auto no pregunta nunca. Torvis no aprueba aquí: decide el
             # clasificador de Claude Code, también para la pantalla (Enter,
             # Supr, clics) y los conectores que escriben. Las reglas propias
