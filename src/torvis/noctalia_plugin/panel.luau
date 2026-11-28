@@ -36,7 +36,15 @@ local asking = false
 -- Conectores: si hay un cambio de la lista en curso.
 local connectorBusy = false
 local integTab = "explore"   -- Integraciones: «explore» o «connected»
-local dialog = nil           -- { kind = "connect"|"manage"|"moodle", id, started }
+local dialog = nil           -- { kind = "connect"|"manage"|"moodle"|"add"|"local", id, started, editing }
+-- MCP propio en edición: el formulario, las herramientas que anunció al
+-- comprobarlo y lo que está en curso. Sin secretos: esos van por terminal.
+local mcpForm = {}
+local mcpRevision = 0
+local mcpTools = nil
+local mcpBusy = false
+local mcpNotice = nil
+local integNotice = nil   -- lo que queda por hacer tras guardar (escribir un secreto, reiniciar)
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local copiedId = nil      -- lo último que se copió del chat
 -- Qué respuestas se dibujan como campo seleccionable: la más reciente y la que
@@ -811,6 +819,19 @@ local function moreFields(rows, fields)
   return rows
 end
 
+-- Gestionar un MCP propio: su definición en el formulario, para revisarla,
+-- comprobarla y volver a sellarla, o borrarlo.
+local openOwn
+local function useOwn(id, on)
+  local ids = {}
+  for _, other in ipairs(type(cfg["importar.usar"]) == "table" and cfg["importar.usar"] or {}) do
+    if other ~= id then table.insert(ids, other) end
+  end
+  if on then table.insert(ids, id) end
+  connectorBusy = true
+  request({ action = "connector_use", ids = ids })
+end
+
 -- Conectores: los MCP de otras herramientas (Claude Code, Codex, Gemini…).
 -- Torvis los usa tal como están allí; el interruptor se aplica al momento,
 -- sin borrador, y solo cambia la lista importar.usar.
@@ -847,6 +868,8 @@ local function importedCard()
         ui.glyph({ name = usable and "plug" or "plug-connected-x", size = 16,
           color = item.usar and accent() or "on_surface_variant" }),
         ui.column({ gap = 2, flexGrow = 1 }, info),
+        item.fuente == "torvis" and type(item.propio) == "table" and button({ text = tr("integ.manage"),
+          variant = "outline", controlSize = "sm", onClick = function() openOwn(item) end }) or ui.column({}, {}),
         ui.toggle({ checked = item.usar == true, enabled = usable and not connectorBusy, onChange = function(checked)
           local on = checked == true or checked == "true"
           local ids = {}
@@ -1140,8 +1163,136 @@ local function moodleDialog()
     { button({ text = tr("integ.done"), variant = "primary", onClick = closeDialog }) })
 end
 
+local function splitLines(text)
+  local out = {}
+  for line in string.gmatch(tostring(text or ""), "[^\n]+") do
+    local item = noctalia.string.trim(line)
+    if item ~= "" then table.insert(out, item) end
+  end
+  return out
+end
+
+local function splitWords(text)
+  local out = {}
+  for word in string.gmatch(tostring(text or ""), "[^,%s]+") do table.insert(out, word) end
+  return out
+end
+
+local function mcpDefinition()
+  local off = {}
+  for name, disabled in pairs(mcpForm.desactivadas or {}) do
+    if disabled then table.insert(off, name) end
+  end
+  table.sort(off)
+  return { id = mcpForm.id, nombre = mcpForm.nombre or "", comando = noctalia.string.trim(mcpForm.comando or ""),
+    args = splitLines(mcpForm.args), variables = splitWords(mcpForm.variables), desactivadas = off }
+end
+
+-- Elegir cómo añadirlo: remoto (fase siguiente) o en este equipo.
+openOwn = function(item)
+  local own = item.propio
+  local off = {}
+  for _, name in ipairs(own.desactivadas or {}) do off[name] = true end
+  mcpForm = { id = own.id, nombre = own.nombre, comando = own.comando, args = table.concat(own.args or {}, "\n"),
+    variables = table.concat(own.variables or {}, ", "), desactivadas = off }
+  mcpTools, mcpNotice = nil, nil
+  mcpRevision = mcpRevision + 1
+  dialog = { kind = "local", editing = own.id, motivo = item.motivo }
+  render()
+end
+
+local function addDialog()
+  local function option(glyph, title, hint, enabled, onPick)
+    return card({ padding = 16, gap = 8, opacity = enabled and 1 or 0.55 }, {
+      ui.glyph({ name = glyph, size = 22, color = accent() }),
+      ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
+      ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 40 }),
+      ui.row({ justify = "end" }, {
+        button({ text = tr(enabled and "mcp.choose" or "mcp.soon"), variant = "outline", controlSize = "sm",
+          enabled = enabled, onClick = onPick }),
+      }),
+    })
+  end
+  return dialogFrame("add", tr("mcp.add_title"), tr("mcp.add_body"), {
+    option("world", tr("mcp.remote"), tr("mcp.remote_hint"), false, function() end),
+    option("device-desktop", tr("mcp.local"), tr("mcp.local_hint"), true, function()
+      mcpForm, mcpTools, mcpNotice = { desactivadas = {} }, nil, nil
+      mcpRevision = mcpRevision + 1
+      dialog = { kind = "local" }
+      render()
+    end),
+    callout(tr("mcp.add_note")),
+  }, { button({ text = tr("integ.cancel"), variant = "outline", onClick = closeDialog }) })
+end
+
+-- Añadir o gestionar un MCP local: definición, Comprobar (lista sus
+-- herramientas sin usarlas) y Guardar, que lo sella en el llavero.
+local function localDialog()
+  local function field(key, label, hint, multiline)
+    return ui.column({ gap = 4 }, {
+      ui.label({ text = tr(label), fontSize = 12, color = "on_surface_variant" }),
+      textInput({ key = "mcp-" .. key .. "-" .. mcpRevision, value = mcpForm[key] or "", placeholder = tr(hint),
+        multiline = multiline, onChange = function(text) mcpForm[key] = text; mcpTools = nil end }),
+    })
+  end
+  local body = {
+    field("nombre", "mcp.name", "mcp.name_hint"),
+    field("comando", "mcp.program", "mcp.program_hint"),
+    field("args", "mcp.args", "mcp.args_hint", true),
+    field("variables", "mcp.variables", "mcp.variables_hint"),
+    callout(tr("mcp.warning"), "error"),
+  }
+  if dialog.motivo then table.insert(body, ui.label({ text = dialog.motivo, color = "error", maxWidth = TEXT_WIDTH })) end
+  if mcpNotice then table.insert(body, ui.label({ text = mcpNotice, color = "error", maxWidth = TEXT_WIDTH })) end
+  if type(mcpTools) == "table" then
+    table.insert(body, ui.label({ text = tr("mcp.tools", { count = tostring(#mcpTools) }), fontWeight = "bold" }))
+    mcpForm.desactivadas = mcpForm.desactivadas or {}
+    for _, tool in ipairs(mcpTools) do
+      local name = tostring(tool.nombre or "")
+      table.insert(body, ui.row({ gap = 8, align = "center" }, {
+        ui.column({ gap = 1, flexGrow = 1 }, {
+          ui.label({ text = name, fontWeight = "medium" }),
+          ui.label({ text = tostring(tool.descripcion or ""), fontSize = 11, color = "on_surface_variant",
+            maxWidth = TEXT_WIDTH - 90, maxLines = 2 }),
+        }),
+        ui.toggle({ checked = not mcpForm.desactivadas[name], onChange = function(checked)
+          mcpForm.desactivadas[name] = not (checked == true or checked == "true")
+          render()
+        end }),
+      }))
+    end
+    table.insert(body, note(tr("mcp.tools_hint")))
+  else
+    table.insert(body, note(tr("mcp.check_first")))
+  end
+  local actions = {}
+  if dialog.editing then
+    table.insert(actions, button({ text = tr("mcp.remove"), variant = "outline", enabled = not mcpBusy, onClick = function()
+      mcpBusy = true
+      request({ action = "mcp_remove", id = dialog.editing })
+      render()
+    end }))
+  end
+  table.insert(actions, button({ text = tr(mcpBusy and "mcp.checking" or "mcp.check"), variant = "outline",
+    enabled = not mcpBusy, onClick = function()
+      mcpBusy, mcpNotice = true, nil
+      request({ action = "mcp_check", definition = mcpDefinition() })
+      render()
+    end }))
+  table.insert(actions, button({ text = tr("mcp.save"), variant = "primary", enabled = not mcpBusy and type(mcpTools) == "table",
+    onClick = function()
+      mcpBusy, mcpNotice = true, nil
+      request({ action = "mcp_save", definition = mcpDefinition() })
+      render()
+    end }))
+  return dialogFrame("add", tr(dialog.editing and "mcp.edit_title" or "mcp.local_title"), tr("mcp.local_body"),
+    body, actions)
+end
+
 local function dialogView()
   if dialog.kind == "moodle" then return moodleDialog() end
+  if dialog.kind == "add" then return addDialog() end
+  if dialog.kind == "local" then return localDialog() end
   local row = catalogItem(dialog.id)
   if not row then
     dialog = nil
@@ -1288,6 +1439,8 @@ local function integrationTabs()
     tabButton("explore", tr("integ.explore")),
     tabButton("connected", tr("integ.connected", { count = tostring(count) })),
     ui.column({ flexGrow = 1 }, {}),
+    button({ text = tr("mcp.add"), glyph = "plus", variant = "outline", controlSize = "sm",
+      onClick = function() openDialog("add") end }),
     ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("connectors.refresh"),
       onClick = function() request({ action = "config" }) end }),
   })
@@ -1301,6 +1454,7 @@ local function connectorFields()
       tr(explore and "integ.subtitle" or "integ.connected_subtitle")),
     integrationTabs(),
   }
+  if integNotice then table.insert(rows, callout(integNotice)) end
   if explore then
     for _, item in ipairs(exploreItems()) do table.insert(rows, item) end
     table.insert(rows, eyebrow(tr("integ.included")))
@@ -1795,6 +1949,29 @@ noctalia.state.watch("torvis.result", function(result)
       actionError = nil
     else
       actionError = result.error or tr("notify.failed")
+    end
+  elseif result.action == "mcp_check" or result.action == "mcp_save" or result.action == "mcp_remove" then
+    -- Llegan dos avisos: el genérico y, si salió bien, otro con los datos.
+    if not result.ok then
+      mcpBusy = false
+      mcpNotice = result.error or tr("notify.failed")
+    elseif result.action == "mcp_check" and result.herramientas then
+      mcpBusy = false
+      mcpTools = result.herramientas
+    elseif result.action == "mcp_save" and result.id then
+      mcpBusy = false
+      local def = mcpDefinition()
+      useOwn("torvis." .. result.id, true)
+      needsRestart = true
+      integNotice = #def.variables > 0
+        and tr("mcp.saved_secret", { command = "torvis --mcp-secreto " .. result.id .. " " .. def.variables[1] })
+        or tr("mcp.saved")
+      dialog = nil
+    elseif result.action == "mcp_remove" then
+      mcpBusy = false
+      if dialog and dialog.editing then useOwn("torvis." .. dialog.editing, false) end
+      needsRestart = true
+      dialog = nil
     end
   elseif result.action == "session_reset" then
     sessionNotice = result.ok and tr("chat.reset_done") or nil

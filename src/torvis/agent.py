@@ -445,6 +445,15 @@ class Agent:
         except Exception:
             return ""
 
+    def disallowed(self):
+        """--disallowedTools con las herramientas que el usuario desactivó en
+        un MCP propio: las rechaza el motor, no solo un interruptor visual."""
+        names = []
+        for engine, spec in self.connectors.items():
+            own = spec.get("propio") or {}
+            names += [f"mcp__{EXTERNAL_PREFIX}{engine}__{tool}" for tool in own.get("desactivadas", [])]
+        return ["--disallowedTools", ",".join(names)] if names else []
+
     def tools(self):
         """--tools: con conectores importados, también ToolSearch, para que
         sus herramientas (un servidor puede traer cien) se carguen solo
@@ -714,6 +723,7 @@ class Agent:
             cmd = [self.cli, "-p", "--output-format", "stream-json", "--verbose",
                    "--include-partial-messages",
                    "--tools", self.tools(),
+                   *self.disallowed(),
                    "--permission-mode", "manual" if self.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config", self.mcp_config(),

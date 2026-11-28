@@ -76,6 +76,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **MCP propios, desde el panel.** Integraciones → Añadir MCP → En este
+  equipo: el programa del servidor, sus argumentos y sus variables;
+  Comprobar lista sus herramientas sin usarlas y Guardar lo activa. Las
+  claves se escriben en una terminal (`torvis --mcp-secreto`) y van al
+  llavero. Cada servidor queda sellado con la huella de su definición y de su
+  programa: si algo los cambia fuera del panel, no arranca. Las herramientas
+  que apagues van a `--disallowedTools` del motor. Claude no puede añadir ni
+  cambiar servidores, ni escribir en `~/.config/torvis/`.
+
 - **Resumen del día al arrancar.** La primera vez de cada día, en vez de
   «Listo», Torvis te saluda y te dice lo que viene: lo de hoy y los
   exámenes, laboratorios y entregas de la semana, y tus tareas a medias.

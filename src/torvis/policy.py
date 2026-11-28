@@ -305,6 +305,37 @@ ELEVATE = re.compile(r"(?:^|[;&|`(\s]|\$\()(?:\S*/)?(?:sudo|pkexec|doas|run0)(?=
                      r"|(?:^|[;&|`(]|\$\()\s*(?:\S*/)?su(?=\s|$|[;&|)])")
 
 
+# La configuración de Torvis y sus MCP propios: el modelo no los cambia. El
+# sello de mcp_propios ya impide arrancar un servidor editado; esto lo frena antes.
+PROTECTED_BASH = re.compile(r"mcp-propios|torvis-mcp|--mcp-(?:guardar|borrar|comprobar|secreto)")
+
+
+def config_dir(environ=None):
+    import os
+    environ = os.environ if environ is None else environ
+    base = environ.get("XDG_CONFIG_HOME") or os.path.join(environ.get("HOME") or os.path.expanduser("~"), ".config")
+    return os.path.normpath(os.path.join(base, "torvis"))
+
+
+def touches_config(tool, data, environ=None):
+    """True si la llamada escribe en la configuración de Torvis o toca sus MCP propios."""
+    if not isinstance(data, dict):
+        return False
+    if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        import os
+        environ = os.environ if environ is None else environ
+        target = str(data.get("file_path") or data.get("notebook_path") or "")
+        if target == "~" or target.startswith("~/"):
+            target = (environ.get("HOME") or os.path.expanduser("~")) + target[1:]
+        path = os.path.normpath(os.path.realpath(target)) if target else ""
+        root = config_dir(environ)
+        real_root = os.path.realpath(root)
+        return bool(path) and any(path == r or path.startswith(r + os.sep) for r in {root, real_root})
+    if tool == "Bash":
+        return PROTECTED_BASH.search(str(data.get("command") or "")) is not None
+    return False
+
+
 def elevates(command):
     """True si una orden de Bash intenta ganar privilegios de administrador."""
     return isinstance(command, str) and ELEVATE.search(command) is not None

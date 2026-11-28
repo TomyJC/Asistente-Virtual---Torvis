@@ -25,6 +25,7 @@ from .policy import (
     external_servers,
     opted_in,
     screen_unattended,
+    touches_config,
 )
 from .storage import atomic_json
 
@@ -69,6 +70,10 @@ def main():
             return
         request_id = uuid.uuid4().hex
         atomic_json(directory / (request_id + ".event"), {"tool": tool, "input": params})
+        if touches_config(tool, params):
+            output("deny", "La configuración de Torvis y sus MCP propios solo se cambian desde su panel. "
+                   "Dile al usuario dónde hacerlo (Ajustes de Torvis), sin intentarlo por otra vía.", event)
+            return
         if tool == "Bash" and elevates(params.get("command")):
             output("deny", "En Torvis no se usa sudo, su ni pkexec en Bash. Para lo que necesite administrador "
                    "usa ejecutar_como_admin (conector torvis-admin): abre una terminal donde el usuario ve la "

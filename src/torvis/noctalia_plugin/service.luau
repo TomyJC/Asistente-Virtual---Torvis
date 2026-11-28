@@ -344,6 +344,24 @@ local function handle(request)
       report(action, result)
       refreshConfig()
     end)
+  elseif (action == "mcp_check" or action == "mcp_save") and type(request.definition) == "table" then
+    -- Un MCP propio: la definición va como un solo argumento JSON (sin
+    -- secretos: esos se escriben en la terminal). Torvis la valida y la sella.
+    local flag = action == "mcp_check" and "--mcp-comprobar" or "--mcp-guardar"
+    run(argv({ flag, noctalia.json.encode(request.definition) }), function(result)
+      report(action, result)
+      local reply = decode(result.stdout)
+      if reply and reply.ok and result.exitCode == 0 then
+        noctalia.state.set("torvis.result", { action = action, ok = true, id = reply.id,
+          herramientas = reply.herramientas })
+      end
+      if action == "mcp_save" then refreshConfig() end
+    end)
+  elseif action == "mcp_remove" and type(request.id) == "string" and string.match(request.id, "^[a-z0-9][a-z0-9-]*$") then
+    run(argv({ "--mcp-borrar", request.id }), function(result)
+      report(action, result)
+      refreshConfig()
+    end)
   elseif action == "catalog_use" and type(request.ids) == "table" then
     -- La lista de catalogo.activos entera. Torvis descarta un id que no esté
     -- en su catálogo, pero aquí ya no pasa nada que no sea un id.

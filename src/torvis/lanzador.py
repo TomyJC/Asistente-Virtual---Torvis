@@ -32,6 +32,16 @@ def imported(identifier):
         raise ValueError(f"«{identifier}» ya no está en su herramienta.")
     if item["motivo"]:
         raise ValueError(f"«{identifier}»: {item['motivo']}")
+    if item["fuente"] == "torvis":
+        # Propio: el sello se vuelve a comprobar justo antes de arrancar, y las
+        # variables salen del llavero, nunca del archivo ni de los argumentos.
+        from . import mcp_propios
+        entry = mcp_propios.find(item["spec"]["propio"]["id"])
+        if entry is None or not mcp_propios.sealed(entry):
+            raise ValueError(f"«{identifier}» cambió fuera del panel: revísalo en Integraciones.")
+        env = os.environ.copy()
+        env.update(mcp_propios.secrets(entry))
+        return [entry["comando"], *entry["args"]], env, None
     command, args, extra, cwd = fuentes.launch_spec(item)
     env = os.environ.copy()
     env.update(extra)

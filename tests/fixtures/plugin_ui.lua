@@ -571,6 +571,53 @@ watchers["torvis.config"](withConnectors)
 assert(text("connectors.import_none"))
 watchers["torvis.config"](cfg)
 
+-- MCP propio: Añadir → En este equipo → Comprobar → Guardar. El panel nunca
+-- ve un secreto: la definición solo lleva el nombre de la variable.
+category(4)
+click("mcp.add")
+assert(text("mcp.add_title") and text("mcp.soon"), "el remoto llega en la fase siguiente")
+click("mcp.choose")
+assert(text("mcp.local_title") and text("mcp.check_first") and text("mcp.warning"))
+local function mcpInput(key)
+  local prefix = "mcp-" .. key .. "-"
+  return assert(find(function(n) return n.kind == "input" and string.sub(tostring(n.props.key), 1, #prefix) == prefix end))
+end
+mcpInput("nombre").props.onChange("Mis apuntes")
+mcpInput("comando").props.onChange("/usr/bin/apuntes-mcp")
+mcpInput("args").props.onChange("--carpeta\n/home/ana/Notas\n")
+mcpInput("variables").props.onChange("API_KEY")
+assert(text("mcp.save").props.enabled == false, "primero se comprueba")
+click("mcp.check")
+local def = last().definition
+assert(last().action == "mcp_check" and def.comando == "/usr/bin/apuntes-mcp" and def.args[2] == "/home/ana/Notas"
+  and #def.args == 2 and def.variables[1] == "API_KEY")
+watchers["torvis.result"]({ action = "mcp_check", ok = true })
+watchers["torvis.result"]({ action = "mcp_check", ok = true,
+  herramientas = { { nombre = "buscar", descripcion = "Busca" }, { nombre = "borrar", descripcion = "Borra" } } })
+assert(text("mcp.tools") and text("buscar") and text("borrar"))
+local mcpToggles = {}
+local function gatherMcp(node)
+  if node.kind == "toggle" then table.insert(mcpToggles, node) end
+  for _, child in ipairs(node.children) do gatherMcp(child) end
+end
+gatherMcp(tree)
+mcpToggles[#mcpToggles].props.onChange(false)   -- apagar «borrar»
+click("mcp.save")
+assert(last().action == "mcp_save" and last().definition.desactivadas[1] == "borrar")
+watchers["torvis.result"]({ action = "mcp_save", ok = true })
+watchers["torvis.result"]({ action = "mcp_save", ok = true, id = "mis-apuntes" })
+assert(last().action == "connector_use" and last().ids[#last().ids] == "torvis.mis-apuntes", "se activa al guardar")
+watchers["torvis.result"]({ action = "connector_use", ok = true })
+assert(text("mcp.saved_secret") and text("integ.title"))
+-- Un fallo al comprobar se muestra en el formulario, sin cerrarlo.
+click("mcp.add")
+click("mcp.choose")
+click("mcp.check")
+watchers["torvis.result"]({ action = "mcp_check", ok = false, error = "No encuentro un programa" })
+assert(text("No encuentro un programa") and text("mcp.local_title"))
+click("integ.close")
+watchers["torvis.config"](cfg)
+
 -- Gestionar un Google conectado: activarlo, cambiar de nivel (reautoriza) y
 -- desconectar. Spotify se conecta en la terminal: su secreto no pasa por aquí.
 local withCatalog = clone(cfg)

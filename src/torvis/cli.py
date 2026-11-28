@@ -50,6 +50,13 @@ def parse_args(argv=None, environ=None):
     frontend.add_argument("--ask", metavar="TEXTO",
                           help="Dar una orden escrita al Torvis en marcha; contesta en el panel, "
                                "sin voz (solo desde el panel)")
+    frontend.add_argument("--mcp-guardar", metavar="JSON",
+                          help="Guardar y sellar un MCP propio (solo desde el panel)")
+    frontend.add_argument("--mcp-borrar", metavar="ID", help="Borrar un MCP propio (solo desde el panel)")
+    frontend.add_argument("--mcp-comprobar", metavar="JSON",
+                          help="Arrancar un MCP, listar sus herramientas sin usarlas y cerrarlo (solo desde el panel)")
+    pre.add_argument("--mcp-secreto", nargs=2, metavar=("ID", "VARIABLE"),
+                     help="Escribir en el llavero el valor de una variable de un MCP propio (pregunta sin eco)")
     frontend.add_argument("--enroll", nargs="?", const="new", choices=("new", "add"),
                           help="Pedir al Torvis en marcha que configure tu voz; «add» suma otra "
                                "posición del cuarto (solo desde el panel)")
@@ -215,6 +222,8 @@ def frontend_command(early):
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
+    if early.mcp_guardar or early.mcp_borrar or early.mcp_comprobar or early.mcp_secreto:
+        raise SystemExit(mcp_command(early))
     if early.ask is not None:
         try:
             reply = events.request({"cmd": "ask", "text": early.ask})
@@ -519,6 +528,44 @@ def whisper_model(name, device, memory=gpu_memory_mib):
         chosen = "small"
     echo(f"Modelo de Whisper: {chosen} (automático).")
     return chosen
+
+
+def mcp_command(early):
+    """Las órdenes de los MCP propios. Guardar, borrar y comprobar solo desde el
+    panel; el secreto, solo tecleado en una terminal, nunca desde Claude."""
+    from . import mcp_propios
+    try:
+        if early.mcp_secreto:
+            if mcp_propios.from_claude() or not sys.stdin.isatty():
+                print_json({"ok": False, "error": "El valor se escribe tú mismo en una terminal."})
+                return 1
+            import getpass
+            identifier, name = early.mcp_secreto
+            mcp_propios.set_secret(identifier, name, getpass.getpass(f"Valor de {name} para {identifier}: "))
+            print_json({"ok": True})
+            return 0
+        if not mcp_propios.from_panel():
+            print_json({"ok": False, "error": "Los MCP propios se añaden y cambian solo desde el panel de Torvis."})
+            return 1
+        if early.mcp_borrar:
+            mcp_propios.remove(early.mcp_borrar)
+            print_json({"ok": True})
+            return 0
+        raw = json.loads(early.mcp_guardar or early.mcp_comprobar)
+        if early.mcp_guardar:
+            entry = mcp_propios.save(raw)
+            print_json({"ok": True, "id": entry["id"]})
+            return 0
+        entry = mcp_propios.validate(raw)
+        known = mcp_propios.find(entry["id"])
+        env = mcp_propios.secrets(known) if known and mcp_propios.sealed(known) else {}
+        print_json({"ok": True, "herramientas": mcp_propios.list_tools(entry, env)})
+        return 0
+    except (mcp_propios.McpError, ValueError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+    except Exception as exc:   # el servidor no arrancó, tardó o no habla MCP
+        print_json({"ok": False, "error": f"El servidor no respondió como un MCP ({type(exc).__name__})."})
+    return 1
 
 
 def build_briefing(args, agent):

@@ -142,6 +142,16 @@ assert(#jobs == beforeAskIpc, "escribir a Torvis no se expone por IPC")
 handle({ action = "ask", text = 42 })
 assert(#jobs == beforeAskIpc, "solo texto")
 
+-- MCP propio: la definición va como un único argumento JSON; un id raro no lanza nada.
+handle({ action = "mcp_save", definition = { nombre = "x", comando = "/usr/bin/x", args = {} } })
+assert(jobs[#jobs].args[4] == "--mcp-guardar" and type(jobs[#jobs].args[5]) == "string" and jobs[#jobs].args[6] == nil)
+local beforeMcp = #jobs
+handle({ action = "mcp_remove", id = "../../etc" })
+handle({ action = "mcp_check", definition = "no es una tabla" })
+assert(#jobs == beforeMcp)
+handle({ action = "mcp_remove", id = "mis-apuntes" })
+assert(jobs[#jobs].args[4] == "--mcp-borrar" and jobs[#jobs].args[5] == "mis-apuntes")
+
 -- Nueva conversación: aceptar la cola nunca borra antes el turno visible.
 incoming.snapshot = { event = "snapshot", state = "listening", answer = "respuesta anterior", error = "error anterior" }
 streamed("snapshot")

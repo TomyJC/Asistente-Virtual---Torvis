@@ -933,6 +933,25 @@ preguntan con `--manual` (Moodle, salvo que actives `moodle.auto`). Mirar la
 pantalla se aprueba en cualquier modo. Cualquier otra
 herramienta MCP se rechaza.
 
+### MCP propios
+
+En Ajustes → Integraciones → **Añadir MCP** → *En este equipo* añades un
+servidor MCP que ya tengas instalado: nombre, programa con su ruta completa,
+argumentos (uno por línea) y, si los necesita, los nombres de sus variables con
+claves. **Comprobar** lo arranca, muestra sus herramientas sin usar ninguna y lo
+cierra; puedes apagar las que no quieras. **Guardar e iniciar** lo guarda, lo
+activa y lo sella.
+
+- Las claves se escriben en una terminal y van al llavero:
+  `torvis --mcp-secreto <id> <VARIABLE>`. Nunca pasan por el panel.
+- **Sello**: Torvis guarda en el llavero la huella de la definición y del
+  programa. Si el archivo (`~/.config/torvis/mcp-propios.json`) o el programa
+  cambian por otra vía, el servidor no arranca hasta que lo revises y lo
+  vuelvas a guardar en el panel.
+- Solo se añaden y cambian desde el panel; Claude no puede. Nada de `bash -c`
+  ni código en los argumentos.
+- Los servidores remotos (por dirección) llegan en la próxima versión.
+
 ### Tareas de administrador
 
 «Torvis, instala Discord»: Torvis te avisa y abre una terminal con la orden

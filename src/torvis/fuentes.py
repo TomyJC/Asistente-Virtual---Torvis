@@ -96,7 +96,32 @@ def gemini_servers(path):
 
 
 # (identificador, nombre visible, ruta, lector). El orden es el del panel.
+def own_servers(_path):
+    """Los MCP propios (mcp_propios.py), con el formato de las demás fuentes.
+    Su «motivo» dice si el sello no coincide o faltan valores de variables."""
+    from . import mcp_propios
+    out = {}
+    for entry in mcp_propios.load():
+        try:
+            ok = mcp_propios.sealed(entry)
+            missing = mcp_propios.missing_secrets(entry) if ok else []
+        except mcp_propios.McpError as exc:
+            ok, missing = False, []
+            reason = str(exc)
+        else:
+            reason = None
+        if not ok:
+            reason = reason or "Cambió fuera del panel: revísalo en Integraciones y vuelve a guardarlo."
+        elif missing:
+            reason = ("Faltan valores: " + ", ".join(missing) + f". Escríbelos con «torvis --mcp-secreto "
+                      f"{entry['id']} {missing[0]}» en una terminal.")
+        out[entry["id"]] = {"command": entry["comando"], "args": entry["args"], "torvis": True,
+                            "torvis_motivo": reason, "propio": entry}
+    return out
+
+
 SOURCES = (
+    ("torvis", "Torvis", lambda: None, own_servers),
     ("claude-code", "Claude Code", lambda: home() / ".claude.json", json_servers("mcpServers")),
     ("claude-desktop", "Claude Desktop", lambda: xdg_config() / "Claude" / "claude_desktop_config.json",
      json_servers("mcpServers")),
@@ -110,6 +135,8 @@ SOURCE_NAMES = {key: label for key, label, _, _ in SOURCES}
 
 def problem(spec):
     """Por qué no se puede usar fuera de su herramienta, o None."""
+    if spec.get("torvis"):
+        return spec.get("torvis_motivo")
     if spec.get("headers"):
         return "Necesita cabeceras con un token, que Torvis aún no admite."
     kind = str(spec.get("type") or spec.get("transport") or ("http" if spec.get("url") else "stdio")).lower()
@@ -199,6 +226,8 @@ def connectors(selected):
         else:
             out[identifier] = {"type": "stdio", "activo": True, "origen": identifier,
                                "command": str(spec["command"])}
+            if spec.get("torvis"):
+                out[identifier]["propio"] = {"desactivadas": list(spec["propio"]["desactivadas"])}
     return out, missing
 
 
@@ -213,10 +242,17 @@ def status(selected):
             detail = str(spec["url"])
         else:
             detail = " ".join([str(spec.get("command") or ""), *[str(a) for a in spec.get("args") or []]])
-        out.append({"id": item["id"], "fuente": item["fuente"], "fuente_nombre": item["fuente_nombre"],
-                    "nombre": item["original"], "detalle": detail[:200], "usar": item["id"] in chosen,
-                    "variables": len(spec.get("env") or {}) if isinstance(spec.get("env"), dict) else 0,
-                    "motivo": item["motivo"]})
+        row = {"id": item["id"], "fuente": item["fuente"], "fuente_nombre": item["fuente_nombre"],
+               "nombre": item["original"], "detalle": detail[:200], "usar": item["id"] in chosen,
+               "variables": len(spec.get("env") or {}) if isinstance(spec.get("env"), dict) else 0,
+               "motivo": item["motivo"]}
+        if spec.get("torvis"):
+            # La definición, para Gestionar en el panel. Nunca los valores.
+            own = spec["propio"]
+            row["propio"] = {key: own[key] for key in ("id", "nombre", "comando", "args", "variables", "desactivadas")}
+            row["nombre"] = own["nombre"]
+            row["variables"] = len(own["variables"])
+        out.append(row)
     return out
 
 
