@@ -6,6 +6,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- **Plugin 1.4.0.** Textos del panel revisados en los dos idiomas: fuera los
+  que ya no se usaban (dominios del correo antiguo, ejemplos y deslizadores
+  retirados), y al día los de la agenda (Google Calendar), el control de la
+  pantalla en modo auto y los conectores. README del plugin al día con la
+  bienvenida, el catálogo, copiar, escribir y Tu día.
+
 - **Menos preguntas con Google Calendar.** Crear o cambiar un evento tuyo,
   sin invitados ni avisos a nadie, ya no pregunta en cada uno: en modo auto
   lo decide el filtro de seguridad, como un comando. Subir siete exámenes ya

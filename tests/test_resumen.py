@@ -205,3 +205,9 @@ class WordingTests(unittest.TestCase):
         self.assertIn("Hoy tienes Tarea Académica a las 23:58.", resumen.build([task], "", NOW)[0])
         other = event(datetime(2026, 11, 30, 23, 0), "evento", "Tarea: Informe 2")
         self.assertIn("Hoy tienes tarea Informe 2 a las 23:00.", resumen.build([other], "", NOW)[0])
+
+
+class PanelItemTests(unittest.TestCase):
+    def test_panel_lines_start_with_a_capital(self):
+        _, panel = resumen.build(EVENTS, "", NOW)
+        self.assertEqual(panel[1]["texto"], "Examen de Algoritmos Avanzados")

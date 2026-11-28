@@ -1401,7 +1401,7 @@ local function settingsTab()
   table.insert(form, saving and note(tr("settings.saving")) or ui.scroll({ flexGrow = 1, gap = 14 }, settingsFields()))
   table.insert(form, ui.column({ gap = 6 }, footer))
   return ui.row({ gap = 18, flexGrow = 1 }, {
-    ui.column({ width = 130, gap = 5, justify = "start" }, sections),
+    ui.column({ width = 150, gap = 5, justify = "start" }, sections),
     ui.separator({ orientation = "vertical", color = "outline_variant" }),
     ui.column({ flexGrow = 1, gap = 10 }, form),
   })

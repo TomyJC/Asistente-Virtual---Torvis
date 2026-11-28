@@ -137,8 +137,12 @@ def build(events, pending_text, now, name=""):
         parts.append(f"Dejaste a medias {task}." if count == 1
                      else f"Tienes {count} tareas a medias; la última, {task}.")
     panel = [{"dia": _when(agenda.when_due(e), today), "hora": _hour(e).removeprefix("a las ").removeprefix("a la "),
-              "tipo": e["tipo"], "texto": _what(e)} for e in chosen]
+              "tipo": e["tipo"], "texto": _capital(_what(e))} for e in chosen]
     return " ".join(parts), panel
+
+
+def _capital(text):
+    return text[:1].upper() + text[1:]
 
 
 def _join(items):

@@ -1,21 +1,28 @@
 # Torvis para Noctalia
 
 El frontend de [Torvis](../../../README.md) para Noctalia 5, API 42 o posterior
-(validado en Noctalia 5.4.0). Conserva el núcleo Python y el puente de eventos.
+(validado en Noctalia 5.5.0). Conserva el núcleo Python y el puente de eventos.
 
 - **Inicio**: robot original completo y animado, estado real, última respuesta,
   medidor del micrófono (nivel frente al umbral; el nombre, en el tooltip), pausa/reanudación y
-  controles para iniciar, reiniciar y detener el servicio.
-- **Conversación**: turno actual, historial por fecha, búsqueda literal, un
+  controles para iniciar, reiniciar y detener el servicio. Tras el resumen del
+  día, la tarjeta **Tu día** (lo que viene y los correos importantes) ocupa el
+  lugar de los ejemplos.
+- **Conversación**: turno actual, historial por fecha, búsqueda literal, copiar
+  mensajes, bloques de código y órdenes, seleccionar parte de una respuesta, un
   campo para escribir órdenes (contestadas en el panel, sin voz) y nueva
   conversación. Esta última espera confirmación del núcleo y solo se puede pedir
   en reposo, con escucha activa; conserva historial y memoria.
-- **Ajustes**: Personal, Voz, Escucha, Asistente, Correo y Privacidad en una
-  navegación lateral. Borrador, validación, cambios pendientes, guardar y descartar.
-  Correo muestra el estado y permite conectar, desconectar y actualizar la sesión.
-  Conectores lista los servidores MCP de Claude Code, Codex, Gemini y otras
-  herramientas, agrupados, con un interruptor para usarlos en Torvis; su
-  entorno y sus tokens nunca pasan por el panel.
+- **Ajustes**: Personal, Voz, Escucha, Asistente (modelo, pantalla, resumen del
+  día y terminal para las tareas de administrador), Correo y Moodle,
+  Conectores y Privacidad en una navegación lateral. Borrador, validación,
+  cambios pendientes, guardar y descartar. Conectores muestra el catálogo de
+  Torvis (Google y Spotify: estado, nivel de permisos, conectar y
+  desconectar) y lista los servidores MCP de Claude Code, Codex, Gemini y otras
+  herramientas, con un interruptor para usarlos en Torvis; su entorno y sus
+  tokens nunca pasan por el panel.
+- **Bienvenida**: la primera vez, unos pasos para el micrófono, la voz, la
+  huella de voz y las cuentas. Se vuelve a abrir desde Ajustes → Personal.
 - **Autorizaciones**: solicitud y decisiones visibles desde cualquier pestaña,
   también en compacto; no se aceptan por IPC.
 - **Compacto**: segunda superficie que se ajusta al contenido, con mascota,
@@ -30,9 +37,9 @@ Pensando y Hablando. La conversación activa es una indicación de Escuchando,
 no otro estado. El audio publica el inicio de procesamiento y de reproducción,
 y la interfaz consume además `conversation` en los eventos y el snapshot.
 
-El chat escrito aparece deshabilitado como función futura. Siguen pendientes el
-medidor de micrófono, diagnóstico completo de GPU, copiar respuestas, detalle exacto
-con cuenta atrás de permisos, Outlook y la aplicación independiente de Noctalia.
+Siguen pendientes el diagnóstico completo de GPU, Outlook y la aplicación
+independiente de Noctalia. La tarjeta de autorización con el detalle exacto y
+una cuenta atrás queda aparcada: en modo auto apenas hay autorizaciones.
 
 Navegador y micrófono ofrecen **Predeterminado del sistema**, opciones detectadas
 y **Personalizado**. Voz ofrece modelos locales de Piper, sugerencias de Azure,
@@ -77,7 +84,8 @@ noctalia plugins lint src/torvis/noctalia_plugin
 ```
 
 Las pruebas incluyen navegación, borradores, validación, fallos, solicitudes de
-servicio, autorizaciones, animación, compacto y nueva conversación autenticada.
+servicio, autorizaciones, animación, compacto, nueva conversación autenticada,
+órdenes escritas, copiar, el catálogo, la bienvenida y la tarjeta Tu día.
 Las pruebas con UI simulada no sustituyen las pruebas de audio y cuentas reales.
 API contrastada con la [documentación de Noctalia](https://docs.noctalia.dev/noctalia/plugins/development/declarative-ui/)
 y comprobada en la instalación local; los tiempos de `onFrameTick` se convierten
@@ -87,5 +95,6 @@ a número porque Noctalia 5.4 los entrega como texto.
 
 Aprobar con clic solo funciona desde este panel: Torvis rechaza la aprobación si
 el proceso que la envía no desciende de Noctalia o si desciende del proceso de
-Claude, para que Claude no pueda aprobarse a sí mismo. El plugin no ofrece la
-aprobación por `noctalia msg plugin`.
+Claude, para que Claude no pueda aprobarse a sí mismo. Lo mismo vale para las
+órdenes escritas. El plugin no ofrece ninguna de las dos por
+`noctalia msg plugin`.
