@@ -944,17 +944,18 @@ herramienta MCP se rechaza.
 ### MCP propios
 
 En Ajustes → Integraciones → **Añadir MCP** → *En este equipo* añades un
-servidor MCP que ya tengas instalado: nombre, programa con su ruta completa,
-argumentos (uno por línea) y, si los necesita, los nombres de sus variables con
-claves. **Comprobar** lo arranca, muestra sus herramientas sin usar ninguna y lo
-cierra; puedes apagar las que no quieras. **Guardar e iniciar** lo guarda, lo
-activa y lo sella.
+servidor MCP que ya tengas instalado: pulsa **Elegir programa…** y búscalo con
+el explorador del panel. El nombre es opcional (si no, el del programa).
+Argumentos y variables con claves están en **Más opciones**. **Comprobar** lo
+arranca, muestra sus herramientas sin usar ninguna y lo cierra; puedes apagar
+las que no quieras. **Guardar e iniciar** lo guarda, lo activa y lo sella.
 
-Con *Servidor remoto* añades uno por su dirección: `https://…` (o `http://`
-hacia este equipo), sin la clave en ella. Si el servicio pide clave, escribe
-el nombre de la cabecera donde va (casi siempre `Authorization`); entonces
+Con *Servidor remoto* basta la dirección: `https://…` (o `http://` hacia este
+equipo), sin la clave en ella. Si el servicio pide clave, activa **Pide una
+clave** (va en la cabecera `Authorization`; otra, en Más opciones); entonces
 puedes guardarlo sin comprobar, escribir la clave en la terminal y comprobar
-sus herramientas después desde **Gestionar**.
+sus herramientas después desde **Gestionar**. **Volver** te lleva al paso
+anterior en cada pantalla.
 
 - Las claves se escriben en una terminal y van al llavero:
   `torvis --mcp-secreto <id> <VARIABLE o cabecera>`. Nunca pasan por el

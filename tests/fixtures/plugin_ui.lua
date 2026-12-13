@@ -41,6 +41,12 @@ for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "image", "i
   end
 end
 panel = { render = function(t) tree = t end, close = function() end, setNeedsFrameTick = function() end }
+fakeFolders = {
+  ["~"] = { "Proyectos", ".oculto", "notas.txt" },
+  ["~/Proyectos"] = { "apuntes-mcp", "leeme.md" },
+  ["/usr/bin"] = {},
+}
+listed = {}
 noctalia = {
   isDarkMode = function() return true end,
   copyToClipboard = function(value, mime)
@@ -53,7 +59,21 @@ noctalia = {
   getConfig = function(key) return widgetConfig[key] end,
   expandPath = function(path) return path end,
   string = { trim = function(value) return (string.gsub(value, "^%s*(.-)%s*$", "%1")) end },
-  fileExists = function() return robotFiles end,
+  fileExists = function(path)
+    if fakeFolders[path] then return true end
+    return robotFiles
+  end,
+  -- Un sistema de archivos de mentira para el explorador del panel.
+  listDir = function(path)
+    local names = fakeFolders[path]
+    if not names then return nil, "no existe" end
+    listed[path] = (listed[path] or 0) + 1
+    return names
+  end,
+  fileInfo = function(path)
+    if fakeFolders[path] then return { size = 0, mtime = 0, isDir = true } end
+    return { size = 10, mtime = 0, isDir = false }
+  end,
   setUpdateInterval = function() end,
   state = {
     get = function(key) return state[key] end,
@@ -571,9 +591,11 @@ watchers["torvis.config"](withConnectors)
 assert(text("connectors.import_none"))
 watchers["torvis.config"](cfg)
 
--- MCP propio: Añadir → En este equipo → Comprobar → Guardar. El panel nunca
--- ve un secreto: la definición solo lleva el nombre de la variable.
+-- MCP propio: Añadir → En este equipo → elegir el programa con el
+-- explorador → Comprobar → Guardar. El panel nunca ve un secreto.
 category(4)
+click("mcp.add")
+assert(text("mcp.add_title") and text("mcp.remote") and text("integ.back"))
 -- «Elegir» sale dos veces: 1, remoto; 2, en este equipo.
 local function chooseKind(index)
   local found = {}
@@ -582,26 +604,50 @@ local function chooseKind(index)
     for _, child in ipairs(node.children) do walk(child) end
   end
   walk(tree)
-  assert(#found == 2 and found[index].props.enabled ~= false, "las dos formas de añadir están disponibles")
+  assert(#found == 2, "las dos formas de añadir")
   found[index].props.onClick()
 end
-click("mcp.add")
-assert(text("mcp.add_title") and text("mcp.remote") and not text("mcp.soon"))
 chooseKind(2)
-assert(text("mcp.local_title") and text("mcp.check_first") and text("mcp.warning"))
+assert(text("mcp.local_title") and text("mcp.pick") and text("mcp.warning"))
 local function mcpInput(key)
   local prefix = "mcp-" .. key .. "-"
-  return assert(find(function(n) return n.kind == "input" and string.sub(tostring(n.props.key), 1, #prefix) == prefix end))
+  return find(function(n) return n.kind == "input" and string.sub(tostring(n.props.key), 1, #prefix) == prefix end)
 end
-mcpInput("nombre").props.onChange("Mis apuntes")
-mcpInput("comando").props.onChange("/usr/bin/apuntes-mcp")
+assert(not mcpInput("comando") and not mcpInput("args") and not mcpInput("variables"),
+  "lo avanzado va plegado: a la vista solo el programa y el nombre")
+assert(text("mcp.check").props.enabled == false, "sin programa no hay nada que comprobar")
+-- Volver lleva a elegir el tipo.
+click("integ.back")
+assert(text("mcp.add_title"))
+chooseKind(2)
+-- El explorador: sin archivos ocultos, carpetas y archivos, y subir.
+click("mcp.pick")
+assert(text("mcp.browse_title") and text("Proyectos") and text("notas.txt") and not text(".oculto"))
+click("Proyectos")
+assert(text("apuntes-mcp") and text("~/Proyectos"))
+click("mcp.browse_up")
+assert(text("notas.txt"), "subir vuelve a la carpeta de arriba")
+click("Proyectos")
+local filter = assert(mcpInput("browse-filter"))
+filter.props.onChange("apun")
+assert(text("apuntes-mcp") and not text("leeme.md"), "buscar filtra la carpeta")
+click("apuntes-mcp")
+assert(text("mcp.local_title") and text("~/Proyectos/apuntes-mcp") and text("mcp.change"))
+assert(text("mcp.check").props.enabled ~= false)
+-- Volver desde el explorador deja el formulario como estaba.
+click("mcp.change")
+click("integ.back")
+assert(text("mcp.local_title") and text("~/Proyectos/apuntes-mcp"))
+-- Más opciones: argumentos y variables.
+click("mcp.more")
 mcpInput("args").props.onChange("--carpeta\n/home/ana/Notas\n")
 mcpInput("variables").props.onChange("API_KEY")
 assert(text("mcp.save").props.enabled == false, "primero se comprueba")
 click("mcp.check")
 local def = last().definition
-assert(last().action == "mcp_check" and def.comando == "/usr/bin/apuntes-mcp" and def.args[2] == "/home/ana/Notas"
-  and #def.args == 2 and def.variables[1] == "API_KEY")
+assert(last().action == "mcp_check" and def.comando == "~/Proyectos/apuntes-mcp" and def.args[2] == "/home/ana/Notas"
+  and #def.args == 2 and def.variables[1] == "API_KEY" and def.nombre == "apuntes-mcp",
+  "sin nombre, el del programa")
 watchers["torvis.result"]({ action = "mcp_check", ok = true })
 watchers["torvis.result"]({ action = "mcp_check", ok = true,
   herramientas = { { nombre = "buscar", descripcion = "Busca" }, { nombre = "borrar", descripcion = "Borra" } } })
@@ -616,41 +662,54 @@ mcpToggles[#mcpToggles].props.onChange(false)   -- apagar «borrar»
 click("mcp.save")
 assert(last().action == "mcp_save" and last().definition.desactivadas[1] == "borrar")
 watchers["torvis.result"]({ action = "mcp_save", ok = true })
-watchers["torvis.result"]({ action = "mcp_save", ok = true, id = "mis-apuntes" })
-assert(last().action == "connector_use" and last().ids[#last().ids] == "torvis.mis-apuntes", "se activa al guardar")
+watchers["torvis.result"]({ action = "mcp_save", ok = true, id = "apuntes-mcp" })
+assert(last().action == "connector_use" and last().ids[#last().ids] == "torvis.apuntes-mcp", "se activa al guardar")
 watchers["torvis.result"]({ action = "connector_use", ok = true })
 assert(text("mcp.saved_secret") and text("integ.title"))
 -- Un fallo al comprobar se muestra en el formulario, sin cerrarlo.
 click("mcp.add")
 chooseKind(2)
+click("mcp.pick")
+click("notas.txt")
 click("mcp.check")
 watchers["torvis.result"]({ action = "mcp_check", ok = false, error = "No encuentro un programa" })
 assert(text("No encuentro un programa") and text("mcp.local_title"))
 click("integ.close")
 
--- MCP remoto: dirección y nombre de la cabecera, nunca su valor. Sin
--- cabecera se comprueba antes de guardar; con cabecera se puede guardar ya y
--- la clave se escribe después en la terminal.
+-- MCP remoto: la dirección y, si pide clave, un interruptor. Sin clave se
+-- comprueba antes de guardar; con clave se guarda y la clave va por terminal.
 click("mcp.add")
 chooseKind(1)
 assert(text("mcp.remote_title") and text("mcp.remote_warning") and text("mcp.check_first_remote"))
-assert(not text("mcp.warning"), "el aviso de programa local no aplica")
-mcpInput("nombre").props.onChange("Documentación")
-mcpInput("url").props.onChange(" https://docs.ejemplo.com/mcp ")
+assert(not text("mcp.warning") and not mcpInput("cabeceras"), "la cabecera va en Más opciones")
+assert(text("mcp.check").props.enabled == false, "sin dirección no hay nada que comprobar")
+mcpInput("url").props.onChange(" https://www.docs.ejemplo.com/mcp ")
+assert(text("mcp.check").props.enabled ~= false, "escribir la dirección activa Comprobar")
 assert(text("mcp.save").props.enabled == false, "sin clave, primero se comprueba")
 click("mcp.check")
 def = last().definition
-assert(last().action == "mcp_check" and def.transporte == "remoto" and def.url == "https://docs.ejemplo.com/mcp"
-  and #def.cabeceras == 0 and def.comando == nil and def.variables == nil)
+assert(last().action == "mcp_check" and def.transporte == "remoto" and def.url == "https://www.docs.ejemplo.com/mcp"
+  and #def.cabeceras == 0 and def.comando == nil and def.nombre == "docs.ejemplo.com")
 watchers["torvis.result"]({ action = "mcp_check", ok = false, error = "El servidor pide una clave (HTTP 401)." })
 assert(text("El servidor pide una clave (HTTP 401).") and text("mcp.remote_title"))
-mcpInput("cabeceras").props.onChange("Authorization")
-assert(text("mcp.check_or_save") and text("mcp.save").props.enabled ~= false, "con cabecera se guarda sin comprobar")
+local keyToggle = assert(find(function(n) return n.kind == "toggle" end))
+keyToggle.props.onChange(true)
+assert(text("mcp.check_or_save") and text("mcp.save").props.enabled ~= false, "con clave se guarda sin comprobar")
 click("mcp.save")
-assert(last().action == "mcp_save" and last().definition.cabeceras[1] == "Authorization")
-watchers["torvis.result"]({ action = "mcp_save", ok = true, id = "documentacion" })
+assert(last().action == "mcp_save" and last().definition.cabeceras[1] == "Authorization", "la cabecera habitual")
+watchers["torvis.result"]({ action = "mcp_save", ok = true, id = "docs-ejemplo-com" })
 watchers["torvis.result"]({ action = "connector_use", ok = true })
 assert(text("mcp.saved_secret"), "dice la orden para escribir la clave en la terminal")
+-- Otra cabecera, en Más opciones.
+click("mcp.add")
+chooseKind(1)
+mcpInput("url").props.onChange("https://api.ejemplo.com/mcp")
+find(function(n) return n.kind == "toggle" end).props.onChange(true)
+click("mcp.more")
+mcpInput("cabeceras").props.onChange("X-Api-Key")
+click("mcp.save")
+assert(last().definition.cabeceras[1] == "X-Api-Key")
+click("integ.close")
 watchers["torvis.config"](cfg)
 
 -- Gestionar un Google conectado: activarlo, cambiar de nivel (reautoriza) y

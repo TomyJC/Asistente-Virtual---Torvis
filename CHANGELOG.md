@@ -6,6 +6,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- **Añadir MCP, más sencillo.** En este equipo: «Elegir programa…» abre un
+  explorador de archivos dentro del panel (accesos a Inicio, `~/.local/bin` y
+  `/usr/bin`, buscar en la carpeta, subir) en vez de escribir la ruta. Remoto:
+  la dirección y un interruptor «Pide una clave». El nombre es opcional (se
+  toma del programa o de la dirección) y argumentos, variables y cabeceras
+  van plegados en «Más opciones». «Volver» en cada pantalla, y Comprobar se
+  activa en cuanto hay programa o dirección.
+
 - **Ajustes → Integraciones, con el diseño del mockup V2** (antes
   «Conectores» y «Correo y Moodle»). Explorar: tarjetas con el logo de cada
   servicio, agrupadas por para qué sirven (Cuentas y calendario, Música,

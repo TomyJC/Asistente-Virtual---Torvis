@@ -44,6 +44,8 @@ local mcpRevision = 0
 local mcpTools = nil
 local mcpBusy = false
 local mcpNotice = nil
+local mcpMore = false    -- «Más opciones» desplegado
+local mcpBrowse = nil    -- el explorador de archivos: { dir, entries, filter } o nil
 local integNotice = nil   -- lo que queda por hacer tras guardar (escribir un secreto, reiniciar)
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local copiedId = nil      -- lo último que se copió del chat
@@ -1001,10 +1003,12 @@ local function callout(text, color)
   })
 end
 
-local function dialogFrame(id, title, subtitle, body, actions)
+-- onBack: con él, «Volver» arriba a la izquierda (además de la ✕ que cierra).
+local function dialogFrame(id, title, subtitle, body, actions, onBack)
   local children = {
-    ui.row({ align = "start" }, {
-      logo(id, 26),
+    ui.row({ align = "center", gap = 8 }, {
+      onBack and ui.button({ text = tr("integ.back"), glyph = "arrow-left", variant = "ghost", controlSize = "sm",
+        onClick = onBack }) or logo(id, 26),
       ui.column({ flexGrow = 1 }, {}),
       ui.button({ glyph = "x", variant = "ghost", controlSize = "sm", tooltip = tr("integ.close"),
         onClick = closeDialog }),
@@ -1013,7 +1017,7 @@ local function dialogFrame(id, title, subtitle, body, actions)
     note(subtitle),
   }
   for _, item in ipairs(body) do table.insert(children, item) end
-  table.insert(children, ui.row({ gap = 8, justify = "end" }, actions))
+  if #actions > 0 then table.insert(children, ui.row({ gap = 8, justify = "end", align = "center" }, actions)) end
   return card({ padding = 20, gap = 14 }, children)
 end
 
@@ -1179,17 +1183,29 @@ local function splitWords(text)
   return out
 end
 
+-- El nombre si el usuario no puso uno: el del programa o el de la dirección.
+local function mcpDefaultName()
+  if mcpForm.transporte == "remoto" then
+    local host = string.match(noctalia.string.trim(mcpForm.url or ""), "^%a+://([^/:?#]+)")
+    return host and (string.gsub(host, "^www%.", "")) or ""
+  end
+  return string.match(noctalia.string.trim(mcpForm.comando or ""), "([^/]+)$") or ""
+end
+
 local function mcpDefinition()
   local off = {}
   for name, disabled in pairs(mcpForm.desactivadas or {}) do
     if disabled then table.insert(off, name) end
   end
   table.sort(off)
+  local name = noctalia.string.trim(mcpForm.nombre or "")
+  if name == "" then name = mcpDefaultName() end
   if mcpForm.transporte == "remoto" then
-    return { id = mcpForm.id, nombre = mcpForm.nombre or "", transporte = "remoto",
-      url = noctalia.string.trim(mcpForm.url or ""), cabeceras = splitWords(mcpForm.cabeceras), desactivadas = off }
+    local headers = mcpForm.clave and splitWords(mcpForm.cabeceras ~= nil and mcpForm.cabeceras or "Authorization") or {}
+    return { id = mcpForm.id, nombre = name, transporte = "remoto",
+      url = noctalia.string.trim(mcpForm.url or ""), cabeceras = headers, desactivadas = off }
   end
-  return { id = mcpForm.id, nombre = mcpForm.nombre or "", comando = noctalia.string.trim(mcpForm.comando or ""),
+  return { id = mcpForm.id, nombre = name, comando = noctalia.string.trim(mcpForm.comando or ""),
     args = splitLines(mcpForm.args), variables = splitWords(mcpForm.variables), desactivadas = off }
 end
 
@@ -1198,90 +1214,253 @@ local function mcpSecretNames(def)
   return def.transporte == "remoto" and def.cabeceras or def.variables
 end
 
+local function startMcp(kind, form)
+  mcpForm, mcpTools, mcpNotice, mcpBrowse = form, nil, nil, nil
+  mcpMore = (form.args or "") ~= "" or (form.variables or "") ~= ""
+    or (form.cabeceras ~= nil and form.cabeceras ~= "" and form.cabeceras ~= "Authorization")
+  mcpRevision = mcpRevision + 1
+  dialog = { kind = kind, editing = form.id, motivo = dialog and dialog.motivo }
+end
+
 -- Gestionar un MCP propio: abre su formulario con la definición guardada.
 openOwn = function(item)
   local own = item.propio
   local off = {}
   for _, name in ipairs(own.desactivadas or {}) do off[name] = true end
   local remote = own.transporte == "remoto"
-  mcpForm = { id = own.id, nombre = own.nombre, transporte = remote and "remoto" or "local", comando = own.comando,
+  dialog = { motivo = item.motivo }
+  startMcp(remote and "remote" or "local", { id = own.id, nombre = own.nombre,
+    transporte = remote and "remoto" or "local", comando = own.comando,
     args = table.concat(own.args or {}, "\n"), variables = table.concat(own.variables or {}, ", "),
-    url = own.url, cabeceras = table.concat(own.cabeceras or {}, ", "), desactivadas = off }
-  mcpTools, mcpNotice = nil, nil
-  mcpRevision = mcpRevision + 1
-  dialog = { kind = remote and "remote" or "local", editing = own.id, motivo = item.motivo }
+    url = own.url, clave = #(own.cabeceras or {}) > 0, cabeceras = table.concat(own.cabeceras or {}, ", "),
+    desactivadas = off })
   render()
 end
 
+-- Elegir cómo añadirlo: dos tarjetas, cada una con su acción.
 local function addDialog()
   local function option(glyph, title, hint, onPick)
-    return card({ padding = 16, gap = 8 }, {
-      ui.glyph({ name = glyph, size = 22, color = accent() }),
-      ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
-      ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 40 }),
-      ui.row({ justify = "end" }, {
+    return card({ padding = 16, gap = 10 }, {
+      ui.row({ gap = 14, align = "center" }, {
+        ui.column({ radius = 12, fill = surfaceAccent(), padding = 10 }, {
+          ui.glyph({ name = glyph, size = 24, color = accent() }),
+        }),
+        ui.column({ gap = 2, flexGrow = 1 }, {
+          ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
+          ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 170 }),
+        }),
         button({ text = tr("mcp.choose"), variant = "outline", controlSize = "sm", onClick = onPick }),
       }),
     })
   end
   return dialogFrame("add", tr("mcp.add_title"), tr("mcp.add_body"), {
     option("world", tr("mcp.remote"), tr("mcp.remote_hint"), function()
-      mcpForm, mcpTools, mcpNotice = { transporte = "remoto", desactivadas = {} }, nil, nil
-      mcpRevision = mcpRevision + 1
-      dialog = { kind = "remote" }
+      startMcp("remote", { transporte = "remoto", desactivadas = {} })
       render()
     end),
     option("device-desktop", tr("mcp.local"), tr("mcp.local_hint"), function()
-      mcpForm, mcpTools, mcpNotice = { transporte = "local", desactivadas = {} }, nil, nil
-      mcpRevision = mcpRevision + 1
-      dialog = { kind = "local" }
+      startMcp("local", { transporte = "local", desactivadas = {} })
       render()
     end),
-    callout(tr("mcp.add_note")),
-  }, { button({ text = tr("integ.cancel"), variant = "outline", onClick = closeDialog }) })
+    note(tr("mcp.add_note")),
+  }, {}, closeDialog)
 end
 
--- Añadir o gestionar un MCP propio, local o remoto: definición, Comprobar
--- (lista sus herramientas sin usarlas) y Guardar, que lo sella en el llavero.
+-- Explorador de archivos dentro del panel: Noctalia no ofrece a los plugins un
+-- selector de archivos, pero sí listDir y fileInfo (API oficial). Se lee la
+-- carpeta una vez al entrar y el tipo (carpeta o archivo) solo de lo que se ve.
+local BROWSE_LIMIT = 60
+
+local function joinPath(dir, name)
+  return (dir == "/" and "" or dir) .. "/" .. name
+end
+
+local function parentPath(dir)
+  local parent = string.match(dir, "^(.*)/[^/]+/?$")
+  return (parent == nil or parent == "") and "/" or parent
+end
+
+local function browseTo(dir)
+  local names, err = noctalia.listDir(dir)
+  local entries = {}
+  for _, entry in ipairs(type(names) == "table" and names or {}) do
+    local name = type(entry) == "table" and (entry.name or entry.filename) or entry
+    name = string.match(tostring(name or ""), "([^/]+)$")
+    if name and string.sub(name, 1, 1) ~= "." then table.insert(entries, { name = name }) end
+  end
+  table.sort(entries, function(a, b) return string.lower(a.name) < string.lower(b.name) end)
+  mcpBrowse = { dir = dir, entries = entries, filter = "", error = names == nil and tostring(err or "") or nil,
+    revision = (mcpBrowse and mcpBrowse.revision or 0) + 1 }
+  render()
+end
+
+local function isFolder(entry, dir)
+  if entry.folder == nil then
+    local info = noctalia.fileInfo(joinPath(dir, entry.name))
+    entry.folder = type(info) == "table" and info.isDir == true
+  end
+  return entry.folder
+end
+
+local function browseDialog()
+  local dir = mcpBrowse.dir
+  local home = noctalia.expandPath("~")
+  local places = {}
+  for _, place in ipairs({ { "mcp.place_home", home }, { "mcp.place_local_bin", home .. "/.local/bin" },
+      { "mcp.place_usr_bin", "/usr/bin" }, { "mcp.place_usr_local", "/usr/local/bin" } }) do
+    if noctalia.fileExists(place[2]) then
+      local props = { text = tr(place[1]), controlSize = "sm", onClick = function() browseTo(place[2]) end }
+      if place[2] == dir then props.variant = "outline" else props.variant = "ghost" end
+      table.insert(places, place[2] == dir and button(props) or ui.button(props))
+    end
+  end
+  local filter = string.lower(mcpBrowse.filter or "")
+  local folders, files, hidden = {}, {}, 0
+  for _, entry in ipairs(mcpBrowse.entries) do
+    if filter == "" or string.find(string.lower(entry.name), filter, 1, true) then
+      if #folders + #files >= BROWSE_LIMIT then
+        hidden = hidden + 1
+      elseif isFolder(entry, dir) then
+        table.insert(folders, entry)
+      else
+        table.insert(files, entry)
+      end
+    end
+  end
+  local rows = {}
+  local function row(entry, folder)
+    table.insert(rows, ui.button({ text = entry.name, glyph = folder and "folder" or "file", variant = "ghost",
+      controlSize = "sm", onClick = function()
+        local path = joinPath(dir, entry.name)
+        if folder then return browseTo(path) end
+        mcpForm.comando = path
+        mcpBrowse, mcpTools = nil, nil
+        mcpRevision = mcpRevision + 1
+        render()
+      end }))
+  end
+  for _, entry in ipairs(folders) do row(entry, true) end
+  for _, entry in ipairs(files) do row(entry, false) end
+  local body = {
+    ui.row({ gap = 4, align = "center" }, places),
+    ui.row({ gap = 8, align = "center" }, {
+      ui.button({ glyph = "folder-up", variant = "ghost", controlSize = "sm", tooltip = tr("mcp.browse_up"),
+        enabled = dir ~= "/", onClick = function() browseTo(parentPath(dir)) end }),
+      ui.label({ text = dir, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 60, maxLines = 1 }),
+    }),
+    textInput({ key = "mcp-browse-filter-" .. mcpBrowse.revision, value = "", placeholder = tr("mcp.browse_filter"),
+      onChange = function(text) mcpBrowse.filter = text; render() end }),
+  }
+  if mcpBrowse.error then
+    table.insert(body, note(tr("mcp.browse_error")))
+  elseif #rows == 0 then
+    table.insert(body, note(tr("mcp.browse_empty")))
+  else
+    table.insert(body, card({ gap = 0, padding = 6 }, rows))
+  end
+  if hidden > 0 then table.insert(body, note(tr("mcp.browse_more", { count = tostring(hidden) }))) end
+  return dialogFrame("add", tr("mcp.browse_title"), tr("mcp.browse_body"), body, {},
+    function() mcpBrowse = nil; render() end)
+end
+
+-- Una sección plegable («Más opciones»).
+local function disclosure(open, label, onToggle)
+  return ui.button({ text = tr(label), glyph = open and "chevron-down" or "chevron-right", variant = "ghost",
+    controlSize = "sm", onClick = onToggle })
+end
+
+-- Añadir o gestionar un MCP propio, local o remoto: lo mínimo a la vista
+-- (programa o dirección), el resto plegado; Comprobar lista sus herramientas
+-- sin usarlas y Guardar lo sella en el llavero.
 local function ownDialog()
+  if mcpBrowse then return browseDialog() end
   local remote = dialog.kind == "remote"
   local function field(key, label, hint, multiline)
     return ui.column({ gap = 4 }, {
       ui.label({ text = tr(label), fontSize = 12, color = "on_surface_variant" }),
-      textInput({ key = "mcp-" .. key .. "-" .. mcpRevision, value = mcpForm[key] or "", placeholder = tr(hint),
+      textInput({ key = "mcp-" .. key .. "-" .. mcpRevision, value = mcpForm[key] or "", placeholder = hint,
         multiline = multiline, onChange = function(text)
-          -- Poner o quitar la cabecera cambia si se puede guardar sin comprobar.
-          local before = #splitWords(mcpForm.cabeceras) > 0
+          -- La dirección o el programa activan Comprobar: se redibuja solo
+          -- cuando pasan de vacío a escrito (o al revés), sin perder el foco.
+          local before = noctalia.string.trim(mcpForm[key] or "") ~= ""
           mcpForm[key] = text
           mcpTools = nil
-          if key == "cabeceras" and before ~= (#splitWords(text) > 0) then render() end
+          if (key == "url" or key == "comando") and before ~= (noctalia.string.trim(text) ~= "") then render() end
         end }),
     })
   end
-  local body = remote and {
-    field("nombre", "mcp.name", "mcp.remote_name_hint"),
-    field("url", "mcp.url", "mcp.url_hint"),
-    field("cabeceras", "mcp.headers", "mcp.headers_hint"),
-    callout(tr("mcp.remote_warning")),
-  } or {
-    field("nombre", "mcp.name", "mcp.name_hint"),
-    field("comando", "mcp.program", "mcp.program_hint"),
-    field("args", "mcp.args", "mcp.args_hint", true),
-    field("variables", "mcp.variables", "mcp.variables_hint"),
-    callout(tr("mcp.warning"), "error"),
-  }
+  local nameHint = mcpDefaultName()
+  local nameField = field("nombre", "mcp.name", nameHint ~= "" and tr("mcp.name_auto", { name = nameHint })
+    or tr(remote and "mcp.remote_name_hint" or "mcp.name_hint"))
+  local body = {}
+  if remote then
+    table.insert(body, field("url", "mcp.url", tr("mcp.url_hint")))
+    table.insert(body, card({ padding = 12 }, {
+      ui.row({ gap = 10, align = "center" }, {
+        ui.glyph({ name = "key", size = 18, color = accent() }),
+        ui.column({ gap = 2, flexGrow = 1 }, {
+          ui.label({ text = tr("mcp.needs_key"), fontWeight = "bold" }),
+          ui.label({ text = tr("mcp.needs_key_hint"), fontSize = 12, color = "on_surface_variant",
+            maxWidth = TEXT_WIDTH - 110 }),
+        }),
+        ui.toggle({ checked = mcpForm.clave == true, onChange = function(checked)
+          mcpForm.clave = checked == true or checked == "true"
+          mcpTools = nil
+          render()
+        end }),
+      }),
+    }))
+    table.insert(body, nameField)
+    table.insert(body, disclosure(mcpMore, "mcp.more", function() mcpMore = not mcpMore; render() end))
+    if mcpMore then
+      table.insert(body, field("cabeceras", "mcp.headers", tr("mcp.headers_hint")))
+    end
+    table.insert(body, callout(tr("mcp.remote_warning")))
+  else
+    local program = noctalia.string.trim(mcpForm.comando or "")
+    if program == "" then
+      table.insert(body, card({ padding = 16, gap = 8, align = "center" }, {
+        ui.glyph({ name = "file-code", size = 28, color = accent() }),
+        note(tr("mcp.pick_hint")),
+        button({ text = tr("mcp.pick"), glyph = "folder", variant = "primary",
+          onClick = function() browseTo(noctalia.expandPath("~")) end }),
+      }))
+    else
+      table.insert(body, card({ padding = 12 }, {
+        ui.row({ gap = 10, align = "center" }, {
+          ui.glyph({ name = "file-code", size = 20, color = accent() }),
+          ui.column({ gap = 2, flexGrow = 1 }, {
+            ui.label({ text = string.match(program, "([^/]+)$") or program, fontWeight = "bold" }),
+            ui.label({ text = program, fontSize = 11, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 150,
+              maxLines = 1 }),
+          }),
+          button({ text = tr("mcp.change"), variant = "outline", controlSize = "sm",
+            onClick = function() browseTo(parentPath(program)) end }),
+        }),
+      }))
+    end
+    table.insert(body, nameField)
+    table.insert(body, disclosure(mcpMore, "mcp.more", function() mcpMore = not mcpMore; render() end))
+    if mcpMore then
+      table.insert(body, field("comando", "mcp.program", tr("mcp.program_hint")))
+      table.insert(body, field("args", "mcp.args", tr("mcp.args_hint"), true))
+      table.insert(body, field("variables", "mcp.variables", tr("mcp.variables_hint")))
+    end
+    table.insert(body, callout(tr("mcp.warning"), "error"))
+  end
   if dialog.motivo then table.insert(body, ui.label({ text = dialog.motivo, color = "error", maxWidth = TEXT_WIDTH })) end
   if mcpNotice then table.insert(body, ui.label({ text = mcpNotice, color = "error", maxWidth = TEXT_WIDTH })) end
   if type(mcpTools) == "table" then
-    table.insert(body, ui.label({ text = tr("mcp.tools", { count = tostring(#mcpTools) }), fontWeight = "bold" }))
+    local tools = {}
     mcpForm.desactivadas = mcpForm.desactivadas or {}
-    for _, tool in ipairs(mcpTools) do
+    for i, tool in ipairs(mcpTools) do
       local name = tostring(tool.nombre or "")
-      table.insert(body, ui.row({ gap = 8, align = "center" }, {
+      if i > 1 then table.insert(tools, ui.separator({ color = "outline_variant" })) end
+      table.insert(tools, ui.row({ gap = 8, align = "center" }, {
         ui.column({ gap = 1, flexGrow = 1 }, {
           ui.label({ text = name, fontWeight = "medium" }),
           ui.label({ text = tostring(tool.descripcion or ""), fontSize = 11, color = "on_surface_variant",
-            maxWidth = TEXT_WIDTH - 90, maxLines = 2 }),
+            maxWidth = TEXT_WIDTH - 110, maxLines = 2 }),
         }),
         ui.toggle({ checked = not mcpForm.desactivadas[name], onChange = function(checked)
           mcpForm.desactivadas[name] = not (checked == true or checked == "true")
@@ -1289,11 +1468,11 @@ local function ownDialog()
         end }),
       }))
     end
+    table.insert(body, ui.label({ text = tr("mcp.tools", { count = tostring(#mcpTools) }), fontWeight = "bold" }))
+    table.insert(body, card({ gap = 8 }, tools))
     table.insert(body, note(tr("mcp.tools_hint")))
   else
-    -- Un remoto con clave se puede guardar sin comprobar: la clave se
-    -- escribe después en la terminal, y se comprueba desde Gestionar.
-    table.insert(body, note(tr(remote and #splitWords(mcpForm.cabeceras) > 0 and "mcp.check_or_save"
+    table.insert(body, note(tr(remote and mcpForm.clave and "mcp.check_or_save"
       or (remote and "mcp.check_first_remote" or "mcp.check_first"))))
   end
   local actions = {}
@@ -1303,14 +1482,17 @@ local function ownDialog()
       request({ action = "mcp_remove", id = dialog.editing })
       render()
     end }))
+    table.insert(actions, ui.column({ flexGrow = 1 }, {}))
   end
+  local ready = remote and noctalia.string.trim(mcpForm.url or "") ~= ""
+    or (not remote and noctalia.string.trim(mcpForm.comando or "") ~= "")
   table.insert(actions, button({ text = tr(mcpBusy and "mcp.checking" or "mcp.check"), variant = "outline",
-    enabled = not mcpBusy, onClick = function()
+    enabled = not mcpBusy and ready, onClick = function()
       mcpBusy, mcpNotice = true, nil
       request({ action = "mcp_check", definition = mcpDefinition() })
       render()
     end }))
-  local canSave = type(mcpTools) == "table" or (remote and #splitWords(mcpForm.cabeceras) > 0)
+  local canSave = ready and (type(mcpTools) == "table" or (remote and mcpForm.clave == true))
   table.insert(actions, button({ text = tr("mcp.save"), variant = "primary", enabled = not mcpBusy and canSave,
     onClick = function()
       mcpBusy, mcpNotice = true, nil
@@ -1319,7 +1501,12 @@ local function ownDialog()
     end }))
   local title = remote and (dialog.editing and "mcp.remote_edit_title" or "mcp.remote_title")
     or (dialog.editing and "mcp.edit_title" or "mcp.local_title")
-  return dialogFrame("add", tr(title), tr(remote and "mcp.remote_body" or "mcp.local_body"), body, actions)
+  -- Volver: al elegir el tipo si se está añadiendo; a Integraciones si se gestiona.
+  local back = dialog.editing and closeDialog or function()
+    dialog = { kind = "add" }
+    render()
+  end
+  return dialogFrame("add", tr(title), tr(remote and "mcp.remote_body" or "mcp.local_body"), body, actions, back)
 end
 
 local function dialogView()
