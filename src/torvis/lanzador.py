@@ -49,7 +49,8 @@ def own(identifier, item):
 
 
 def remote(identifier):
-    """(dirección, cabeceras) de un MCP propio remoto, o None si no lo es."""
+    """(dirección, cabeceras, auth) de un MCP propio remoto, o None si no lo
+    es. auth es el OAuth del SDK con la sesión del llavero (sin navegador)."""
     if not (identifier or "").startswith("torvis."):
         return None
     from . import mcp_propios
@@ -57,7 +58,11 @@ def remote(identifier):
     if not mcp_propios.remote(item["spec"]["propio"]):
         return None
     entry = own(identifier, item)
-    return entry["url"], mcp_propios.secrets(entry)
+    auth = None
+    if mcp_propios.oauth(entry):
+        from . import mcp_oauth
+        auth = mcp_oauth.provider(entry, mcp_oauth.Storage(entry))
+    return entry["url"], mcp_propios.secrets(entry), auth
 
 
 def imported(identifier):
@@ -296,7 +301,7 @@ async def pump(source, sink, label):
         await sink.send(message)
 
 
-async def bridge(url, headers, local=None, connect=None):
+async def bridge(url, headers, auth=None, local=None, connect=None):
     """El motor habla stdio con este proceso y este con el servidor remoto
     por HTTP, con las cabeceras del llavero. Termina cuando cualquiera de los
     dos lados cierra. local y connect son para las pruebas."""
@@ -308,7 +313,7 @@ async def bridge(url, headers, local=None, connect=None):
     async with contextlib.AsyncExitStack() as stack:
         if connect is None:
             from mcp.client.streamable_http import streamable_http_client
-            client = await stack.enter_async_context(mcp_propios.http_client(headers))
+            client = await stack.enter_async_context(mcp_propios.http_client(headers, auth=auth))
             far_read, far_write = await stack.enter_async_context(streamable_http_client(url, http_client=client))
         else:
             far_read, far_write = await stack.enter_async_context(connect(url, headers))

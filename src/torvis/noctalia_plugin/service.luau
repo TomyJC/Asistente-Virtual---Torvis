@@ -349,13 +349,27 @@ local function handle(request)
     -- secretos: esos se escriben en la terminal). Torvis la valida y la sella.
     local flag = action == "mcp_check" and "--mcp-comprobar" or "--mcp-guardar"
     run(argv({ flag, noctalia.json.encode(request.definition) }), function(result)
-      report(action, result)
       local reply = decode(result.stdout)
+      if reply and reply.oauth == true then
+        -- No es un fallo: el servicio pide iniciar sesión. El panel cambia el
+        -- formulario a «Iniciar sesión», sin aviso de error.
+        noctalia.state.set("torvis.result", { action = action, ok = false, oauth = true, error = reply.error })
+        return
+      end
+      report(action, result)
       if reply and reply.ok and result.exitCode == 0 then
         noctalia.state.set("torvis.result", { action = action, ok = true, id = reply.id,
           herramientas = reply.herramientas })
       end
       if action == "mcp_save" then refreshConfig() end
+    end)
+  elseif (action == "mcp_login" or action == "mcp_login_cancel") and type(request.id) == "string"
+      and #request.id <= 31 and string.match(request.id, "^[a-z0-9][a-z0-9-]*$") then
+    -- Iniciar sesión vuelve en seguida: el navegador sigue en segundo plano y
+    -- el estado llega con la configuración (Torvis nunca envía un token aquí).
+    run(argv({ action == "mcp_login" and "--mcp-login" or "--mcp-login-cancelar", request.id }), function(result)
+      report(action, result)
+      refreshConfig()
     end)
   elseif action == "mcp_remove" and type(request.id) == "string" and string.match(request.id, "^[a-z0-9][a-z0-9-]*$") then
     run(argv({ "--mcp-borrar", request.id }), function(result)

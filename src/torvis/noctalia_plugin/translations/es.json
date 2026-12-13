@@ -398,5 +398,20 @@
   "mcp.place_home": "Inicio",
   "mcp.place_local_bin": "~/.local/bin",
   "mcp.place_usr_bin": "/usr/bin",
-  "mcp.place_usr_local": "/usr/local/bin"
+  "mcp.place_usr_local": "/usr/local/bin",
+  "mcp.login_title": "Este servicio usa inicio de sesión",
+  "mcp.login_hint": "Torvis abrirá tu navegador para que entres con tu cuenta. El acceso se guarda en el llavero, no en el panel.",
+  "mcp.login_waiting": "Continúa en tu navegador",
+  "mcp.login_waiting_hint": "Entra con tu cuenta y acepta. Tienes cinco minutos; esta pantalla se actualiza sola.",
+  "mcp.login_cancel": "Cancelar",
+  "mcp.login_done": "Sesión iniciada",
+  "mcp.login_done_hint": "Torvis puede usar este servicio. Si deja de funcionar, vuelve a iniciar sesión.",
+  "mcp.login_again": "Volver a iniciar sesión",
+  "mcp.login_cancelled": "Cancelaste el inicio de sesión.",
+  "mcp.login_failed": "No se pudo iniciar sesión.",
+  "mcp.login_missing": "Aún no iniciaste sesión en este servicio.",
+  "mcp.login_needed": "Falta iniciar sesión",
+  "mcp.login_start": "Iniciar sesión",
+  "mcp.login_warning": "Lo que Torvis le pida a este servicio sale de tu equipo con tu cuenta. Puedes quitarle el acceso con Eliminar.",
+  "mcp.save_login": "Guardar e iniciar sesión"
 }

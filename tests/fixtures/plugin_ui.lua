@@ -712,6 +712,63 @@ assert(last().definition.cabeceras[1] == "X-Api-Key")
 click("integ.close")
 watchers["torvis.config"](cfg)
 
+-- MCP remoto con inicio de sesión (OAuth): Comprobar lo detecta, el
+-- formulario cambia solo, Guardar abre el navegador y el panel espera.
+click("mcp.add")
+chooseKind(1)
+mcpInput("url").props.onChange("https://notas.ejemplo.com/mcp")
+click("mcp.check")
+watchers["torvis.result"]({ action = "mcp_check", ok = false, oauth = true, error = "Pide iniciar sesión" })
+assert(text("mcp.login_title") and text("mcp.save_login") and not text("mcp.needs_key"), "sin interruptor de clave")
+assert(not text("Pide iniciar sesión"), "no es un error: el formulario cambia a iniciar sesión")
+click("mcp.save_login")
+assert(last().action == "mcp_save" and last().definition.acceso == "oauth" and #last().definition.cabeceras == 0)
+watchers["torvis.result"]({ action = "mcp_save", ok = true, id = "notas-ejemplo-com" })
+assert(last().action == "mcp_login" and last().id == "notas-ejemplo-com", "al guardar, abre el navegador")
+assert(requests[#requests - 1].action == "connector_use", "y lo activa")
+watchers["torvis.result"]({ action = "connector_use", ok = true })
+assert(text("mcp.login_waiting") and text("mcp.login_cancel") and text("mcp.remote_edit_title"),
+  "el diálogo sigue abierto esperando")
+-- Mientras espera, pide la configuración cada dos segundos.
+local beforePoll = #requests
+onFrameTick("1000")
+onFrameTick("1000")
+assert(#requests == beforePoll + 1 and last().action == "config")
+local function withLogin(login, sesion)
+  local next = clone(cfg)
+  next.importables = { { id = "torvis.notas-ejemplo-com", fuente = "torvis", fuente_nombre = "Torvis",
+    nombre = "notas.ejemplo.com", detalle = "https://notas.ejemplo.com/mcp", usar = true, variables = 0,
+    sesion = sesion, login = login, propio = { id = "notas-ejemplo-com", nombre = "notas.ejemplo.com",
+      transporte = "remoto", url = "https://notas.ejemplo.com/mcp", cabeceras = {}, acceso = "oauth", desactivadas = {} } } }
+  watchers["torvis.config"](next)
+end
+withLogin({ estado = "cancelado" }, false)
+assert(text("mcp.login_waiting"), "el estado del intento anterior no cuenta hasta ver el nuevo")
+withLogin({ estado = "en curso" }, false)
+assert(text("mcp.login_waiting"))
+withLogin({ estado = "conectado", herramientas = { { nombre = "leer", descripcion = "Lee" } } }, true)
+assert(text("mcp.login_done") and text("mcp.login_again") and text("leer"), "al conectar, sus herramientas")
+beforePoll = #requests
+onFrameTick("1000")
+onFrameTick("1000")
+assert(#requests == beforePoll, "ya no espera: no pide nada más")
+-- Cancelar un intento.
+click("mcp.login_again")
+assert(last().action == "mcp_login")
+withLogin({ estado = "en curso" }, true)
+click("mcp.login_cancel")
+assert(last().action == "mcp_login_cancel" and last().id == "notas-ejemplo-com")
+withLogin({ estado = "cancelado" }, false)
+assert(text("mcp.login_needed") and text("mcp.login_start"))
+-- Gestionar desde la lista abre el mismo formulario con su sesión.
+click("integ.close")
+withLogin({ estado = "denegado", error = "No concediste el acceso." }, false)
+category(4)
+click("integ.manage")
+assert(text("mcp.remote_edit_title") and text("No concediste el acceso.") and text("mcp.login_start"))
+click("integ.close")
+watchers["torvis.config"](cfg)
+
 -- Gestionar un Google conectado: activarlo, cambiar de nivel (reautoriza) y
 -- desconectar. Spotify se conecta en la terminal: su secreto no pasa por aquí.
 local withCatalog = clone(cfg)

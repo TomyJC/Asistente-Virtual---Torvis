@@ -36,6 +36,7 @@ RESERVED_HEADERS = {"host", "content-length", "content-type", "accept", "connect
                     "mcp-session-id", "mcp-protocol-version", "last-event-id", "upgrade", "te", "trailer"}
 MAX_ARGS, MAX_ARG, MAX_VARIABLES, MAX_SERVERS, MAX_HEADERS = 40, 500, 20, 30, 5
 LOCAL, REMOTE = "local", "remoto"
+OAUTH = "oauth"   # remoto con inicio de sesión (mcp_oauth.py)
 # Programas que ejecutan otra orden que no se ve en la definición.
 SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh", "busybox", "env", "xargs", "sudo", "su",
           "doas", "pkexec", "run0", "nohup", "setsid", "systemd-run"}
@@ -44,7 +45,12 @@ INTERPRETER = re.compile(r"(python|node|perl|ruby|php|lua|deno|bun)[0-9.]*")
 
 
 class McpError(ValueError):
-    """La definición no es válida o no se puede guardar; el texto es para el usuario."""
+    """La definición no es válida o no se puede guardar; el texto es para el usuario.
+    oauth: el servidor pide iniciar sesión (OAuth), no una clave."""
+
+    def __init__(self, text, oauth=False):
+        super().__init__(text)
+        self.oauth = oauth
 
 
 def config_dir(environ=None):
@@ -82,8 +88,16 @@ def _validate_remote(raw, identifier, name):
         raise McpError("Las cabeceras van por su nombre, separadas por comas (por ejemplo Authorization).")
     if any(h.lower() in RESERVED_HEADERS for h in headers):
         raise McpError("Esa cabecera la pone el protocolo MCP: usa la que pida el servicio para su clave.")
-    return {"id": identifier, "nombre": name, "transporte": REMOTE, "url": url, "cabeceras": list(headers),
-            "desactivadas": _disabled(raw)}
+    access = raw.get("acceso")
+    if access not in (None, "", OAUTH):
+        raise McpError("Forma de acceso desconocida.")
+    entry = {"id": identifier, "nombre": name, "transporte": REMOTE, "url": url, "cabeceras": list(headers),
+             "desactivadas": _disabled(raw)}
+    if access == OAUTH:
+        if headers:
+            raise McpError("Con inicio de sesión no hace falta una clave en una cabecera.")
+        entry["acceso"] = OAUTH
+    return entry
 
 
 def validate(raw, which=None):
@@ -126,6 +140,10 @@ def remote(entry):
     return entry.get("transporte") == REMOTE
 
 
+def oauth(entry):
+    return remote(entry) and entry.get("acceso") == OAUTH
+
+
 def secret_names(entry):
     """Los nombres de lo que va al llavero: variables (local) o cabeceras (remoto)."""
     return entry["cabeceras"] if remote(entry) else entry["variables"]
@@ -162,7 +180,9 @@ def fingerprint(entry):
     """La huella de lo que se ejecuta: definición y contenido del programa
     (en un remoto, la definición: dirección, cabeceras y desactivadas)."""
     if remote(entry):
-        payload = {key: entry[key] for key in ("id", "transporte", "url", "cabeceras", "desactivadas")}
+        # «acceso» solo entra si es OAuth: las huellas de la fase 3 no cambian.
+        keys = ("id", "transporte", "url", "cabeceras", "desactivadas") + (("acceso",) if oauth(entry) else ())
+        payload = {key: entry[key] for key in keys}
         return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     try:
         program = program_hash(entry["comando"])
@@ -239,6 +259,10 @@ def save(raw, store=None, environ=None):
     old = find(entry["id"], environ)
     _write(entries + [entry], environ)
     store.set_password(SEALS, entry["id"], fingerprint(entry))
+    if old and oauth(old) and (not oauth(entry) or old["url"] != entry["url"]):
+        # La sesión es de esa dirección: no se lleva a otra ni se conserva sin uso.
+        from . import mcp_oauth
+        mcp_oauth.forget(entry["id"], store)
     for name in secret_names(old) if old else []:
         if name not in secret_names(entry):
             _forget(store, SECRETS, f"{entry['id']}:{name}")
@@ -261,6 +285,9 @@ def remove(identifier, store=None, environ=None):
     _forget(store, SEALS, identifier)
     for name in secret_names(entry):
         _forget(store, SECRETS, f"{identifier}:{name}")
+    if oauth(entry):
+        from . import mcp_oauth
+        mcp_oauth.forget(identifier, store)
 
 
 def set_secret(identifier, name, value, store=None, environ=None):
@@ -320,7 +347,7 @@ def from_claude(chain=None):
 
 # --- Comprobar: arrancar, pedir las herramientas y cerrar ------------------------
 
-def http_client(headers=None, on_status=None):
+def http_client(headers=None, on_status=None, auth=None):
     """El cliente HTTP de un remoto: los tiempos del SDK de MCP y las
     cabeceras con clave. No sigue redirecciones por su cuenta: el transporte
     del SDK solo las sigue dentro del mismo origen, así la clave no viaja a
@@ -329,18 +356,22 @@ def http_client(headers=None, on_status=None):
     from mcp.shared._httpx_utils import MCP_DEFAULT_SSE_READ_TIMEOUT, MCP_DEFAULT_TIMEOUT
 
     async def record(response):
-        on_status(response.status_code)
+        on_status(response)
 
-    return httpx2.AsyncClient(headers=headers or {}, follow_redirects=False,
+    return httpx2.AsyncClient(headers=headers or {}, follow_redirects=False, auth=auth,
                               timeout=httpx2.Timeout(MCP_DEFAULT_TIMEOUT, read=MCP_DEFAULT_SSE_READ_TIMEOUT),
                               event_hooks={"response": [record]} if on_status else {})
 
 
-def _transport(entry, env, stack, statuses):
+def _transport(entry, env, stack, responses, auth=None):
     """Las corrientes de lectura y escritura del servidor, para Comprobar."""
     if remote(entry):
         from mcp.client.streamable_http import streamable_http_client
-        client = http_client(env, statuses.append)
+        if auth is None and oauth(entry):
+            from . import mcp_oauth
+            storage = mcp_oauth.Storage(entry)
+            auth = mcp_oauth.provider(entry, storage)   # sin navegador: solo la sesión guardada
+        client = http_client(env, responses.append, auth=auth)
         return stack.enter_async_context(streamable_http_client(entry["url"], http_client=client))
     from mcp import StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -348,10 +379,21 @@ def _transport(entry, env, stack, statuses):
     return stack.enter_async_context(stdio_client(params))
 
 
-def explain(statuses, entry):
+def asks_login(challenge):
+    """True si la cabecera WWW-Authenticate de un 401 anuncia OAuth (MCP
+    pide resource_metadata; un «Bearer» a secas también lo sugiere)."""
+    text = (challenge or "").strip().lower()
+    return "resource_metadata" in text or text.startswith("bearer")
+
+
+def explain(statuses, entry, challenge=""):
     """Un texto claro para un remoto que no contestó como MCP, según la
     última respuesta HTTP, o None si no hay nada que decir."""
     code = next((c for c in reversed(statuses) if c >= 400), None)
+    if code in (401, 403) and oauth(entry):
+        return "La sesión no está iniciada o caducó: inicia sesión desde Gestionar."
+    if code == 401 and asks_login(challenge) and not entry.get("cabeceras"):
+        return "Este servicio pide iniciar sesión con tu cuenta."
     if code in (401, 403):
         if entry.get("cabeceras"):
             return (f"El servidor rechazó la clave (HTTP {code}). Guárdalo y escribe su valor con «torvis "
@@ -369,20 +411,21 @@ def explain(statuses, entry):
     return None
 
 
-def list_tools(entry, env=None, timeout=20):
+def list_tools(entry, env=None, timeout=20, auth=None):
     """Las herramientas que anuncia el servidor, sin ejecutar ninguna. env
-    son las variables (local) o las cabeceras (remoto) del llavero."""
+    son las variables (local) o las cabeceras (remoto) del llavero; auth, el
+    OAuth de un inicio de sesión (mcp_oauth.login)."""
     import contextlib
 
     import anyio
     from mcp import ClientSession
 
-    statuses = []
+    responses = []
 
     async def ask():
         with anyio.fail_after(timeout):
             async with contextlib.AsyncExitStack() as stack:
-                read, write = await _transport(entry, env, stack, statuses)
+                read, write = await _transport(entry, env, stack, responses, auth)
                 session = await stack.enter_async_context(ClientSession(read, write))
                 await session.initialize()
                 result = await session.list_tools()
@@ -391,9 +434,13 @@ def list_tools(entry, env=None, timeout=20):
     try:
         return anyio.run(ask)
     except Exception as exc:
-        reason = explain(statuses, entry) if remote(entry) else None
+        statuses = [r.status_code for r in responses]
+        challenge = next((r.headers.get("www-authenticate", "") for r in reversed(responses)
+                          if r.status_code == 401), "")
+        reason = explain(statuses, entry, challenge) if remote(entry) else None
         if reason:
-            raise McpError(reason) from exc
+            login = 401 in statuses and asks_login(challenge) and not entry.get("cabeceras") and not oauth(entry)
+            raise McpError(reason, oauth=login) from exc
         if remote(entry) and not statuses:
             raise McpError("No pude conectar con esa dirección. ¿Está bien escrita y el servicio en marcha?") from exc
         raise

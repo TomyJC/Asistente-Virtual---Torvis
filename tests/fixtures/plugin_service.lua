@@ -151,6 +151,16 @@ handle({ action = "mcp_check", definition = "no es una tabla" })
 assert(#jobs == beforeMcp)
 handle({ action = "mcp_remove", id = "mis-apuntes" })
 assert(jobs[#jobs].args[4] == "--mcp-borrar" and jobs[#jobs].args[5] == "mis-apuntes")
+-- Iniciar sesión (OAuth) y cancelar: solo un id limpio, y nunca por IPC.
+local beforeLogin = #jobs
+handle({ action = "mcp_login", id = "--help" })
+handle({ action = "mcp_login_cancel", id = "a/b" })
+onIpc("mcp_login", "docs")
+assert(#jobs == beforeLogin)
+handle({ action = "mcp_login", id = "docs-ejemplo" })
+assert(jobs[#jobs].args[4] == "--mcp-login" and jobs[#jobs].args[5] == "docs-ejemplo" and jobs[#jobs].args[6] == nil)
+handle({ action = "mcp_login_cancel", id = "docs-ejemplo" })
+assert(jobs[#jobs].args[4] == "--mcp-login-cancelar" and jobs[#jobs].args[5] == "docs-ejemplo")
 
 -- Nueva conversación: aceptar la cola nunca borra antes el turno visible.
 incoming.snapshot = { event = "snapshot", state = "listening", answer = "respuesta anterior", error = "error anterior" }

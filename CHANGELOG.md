@@ -84,6 +84,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **MCP remotos con inicio de sesión (OAuth).** Si un servicio pide entrar
+  con tu cuenta, Comprobar lo detecta y el formulario cambia solo a
+  «Guardar e iniciar sesión»: Torvis abre el navegador, espera la vuelta en
+  `127.0.0.1` (cinco minutos) y el panel muestra el estado real (en curso,
+  cancelado, denegado, tiempo agotado, conectado) con un botón Cancelar. Lo
+  hace el SDK de MCP (descubrimiento, registro del cliente, PKCE); la sesión
+  va al llavero, atada a la dirección del servicio, y solo si el intento no
+  se canceló: un retorno tardío del navegador no conecta. El puente renueva
+  el token solo, sin abrir el navegador. Cambiar la dirección o eliminar el
+  servidor olvida la sesión.
+
 - **MCP remotos, desde el panel.** Integraciones → Añadir MCP → Servidor
   remoto: nombre, dirección (`https://…`, o `http://` hacia este equipo) y,
   si el servicio pide clave, el nombre de su cabecera (por ejemplo
@@ -95,7 +106,6 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   clave no viaje allí. El sello cubre la dirección y las cabeceras: si
   alguien las cambia fuera del panel, no arranca. Comprobar explica los
   fallos comunes (pide clave, clave rechazada, ruta sin servidor, redirige).
-  Los servidores con OAuth llegan en la siguiente fase.
 
 - **MCP propios, desde el panel.** Integraciones → Añadir MCP → En este
   equipo: el programa del servidor, sus argumentos y sus variables;

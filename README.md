@@ -970,8 +970,11 @@ anterior en cada pantalla.
   revises y lo vuelvas a guardar en el panel.
 - Solo se añaden y cambian desde el panel; Claude no puede. Nada de `bash -c`
   ni código en los argumentos.
-- Los servidores remotos con inicio de sesión OAuth llegan en la próxima
-  versión.
+- Si el servicio pide **iniciar sesión con tu cuenta** (OAuth), Comprobar lo
+  detecta y el botón pasa a **Guardar e iniciar sesión**: se abre el navegador,
+  entras y aceptas, y el panel lo confirma (o te dice si cancelaste, se acabó
+  el tiempo o no se concedió). La sesión va al llavero, atada a esa dirección,
+  y se renueva sola; si deja de valer, **Gestionar → Iniciar sesión**.
 
 ### Tareas de administrador
 

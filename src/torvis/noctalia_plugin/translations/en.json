@@ -398,5 +398,20 @@
   "mcp.place_home": "Home",
   "mcp.place_local_bin": "~/.local/bin",
   "mcp.place_usr_bin": "/usr/bin",
-  "mcp.place_usr_local": "/usr/local/bin"
+  "mcp.place_usr_local": "/usr/local/bin",
+  "mcp.login_title": "This service uses sign-in",
+  "mcp.login_hint": "Torvis will open your browser so you can sign in with your account. Access is kept in the keyring, not in the panel.",
+  "mcp.login_waiting": "Continue in your browser",
+  "mcp.login_waiting_hint": "Sign in and accept. You have five minutes; this screen updates by itself.",
+  "mcp.login_cancel": "Cancel",
+  "mcp.login_done": "Signed in",
+  "mcp.login_done_hint": "Torvis can use this service. If it stops working, sign in again.",
+  "mcp.login_again": "Sign in again",
+  "mcp.login_cancelled": "You cancelled the sign-in.",
+  "mcp.login_failed": "Sign-in failed.",
+  "mcp.login_missing": "You haven't signed in to this service yet.",
+  "mcp.login_needed": "Sign-in needed",
+  "mcp.login_start": "Sign in",
+  "mcp.login_warning": "What Torvis asks this service leaves your computer under your account. You can remove its access with Remove.",
+  "mcp.save_login": "Save and sign in"
 }

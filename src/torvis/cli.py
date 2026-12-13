@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from . import __version__, catalogo, config, events, huella, lanzador, memory, resumen, service
@@ -53,6 +54,10 @@ def parse_args(argv=None, environ=None):
     frontend.add_argument("--mcp-guardar", metavar="JSON",
                           help="Guardar y sellar un MCP propio (solo desde el panel)")
     frontend.add_argument("--mcp-borrar", metavar="ID", help="Borrar un MCP propio (solo desde el panel)")
+    frontend.add_argument("--mcp-login", metavar="ID",
+                          help="Iniciar sesión (OAuth) en un MCP propio remoto, en el navegador (solo desde el panel)")
+    frontend.add_argument("--mcp-login-cancelar", metavar="ID",
+                          help="Cancelar el inicio de sesión en curso de un MCP propio (solo desde el panel)")
     frontend.add_argument("--mcp-comprobar", metavar="JSON",
                           help="Arrancar un MCP, listar sus herramientas sin usarlas y cerrarlo (solo desde el panel)")
     pre.add_argument("--mcp-secreto", nargs=2, metavar=("ID", "NOMBRE"),
@@ -223,7 +228,8 @@ def frontend_command(early):
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
-    if early.mcp_guardar or early.mcp_borrar or early.mcp_comprobar or early.mcp_secreto:
+    if (early.mcp_guardar or early.mcp_borrar or early.mcp_comprobar or early.mcp_secreto or early.mcp_login
+            or early.mcp_login_cancelar):
         raise SystemExit(mcp_command(early))
     if early.ask is not None:
         try:
@@ -558,6 +564,12 @@ def mcp_command(early):
             mcp_propios.remove(early.mcp_borrar)
             print_json({"ok": True})
             return 0
+        if early.mcp_login:
+            return mcp_login_in_background(early.mcp_login)
+        if early.mcp_login_cancelar:
+            mcp_login_cancel(early.mcp_login_cancelar)
+            print_json({"ok": True})
+            return 0
         raw = json.loads(early.mcp_guardar or early.mcp_comprobar)
         if early.mcp_guardar:
             entry = mcp_propios.save(raw)
@@ -568,11 +580,83 @@ def mcp_command(early):
         env = mcp_propios.secrets(known) if known and mcp_propios.sealed(known) else {}
         print_json({"ok": True, "herramientas": mcp_propios.list_tools(entry, env)})
         return 0
-    except (mcp_propios.McpError, ValueError) as exc:
+    except mcp_propios.McpError as exc:
+        print_json({"ok": False, "error": str(exc), **({"oauth": True} if exc.oauth else {})})
+    except ValueError as exc:
         print_json({"ok": False, "error": str(exc)})
     except Exception as exc:   # el servidor no arrancó, tardó o no habla MCP
         print_json({"ok": False, "error": f"El servidor no respondió como un MCP ({type(exc).__name__})."})
     return 1
+
+
+def mcp_login_key(identifier):
+    return "mcp:" + identifier
+
+
+def mcp_login_in_background(identifier):
+    """Como Google: Noctalia corta las órdenes a los ~5 s y el inicio de
+    sesión espera al navegador. El hijo sigue solo y deja el resultado en
+    catalogo_estado.LOGIN_FILE con su intento: si lo cancelan o empieza otro,
+    lo que traiga el navegador ya no se guarda."""
+    import secrets
+
+    from . import catalogo_estado, mcp_oauth, mcp_propios
+    entry = mcp_propios.find(identifier)
+    if entry is None or not mcp_propios.oauth(entry):
+        raise mcp_propios.McpError("Ese servidor no usa inicio de sesión.")
+    if not mcp_propios.sealed(entry):
+        raise mcp_propios.McpError("Cambió fuera del panel: revísalo y vuelve a guardarlo.")
+    key, attempt = mcp_login_key(identifier), secrets.token_hex(8)
+    pid = os.fork()
+    if pid:
+        catalogo_estado.save_login(key, {"estado": "en curso", "intento": attempt, "pid": pid})
+        print_json({"ok": True, "started": True})
+        return 0
+    os.setsid()
+    null = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(null, fd)
+
+    def current():
+        # Espera un momento a que el padre anote el intento (corre a la vez).
+        for _ in range(50):
+            state = catalogo_estado.read_login().get(key) or {}
+            if state.get("intento") == attempt:
+                return state.get("estado") == "en curso"
+            time.sleep(0.1)
+        return False
+    try:
+        tools = mcp_oauth.login(entry, still_current=current)
+        catalogo_estado.save_login(key, {"estado": "conectado", "herramientas": tools[:100]})
+    except mcp_oauth.LoginError as exc:
+        if exc.state != "cancelado" and current():
+            catalogo_estado.save_login(key, {"estado": exc.state, "error": str(exc)[:300]})
+    except Exception as exc:
+        if current():
+            catalogo_estado.save_login(key, {"estado": "error",
+                                             "error": f"No se pudo iniciar sesión ({type(exc).__name__})."})
+    os._exit(0)
+
+
+def mcp_login_cancel(identifier, kill=os.kill):
+    """Cancela el inicio de sesión en curso: el proceso que espera al
+    navegador termina y su intento deja de valer."""
+    from . import catalogo_estado
+    key = mcp_login_key(identifier)
+    state = catalogo_estado.read_login().get(key) or {}
+    pid = state.get("pid")
+    if state.get("estado") == "en curso" and isinstance(pid, int) and pid > 1:
+        try:
+            cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        except OSError:
+            cmdline = []
+        # Solo si sigue siendo ese inicio de sesión (el pid pudo reutilizarse).
+        if b"--mcp-login" in cmdline and identifier.encode() in cmdline:
+            try:
+                kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+    catalogo_estado.save_login(key, {"estado": "cancelado"})
 
 
 def build_briefing(args, agent):

@@ -96,6 +96,11 @@ def gemini_servers(path):
     return out
 
 
+def _logged_in(entry):
+    from . import mcp_oauth
+    return mcp_oauth.connected(entry)
+
+
 # (identificador, nombre visible, ruta, lector). El orden es el del panel.
 def own_servers(_path):
     """Los MCP propios (mcp_propios.py), con el formato de las demás fuentes.
@@ -113,6 +118,8 @@ def own_servers(_path):
             reason = None
         if not ok:
             reason = reason or "Cambió fuera del panel: revísalo en Integraciones y vuelve a guardarlo."
+        elif mcp_propios.oauth(entry) and not _logged_in(entry):
+            reason = "Falta iniciar sesión: en Integraciones, Gestionar → Iniciar sesión."
         elif missing:
             reason = ("Faltan valores: " + ", ".join(missing) + f". Escríbelos con «torvis --mcp-secreto "
                       f"{entry['id']} {missing[0]}» en una terminal.")
@@ -258,6 +265,13 @@ def status(selected):
             row["propio"] = {key: value for key, value in own.items()}
             row["nombre"] = own["nombre"]
             row["variables"] = len(mcp_secret_names(own))
+            if own.get("acceso") == "oauth":
+                # Si hay sesión y cómo fue el último intento; nunca un token.
+                row["sesion"] = _logged_in(own)
+                from . import catalogo_estado
+                login = catalogo_estado.read_login().get("mcp:" + own["id"])
+                if isinstance(login, dict):
+                    row["login"] = {k: login[k] for k in ("estado", "error", "herramientas") if k in login}
         out.append(row)
     return out
 

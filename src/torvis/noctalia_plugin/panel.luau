@@ -45,6 +45,7 @@ local mcpTools = nil
 local mcpBusy = false
 local mcpNotice = nil
 local mcpMore = false    -- «Más opciones» desplegado
+local mcpLoginSince = 0  -- ms desde la última consulta del inicio de sesión en curso
 local mcpBrowse = nil    -- el explorador de archivos: { dir, entries, filter } o nil
 local integNotice = nil   -- lo que queda por hacer tras guardar (escribir un secreto, reiniciar)
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
@@ -1201,8 +1202,10 @@ local function mcpDefinition()
   local name = noctalia.string.trim(mcpForm.nombre or "")
   if name == "" then name = mcpDefaultName() end
   if mcpForm.transporte == "remoto" then
-    local headers = mcpForm.clave and splitWords(mcpForm.cabeceras ~= nil and mcpForm.cabeceras or "Authorization") or {}
-    return { id = mcpForm.id, nombre = name, transporte = "remoto",
+    local login = mcpForm.acceso == "oauth"
+    local headers = (mcpForm.clave and not login)
+      and splitWords(mcpForm.cabeceras ~= nil and mcpForm.cabeceras or "Authorization") or {}
+    return { id = mcpForm.id, nombre = name, transporte = "remoto", acceso = login and "oauth" or nil,
       url = noctalia.string.trim(mcpForm.url or ""), cabeceras = headers, desactivadas = off }
   end
   return { id = mcpForm.id, nombre = name, comando = noctalia.string.trim(mcpForm.comando or ""),
@@ -1215,7 +1218,8 @@ local function mcpSecretNames(def)
 end
 
 local function startMcp(kind, form)
-  mcpForm, mcpTools, mcpNotice, mcpBrowse = form, nil, nil, nil
+  -- Un formulario nuevo empieza libre: cerrar mientras se guardaba no lo deja ocupado.
+  mcpForm, mcpTools, mcpNotice, mcpBrowse, mcpBusy = form, nil, nil, nil, false
   mcpMore = (form.args or "") ~= "" or (form.variables or "") ~= ""
     or (form.cabeceras ~= nil and form.cabeceras ~= "" and form.cabeceras ~= "Authorization")
   mcpRevision = mcpRevision + 1
@@ -1233,7 +1237,7 @@ openOwn = function(item)
     transporte = remote and "remoto" or "local", comando = own.comando,
     args = table.concat(own.args or {}, "\n"), variables = table.concat(own.variables or {}, ", "),
     url = own.url, clave = #(own.cabeceras or {}) > 0, cabeceras = table.concat(own.cabeceras or {}, ", "),
-    desactivadas = off })
+    acceso = own.acceso, desactivadas = off })
   render()
 end
 
@@ -1363,6 +1367,66 @@ local function browseDialog()
     function() mcpBrowse = nil; render() end)
 end
 
+-- La fila de un MCP propio en la configuración (sesión y último intento).
+local function ownRow(id)
+  for _, item in ipairs(type(cfg) == "table" and type(cfg.importables) == "table" and cfg.importables or {}) do
+    if item.id == "torvis." .. tostring(id) then return item end
+  end
+  return nil
+end
+
+local function mcpLogin(id)
+  mcpNotice, mcpLoginSince = nil, 0
+  -- seen: ya llegó el «en curso» de este intento; hasta entonces, el estado
+  -- de la configuración puede ser el del intento anterior.
+  dialog.waiting, dialog.seen = true, false
+  request({ action = "mcp_login", id = id })
+  render()
+end
+
+-- La tarjeta de inicio de sesión (OAuth): antes de guardar, al esperar al
+-- navegador, con sesión o sin ella. Devuelve la tarjeta y las acciones.
+local function loginCard()
+  local row = dialog.editing and ownRow(dialog.editing) or nil
+  local login = row and type(row.login) == "table" and row.login or {}
+  local function box(glyph, title, hint, color)
+    return card({ padding = 14 }, {
+      ui.row({ gap = 12, align = "center" }, {
+        ui.glyph({ name = glyph, size = 22, color = color or accent() }),
+        ui.column({ gap = 2, flexGrow = 1 }, {
+          ui.label({ text = title, fontWeight = "bold" }),
+          ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 90 }),
+        }),
+      }),
+    })
+  end
+  if not dialog.editing then
+    return box("lock", tr("mcp.login_title"), tr("mcp.login_hint")), nil
+  end
+  if dialog.waiting and login.estado == "en curso" then dialog.seen = true end
+  if dialog.waiting and dialog.seen and login.estado ~= "en curso" then
+    dialog.waiting = false
+    if login.estado == "conectado" and type(login.herramientas) == "table" then mcpTools = login.herramientas end
+  end
+  if login.estado == "en curso" or (dialog.waiting and not dialog.seen) then
+    return box("loader-2", tr("mcp.login_waiting"), tr("mcp.login_waiting_hint")),
+      button({ text = tr("mcp.login_cancel"), variant = "outline", onClick = function()
+        request({ action = "mcp_login_cancel", id = dialog.editing })
+        dialog.waiting = false
+        render()
+      end })
+  end
+  if row and row.sesion == true then
+    return box("check", tr("mcp.login_done"), tr("mcp.login_done_hint")),
+      button({ text = tr("mcp.login_again"), variant = "outline", onClick = function() mcpLogin(dialog.editing) end })
+  end
+  local fallback = login.estado == "cancelado" and tr("mcp.login_cancelled") or tr("mcp.login_failed")
+  local problem = login.estado and login.estado ~= "conectado" and tostring(login.error or fallback)
+    or tr("mcp.login_missing")
+  return box("lock", tr("mcp.login_needed"), problem, login.estado and "error" or nil),
+    button({ text = tr("mcp.login_start"), variant = "primary", onClick = function() mcpLogin(dialog.editing) end })
+end
+
 -- Una sección plegable («Más opciones»).
 local function disclosure(open, label, onToggle)
   return ui.button({ text = tr(label), glyph = open and "chevron-down" or "chevron-right", variant = "ghost",
@@ -1393,7 +1457,15 @@ local function ownDialog()
   local nameField = field("nombre", "mcp.name", nameHint ~= "" and tr("mcp.name_auto", { name = nameHint })
     or tr(remote and "mcp.remote_name_hint" or "mcp.name_hint"))
   local body = {}
-  if remote then
+  local loginAction = nil
+  if remote and mcpForm.acceso == "oauth" then
+    table.insert(body, field("url", "mcp.url", tr("mcp.url_hint")))
+    local box
+    box, loginAction = loginCard()
+    table.insert(body, box)
+    table.insert(body, nameField)
+    table.insert(body, callout(tr("mcp.login_warning")))
+  elseif remote then
     table.insert(body, field("url", "mcp.url", tr("mcp.url_hint")))
     table.insert(body, card({ padding = 12 }, {
       ui.row({ gap = 10, align = "center" }, {
@@ -1471,7 +1543,7 @@ local function ownDialog()
     table.insert(body, ui.label({ text = tr("mcp.tools", { count = tostring(#mcpTools) }), fontWeight = "bold" }))
     table.insert(body, card({ gap = 8 }, tools))
     table.insert(body, note(tr("mcp.tools_hint")))
-  else
+  elseif not (remote and mcpForm.acceso == "oauth") then
     table.insert(body, note(tr(remote and mcpForm.clave and "mcp.check_or_save"
       or (remote and "mcp.check_first_remote" or "mcp.check_first"))))
   end
@@ -1492,7 +1564,24 @@ local function ownDialog()
       request({ action = "mcp_check", definition = mcpDefinition() })
       render()
     end }))
-  local canSave = ready and (type(mcpTools) == "table" or (remote and mcpForm.clave == true))
+  local loginMode = remote and mcpForm.acceso == "oauth"
+  if loginMode and not dialog.editing then
+    -- Guardar y, al confirmarlo Torvis, abrir el navegador.
+    table.insert(actions, button({ text = tr("mcp.save_login"), variant = "primary", enabled = not mcpBusy and ready,
+      onClick = function()
+        mcpBusy, mcpNotice = true, nil
+        dialog.loginAfterSave = true
+        request({ action = "mcp_save", definition = mcpDefinition() })
+        render()
+      end }))
+    local title = "mcp.remote_title"
+    return dialogFrame("add", tr(title), tr("mcp.remote_body"), body, actions, function()
+      dialog = { kind = "add" }
+      render()
+    end)
+  end
+  if loginAction then table.insert(actions, loginAction) end
+  local canSave = ready and (type(mcpTools) == "table" or (remote and mcpForm.clave == true) or loginMode)
   table.insert(actions, button({ text = tr("mcp.save"), variant = "primary", enabled = not mcpBusy and canSave,
     onClick = function()
       mcpBusy, mcpNotice = true, nil
@@ -2172,12 +2261,24 @@ noctalia.state.watch("torvis.result", function(result)
     end
   elseif result.action == "mcp_check" or result.action == "mcp_save" or result.action == "mcp_remove" then
     -- Llegan dos avisos: el genérico y, si salió bien, otro con los datos.
-    if not result.ok then
+    if result.oauth and mcpForm.transporte == "remoto" then
+      -- El servicio pide iniciar sesión: el formulario pasa a esa forma.
+      mcpBusy, mcpNotice = false, nil
+      mcpForm.acceso, mcpForm.clave = "oauth", false
+    elseif not result.ok then
       mcpBusy = false
       mcpNotice = result.error or tr("notify.failed")
     elseif result.action == "mcp_check" and result.herramientas then
       mcpBusy = false
       mcpTools = result.herramientas
+    elseif result.action == "mcp_save" and result.id and dialog and dialog.loginAfterSave then
+      -- Con inicio de sesión el diálogo sigue abierto: ahora toca el navegador.
+      mcpBusy = false
+      useOwn("torvis." .. result.id, true)
+      needsRestart = true
+      mcpForm.id = result.id
+      dialog.editing, dialog.loginAfterSave = result.id, nil
+      mcpLogin(result.id)
     elseif result.action == "mcp_save" and result.id then
       mcpBusy = false
       local names = mcpSecretNames(mcpDefinition())
@@ -2211,6 +2312,15 @@ end)
 function onFrameTick(deltaMs)
   -- Noctalia 5.4 entrega los argumentos de callbacks como texto.
   local delta = math.min(tonumber(deltaMs) or 0, 1000)
+  -- Mientras se espera al navegador, el estado del inicio de sesión llega
+  -- con la configuración: se pide cada dos segundos.
+  if dialog and dialog.waiting then
+    mcpLoginSince = mcpLoginSince + delta
+    if mcpLoginSince >= 2000 then
+      mcpLoginSince = 0
+      request({ action = "config" })
+    end
+  end
   local look = current()
   if playing ~= look.anim then playing, frame, elapsed = look.anim, 1, 0 end
   local anim = ROBOT[look.anim] or ROBOT.listening

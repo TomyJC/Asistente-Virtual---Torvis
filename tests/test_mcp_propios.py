@@ -206,7 +206,7 @@ class RemoteDefinitionTests(Base):
         spec = connectors["torvis.documentaci-n"]
         self.assertEqual(external_server(spec)["args"], ["-m", "torvis.lanzador", "--desde", "torvis.documentaci-n"])
         self.assertNotIn("url", external_server(spec))
-        self.assertEqual(lanzador.remote("torvis.documentaci-n"), ("https://docs.ejemplo.com/mcp", {}))
+        self.assertEqual(lanzador.remote("torvis.documentaci-n"), ("https://docs.ejemplo.com/mcp", {}, None))
         mcp.save(self.entry(variables=[]))
         self.assertIsNone(lanzador.remote("torvis.mis-apuntes"), "un local se ejecuta, no pasa por el puente")
         self.assertIsNone(lanzador.remote("claude-code.algo"))
@@ -320,7 +320,7 @@ class RemoteServerTests(unittest.TestCase):
 
         async def scenario():
             async with anyio.create_task_group() as group:
-                group.start_soon(lanzador.bridge, self.entry()["url"], {"X-Api-Key": "secreto"}, local())
+                group.start_soon(lanzador.bridge, self.entry()["url"], {"X-Api-Key": "secreto"}, None, local())
                 with anyio.fail_after(20):
                     async with ClientSession(bridge_to_engine[1], engine_to_bridge[0]) as session:
                         await session.initialize()
