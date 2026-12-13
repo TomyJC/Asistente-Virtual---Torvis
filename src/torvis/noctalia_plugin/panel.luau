@@ -770,10 +770,15 @@ end
 -- Huella de voz: estado, botón para configurarla y cuánto se exige.
 local function voiceprintCard()
   local status = options and options.voiceprint or {}
-  local children = { ui.label({ text = tr("settings.voiceprint"), fontWeight = "bold" }) }
+  local children = { ui.row({ gap = 12, align = "center" }, {
+    ui.column({ radius = 10, fill = surfaceAccent(), padding = 8 }, {
+      ui.glyph({ name = "fingerprint", size = 18, color = accent() }),
+    }),
+    ui.label({ text = tr("settings.voiceprint"), fontSize = 15, fontWeight = "bold", flexGrow = 1 }),
+  }) }
   if not status.available then
     table.insert(children, note(tr("settings.voiceprint_missing")))
-    return card({}, children)
+    return card({ padding = 16, gap = 12 }, children)
   end
   table.insert(children, note(tr(status.configured and "settings.voiceprint_ready" or "settings.voiceprint_none")))
   table.insert(children, button({
@@ -795,7 +800,7 @@ local function voiceprintCard()
   table.insert(children, selectField("audio.voiceprint_strictness", "settings.voiceprint_strictness",
     { "baja", "media", "alta" }, { tr("strictness.low"), tr("strictness.medium"), tr("strictness.high") }))
   table.insert(children, note(tr("settings.voiceprint_strictness_hint")))
-  return card({}, children)
+  return card({ padding = 16, gap = 12 }, children)
 end
 
 -- Catálogo de Torvis: paquetes revisados (Google, Spotify) con su sesión. El
@@ -1830,6 +1835,245 @@ local function detectionNote(group)
   return note(tr(group == "browsers" and "settings.browser_hint" or "settings.microphone_hint"))
 end
 
+-- Fase 5: el estilo de Integraciones en el resto de Ajustes. Tarjetas por
+-- tema con su icono, filas compactas con interruptor y deslizadores en vez de
+-- números; lo técnico, plegado en «Más opciones».
+
+-- Una tarjeta de sección: icono, título y, si hay, una línea que la explica.
+local function sectionCard(glyph, title, hint, children, extra)
+  local head = {
+    ui.column({ radius = 10, fill = surfaceAccent(), padding = 8 }, {
+      ui.glyph({ name = glyph, size = 18, color = accent() }),
+    }),
+    ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
+      hint and ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 110 })
+        or ui.column({}, {}),
+    }),
+  }
+  if extra then table.insert(head, extra) end
+  local rows = { ui.row({ gap = 12, align = "center" }, head) }
+  for _, child in ipairs(children) do table.insert(rows, child) end
+  return card({ padding = 16, gap = 12 }, rows)
+end
+
+-- Un interruptor con su explicación debajo, en una sola fila.
+local function toggleRow(key, label, hint)
+  return ui.row({ gap = 10, align = "center" }, {
+    ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({ text = tr(label) .. (draft[key] ~= nil and tr("settings.modified") or ""), fontWeight = "medium" }),
+      ui.label({ text = tr(hint), fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 110 }),
+    }),
+    ui.toggle({ checked = value(key) ~= false, onChange = function(checked)
+      change(key, checked == true or checked == "true")
+    end }),
+  })
+end
+
+local function rowsWithSeparators(rows)
+  local out = {}
+  for i, row in ipairs(rows) do
+    if i > 1 then table.insert(out, ui.separator({ color = "outline_variant" })) end
+    table.insert(out, row)
+  end
+  return out
+end
+
+-- Un deslizador con su valor a la derecha y una explicación debajo. scale
+-- pasa del valor guardado al del deslizador y back al revés.
+local function sliderRow(key, label, hint, min, max, scale, back, shown)
+  local current = scale(value(key))
+  return ui.column({ gap = 4 }, {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr(label) .. (draft[key] ~= nil and tr("settings.modified") or ""), fontWeight = "medium",
+        flexGrow = 1 }),
+      ui.label({ text = shown(current), fontSize = 13, color = accent(), fontWeight = "bold" }),
+    }),
+    ui.slider({ key = "slider-" .. key, min = min, max = max, step = 1, value = current,
+      onChange = function(raw)
+        local n = math.floor((tonumber(raw) or min) + 0.5)
+        change(key, back(math.max(min, math.min(max, n))))
+      end }),
+    ui.label({ text = tr(hint), fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 40 }),
+  })
+end
+
+local function decimal(number)
+  return (string.gsub(string.format("%.1f", number), "%.", ","))
+end
+
+-- Sensibilidad: el deslizador vive en la misma escala que el medidor (0 a 100
+-- = de -60 dB a 0 dB), así la marca del umbral queda justo encima de él.
+local function thresholdFromPosition(position)
+  return 10 ^ ((position / 100 * 60 - 60) / 20)
+end
+
+local function sensitivityBlock()
+  local stored = tonumber(textValue(value("audio.threshold"))) or 0.008
+  local position = math.floor(decibels(stored) * 100 + 0.5)
+  local live = snap.connected and not snap.paused and level ~= nil
+  local loud = live and shownLevel >= position / 100
+  local children = {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("listen.sensitivity") .. (draft["audio.threshold"] ~= nil and tr("settings.modified") or ""),
+        fontWeight = "medium", flexGrow = 1 }),
+      ui.label({ text = tr(loud and "listen.hearing_you" or "listen.quiet"), fontSize = 12,
+        color = loud and accent() or "on_surface_variant" }),
+    }),
+  }
+  if live then
+    table.insert(children, ui.progress({ progress = shownLevel, marker = position / 100,
+      fill = loud and accent() or "on_surface_variant", track = surface(), markerColor = "on_surface",
+      height = 8, radius = 4 }))
+  end
+  table.insert(children, ui.slider({ key = "slider-audio.threshold", min = 5, max = 80, step = 1, value = position,
+    onChange = function(raw)
+      local n = math.max(5, math.min(80, math.floor((tonumber(raw) or position) + 0.5)))
+      change("audio.threshold", string.format("%.4f", thresholdFromPosition(n)))
+    end }))
+  table.insert(children, ui.row({}, {
+    ui.label({ text = tr("listen.more_sensitive"), fontSize = 11, color = "on_surface_variant", flexGrow = 1 }),
+    ui.label({ text = tr("listen.less_sensitive"), fontSize = 11, color = "on_surface_variant" }),
+  }))
+  table.insert(children, ui.label({ text = tr(live and "listen.sensitivity_hint" or "listen.sensitivity_offline"),
+    fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 40 }))
+  return ui.column({ gap = 6 }, children)
+end
+
+-- «Más opciones» al pie de una sección.
+local function moreOptions(children)
+  local out = { ui.button({ text = tr(advanced[section] and "settings.less" or "settings.advanced"),
+    glyph = advanced[section] and "chevron-down" or "chevron-right",
+    variant = "ghost", controlSize = "sm", onClick = function()
+      advanced[section] = not advanced[section]
+      render()
+    end }) }
+  if advanced[section] then table.insert(out, card({ padding = 16, gap = 10 }, children)) end
+  return out
+end
+
+local function listenSection()
+  local rows = {
+    pageTitle(tr("settings.eyebrow"), tr("listen.title"), tr("listen.subtitle")),
+    sectionCard("microphone", tr("listen.mic_title"), tr("listen.mic_hint"), {
+      choiceField("audio.device", "settings.microphone", options and options.microphones and options.microphones.items,
+        "choice.system"),
+      detectionNote("microphones"),
+      sensitivityBlock(),
+    }, ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("discovery.refresh"),
+      onClick = function() request({ action = "options" }) end })),
+    sectionCard("wave-sine", tr("listen.phrase_title"), tr("listen.phrase_hint"), {
+      sliderRow("audio.silence", "settings.silence", "listen.silence_hint", 3, 50,
+        function(v) return math.floor((tonumber(textValue(v)) or 1) * 10 + 0.5) end,
+        function(n) return tostring(n / 10) end,
+        function(n) return decimal(n / 10) .. " s" end),
+      ui.separator({ color = "outline_variant" }),
+      sliderRow("audio.conversation", "settings.conversation", "listen.conversation_hint", 0, 60,
+        function(v) return math.floor(tonumber(textValue(v)) or 8) end,
+        function(n) return tostring(n) end,
+        function(n) return n == 0 and tr("listen.off") or (tostring(n) .. " s") end),
+    }),
+    sectionCard("adjustments", tr("listen.how_title"), nil, rowsWithSeparators({
+      toggleRow("audio.interrupt", "settings.interrupt", "settings.interrupt_hint"),
+      toggleRow("audio.vad", "settings.vad", "settings.vad_hint"),
+      toggleRow("audio.echo_cancel", "settings.echo", "settings.echo_hint"),
+      toggleRow("audio.duck", "settings.duck", "settings.duck_hint"),
+    })),
+    voiceprintCard(),
+  }
+  for _, item in ipairs(moreOptions({
+    choiceField("whisper.model", "settings.whisper_model", {
+      { value = "base", label = tr("whisper.light") },
+      { value = "small", label = tr("whisper.balanced") },
+      { value = "medium", label = tr("whisper.precise") },
+    }), note(tr("settings.whisper_hint")),
+    selectField("whisper.device", "settings.whisper", DEVICES, { tr("device.cuda"), tr("device.cpu") }),
+  })) do table.insert(rows, item) end
+  return rows
+end
+
+-- Voz: el motor en tres botones, la voz con su muestra y cómo habla.
+local function engineChoice()
+  local engine = value("voice.engine") or "auto"
+  local labels = { auto = "engine.auto", piper = "engine.piper", azure = "engine.azure" }
+  local buttons = {}
+  for _, id in ipairs(ENGINES) do
+    table.insert(buttons, button({ text = tr(labels[id]), variant = engine == id and "primary" or "outline",
+      controlSize = "sm", flexGrow = 1, onClick = function() change("voice.engine", id) end }))
+  end
+  return ui.column({ gap = 6 }, {
+    ui.row({ gap = 6 }, buttons),
+    ui.label({ text = engine == "piper" and tr("voice.engine_piper_hint") or engine == "azure"
+      and tr("voice.engine_azure_hint") or tr("voice.engine_auto_hint"), fontSize = 12, color = "on_surface_variant",
+      maxWidth = TEXT_WIDTH - 40 }),
+  })
+end
+
+local function previewButton()
+  return button({ text = tr(previewing and "voice.testing" or "voice.test"),
+    glyph = "volume", variant = "primary", enabled = not previewing and not snap.approval
+      and snap.state ~= "thinking" and snap.state ~= "speaking",
+    onClick = function()
+      local changes = {}
+      for _, key in ipairs({ "voice.engine", "voice.piper_model", "azure.voice", "azure.region",
+          "azure.language", "azure.rate", "azure.pitch" }) do
+        changes[key] = textValue(value(key))
+      end
+      previewing = true
+      previewResult = nil
+      request({ action = "preview", changes = changes })
+      render()
+    end })
+end
+
+local function voiceSection()
+  local engine = value("voice.engine")
+  local voice = {}
+  if engine ~= "piper" then
+    table.insert(voice, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
+    table.insert(voice, note(tr("settings.voices_suggested")))
+  else
+    table.insert(voice, choiceField("voice.piper_model", "settings.piper", options and options.piper))
+  end
+  local test = { previewButton() }
+  if previewResult then
+    table.insert(test, ui.label({ text = previewResult.ok and tr("voice.test_done") or previewResult.error
+      or tr("notify.failed"), fontSize = 12, color = previewResult.ok and accent() or "error",
+      maxWidth = TEXT_WIDTH - 200 }))
+  end
+  table.insert(voice, ui.row({ gap = 10, align = "center" }, test))
+  local rows = {
+    pageTitle(tr("settings.eyebrow"), tr("voice.title"), tr("voice.subtitle")),
+    sectionCard("sparkles", tr("voice.engine_title"), nil, { engineChoice() }),
+    sectionCard("volume", tr("voice.voice_title"), tr("voice.test_hint"), voice),
+  }
+  if engine ~= "piper" then
+    local keySet = cfg.azure_key_set
+    table.insert(rows, sectionCard("wave-sine", tr("voice.how_title"), nil, {
+      percentSlider("azure.rate", "settings.rate_label"),
+      percentSlider("azure.pitch", "settings.pitch_label"),
+    }))
+    table.insert(rows, ui.row({ gap = 8, align = "center" }, {
+      ui.glyph({ name = keySet and "check" or "alert-circle", size = 16, color = keySet and accent() or "error" }),
+      ui.label({ text = tr(keySet and "settings.key_set" or "settings.key_missing"), fontSize = 12,
+        color = "on_surface_variant", maxWidth = TEXT_WIDTH - 40 }),
+    }))
+  end
+  local extra = {}
+  if engine ~= "piper" then
+    table.insert(extra, input("azure.region", "settings.region"))
+    table.insert(extra, input("azure.language", "settings.language"))
+  end
+  if engine ~= "piper" then
+    table.insert(extra, choiceField("voice.piper_model", "settings.piper", options and options.piper))
+    table.insert(extra, note(tr("voice.piper_fallback_hint")))
+  end
+  if #extra > 0 then
+    for _, item in ipairs(moreOptions(extra)) do table.insert(rows, item) end
+  end
+  return rows
+end
+
 local function settingsFields()
   if section == "personal" then
     return moreFields({
@@ -1847,57 +2091,9 @@ local function settingsFields()
       end }),
     })
   elseif section == "voice" then
-    local rows = voiceRows()
-    local engine = value("voice.engine")
-    local extra = { input("azure.region", "settings.region"), input("azure.language", "settings.language") }
-    if engine == "azure" then
-      table.insert(extra, choiceField("voice.piper_model", "settings.piper", options and options.piper))
-    end
-    return moreFields(rows, extra)
+    return voiceSection()
   elseif section == "listen" then
-    return moreFields({
-      choiceField("audio.device", "settings.microphone", options and options.microphones and options.microphones.items,
-        "choice.system"), detectionNote("microphones"),
-      choiceField("whisper.model", "settings.whisper_model", {
-        { value = "base", label = tr("whisper.light") },
-        { value = "small", label = tr("whisper.balanced") },
-        { value = "medium", label = tr("whisper.precise") },
-      }), note(tr("settings.whisper_hint")),
-      input("audio.conversation", "settings.conversation"), note(tr("settings.conversation_hint")),
-      ui.row({ gap = 8, align = "center" }, {
-        ui.label({ text = tr("settings.interrupt"), flexGrow = 1 }),
-        ui.toggle({ checked = value("audio.interrupt") ~= false, onChange = function(checked)
-          change("audio.interrupt", checked == true or checked == "true")
-        end }),
-      }),
-      note(tr("settings.interrupt_hint")),
-      ui.row({ gap = 8, align = "center" }, {
-        ui.label({ text = tr("settings.echo"), flexGrow = 1 }),
-        ui.toggle({ checked = value("audio.echo_cancel") ~= false, onChange = function(checked)
-          change("audio.echo_cancel", checked == true or checked == "true")
-        end }),
-      }),
-      note(tr("settings.echo_hint")),
-      ui.row({ gap = 8, align = "center" }, {
-        ui.label({ text = tr("settings.vad"), flexGrow = 1 }),
-        ui.toggle({ checked = value("audio.vad") ~= false, onChange = function(checked)
-          change("audio.vad", checked == true or checked == "true")
-        end }),
-      }),
-      note(tr("settings.vad_hint")),
-      ui.row({ gap = 8, align = "center" }, {
-        ui.label({ text = tr("settings.duck"), flexGrow = 1 }),
-        ui.toggle({ checked = value("audio.duck") ~= false, onChange = function(checked)
-          change("audio.duck", checked == true or checked == "true")
-        end }),
-      }),
-      note(tr("settings.duck_hint")),
-      voiceprintCard(),
-    }, {
-      input("audio.silence", "settings.silence"), note(tr("settings.silence_hint")),
-      input("audio.threshold", "settings.threshold"), note(tr("settings.threshold_hint")),
-      selectField("whisper.device", "settings.whisper", DEVICES, { tr("device.cuda"), tr("device.cpu") }),
-    })
+    return listenSection()
   elseif section == "agent" then
     return {
       input("model", "settings.model"), input("workdir", "settings.workdir"),
@@ -2077,8 +2273,9 @@ local function settingsTab()
         onClick = function() section = id; render() end }),
     }))
   end
-  -- Integraciones lleva su propio título grande (connectorFields).
-  local form = section == "connectors" and {} or {
+  -- Integraciones, Voz y Escucha llevan su propio título grande.
+  local bigTitle = section == "connectors" or section == "voice" or section == "listen"
+  local form = bigTitle and {} or {
     ui.label({ text = tr("section." .. section), fontSize = 18, fontWeight = "bold" }),
     ui.row({ align = "center", gap = 6 }, {
       ui.label({ text = tr("settings.apply_hint"), fontSize = 12, flexGrow = 1, color = "on_surface_variant" }),
@@ -2344,7 +2541,11 @@ function onFrameTick(deltaMs)
     if math.abs(target - shownLevel) < 0.002 then shownLevel = target end
   end
   meterSince = meterSince + delta
-  if tab == "home" and math.abs(gap) > 0.003 and meterSince >= METER_FRAME_MS then
+  -- Inicio y Ajustes → Escucha (la sensibilidad va junto al medidor); en
+  -- Escucha, a la mitad de fotogramas: tiene campos que repintar.
+  local meterHere = tab == "home" or (tab == "settings" and section == "listen")
+  local frame = tab == "home" and METER_FRAME_MS or METER_FRAME_MS * 2
+  if meterHere and math.abs(gap) > 0.003 and meterSince >= frame then
     changed = true
   end
   if changed then

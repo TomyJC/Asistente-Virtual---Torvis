@@ -6,6 +6,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- **Ajustes → Escucha y Voz, con el estilo de Integraciones.** Título grande
+  y tarjetas por tema. Escucha: «Micrófono» con la sensibilidad como
+  deslizador junto al medidor en vivo (la línea del umbral queda sobre el
+  deslizador: la barra debe pasarla al hablar), «Tus frases» con el silencio
+  y la conversación como deslizadores, y «Mientras hablas» con los
+  interruptores en filas. Voz: el motor en tres botones con su explicación,
+  la voz con «Probar» al lado y «Cómo habla» (ritmo y tono). El modelo de
+  Whisper, la región y el idioma van en «Más opciones». Ningún ajuste cambia.
+
 - **Añadir MCP, más sencillo.** En este equipo: «Elegir programa…» abre un
   explorador de archivos dentro del panel (accesos a Inicio, `~/.local/bin` y
   `/usr/bin`, buscar en la carpeta, subir) en vez de escribir la ruta. Remoto:

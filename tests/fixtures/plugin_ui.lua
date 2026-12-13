@@ -349,14 +349,41 @@ toggle.props.onChange("true")
 assert(text("action.save").props.enabled)
 click("action.discard")
 
--- No guardar valores que impedirían arrancar.
+-- Escucha con el estilo nuevo: tarjetas y deslizadores que no pueden dar un
+-- valor que impida arrancar.
 category(2)
-edit("audio.threshold", "0")
+assert(text("listen.title") and text("listen.mic_title") and text("listen.phrase_title") and text("listen.how_title"))
+local function sliderOf(key) return assert(find(function(n) return n.props.key == "slider-" .. key end), key) end
+sliderOf("audio.threshold").props.onChange("0")
+sliderOf("audio.silence").props.onChange("12")
+sliderOf("audio.conversation").props.onChange("0")
+assert(text("listen.off"), "0 s de conversación se lee «Desactivado»")
+assert(text("1,2 s"))
 local before = #requests
 click("action.save")
-assert(#requests == before)
-assert(text("settings.threshold_hint"))
+local savedNow = {}
+for _, item in ipairs(last().changes) do savedNow[item.key] = item.value end
+assert(#requests == before + 1 and savedNow["audio.silence"] == "1.2" and savedNow["audio.conversation"] == "0")
+local threshold = tonumber(savedNow["audio.threshold"])
+assert(threshold and threshold > 0 and threshold < 0.01, "el deslizador se queda dentro de su rango")
+result("save", false)
 click("action.discard")
+-- Con Torvis escuchando, el medidor va junto a la sensibilidad.
+send({ connected = true, state = "listening" })
+watchers["torvis.level"]({ rms = 0.05, threshold = 0.008 })
+onFrameTick("200")
+assert(find(function(n) return n.kind == "progress" and n.props.height == 8 end), "medidor en la tarjeta")
+assert(text("listen.hearing_you"), "la voz pasa la línea")
+watchers["torvis.level"](nil)
+
+-- Voz: el motor en tres botones, con su explicación.
+category(1)
+assert(text("voice.title") and text("voice.engine_title") and text("voice.voice_title"))
+click("engine.piper")
+assert(text("voice.engine_piper_hint") and not text("voice.how_title"), "con Piper no hay ritmo ni tono de Azure")
+click("action.discard")
+
+-- No guardar valores que impedirían arrancar.
 category(3)
 edit("timeout", "1")
 before = #requests
