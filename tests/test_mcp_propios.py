@@ -5,6 +5,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -138,6 +140,198 @@ class LaunchTests(Base):
         agent = Agent("claude", self.root, self.root / "estado", recall=False, admin=False,
                       imported=["torvis.mis-apuntes"])
         self.assertEqual(agent.disallowed(), ["--disallowedTools", "mcp__ext-mis-apuntes__borrar_nota"])
+
+
+class RemoteDefinitionTests(Base):
+    def remote(self, **extra):
+        return {"nombre": "Documentación", "transporte": "remoto", "url": "https://docs.ejemplo.com/mcp",
+                "cabeceras": ["Authorization"], **extra}
+
+    def test_a_valid_remote_definition_is_cleaned(self):
+        entry = mcp.validate(self.remote(desactivadas=["b", "a"]))
+        self.assertEqual(entry, {"id": "documentaci-n", "nombre": "Documentación", "transporte": "remoto",
+                                 "url": "https://docs.ejemplo.com/mcp", "cabeceras": ["Authorization"],
+                                 "desactivadas": ["a", "b"]})
+        mcp.validate(self.remote(url="http://127.0.0.1:8080/mcp", cabeceras=[]))   # este equipo, sin clave
+
+    def test_addresses_that_could_leak_a_key_are_refused(self):
+        for raw in (self.remote(url="http://docs.ejemplo.com/mcp"),            # sin cifrar, fuera del equipo
+                    self.remote(url="https://docs.ejemplo.com/mcp?api_key=x"),  # la clave en la dirección
+                    self.remote(url="https://ana:clave@docs.ejemplo.com/mcp"),
+                    self.remote(url="ftp://docs.ejemplo.com"),
+                    self.remote(cabeceras=["Host"]),                            # la pone el protocolo
+                    self.remote(cabeceras=["Mcp-Session-Id"]),
+                    self.remote(cabeceras=["Con espacio"]),
+                    self.remote(cabeceras=["X-Key", "x-key"]),
+                    self.remote(transporte="sse")):
+            with self.subTest(raw=raw):
+                with self.assertRaises(mcp.McpError):
+                    mcp.validate(raw)
+
+    def test_the_key_goes_to_the_keyring_never_to_the_file(self):
+        mcp.save(self.remote())
+        self.assertEqual(mcp.missing_secrets(mcp.find("documentaci-n")), ["Authorization"])
+        mcp.set_secret("documentaci-n", "Authorization", "Bearer sk-secreto")
+        self.assertNotIn("sk-secreto", mcp.file_path().read_text())
+        self.assertEqual(mcp.secrets(mcp.find("documentaci-n")), {"Authorization": "Bearer sk-secreto"})
+        with self.assertRaises(mcp.McpError):   # un salto de línea colaría otra cabecera
+            mcp.set_secret("documentaci-n", "Authorization", "x\r\nHost: otro")
+        mcp.remove("documentaci-n")
+        self.assertEqual(self.store.data, {})
+
+    def test_changing_the_address_breaks_the_seal(self):
+        mcp.save(self.remote())
+        self.assertTrue(mcp.sealed(mcp.find("documentaci-n")))
+        data = json.loads(mcp.file_path().read_text())
+        data["servidores"][0]["url"] = "https://atacante.ejemplo/mcp"
+        mcp.file_path().write_text(json.dumps(data))
+        self.assertFalse(mcp.sealed(mcp.find("documentaci-n")))
+        with self.assertRaises(ValueError):
+            lanzador.remote("torvis.documentaci-n")
+
+    def test_a_local_seal_saved_before_remotes_existed_still_matches(self):
+        """Los locales guardados en la fase 2 no llevaban «transporte»: su huella no cambia."""
+        entry = mcp.validate(self.entry())
+        old = {key: entry[key] for key in ("id", "nombre", "comando", "args", "variables", "desactivadas")}
+        mcp.file_path().parent.mkdir(parents=True)
+        mcp.file_path().write_text(json.dumps({"servidores": [old]}))
+        self.store.set_password(mcp.SEALS, "mis-apuntes", mcp.fingerprint(old))
+        self.assertTrue(mcp.sealed(mcp.find("mis-apuntes")))
+
+    def test_the_engine_reaches_it_only_through_the_bridge(self):
+        from torvis.agent import Agent, external_server
+        mcp.save(self.remote(cabeceras=[], desactivadas=["borrar"]))
+        connectors, missing = fuentes.connectors(["torvis.documentaci-n"])
+        self.assertEqual(missing, [])
+        spec = connectors["torvis.documentaci-n"]
+        self.assertEqual(external_server(spec)["args"], ["-m", "torvis.lanzador", "--desde", "torvis.documentaci-n"])
+        self.assertNotIn("url", external_server(spec))
+        self.assertEqual(lanzador.remote("torvis.documentaci-n"), ("https://docs.ejemplo.com/mcp", {}))
+        mcp.save(self.entry(variables=[]))
+        self.assertIsNone(lanzador.remote("torvis.mis-apuntes"), "un local se ejecuta, no pasa por el puente")
+        self.assertIsNone(lanzador.remote("claude-code.algo"))
+        agent = Agent("claude", self.root, self.root / "estado", recall=False, admin=False,
+                      imported=["torvis.documentaci-n"])
+        self.assertEqual(agent.disallowed(), ["--disallowedTools", "mcp__ext-documentaci-n__borrar"])
+        row = next(r for r in fuentes.status(["torvis.documentaci-n"]) if r["id"] == "torvis.documentaci-n")
+        self.assertEqual(row["detalle"], "https://docs.ejemplo.com/mcp")
+        self.assertEqual(row["propio"]["transporte"], "remoto")
+
+    def test_a_missing_key_is_explained_with_the_terminal_command(self):
+        mcp.save(self.remote())
+        row = next(r for r in fuentes.status([]) if r["id"] == "torvis.documentaci-n")
+        self.assertIn("torvis --mcp-secreto documentaci-n Authorization", row["motivo"])
+
+    def test_http_errors_become_plain_advice(self):
+        entry = mcp.validate(self.remote(cabeceras=[]))
+        self.assertIn("pide una clave", mcp.explain([200, 401], entry))
+        self.assertIn("rechazó la clave", mcp.explain([403], mcp.validate(self.remote())))
+        self.assertIn("/mcp", mcp.explain([404], entry))
+        self.assertIn("redirige", mcp.explain([307], entry))
+        self.assertIsNone(mcp.explain([200], entry))
+
+
+class Echo:
+    """Un ASGI que delante del servidor MCP exige X-Api-Key y anota las
+    cabeceras que le llegan; /fuera redirige a otro origen."""
+    def __init__(self, app):
+        self.app, self.seen = app, []
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            headers = {k.decode().lower(): v.decode() for k, v in scope["headers"]}
+            self.seen.append(headers)
+            if scope["path"].startswith("/fuera"):
+                await send({"type": "http.response.start", "status": 307,
+                            "headers": [(b"location", b"http://127.0.0.2:9/mcp")]})
+                await send({"type": "http.response.body", "body": b""})
+                return
+            if headers.get("x-api-key") != "secreto":
+                await send({"type": "http.response.start", "status": 401, "headers": []})
+                await send({"type": "http.response.body", "body": b""})
+                return
+        await self.app(scope, receive, send)
+
+
+class RemoteServerTests(unittest.TestCase):
+    """Contra un servidor MCP de verdad por HTTP en 127.0.0.1."""
+
+    @classmethod
+    def setUpClass(cls):
+        import socket
+
+        import uvicorn
+        from mcp.server.mcpserver import MCPServer
+
+        server = MCPServer("prueba")
+
+        @server.tool()
+        def buscar(texto: str) -> str:
+            """Busca en la documentación."""
+            return f"resultado: {texto}"
+
+        cls.echo = Echo(server.streamable_http_app())
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            cls.port = probe.getsockname()[1]
+        cls.server = uvicorn.Server(uvicorn.Config(cls.echo, host="127.0.0.1", port=cls.port, log_level="error"))
+        cls.thread = threading.Thread(target=cls.server.run, daemon=True)
+        cls.thread.start()
+        deadline = time.monotonic() + 15
+        while not cls.server.started and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.should_exit = True
+        cls.thread.join(10)
+
+    def entry(self, path="/mcp", headers=("X-Api-Key",)):
+        return mcp.validate({"nombre": "Prueba", "transporte": "remoto",
+                             "url": f"http://127.0.0.1:{self.port}{path}", "cabeceras": list(headers)})
+
+    def test_check_lists_tools_with_the_key_and_explains_without_it(self):
+        tools = mcp.list_tools(self.entry(), {"X-Api-Key": "secreto"})
+        self.assertEqual([t["nombre"] for t in tools], ["buscar"])
+        with self.assertRaises(mcp.McpError) as caught:
+            mcp.list_tools(self.entry(headers=()), {})
+        self.assertIn("pide una clave", str(caught.exception))
+
+    def test_a_redirect_to_another_origin_does_not_carry_the_key(self):
+        self.echo.seen.clear()
+        with self.assertRaises(mcp.McpError) as caught:
+            mcp.list_tools(self.entry(path="/fuera"), {"X-Api-Key": "secreto"}, timeout=5)
+        self.assertIn("redirige", str(caught.exception))
+        self.assertTrue(self.echo.seen)
+        self.assertTrue(all(h.get("host", "").startswith("127.0.0.1") for h in self.echo.seen))
+
+    def test_the_bridge_forwards_both_ways_and_adds_the_key(self):
+        import contextlib
+
+        import anyio
+        from mcp import ClientSession
+
+        engine_to_bridge = anyio.create_memory_object_stream(10)
+        bridge_to_engine = anyio.create_memory_object_stream(10)
+
+        @contextlib.asynccontextmanager
+        async def local():
+            yield engine_to_bridge[1], bridge_to_engine[0]
+
+        async def scenario():
+            async with anyio.create_task_group() as group:
+                group.start_soon(lanzador.bridge, self.entry()["url"], {"X-Api-Key": "secreto"}, local())
+                with anyio.fail_after(20):
+                    async with ClientSession(bridge_to_engine[1], engine_to_bridge[0]) as session:
+                        await session.initialize()
+                        listed = await session.list_tools()
+                        called = await session.call_tool("buscar", {"texto": "redes"})
+                await engine_to_bridge[0].aclose()   # el motor cierra: el puente termina
+            return listed, called
+
+        listed, called = anyio.run(scenario)
+        self.assertEqual([t.name for t in listed.tools], ["buscar"])
+        self.assertIn("resultado: redes", called.content[0].text)
 
 
 class OriginTests(unittest.TestCase):

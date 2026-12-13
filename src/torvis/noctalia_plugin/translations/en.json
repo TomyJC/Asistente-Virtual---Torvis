@@ -344,7 +344,6 @@
   "mcp.add_body": "Connect an MCP server of your choice.",
   "mcp.remote": "Remote server",
   "mcp.remote_hint": "Connect using the service address.",
-  "mcp.soon": "Coming soon",
   "mcp.local": "On this computer",
   "mcp.local_hint": "A server already installed on your computer.",
   "mcp.choose": "Choose",
@@ -369,5 +368,16 @@
   "mcp.save": "Save and start",
   "mcp.remove": "Remove",
   "mcp.saved": "Saved and sealed. Restart Torvis to use it.",
-  "mcp.saved_secret": "Saved and sealed. Type its key value in a terminal: {command}. Then restart Torvis."
+  "mcp.saved_secret": "Saved and sealed. Type its key value in a terminal: {command}. Then restart Torvis.",
+  "mcp.remote_title": "Add a remote server.",
+  "mcp.remote_edit_title": "Your remote server.",
+  "mcp.remote_body": "Torvis talks to it through a bridge on your computer that adds the key.",
+  "mcp.remote_name_hint": "For example, Documentation",
+  "mcp.url": "Address",
+  "mcp.url_hint": "https://example.com/mcp",
+  "mcp.headers": "Header with the key (optional)",
+  "mcp.headers_hint": "Authorization",
+  "mcp.remote_warning": "What Torvis asks this service leaves your computer. The key is not typed here: after saving, Torvis tells you the command to type it in a terminal.",
+  "mcp.check_first_remote": "Check the server before saving it: Torvis connects, sees which tools it offers without using any, and disconnects.",
+  "mcp.check_or_save": "With a key, save it first and type the key in the terminal; then check its tools from Manage."
 }

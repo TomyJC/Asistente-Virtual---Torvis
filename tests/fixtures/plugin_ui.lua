@@ -574,9 +574,20 @@ watchers["torvis.config"](cfg)
 -- MCP propio: Añadir → En este equipo → Comprobar → Guardar. El panel nunca
 -- ve un secreto: la definición solo lleva el nombre de la variable.
 category(4)
+-- «Elegir» sale dos veces: 1, remoto; 2, en este equipo.
+local function chooseKind(index)
+  local found = {}
+  local function walk(node)
+    if node.props.text == "mcp.choose" then table.insert(found, node) end
+    for _, child in ipairs(node.children) do walk(child) end
+  end
+  walk(tree)
+  assert(#found == 2 and found[index].props.enabled ~= false, "las dos formas de añadir están disponibles")
+  found[index].props.onClick()
+end
 click("mcp.add")
-assert(text("mcp.add_title") and text("mcp.soon"), "el remoto llega en la fase siguiente")
-click("mcp.choose")
+assert(text("mcp.add_title") and text("mcp.remote") and not text("mcp.soon"))
+chooseKind(2)
 assert(text("mcp.local_title") and text("mcp.check_first") and text("mcp.warning"))
 local function mcpInput(key)
   local prefix = "mcp-" .. key .. "-"
@@ -611,11 +622,35 @@ watchers["torvis.result"]({ action = "connector_use", ok = true })
 assert(text("mcp.saved_secret") and text("integ.title"))
 -- Un fallo al comprobar se muestra en el formulario, sin cerrarlo.
 click("mcp.add")
-click("mcp.choose")
+chooseKind(2)
 click("mcp.check")
 watchers["torvis.result"]({ action = "mcp_check", ok = false, error = "No encuentro un programa" })
 assert(text("No encuentro un programa") and text("mcp.local_title"))
 click("integ.close")
+
+-- MCP remoto: dirección y nombre de la cabecera, nunca su valor. Sin
+-- cabecera se comprueba antes de guardar; con cabecera se puede guardar ya y
+-- la clave se escribe después en la terminal.
+click("mcp.add")
+chooseKind(1)
+assert(text("mcp.remote_title") and text("mcp.remote_warning") and text("mcp.check_first_remote"))
+assert(not text("mcp.warning"), "el aviso de programa local no aplica")
+mcpInput("nombre").props.onChange("Documentación")
+mcpInput("url").props.onChange(" https://docs.ejemplo.com/mcp ")
+assert(text("mcp.save").props.enabled == false, "sin clave, primero se comprueba")
+click("mcp.check")
+def = last().definition
+assert(last().action == "mcp_check" and def.transporte == "remoto" and def.url == "https://docs.ejemplo.com/mcp"
+  and #def.cabeceras == 0 and def.comando == nil and def.variables == nil)
+watchers["torvis.result"]({ action = "mcp_check", ok = false, error = "El servidor pide una clave (HTTP 401)." })
+assert(text("El servidor pide una clave (HTTP 401).") and text("mcp.remote_title"))
+mcpInput("cabeceras").props.onChange("Authorization")
+assert(text("mcp.check_or_save") and text("mcp.save").props.enabled ~= false, "con cabecera se guarda sin comprobar")
+click("mcp.save")
+assert(last().action == "mcp_save" and last().definition.cabeceras[1] == "Authorization")
+watchers["torvis.result"]({ action = "mcp_save", ok = true, id = "documentacion" })
+watchers["torvis.result"]({ action = "connector_use", ok = true })
+assert(text("mcp.saved_secret"), "dice la orden para escribir la clave en la terminal")
 watchers["torvis.config"](cfg)
 
 -- Gestionar un Google conectado: activarlo, cambiar de nivel (reautoriza) y

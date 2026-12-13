@@ -14,6 +14,7 @@ ofrecerlo.
 import json
 import os
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -115,8 +116,13 @@ def own_servers(_path):
         elif missing:
             reason = ("Faltan valores: " + ", ".join(missing) + f". Escríbelos con «torvis --mcp-secreto "
                       f"{entry['id']} {missing[0]}» en una terminal.")
-        out[entry["id"]] = {"command": entry["comando"], "args": entry["args"], "torvis": True,
-                            "torvis_motivo": reason, "propio": entry}
+        # Un remoto también arranca por torvis.lanzador (el puente que pone
+        # sus cabeceras): para el motor siempre es un servidor stdio.
+        if mcp_propios.remote(entry):
+            spec = {"url": entry["url"], "type": "stdio"}
+        else:
+            spec = {"command": entry["comando"], "args": entry["args"]}
+        out[entry["id"]] = {**spec, "torvis": True, "torvis_motivo": reason, "propio": entry}
     return out
 
 
@@ -225,7 +231,7 @@ def connectors(selected):
             out[identifier] = {"type": "http", "url": spec["url"], "activo": True, "origen": identifier}
         else:
             out[identifier] = {"type": "stdio", "activo": True, "origen": identifier,
-                               "command": str(spec["command"])}
+                               "command": str(spec.get("command") or sys.executable)}
             if spec.get("torvis"):
                 out[identifier]["propio"] = {"desactivadas": list(spec["propio"]["desactivadas"])}
     return out, missing
@@ -249,11 +255,16 @@ def status(selected):
         if spec.get("torvis"):
             # La definición, para Gestionar en el panel. Nunca los valores.
             own = spec["propio"]
-            row["propio"] = {key: own[key] for key in ("id", "nombre", "comando", "args", "variables", "desactivadas")}
+            row["propio"] = {key: value for key, value in own.items()}
             row["nombre"] = own["nombre"]
-            row["variables"] = len(own["variables"])
+            row["variables"] = len(mcp_secret_names(own))
         out.append(row)
     return out
+
+
+def mcp_secret_names(entry):
+    from . import mcp_propios
+    return mcp_propios.secret_names(entry)
 
 
 def engine_name(identifier, taken):

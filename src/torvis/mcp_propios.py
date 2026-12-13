@@ -1,13 +1,18 @@
-"""MCP propios: servidores locales que el usuario añade desde el panel.
+"""MCP propios: servidores que el usuario añade desde el panel, locales
+(un programa de este equipo) o remotos (una dirección https://).
 
-La lista vive en ~/.config/torvis/mcp-propios.json (0600): nombre, programa,
-argumentos, nombres de sus variables y herramientas desactivadas. Nunca un
-secreto: los valores de las variables van al llavero del sistema.
+La lista vive en ~/.config/torvis/mcp-propios.json (0600): nombre, programa y
+argumentos o dirección, nombres de sus variables o cabeceras con clave, y
+herramientas desactivadas. Nunca un secreto: los valores van al llavero.
 
 Sello: al guardar desde el panel se guarda en el llavero la huella (SHA-256)
-de la definición y del propio programa. Al arrancar, un servidor cuya huella no
-coincide no se lanza: si alguien (también Claude) edita el archivo o cambia el
-programa, hay que revisarlo y volver a guardarlo en el panel.
+de la definición y, en uno local, del propio programa. Al arrancar, un
+servidor cuya huella no coincide no se lanza: si alguien (también Claude)
+edita el archivo o cambia el programa, hay que revisarlo y volver a guardarlo.
+
+Un remoto no va directo al motor: lo arranca torvis.lanzador como un puente
+local (stdio) que añade las cabeceras desde el llavero, así la clave no
+aparece en --mcp-config ni en ningún argumento.
 
 Guardar, borrar y comprobar solo los acepta un proceso que desciende de
 Noctalia y no de Claude (from_panel), como aprobar una acción.
@@ -25,7 +30,12 @@ SEALS = "torvis-mcp-sello"      # llavero: «<id>» -> huella aprobada
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,30}")
 VARIABLE = re.compile(r"[A-Z_][A-Z0-9_]{0,63}")
 TOOL = re.compile(r"[A-Za-z0-9_.-]{1,64}")
-MAX_ARGS, MAX_ARG, MAX_VARIABLES, MAX_SERVERS = 40, 500, 20, 30
+HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,63}")
+# Cabeceras que pone el propio protocolo: una clave no puede sustituirlas.
+RESERVED_HEADERS = {"host", "content-length", "content-type", "accept", "connection", "transfer-encoding",
+                    "mcp-session-id", "mcp-protocol-version", "last-event-id", "upgrade", "te", "trailer"}
+MAX_ARGS, MAX_ARG, MAX_VARIABLES, MAX_SERVERS, MAX_HEADERS = 40, 500, 20, 30, 5
+LOCAL, REMOTE = "local", "remoto"
 # Programas que ejecutan otra orden que no se ve en la definición.
 SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh", "busybox", "env", "xargs", "sudo", "su",
           "doas", "pkexec", "run0", "nohup", "setsid", "systemd-run"}
@@ -52,6 +62,30 @@ def slug(text):
     return value
 
 
+def _disabled(raw):
+    disabled = raw.get("desactivadas") or []
+    if not isinstance(disabled, list) or not all(isinstance(t, str) and TOOL.fullmatch(t) for t in disabled):
+        raise McpError("Lista de herramientas desactivadas no válida.")
+    return sorted(set(disabled))
+
+
+def _validate_remote(raw, identifier, name):
+    from .fuentes import CONNECTOR_URL
+    url = str(raw.get("url") or "").strip()
+    if not CONNECTOR_URL.fullmatch(url):
+        raise McpError("La dirección empieza por https:// (o http:// hacia este equipo), sin «?» ni datos "
+                       "de acceso: la clave va aparte, en el llavero.")
+    headers = raw.get("cabeceras") or []
+    if not isinstance(headers, list) or len(headers) > MAX_HEADERS or not all(
+            isinstance(h, str) and HEADER.fullmatch(h) for h in headers) \
+            or len({h.lower() for h in headers}) != len(headers):
+        raise McpError("Las cabeceras van por su nombre, separadas por comas (por ejemplo Authorization).")
+    if any(h.lower() in RESERVED_HEADERS for h in headers):
+        raise McpError("Esa cabecera la pone el protocolo MCP: usa la que pida el servicio para su clave.")
+    return {"id": identifier, "nombre": name, "transporte": REMOTE, "url": url, "cabeceras": list(headers),
+            "desactivadas": _disabled(raw)}
+
+
 def validate(raw, which=None):
     """La definición limpia, o McpError. raw viene del panel (JSON)."""
     if not isinstance(raw, dict):
@@ -60,6 +94,11 @@ def validate(raw, which=None):
     identifier = slug(raw.get("id") or name)
     if not name or not NAME.fullmatch(identifier):
         raise McpError("Ponle un nombre con letras o números.")
+    kind = raw.get("transporte") or LOCAL
+    if kind == REMOTE:
+        return _validate_remote(raw, identifier, name)
+    if kind != LOCAL:
+        raise McpError("Tipo de servidor desconocido.")
     command = str(raw.get("comando") or "").strip()
     if not command.startswith("/"):
         raise McpError("El programa va con su ruta completa, por ejemplo /usr/bin/mi-servidor-mcp.")
@@ -79,11 +118,17 @@ def validate(raw, which=None):
     if not isinstance(variables, list) or len(variables) > MAX_VARIABLES or not all(
             isinstance(v, str) and VARIABLE.fullmatch(v) for v in variables) or len(set(variables)) != len(variables):
         raise McpError("Las variables van en MAYÚSCULAS, separadas por comas (por ejemplo API_KEY).")
-    disabled = raw.get("desactivadas") or []
-    if not isinstance(disabled, list) or not all(isinstance(t, str) and TOOL.fullmatch(t) for t in disabled):
-        raise McpError("Lista de herramientas desactivadas no válida.")
-    return {"id": identifier, "nombre": name, "comando": command, "args": list(args),
-            "variables": list(variables), "desactivadas": sorted(set(disabled))}
+    return {"id": identifier, "nombre": name, "transporte": LOCAL, "comando": command, "args": list(args),
+            "variables": list(variables), "desactivadas": _disabled(raw)}
+
+
+def remote(entry):
+    return entry.get("transporte") == REMOTE
+
+
+def secret_names(entry):
+    """Los nombres de lo que va al llavero: variables (local) o cabeceras (remoto)."""
+    return entry["cabeceras"] if remote(entry) else entry["variables"]
 
 
 def load(environ=None):
@@ -114,7 +159,11 @@ def program_hash(command):
 
 
 def fingerprint(entry):
-    """La huella de lo que se ejecuta: definición y contenido del programa."""
+    """La huella de lo que se ejecuta: definición y contenido del programa
+    (en un remoto, la definición: dirección, cabeceras y desactivadas)."""
+    if remote(entry):
+        payload = {key: entry[key] for key in ("id", "transporte", "url", "cabeceras", "desactivadas")}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     try:
         program = program_hash(entry["comando"])
     except OSError:
@@ -144,7 +193,7 @@ def sealed(entry, store=None):
 def missing_secrets(entry, store=None):
     store = store or _keyring()
     out = []
-    for name in entry["variables"]:
+    for name in secret_names(entry):
         try:
             if not store.get_password(SECRETS, f"{entry['id']}:{name}"):
                 out.append(name)
@@ -154,9 +203,11 @@ def missing_secrets(entry, store=None):
 
 
 def secrets(entry, store=None):
+    """{nombre: valor} desde el llavero: el entorno de un local o las
+    cabeceras de un remoto."""
     store = store or _keyring()
     values = {}
-    for name in entry["variables"]:
+    for name in secret_names(entry):
         value = store.get_password(SECRETS, f"{entry['id']}:{name}")
         if value:
             values[name] = value
@@ -188,8 +239,8 @@ def save(raw, store=None, environ=None):
     old = find(entry["id"], environ)
     _write(entries + [entry], environ)
     store.set_password(SEALS, entry["id"], fingerprint(entry))
-    for name in (old or {}).get("variables", []):
-        if name not in entry["variables"]:
+    for name in secret_names(old) if old else []:
+        if name not in secret_names(entry):
             _forget(store, SECRETS, f"{entry['id']}:{name}")
     return entry
 
@@ -208,15 +259,16 @@ def remove(identifier, store=None, environ=None):
     store = store or _keyring()
     _write([e for e in load(environ) if e["id"] != identifier], environ)
     _forget(store, SEALS, identifier)
-    for name in entry["variables"]:
+    for name in secret_names(entry):
         _forget(store, SECRETS, f"{identifier}:{name}")
 
 
 def set_secret(identifier, name, value, store=None, environ=None):
     entry = find(identifier, environ)
-    if entry is None or name not in entry["variables"]:
-        raise McpError("Ese servidor no tiene esa variable.")
-    if not value or "\0" in value or len(value) > 4096:
+    if entry is None or name not in secret_names(entry):
+        raise McpError("Ese servidor no tiene esa variable." if entry is None or not remote(entry)
+                       else "Ese servidor no tiene esa cabecera.")
+    if not value or any(c in value for c in "\0\r\n") or len(value) > 4096:
         raise McpError("El valor está vacío o no es válido.")
     (store or _keyring()).set_password(SECRETS, f"{identifier}:{name}", value)
 
@@ -268,21 +320,80 @@ def from_claude(chain=None):
 
 # --- Comprobar: arrancar, pedir las herramientas y cerrar ------------------------
 
-def list_tools(entry, env=None, timeout=20):
-    """Las herramientas que anuncia el servidor, sin ejecutar ninguna."""
-    import anyio
-    from mcp import ClientSession, StdioServerParameters
-    from mcp.client.stdio import stdio_client
+def http_client(headers=None, on_status=None):
+    """El cliente HTTP de un remoto: los tiempos del SDK de MCP y las
+    cabeceras con clave. No sigue redirecciones por su cuenta: el transporte
+    del SDK solo las sigue dentro del mismo origen, así la clave no viaja a
+    otro sitio."""
+    import httpx2
+    from mcp.shared._httpx_utils import MCP_DEFAULT_SSE_READ_TIMEOUT, MCP_DEFAULT_TIMEOUT
 
-    params = StdioServerParameters(command=entry["comando"], args=entry["args"],
-                                   env={**os.environ, **(env or {})})
+    async def record(response):
+        on_status(response.status_code)
+
+    return httpx2.AsyncClient(headers=headers or {}, follow_redirects=False,
+                              timeout=httpx2.Timeout(MCP_DEFAULT_TIMEOUT, read=MCP_DEFAULT_SSE_READ_TIMEOUT),
+                              event_hooks={"response": [record]} if on_status else {})
+
+
+def _transport(entry, env, stack, statuses):
+    """Las corrientes de lectura y escritura del servidor, para Comprobar."""
+    if remote(entry):
+        from mcp.client.streamable_http import streamable_http_client
+        client = http_client(env, statuses.append)
+        return stack.enter_async_context(streamable_http_client(entry["url"], http_client=client))
+    from mcp import StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    params = StdioServerParameters(command=entry["comando"], args=entry["args"], env={**os.environ, **(env or {})})
+    return stack.enter_async_context(stdio_client(params))
+
+
+def explain(statuses, entry):
+    """Un texto claro para un remoto que no contestó como MCP, según la
+    última respuesta HTTP, o None si no hay nada que decir."""
+    code = next((c for c in reversed(statuses) if c >= 400), None)
+    if code in (401, 403):
+        if entry.get("cabeceras"):
+            return (f"El servidor rechazó la clave (HTTP {code}). Guárdalo y escribe su valor con «torvis "
+                    f"--mcp-secreto {entry['id']} {entry['cabeceras'][0]}» en una terminal; después vuelve "
+                    "a comprobar desde Gestionar.")
+        return (f"El servidor pide una clave (HTTP {code}). Añade el nombre de la cabecera que indique el "
+                "servicio (por ejemplo Authorization) y guárdalo; la clave se escribe después en una terminal.")
+    if code == 404:
+        return "En esa dirección no hay un servidor MCP (HTTP 404). Revisa la ruta, suele acabar en /mcp."
+    if code:
+        return f"El servidor respondió con un error (HTTP {code})."
+    if statuses and 300 <= statuses[-1] < 400:
+        # El transporte no sigue una redirección a otro origen: la clave no viaja allí.
+        return "Esa dirección redirige a otro sitio. Pon directamente la dirección final del servidor."
+    return None
+
+
+def list_tools(entry, env=None, timeout=20):
+    """Las herramientas que anuncia el servidor, sin ejecutar ninguna. env
+    son las variables (local) o las cabeceras (remoto) del llavero."""
+    import contextlib
+
+    import anyio
+    from mcp import ClientSession
+
+    statuses = []
 
     async def ask():
         with anyio.fail_after(timeout):
-            async with stdio_client(params) as (read, write):
-                async with ClientSession(read, write) as session:
-                    await session.initialize()
-                    result = await session.list_tools()
-                    return [{"nombre": tool.name, "descripcion": " ".join((tool.description or "").split())[:200]}
-                            for tool in result.tools]
-    return anyio.run(ask)
+            async with contextlib.AsyncExitStack() as stack:
+                read, write = await _transport(entry, env, stack, statuses)
+                session = await stack.enter_async_context(ClientSession(read, write))
+                await session.initialize()
+                result = await session.list_tools()
+                return [{"nombre": tool.name, "descripcion": " ".join((tool.description or "").split())[:200]}
+                        for tool in result.tools]
+    try:
+        return anyio.run(ask)
+    except Exception as exc:
+        reason = explain(statuses, entry) if remote(entry) else None
+        if reason:
+            raise McpError(reason) from exc
+        if remote(entry) and not statuses:
+            raise McpError("No pude conectar con esa dirección. ¿Está bien escrita y el servicio en marcha?") from exc
+        raise

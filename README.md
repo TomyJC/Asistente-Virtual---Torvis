@@ -950,15 +950,27 @@ claves. **Comprobar** lo arranca, muestra sus herramientas sin usar ninguna y lo
 cierra; puedes apagar las que no quieras. **Guardar e iniciar** lo guarda, lo
 activa y lo sella.
 
+Con *Servidor remoto* añades uno por su dirección: `https://…` (o `http://`
+hacia este equipo), sin la clave en ella. Si el servicio pide clave, escribe
+el nombre de la cabecera donde va (casi siempre `Authorization`); entonces
+puedes guardarlo sin comprobar, escribir la clave en la terminal y comprobar
+sus herramientas después desde **Gestionar**.
+
 - Las claves se escriben en una terminal y van al llavero:
-  `torvis --mcp-secreto <id> <VARIABLE>`. Nunca pasan por el panel.
-- **Sello**: Torvis guarda en el llavero la huella de la definición y del
-  programa. Si el archivo (`~/.config/torvis/mcp-propios.json`) o el programa
-  cambian por otra vía, el servidor no arranca hasta que lo revises y lo
-  vuelvas a guardar en el panel.
+  `torvis --mcp-secreto <id> <VARIABLE o cabecera>`. Nunca pasan por el
+  panel. En una cabecera va el valor completo, con `Bearer ` delante si el
+  servicio lo pide así.
+- Un remoto no habla directamente con el motor: `torvis.lanzador` hace de
+  puente local y le añade la cabecera, así la clave no aparece en ningún
+  argumento. No sigue redirecciones a otro sitio.
+- **Sello**: Torvis guarda en el llavero la huella de la definición (y del
+  programa, en uno local). Si el archivo (`~/.config/torvis/mcp-propios.json`)
+  o el programa cambian por otra vía, el servidor no arranca hasta que lo
+  revises y lo vuelvas a guardar en el panel.
 - Solo se añaden y cambian desde el panel; Claude no puede. Nada de `bash -c`
   ni código en los argumentos.
-- Los servidores remotos (por dirección) llegan en la próxima versión.
+- Los servidores remotos con inicio de sesión OAuth llegan en la próxima
+  versión.
 
 ### Tareas de administrador
 

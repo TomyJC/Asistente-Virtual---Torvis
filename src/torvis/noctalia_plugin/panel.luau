@@ -1185,39 +1185,54 @@ local function mcpDefinition()
     if disabled then table.insert(off, name) end
   end
   table.sort(off)
+  if mcpForm.transporte == "remoto" then
+    return { id = mcpForm.id, nombre = mcpForm.nombre or "", transporte = "remoto",
+      url = noctalia.string.trim(mcpForm.url or ""), cabeceras = splitWords(mcpForm.cabeceras), desactivadas = off }
+  end
   return { id = mcpForm.id, nombre = mcpForm.nombre or "", comando = noctalia.string.trim(mcpForm.comando or ""),
     args = splitLines(mcpForm.args), variables = splitWords(mcpForm.variables), desactivadas = off }
 end
 
--- Elegir cómo añadirlo: remoto (fase siguiente) o en este equipo.
+-- Los nombres que van al llavero: variables (local) o cabeceras (remoto).
+local function mcpSecretNames(def)
+  return def.transporte == "remoto" and def.cabeceras or def.variables
+end
+
+-- Gestionar un MCP propio: abre su formulario con la definición guardada.
 openOwn = function(item)
   local own = item.propio
   local off = {}
   for _, name in ipairs(own.desactivadas or {}) do off[name] = true end
-  mcpForm = { id = own.id, nombre = own.nombre, comando = own.comando, args = table.concat(own.args or {}, "\n"),
-    variables = table.concat(own.variables or {}, ", "), desactivadas = off }
+  local remote = own.transporte == "remoto"
+  mcpForm = { id = own.id, nombre = own.nombre, transporte = remote and "remoto" or "local", comando = own.comando,
+    args = table.concat(own.args or {}, "\n"), variables = table.concat(own.variables or {}, ", "),
+    url = own.url, cabeceras = table.concat(own.cabeceras or {}, ", "), desactivadas = off }
   mcpTools, mcpNotice = nil, nil
   mcpRevision = mcpRevision + 1
-  dialog = { kind = "local", editing = own.id, motivo = item.motivo }
+  dialog = { kind = remote and "remote" or "local", editing = own.id, motivo = item.motivo }
   render()
 end
 
 local function addDialog()
-  local function option(glyph, title, hint, enabled, onPick)
-    return card({ padding = 16, gap = 8, opacity = enabled and 1 or 0.55 }, {
+  local function option(glyph, title, hint, onPick)
+    return card({ padding = 16, gap = 8 }, {
       ui.glyph({ name = glyph, size = 22, color = accent() }),
       ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
       ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 40 }),
       ui.row({ justify = "end" }, {
-        button({ text = tr(enabled and "mcp.choose" or "mcp.soon"), variant = "outline", controlSize = "sm",
-          enabled = enabled, onClick = onPick }),
+        button({ text = tr("mcp.choose"), variant = "outline", controlSize = "sm", onClick = onPick }),
       }),
     })
   end
   return dialogFrame("add", tr("mcp.add_title"), tr("mcp.add_body"), {
-    option("world", tr("mcp.remote"), tr("mcp.remote_hint"), false, function() end),
-    option("device-desktop", tr("mcp.local"), tr("mcp.local_hint"), true, function()
-      mcpForm, mcpTools, mcpNotice = { desactivadas = {} }, nil, nil
+    option("world", tr("mcp.remote"), tr("mcp.remote_hint"), function()
+      mcpForm, mcpTools, mcpNotice = { transporte = "remoto", desactivadas = {} }, nil, nil
+      mcpRevision = mcpRevision + 1
+      dialog = { kind = "remote" }
+      render()
+    end),
+    option("device-desktop", tr("mcp.local"), tr("mcp.local_hint"), function()
+      mcpForm, mcpTools, mcpNotice = { transporte = "local", desactivadas = {} }, nil, nil
       mcpRevision = mcpRevision + 1
       dialog = { kind = "local" }
       render()
@@ -1226,17 +1241,29 @@ local function addDialog()
   }, { button({ text = tr("integ.cancel"), variant = "outline", onClick = closeDialog }) })
 end
 
--- Añadir o gestionar un MCP local: definición, Comprobar (lista sus
--- herramientas sin usarlas) y Guardar, que lo sella en el llavero.
-local function localDialog()
+-- Añadir o gestionar un MCP propio, local o remoto: definición, Comprobar
+-- (lista sus herramientas sin usarlas) y Guardar, que lo sella en el llavero.
+local function ownDialog()
+  local remote = dialog.kind == "remote"
   local function field(key, label, hint, multiline)
     return ui.column({ gap = 4 }, {
       ui.label({ text = tr(label), fontSize = 12, color = "on_surface_variant" }),
       textInput({ key = "mcp-" .. key .. "-" .. mcpRevision, value = mcpForm[key] or "", placeholder = tr(hint),
-        multiline = multiline, onChange = function(text) mcpForm[key] = text; mcpTools = nil end }),
+        multiline = multiline, onChange = function(text)
+          -- Poner o quitar la cabecera cambia si se puede guardar sin comprobar.
+          local before = #splitWords(mcpForm.cabeceras) > 0
+          mcpForm[key] = text
+          mcpTools = nil
+          if key == "cabeceras" and before ~= (#splitWords(text) > 0) then render() end
+        end }),
     })
   end
-  local body = {
+  local body = remote and {
+    field("nombre", "mcp.name", "mcp.remote_name_hint"),
+    field("url", "mcp.url", "mcp.url_hint"),
+    field("cabeceras", "mcp.headers", "mcp.headers_hint"),
+    callout(tr("mcp.remote_warning")),
+  } or {
     field("nombre", "mcp.name", "mcp.name_hint"),
     field("comando", "mcp.program", "mcp.program_hint"),
     field("args", "mcp.args", "mcp.args_hint", true),
@@ -1264,7 +1291,10 @@ local function localDialog()
     end
     table.insert(body, note(tr("mcp.tools_hint")))
   else
-    table.insert(body, note(tr("mcp.check_first")))
+    -- Un remoto con clave se puede guardar sin comprobar: la clave se
+    -- escribe después en la terminal, y se comprueba desde Gestionar.
+    table.insert(body, note(tr(remote and #splitWords(mcpForm.cabeceras) > 0 and "mcp.check_or_save"
+      or (remote and "mcp.check_first_remote" or "mcp.check_first"))))
   end
   local actions = {}
   if dialog.editing then
@@ -1280,20 +1310,22 @@ local function localDialog()
       request({ action = "mcp_check", definition = mcpDefinition() })
       render()
     end }))
-  table.insert(actions, button({ text = tr("mcp.save"), variant = "primary", enabled = not mcpBusy and type(mcpTools) == "table",
+  local canSave = type(mcpTools) == "table" or (remote and #splitWords(mcpForm.cabeceras) > 0)
+  table.insert(actions, button({ text = tr("mcp.save"), variant = "primary", enabled = not mcpBusy and canSave,
     onClick = function()
       mcpBusy, mcpNotice = true, nil
       request({ action = "mcp_save", definition = mcpDefinition() })
       render()
     end }))
-  return dialogFrame("add", tr(dialog.editing and "mcp.edit_title" or "mcp.local_title"), tr("mcp.local_body"),
-    body, actions)
+  local title = remote and (dialog.editing and "mcp.remote_edit_title" or "mcp.remote_title")
+    or (dialog.editing and "mcp.edit_title" or "mcp.local_title")
+  return dialogFrame("add", tr(title), tr(remote and "mcp.remote_body" or "mcp.local_body"), body, actions)
 end
 
 local function dialogView()
   if dialog.kind == "moodle" then return moodleDialog() end
   if dialog.kind == "add" then return addDialog() end
-  if dialog.kind == "local" then return localDialog() end
+  if dialog.kind == "local" or dialog.kind == "remote" then return ownDialog() end
   local row = catalogItem(dialog.id)
   if not row then
     dialog = nil
@@ -1961,11 +1993,11 @@ noctalia.state.watch("torvis.result", function(result)
       mcpTools = result.herramientas
     elseif result.action == "mcp_save" and result.id then
       mcpBusy = false
-      local def = mcpDefinition()
+      local names = mcpSecretNames(mcpDefinition())
       useOwn("torvis." .. result.id, true)
       needsRestart = true
-      integNotice = #def.variables > 0
-        and tr("mcp.saved_secret", { command = "torvis --mcp-secreto " .. result.id .. " " .. def.variables[1] })
+      integNotice = #names > 0
+        and tr("mcp.saved_secret", { command = "torvis --mcp-secreto " .. result.id .. " " .. names[1] })
         or tr("mcp.saved")
       dialog = nil
     elseif result.action == "mcp_remove" then

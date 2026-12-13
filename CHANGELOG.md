@@ -76,6 +76,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **MCP remotos, desde el panel.** Integraciones → Añadir MCP → Servidor
+  remoto: nombre, dirección (`https://…`, o `http://` hacia este equipo) y,
+  si el servicio pide clave, el nombre de su cabecera (por ejemplo
+  `Authorization`). La clave se escribe en una terminal
+  (`torvis --mcp-secreto <id> <cabecera>`) y va al llavero. El motor no
+  habla con el servicio directamente: `torvis.lanzador` hace de puente local
+  y añade la cabecera, así la clave no aparece en `--mcp-config` ni en
+  ningún argumento. Una redirección a otro sitio no se sigue, para que la
+  clave no viaje allí. El sello cubre la dirección y las cabeceras: si
+  alguien las cambia fuera del panel, no arranca. Comprobar explica los
+  fallos comunes (pide clave, clave rechazada, ruta sin servidor, redirige).
+  Los servidores con OAuth llegan en la siguiente fase.
+
 - **MCP propios, desde el panel.** Integraciones → Añadir MCP → En este
   equipo: el programa del servidor, sus argumentos y sus variables;
   Comprobar lista sus herramientas sin usarlas y Guardar lo activa. Las

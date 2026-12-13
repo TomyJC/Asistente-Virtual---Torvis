@@ -344,7 +344,6 @@
   "mcp.add_body": "Conecta un servidor MCP de tu elección.",
   "mcp.remote": "Servidor remoto",
   "mcp.remote_hint": "Conéctate mediante la dirección del servicio.",
-  "mcp.soon": "Muy pronto",
   "mcp.local": "En este equipo",
   "mcp.local_hint": "Un servidor ya instalado en tu ordenador.",
   "mcp.choose": "Elegir",
@@ -369,5 +368,16 @@
   "mcp.save": "Guardar e iniciar",
   "mcp.remove": "Eliminar",
   "mcp.saved": "Guardado y sellado. Reinicia Torvis para usarlo.",
-  "mcp.saved_secret": "Guardado y sellado. Escribe el valor de su clave en una terminal: {command}. Después reinicia Torvis."
+  "mcp.saved_secret": "Guardado y sellado. Escribe el valor de su clave en una terminal: {command}. Después reinicia Torvis.",
+  "mcp.remote_title": "Añadir servidor remoto.",
+  "mcp.remote_edit_title": "Tu servidor remoto.",
+  "mcp.remote_body": "Torvis habla con él a través de un puente en tu equipo que le añade la clave.",
+  "mcp.remote_name_hint": "Por ejemplo, Documentación",
+  "mcp.url": "Dirección",
+  "mcp.url_hint": "https://ejemplo.com/mcp",
+  "mcp.headers": "Cabecera con la clave (opcional)",
+  "mcp.headers_hint": "Authorization",
+  "mcp.remote_warning": "Lo que Torvis le pida a este servicio sale de tu equipo. La clave no se escribe aquí: después de guardar, Torvis te dirá la orden para escribirla en una terminal.",
+  "mcp.check_first_remote": "Comprueba el servidor antes de guardarlo: Torvis se conecta, mira qué herramientas trae sin usar ninguna y se desconecta.",
+  "mcp.check_or_save": "Con clave, guárdalo primero y escribe la clave en la terminal; después comprueba sus herramientas desde Gestionar."
 }

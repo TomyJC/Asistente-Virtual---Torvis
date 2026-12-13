@@ -55,8 +55,9 @@ def parse_args(argv=None, environ=None):
     frontend.add_argument("--mcp-borrar", metavar="ID", help="Borrar un MCP propio (solo desde el panel)")
     frontend.add_argument("--mcp-comprobar", metavar="JSON",
                           help="Arrancar un MCP, listar sus herramientas sin usarlas y cerrarlo (solo desde el panel)")
-    pre.add_argument("--mcp-secreto", nargs=2, metavar=("ID", "VARIABLE"),
-                     help="Escribir en el llavero el valor de una variable de un MCP propio (pregunta sin eco)")
+    pre.add_argument("--mcp-secreto", nargs=2, metavar=("ID", "NOMBRE"),
+                     help="Escribir en el llavero el valor de una variable o cabecera de un MCP propio "
+                          "(pregunta sin eco)")
     frontend.add_argument("--enroll", nargs="?", const="new", choices=("new", "add"),
                           help="Pedir al Torvis en marcha que configure tu voz; «add» suma otra "
                                "posición del cuarto (solo desde el panel)")
@@ -541,7 +542,13 @@ def mcp_command(early):
                 return 1
             import getpass
             identifier, name = early.mcp_secreto
-            mcp_propios.set_secret(identifier, name, getpass.getpass(f"Valor de {name} para {identifier}: "))
+            entry = mcp_propios.find(identifier)
+            if entry and mcp_propios.remote(entry):
+                # Va tal cual en la cabecera: con «Bearer » delante si el servicio lo pide así.
+                prompt = f"Valor de la cabecera {name} para {identifier} (con «Bearer » si lo pide): "
+            else:
+                prompt = f"Valor de {name} para {identifier}: "
+            mcp_propios.set_secret(identifier, name, getpass.getpass(prompt))
             print_json({"ok": True})
             return 0
         if not mcp_propios.from_panel():

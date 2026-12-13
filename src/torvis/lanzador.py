@@ -6,6 +6,9 @@ o un paquete del catálogo de Torvis, en su versión fijada (catalogo.py):
 
     python -m torvis.lanzador --catalogo google [--nivel leer]
 
+Un MCP propio remoto (--desde torvis.<id>) no se ejecuta: el lanzador hace de
+puente stdio ↔ HTTP y añade sus cabeceras con clave desde el llavero.
+
 Lee su definición del archivo de esa herramienta en este momento
 (fuentes.py), entorno incluido. Ese entorno puede llevar tokens, así que solo
 llega al servidor: nunca a los argumentos (visibles en /proc/*/cmdline), ni a
@@ -23,8 +26,7 @@ from urllib.parse import quote
 from . import catalogo, fuentes
 
 
-def imported(identifier):
-    """(orden, entorno, carpeta) de un servidor de otra herramienta."""
+def _usable(identifier):
     if not fuentes.ID.fullmatch(identifier or ""):
         raise ValueError(f"Identificador no válido: «{identifier}».")
     item = fuentes.find(identifier)
@@ -32,13 +34,41 @@ def imported(identifier):
         raise ValueError(f"«{identifier}» ya no está en su herramienta.")
     if item["motivo"]:
         raise ValueError(f"«{identifier}»: {item['motivo']}")
+    return item
+
+
+def own(identifier, item):
+    """La definición de un MCP propio, con el sello comprobado justo antes de
+    arrancar (entre el panel y este momento alguien pudo editar el archivo)."""
+    from . import mcp_propios
+    session_bus(os.environ)   # el llavero necesita el bus de sesión
+    entry = mcp_propios.find(item["spec"]["propio"]["id"])
+    if entry is None or not mcp_propios.sealed(entry):
+        raise ValueError(f"«{identifier}» cambió fuera del panel: revísalo en Integraciones.")
+    return entry
+
+
+def remote(identifier):
+    """(dirección, cabeceras) de un MCP propio remoto, o None si no lo es."""
+    if not (identifier or "").startswith("torvis."):
+        return None
+    from . import mcp_propios
+    item = _usable(identifier)
+    if not mcp_propios.remote(item["spec"]["propio"]):
+        return None
+    entry = own(identifier, item)
+    return entry["url"], mcp_propios.secrets(entry)
+
+
+def imported(identifier):
+    """(orden, entorno, carpeta) de un servidor de otra herramienta."""
+    item = _usable(identifier)
     if item["fuente"] == "torvis":
-        # Propio: el sello se vuelve a comprobar justo antes de arrancar, y las
-        # variables salen del llavero, nunca del archivo ni de los argumentos.
+        # Propio: las variables salen del llavero, nunca del archivo ni de los argumentos.
         from . import mcp_propios
-        entry = mcp_propios.find(item["spec"]["propio"]["id"])
-        if entry is None or not mcp_propios.sealed(entry):
-            raise ValueError(f"«{identifier}» cambió fuera del panel: revísalo en Integraciones.")
+        entry = own(identifier, item)
+        if mcp_propios.remote(entry):
+            raise ValueError(f"«{identifier}» es remoto: se arranca como puente.")
         env = os.environ.copy()
         env.update(mcp_propios.secrets(entry))
         return [entry["comando"], *entry["args"]], env, None
@@ -255,6 +285,45 @@ def run_catalog(identifier, level, environ=None, store=None):
     return supervise(command, {**env, **extra}, path, session, store, folder)
 
 
+async def pump(source, sink, label):
+    """Copia mensajes MCP de una corriente a otra. Un error de transporte se
+    anota (sin su texto, que podría llevar la dirección o datos) y se sigue."""
+    async for message in source:
+        if isinstance(message, Exception):
+            print(f"Torvis: el puente ({label}) recibió un error: {type(message).__name__}.",
+                  file=sys.stderr, flush=True)
+            continue
+        await sink.send(message)
+
+
+async def bridge(url, headers, local=None, connect=None):
+    """El motor habla stdio con este proceso y este con el servidor remoto
+    por HTTP, con las cabeceras del llavero. Termina cuando cualquiera de los
+    dos lados cierra. local y connect son para las pruebas."""
+    import contextlib
+
+    import anyio
+
+    from . import mcp_propios
+    async with contextlib.AsyncExitStack() as stack:
+        if connect is None:
+            from mcp.client.streamable_http import streamable_http_client
+            client = await stack.enter_async_context(mcp_propios.http_client(headers))
+            far_read, far_write = await stack.enter_async_context(streamable_http_client(url, http_client=client))
+        else:
+            far_read, far_write = await stack.enter_async_context(connect(url, headers))
+        if local is None:
+            from mcp.server.stdio import stdio_server
+            local = stdio_server()
+        near_read, near_write = await stack.enter_async_context(local)
+        async with anyio.create_task_group() as group:
+            async def side(source, sink, label):
+                await pump(source, sink, label)
+                group.cancel_scope.cancel()
+            group.start_soon(side, near_read, far_write, "motor → servidor")
+            group.start_soon(side, far_read, near_write, "servidor → motor")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     try:
@@ -262,6 +331,16 @@ def main(argv=None):
         if len(argv) in (2, 4) and argv[0] == "--catalogo" and (len(argv) == 2 or argv[2] == "--nivel"):
             raise SystemExit(run_catalog(argv[1], argv[3] if len(argv) == 4 else None))
         elif len(argv) == 2 and argv[0] == "--desde":
+            target = remote(argv[1])
+            if target is not None:
+                import anyio
+                try:
+                    anyio.run(bridge, *target)
+                except Exception as exc:   # sin el texto: podría llevar la dirección o una cabecera
+                    print(f"Torvis: el puente con el servidor remoto se cerró ({type(exc).__name__}).",
+                          file=sys.stderr, flush=True)
+                    raise SystemExit(1) from None
+                raise SystemExit(0)
             command, env, cwd = imported(argv[1])
         else:
             raise ValueError("Uso: --desde <herramienta>.<nombre> o --catalogo <paquete> [--nivel <nivel>].")
