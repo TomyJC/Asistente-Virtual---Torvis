@@ -249,6 +249,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Los mensajes largos ya no se cortan a los 20 segundos.** Una orden se
+  grababa como mucho 20 s aunque siguieras hablando, y bajar el silencio lo
+  empeoraba. Ahora la termina el silencio (Ajustes → Escucha), con un tope de
+  dos minutos. Si te corta en las pausas, sube ese silencio.
+- **Torvis ya no da por pendiente un examen que ya hiciste.** Al dejarlo
+  abierto y suspender el equipo, el modelo veía «Hoy: 15:00 examen» sin saber
+  la hora. Ahora cada orden lleva la fecha y la hora, y lo de hoy que ya
+  terminó va marcado «ya pasó» (sin la hora exacta en el prompt de sistema,
+  para no romper la caché). La tarjeta «Tu día» del panel se recalcula cada
+  cinco minutos y al volver de una suspensión.
 - **Inicio ya no se desborda con «Tu día».** Con varios elementos en la
   tarjeta, el contenido centrado se salía del panel por arriba y por abajo, y
   la última respuesta tapaba Reiniciar, Detener y Ver conversación. Ahora

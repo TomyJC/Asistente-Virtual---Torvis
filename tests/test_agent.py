@@ -47,6 +47,10 @@ if "--version" in args:
     print("2.1.295 (Claude Code)")
     sys.exit(0)
 prompt = sys.stdin.read()
+pathlib.Path("last-prompt.txt").write_text(prompt)
+# Torvis antepone la fecha y la hora a cada orden (agent.stamp).
+assert prompt.startswith("[Ahora: "), prompt
+prompt = prompt.split("\n", 1)[1]
 pathlib.Path("last-args.json").write_text(json.dumps(args))
 SESSION = "ec273721-2037-4ac7-a35a-a0ced0cfd5fd"
 

@@ -129,6 +129,59 @@ class AssistantBriefingTests(unittest.TestCase):
             self.assertFalse(briefing_requested(text), text)
 
 
+class SuspendTests(unittest.TestCase):
+    """Torvis se queda abierto, el equipo se suspende y vuelve horas después:
+    lo que ya pasó no puede seguir apareciendo como pendiente."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.now = datetime(2026, 12, 1, 8, 0)
+        self.daily = resumen.Daily(self.temp.name, lambda: EVENTS, lambda: "", clock=lambda: self.now,
+                                   out=lambda *_: None)
+
+    def test_refresh_drops_an_exam_already_taken(self):
+        self.daily.text()
+        self.assertTrue(any("Algoritmos" in item["texto"] for item in self.daily.last))
+        self.now = datetime(2026, 12, 1, 18, 0)   # vuelve después del examen de las 15:00
+        items = self.daily.refresh()
+        self.assertFalse(any("Algoritmos" in item["texto"] for item in items))
+
+    def test_the_panel_card_is_refreshed_when_the_clock_jumps(self):
+        self.daily.text()
+        sent = []
+
+        class Bus:
+            def set_day(self, items, mails=()):
+                sent.append(items)
+
+        class Ticks:
+            """stop.wait(): una vuelta y para."""
+            def __init__(self):
+                self.calls = 0
+
+            def wait(self, _seconds):
+                self.calls += 1
+                return self.calls > 1
+
+        assistant = Assistant(FakeAgent(Path(self.temp.name)), FakeEars([]), "Ana", out=lambda *_: None,
+                              briefing=self.daily)
+        assistant.bus = Bus()
+        walls = iter([0, 10 * 60 * 60])   # diez horas de suspensión entre dos vueltas de un minuto
+        self.now = datetime(2026, 12, 1, 18, 0)
+        assistant.watch_day(Ticks(), clock=lambda: 60, wall=lambda: next(walls))
+        self.assertEqual(len(sent), 1)
+        self.assertFalse(any("Algoritmos" in item["texto"] for item in sent[0]))
+
+    def test_nothing_is_refreshed_if_the_card_is_not_shown(self):
+        sent = []
+        assistant = Assistant(FakeAgent(Path(self.temp.name)), FakeEars([]), "Ana", out=lambda *_: None,
+                              briefing=self.daily)
+        assistant.bus = types.SimpleNamespace(set_day=lambda *a: sent.append(a))
+        assistant.refresh_day()
+        self.assertEqual(sent, [])
+
+
 if __name__ == "__main__":
     unittest.main()
 

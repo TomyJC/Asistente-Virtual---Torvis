@@ -199,6 +199,15 @@ class Daily:
         except OSError:
             return True
 
+    def refresh(self):
+        """Los elementos del panel calculados de nuevo con la hora de ahora
+        (lo que ya pasó sale), o None si algo falla. No marca ni habla."""
+        try:
+            _, self.last = build(self.events(), self.pending(), self.clock(), self.name)
+        except Exception:
+            return None
+        return self.last
+
     def text(self, mark=True):
         """El resumen, o None si algo falla. mark: cuenta como el de hoy."""
         now = self.clock()

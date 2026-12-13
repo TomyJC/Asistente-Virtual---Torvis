@@ -31,6 +31,9 @@ FOLLOWUP_SECONDS = 8      # ventana para continuar tras un «Torvis» a secas
 APPROVAL_TIMEOUT = 15     # espera máxima de una confirmación hablada
 APPROVAL_SECONDS = 5      # duración máxima de la frase de confirmación
 INTERRUPT_SECONDS = 10    # duración máxima de una frase que interrumpe
+# Duración máxima de una orden. Antes eran 20 s y un mensaje largo se cortaba
+# aunque siguieras hablando; lo normal es que la termine el silencio.
+COMMAND_SECONDS = 120
 
 # Torvis puede escribir a una tubería, y el usuario necesita ver cada línea
 # mientras el agente trabaja: toda la salida va sin tampón.
@@ -216,7 +219,7 @@ class Assistant:
         self.bus.set_conversation(bool(remaining))
         self.set_state("listening")
         try:
-            raw = self.ears.hear(timeout=remaining or None,
+            raw = self.ears.hear(timeout=remaining or None, max_seconds=COMMAND_SECONDS,
                                  stop=lambda: self.bus.enroll_pending() or self.bus.reset_pending()
                                  or self.bus.ask_pending() or self.mail_waiting())
         finally:
@@ -540,6 +543,32 @@ class Assistant:
             self.say("No pude terminar la tarea. Puede haber cambios ya realizados.")
 
     MIC_CHECK_SECONDS = 15
+    DAY_CHECK_SECONDS = 60
+    DAY_REFRESH_SECONDS = 5 * 60
+
+    def watch_day(self, stop, clock=time.time, wall=time.time):
+        """Mantiene al día la tarjeta «Tu día» del panel: cada pocos minutos,
+        y en cuanto vuelve de una suspensión (el reloj saltó). Antes se
+        calculaba al arrancar y seguía mostrando un examen ya hecho."""
+        last_wall = wall()
+        last_refresh = clock()
+        while not stop.wait(self.DAY_CHECK_SECONDS):
+            now_wall, now = wall(), clock()
+            jumped = now_wall - last_wall > self.DAY_CHECK_SECONDS * 2   # el equipo estuvo suspendido
+            last_wall = now_wall
+            if not (jumped or now - last_refresh >= self.DAY_REFRESH_SECONDS):
+                continue
+            last_refresh = now
+            self.refresh_day()
+
+    def refresh_day(self):
+        """Vuelve a calcular la tarjeta, si se está mostrando. Sin voz."""
+        if not (self.briefing and self.briefing.last):
+            return
+        before = self.briefing.last
+        items = self.briefing.refresh()
+        if items is not None and items != before:
+            self.bus.set_day(items, self.briefing.mails)
 
     def watch_microphone(self, stop):
         """Publica qué micrófono se usa y lo vuelve a mirar cada poco: un
@@ -555,6 +584,8 @@ class Assistant:
         stop_watch = threading.Event()
         if hasattr(self.ears, "microphone"):
             threading.Thread(target=self.watch_microphone, args=(stop_watch,), daemon=True).start()
+        if self.briefing:
+            threading.Thread(target=self.watch_day, args=(stop_watch,), daemon=True).start()
         # La primera vez de cada día, el resumen de lo que viene en vez del «listo».
         opening = self.briefing.text() if self.briefing and self.briefing.due() else None
         self.say(f"{opening} Te escucho." if opening else f"Listo, {self.name}. Te escucho.")

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from . import agenda, catalogo, continuity, fuentes, learned, memory, pantalla
@@ -329,6 +330,15 @@ def check_version(cli):
     return result.stdout.strip()
 
 
+def stamp(prompt, now=None):
+    """La orden con la fecha y la hora en que se da. Va en el mensaje, no en
+    el prompt de sistema (que debe quedar igual para la caché): una
+    conversación puede retomarse horas después, tras suspender el equipo, y
+    el modelo tiene que saber que el examen de las 15:00 ya pasó."""
+    now = now or datetime.now()
+    return f"[Ahora: {agenda.spoken_day(now.date())}, {now:%H:%M}]\n{prompt}"
+
+
 def external_server(spec):
     """La entrada de --mcp-config de un MCP importado. Uno local arranca a
     través de torvis.lanzador, que lo lee de su archivo con su entorno (que
@@ -584,7 +594,7 @@ class Agent:
         if not self.agenda_folder and not google:
             return ""
         try:
-            return agenda.section(self.agenda_folder, self.deadlines(), extra=google)
+            return agenda.section(self.agenda_folder, self.deadlines(), extra=google, now=datetime.now())
         except Exception:
             return ""
 
@@ -745,7 +755,7 @@ class Agent:
                 deadline = time.monotonic() + self.timeout
                 last_progress = time.monotonic()
                 try:
-                    process.stdin.write(prompt)
+                    process.stdin.write(stamp(prompt))
                     process.stdin.close()
                     while process.poll() is None:
                         for path in sorted(directory.glob("*.event")):

@@ -244,10 +244,30 @@ def window(folder, deadlines=None, start=None, days=7, kinds=None, extra=None):
     return out
 
 
-def section(folder, deadlines=None, today=None, extra=None):
+def status(event, now):
+    """«ya pasó», «en curso» o "" para un evento de hoy. Sin hora de fin, un
+    examen o una clase se dan por terminados dos horas después de empezar."""
+    if now is None or event.get("todo_el_dia"):
+        return ""
+    start = event["inicio"]
+    if event["tipo"] == "entrega":
+        return "ya pasó" if start <= now else ""
+    end = event.get("fin") or start + timedelta(hours=2)
+    if end <= now:
+        return "ya pasó"
+    return "en curso" if start <= now else ""
+
+
+def section(folder, deadlines=None, today=None, extra=None, now=None):
     """El bloque del prompt: hoy y mañana completos; el resto de la semana,
-    solo laboratorios, exámenes y entregas. Vacío si no hay nada."""
-    today = today or date.today()
+    solo laboratorios, exámenes y entregas. Vacío si no hay nada. Con now,
+    lo de hoy que ya terminó se marca «ya pasó»: sin eso, tras una
+    suspensión el modelo daba por pendiente un examen ya hecho.
+
+    Va en el prompt de sistema, que se reenvía en cada orden: por eso no
+    lleva la hora exacta (cambiaría cada minuto y rompería la caché), solo
+    cambia cuando un evento termina."""
+    today = today or (now.date() if now else date.today())
     events = combined(folder, deadlines, extra)
     if not events:
         return ""
@@ -255,7 +275,9 @@ def section(folder, deadlines=None, today=None, extra=None):
     for offset, name in ((0, "Hoy"), (1, "Mañana")):
         day = today + timedelta(days=offset)
         items = [e for e in events if when_due(e) == day]
-        text = " · ".join(f"{hour(e)} {label(e)}" for e in items) or "nada en la agenda"
+        marks = [status(e, now) if offset == 0 else "" for e in items]
+        text = " · ".join(f"{hour(e)} {label(e)}" + (f" [{mark}]" if mark else "")
+                          for e, mark in zip(items, marks, strict=True)) or "nada en la agenda"
         lines.append(f"{name} ({spoken_day(day)}): {text}")
     week = []
     for offset in range(2, 7):

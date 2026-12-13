@@ -215,6 +215,23 @@ class AssistantTests(unittest.TestCase):
         self.assertTrue(ears.stopped)
 
 
+class LongPhraseTests(unittest.TestCase):
+    def test_a_long_order_is_not_cut_at_twenty_seconds(self):
+        """Lo normal es que una orden la termine el silencio; el tope es alto."""
+        from torvis.app import COMMAND_SECONDS
+        limits = []
+
+        class Ears(FakeEars):
+            def hear(self, timeout=None, max_seconds=20, stop=None):
+                limits.append(max_seconds)
+                return super().hear(timeout, max_seconds, stop)
+
+        with tempfile.TemporaryDirectory() as temp:
+            Assistant(FakeAgent(temp), Ears(["Torvis, abre el navegador"]), "Ana", out=lambda *_: None).converse()
+        self.assertGreaterEqual(COMMAND_SECONDS, 90)
+        self.assertEqual(limits[0], COMMAND_SECONDS)
+
+
 class MicrophoneWatchTests(unittest.TestCase):
     def test_the_microphone_in_use_reaches_the_bus(self):
         import threading

@@ -158,8 +158,8 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(server["args"][2:4], ["--carpeta", str(self.root / "cal")])
         self.assertNotIn("--moodle", server["args"])
         self.assertIn("ver_agenda", agent.system_prompt())
-        with patch("torvis.agenda.date") as fake:
-            fake.today.return_value = date(2026, 11, 18)
+        with patch("torvis.agent.datetime") as fake:
+            fake.now.return_value = datetime(2026, 11, 18, 7, 0)
             self.assertIn("Lab de Programacion 3", agent.agenda_section())
 
     def test_without_a_folder_nothing_changes(self):
@@ -172,6 +172,37 @@ class WiringTests(unittest.TestCase):
         self.assertTrue(policy.automatic("mcp__torvis-agenda__ver_agenda", {"dias": 30, "solo": "examenes"}))
         self.assertEqual(policy.describe("mcp__torvis-agenda__ver_agenda", {"dias": 30, "solo": "examenes"}),
                          ("Ver tu agenda", "30 días desde hoy, solo examenes"))
+
+
+class NowTests(unittest.TestCase):
+    """Con la hora, lo de hoy que ya terminó va marcado para el modelo."""
+
+    def test_status_of_todays_events(self):
+        from datetime import timedelta
+        now = datetime(2026, 11, 18, 16, 0)
+        exam = {"inicio": datetime(2026, 11, 18, 15, 0), "tipo": "examen"}
+        self.assertEqual(agenda.status(exam, now), "en curso", "sin fin, dura dos horas")
+        self.assertEqual(agenda.status({**exam, "fin": datetime(2026, 11, 18, 15, 50)}, now), "ya pasó")
+        self.assertEqual(agenda.status({**exam, "inicio": now + timedelta(hours=1)}, now), "")
+        self.assertEqual(agenda.status({**exam, "todo_el_dia": True}, now), "")
+        self.assertEqual(agenda.status(exam, None), "")
+
+    def test_the_prompt_marks_what_already_happened_but_not_the_minute(self):
+        exam = {"inicio": datetime(2026, 11, 18, 15, 0), "fin": datetime(2026, 11, 18, 17, 0), "tipo": "examen",
+                "curso": "Redes", "aula": "A101", "codigo": ""}
+        with patch("torvis.agenda.combined", return_value=[exam]):
+            before = agenda.section(None, now=datetime(2026, 11, 18, 9, 0))
+            after = agenda.section(None, now=datetime(2026, 11, 18, 18, 30))
+            later = agenda.section(None, now=datetime(2026, 11, 18, 19, 0))
+        self.assertIn("15:00 EXAMEN de Redes (A101)\n", before)
+        self.assertIn("15:00 EXAMEN de Redes (A101) [ya pasó]", after)
+        self.assertNotIn("18:30", after, "la hora exacta va en el mensaje, no en el prompt de sistema")
+        self.assertEqual(after, later, "el prompt de sistema no cambia cada minuto: la caché sigue sirviendo")
+
+    def test_each_order_carries_the_date_and_time(self):
+        from torvis.agent import stamp
+        self.assertEqual(stamp("¿Tengo examen?", datetime(2026, 11, 18, 18, 30)),
+                         "[Ahora: miércoles 18 de noviembre, 18:30]\n¿Tengo examen?")
 
 
 if __name__ == "__main__":
