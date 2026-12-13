@@ -267,6 +267,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **La voz ya no cambia a Piper a mitad de una respuesta larga.** Azure
+  limita las peticiones por minuto y Torvis hacía una por frase: al pasarse,
+  Azure respondía HTTP 429 y esas frases salían con Piper. Ahora las frases
+  que ya esperan se sintetizan juntas (la primera sigue sola, para empezar a
+  hablar enseguida) y, ante un 429, Torvis espera lo que pide Azure (como
+  mucho 4 s) y reintenta antes de usar Piper.
 - **Los mensajes largos ya no se cortan a los 20 segundos.** Una orden se
   grababa como mucho 20 s aunque siguieras hablando, y bajar el silencio lo
   empeoraba. Ahora la termina el silencio (Ajustes → Escucha), con un tope de

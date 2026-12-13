@@ -93,8 +93,8 @@ class NarratorTests(unittest.TestCase):
         for _ in range(5):
             narrator.feed("Esta es una frase de unos cuarenta caracteres. ")
         narrator.finish()
-        self.assertEqual(ears.spoken[-1], Narrator.TAIL)
-        self.assertEqual(ears.spoken.count(Narrator.TAIL), 1)
+        self.assertTrue(ears.spoken[-1].endswith(Narrator.TAIL), "puede ir en la misma tanda que la anterior")
+        self.assertEqual(" ".join(ears.spoken).count(Narrator.TAIL), 1)
         self.assertEqual(len(self.printed), 5)
 
     def test_cancel_stops_at_once_and_drops_the_rest(self):
@@ -126,6 +126,54 @@ class NarratorTests(unittest.TestCase):
         narrator.feed("Segunda frase después de la pregunta. ")
         narrator.finish()
         self.assertEqual(len(ears.spoken), 2)
+
+    def test_waiting_sentences_go_together_in_one_request(self):
+        """Azure limita las peticiones por minuto: no una por frase."""
+        rendered = []
+        gate = threading.Event()
+
+        class Ears(SlowEars):
+            def render(self, text):
+                rendered.append(text)
+                gate.wait(2)   # la primera tarda: mientras, llegan las demás
+                return text
+
+        ears = Ears(delay=0)
+        narrator = self.narrator(ears)
+        narrator.feed("La primera frase va sola y enseguida. ")
+        deadline = time.monotonic() + 2
+        while not rendered and time.monotonic() < deadline:
+            time.sleep(0.01)
+        for i in range(4):
+            narrator.feed(f"Luego viene la frase número {i}. ")
+        gate.set()
+        self.assertTrue(narrator.finish())
+        self.assertEqual(rendered[0], "La primera frase va sola y enseguida.")
+        self.assertEqual(len(rendered), 2, "las cuatro que esperaban, en una sola petición")
+        self.assertEqual(rendered[1], " ".join(f"Luego viene la frase número {i}." for i in range(4)))
+        self.assertEqual(len(self.printed), 5, "en pantalla, cada frase por separado")
+
+    def test_a_batch_never_exceeds_its_size(self):
+        rendered = []
+        gate = threading.Event()
+
+        class Ears(SlowEars):
+            def render(self, text):
+                rendered.append(text)
+                gate.wait(2)
+                return text
+
+        narrator = self.narrator(Ears(delay=0))
+        narrator.feed("Primera frase que se dice sola. ")
+        deadline = time.monotonic() + 2
+        while not rendered and time.monotonic() < deadline:
+            time.sleep(0.01)
+        for i in range(12):
+            narrator.feed(f"Esta es la frase de relleno número {i:02d} del texto. ")
+        gate.set()
+        narrator.finish()
+        self.assertTrue(all(len(text) <= Narrator.BATCH_CHARS for text in rendered))
+        self.assertEqual(" ".join(rendered[1:]).count("relleno"), 12, "no se pierde ninguna")
 
     def test_no_threads_are_left_behind(self):
         before = threading.active_count()

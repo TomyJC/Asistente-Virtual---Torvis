@@ -5,6 +5,7 @@ audio.Voice, así que cambiar de motor no toca el micrófono ni el altavoz.
 """
 import io
 import re
+import time
 import urllib.error
 import urllib.request
 import wave
@@ -49,8 +50,16 @@ class AzureSpeaker:
     FORMAT = "raw-24khz-16bit-mono-pcm"
     RATE = 24000
 
+    # Ante un HTTP 429 (demasiadas peticiones) se espera lo que pida Azure, con
+    # tope, y se reintenta: mejor una pausa corta que cambiar a la voz de Piper
+    # a mitad de respuesta. La síntesis va por delante de la reproducción, así
+    # que casi siempre la espera no se nota.
+    BUSY_RETRIES = 2
+    BUSY_WAIT = 1.5      # sin Retry-After
+    BUSY_MAX_WAIT = 4.0
+
     def __init__(self, key, region, voice=DEFAULT_AZURE_VOICE, timeout=10,
-                 language=None, rate="0%", pitch="0%"):
+                 language=None, rate="0%", pitch="0%", sleep=time.sleep):
         if not key or not region:
             raise ValueError("Faltan la clave o la región de Azure Speech.")
         # La región forma parte del nombre de host: solo letras y números.
@@ -73,6 +82,7 @@ class AzureSpeaker:
         self.language = language
         self.rate = rate
         self.pitch = pitch
+        self.sleep = sleep
 
     def ssml(self, text):
         body = escape(text)
@@ -86,6 +96,14 @@ class AzureSpeaker:
                 f"xml:lang={quoteattr(self.language)}>"
                 f"<voice name={quoteattr(self.voice)}>{body}</voice></speak>")
 
+    def busy_wait(self, error):
+        """Segundos que esperar tras un 429: los del Retry-After, con tope."""
+        try:
+            wait = float((error.headers or {}).get("Retry-After") or self.BUSY_WAIT)
+        except (TypeError, ValueError):
+            wait = self.BUSY_WAIT
+        return min(max(wait, 0.2), self.BUSY_MAX_WAIT)
+
     def synthesize(self, text):
         request = urllib.request.Request(self.url, data=self.ssml(text).encode("utf-8"), headers={
             "Ocp-Apim-Subscription-Key": self.key,
@@ -93,13 +111,18 @@ class AzureSpeaker:
             "X-Microsoft-OutputFormat": self.FORMAT,
             "User-Agent": "torvis",
         })
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                pcm = response.read()
-        except urllib.error.HTTPError as error:
-            if error.code in (401, 403):
-                raise AzureAuthError(f"Azure rechazó la clave o la región (HTTP {error.code}).") from None
-            raise RuntimeError(f"Azure respondió HTTP {error.code}.") from None
+        for attempt in range(self.BUSY_RETRIES + 1):
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    pcm = response.read()
+                break
+            except urllib.error.HTTPError as error:
+                if error.code in (401, 403):
+                    raise AzureAuthError(f"Azure rechazó la clave o la región (HTTP {error.code}).") from None
+                if error.code == 429 and attempt < self.BUSY_RETRIES:
+                    self.sleep(self.busy_wait(error))
+                    continue
+                raise RuntimeError(f"Azure respondió HTTP {error.code}.") from None
         if not pcm:
             raise RuntimeError("Azure devolvió un audio vacío.")
         return wav(pcm, self.RATE)

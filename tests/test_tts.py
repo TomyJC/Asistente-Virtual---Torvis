@@ -16,8 +16,8 @@ def response(body):
     return fake
 
 
-def http_error(code):
-    return urllib.error.HTTPError("https://x", code, "error", {}, None)
+def http_error(code, headers=None):
+    return urllib.error.HTTPError("https://x", code, "error", headers or {}, None)
 
 
 class AzureTests(unittest.TestCase):
@@ -57,6 +57,29 @@ class AzureTests(unittest.TestCase):
             with patch("urllib.request.urlopen", side_effect=http_error(code)):
                 with self.assertRaises(AzureAuthError):
                     self.speaker().synthesize("Hola")
+
+    def test_too_many_requests_waits_and_retries_instead_of_switching_voice(self):
+        waits = []
+        speaker = self.speaker(sleep=waits.append)
+        answers = [http_error(429, {"Retry-After": "2"}), http_error(429), response(b"\x00\x01" * 10)]
+        with patch("urllib.request.urlopen", side_effect=answers):
+            self.assertTrue(speaker.synthesize("Hola"))
+        self.assertEqual(waits, [2.0, AzureSpeaker.BUSY_WAIT])
+
+    def test_a_long_retry_after_is_capped_and_retries_are_limited(self):
+        waits = []
+        speaker = self.speaker(sleep=waits.append)
+        with patch("urllib.request.urlopen", side_effect=[http_error(429, {"Retry-After": "60"})] * 3):
+            with self.assertRaises(RuntimeError):
+                speaker.synthesize("Hola")
+        self.assertEqual(waits, [AzureSpeaker.BUSY_MAX_WAIT] * AzureSpeaker.BUSY_RETRIES)
+
+    def test_other_errors_are_not_retried(self):
+        waits = []
+        with patch("urllib.request.urlopen", side_effect=[http_error(500)]) as urlopen:
+            with self.assertRaises(RuntimeError):
+                self.speaker(sleep=waits.append).synthesize("Hola")
+        self.assertEqual((urlopen.call_count, waits), (1, []))
 
     def test_empty_audio_is_an_error(self):
         with patch("urllib.request.urlopen", return_value=response(b"")):

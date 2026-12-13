@@ -33,6 +33,11 @@ def split_ready(buffer, min_chars, max_chars):
 class Narrator:
     MIN_CHARS = 20      # «¡Hola!» sola suena a corte; se junta con la siguiente
     MAX_CHARS = 300
+    # Las frases que ya esperan se sintetizan juntas, hasta este tamaño: Azure
+    # limita las peticiones por minuto (HTTP 429) y una petición por frase lo
+    # superaba en una respuesta larga, que acababa a trozos con la voz de Piper.
+    # La primera va sola, para que Torvis empiece a hablar cuanto antes.
+    BATCH_CHARS = 400
     TAIL = "El resto está en la terminal."
 
     def __init__(self, ears, out, limit=1800, on_sentence=None):
@@ -126,24 +131,53 @@ class Narrator:
             self.pending -= 1
             self.idle.notify_all()
 
+    def _batch(self, first):
+        """La siguiente tanda de frases: la que llega y las que ya esperan,
+        sin pasar de BATCH_CHARS. (frases, ¿se acabó?)."""
+        text = self.texts.get() if self._carry is None else self._carry
+        self._carry = None
+        if text is None:
+            return [], True
+        parts = [text]
+        while not first:
+            try:
+                following = self.texts.get_nowait()
+            except queue.Empty:
+                break
+            if following is None:
+                return parts, True
+            if len(" ".join(parts)) + 1 + len(following) > self.BATCH_CHARS:
+                self._carry = following
+                break
+            parts.append(following)
+        return parts, False
+
     def _synthesize(self):
-        while (text := self.texts.get()) is not None:
-            audio = None
-            if not self.cancelled.is_set():
-                try:
-                    audio = self.ears.render(text)
-                except Exception as exc:
-                    self.out(f"Aviso: no pude sintetizar una frase ({exc}).")
-            self.audio.put((audio,))
+        self._carry = None
+        first = True
+        while True:
+            parts, ended = self._batch(first)
+            if parts:
+                audio = None
+                if not self.cancelled.is_set():
+                    try:
+                        audio = self.ears.render(" ".join(parts))
+                    except Exception as exc:
+                        self.out(f"Aviso: no pude sintetizar una frase ({exc}).")
+                self.audio.put((audio, len(parts)))
+                first = False
+            if ended:
+                break
         self.audio.put(None)
 
     def _play(self):
         while (item := self.audio.get()) is not None:
-            audio, = item
+            audio, count = item
             try:
                 if audio is not None and not self.cancelled.is_set():
                     self.ears.play(audio, stop=self.cancelled.is_set)
             except Exception as exc:
                 self.out(f"Aviso: no pude reproducir una frase ({exc}).")
             finally:
-                self._done()
+                for _ in range(count):
+                    self._done()
