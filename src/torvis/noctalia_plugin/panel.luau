@@ -414,7 +414,8 @@ local function homeTab()
       ui.column({ width = 190, gap = 12, align = "center" }, {
         avatar(look, 168, true),
         ui.label({ text = tr(look.text), fontSize = 18, fontWeight = "bold", color = look.color }),
-        ui.label({ text = tr(look == LOOKS.hearing and snap.conversation and "home.hint.conversation" or hints[look.anim]), fontSize = 12, maxWidth = 184, textAlign = "center", color = "on_surface_variant" }),
+        ui.label({ text = (look == LOOKS.hearing and snap.conversation)
+          and tr(snap.wake and "home.hint.wake" or "home.hint.conversation") or tr(hints[look.anim]), fontSize = 12, maxWidth = 184, textAlign = "center", color = "on_surface_variant" }),
         micMeter() or ui.label({ text = "", fontSize = 1 }),
         not snap.connected and button({ text = tr("action.start"), glyph = "player-play", variant = "primary",
           enabled = not serviceBusy, onClick = function() serviceAction("start") end }) or pauseButton(false),

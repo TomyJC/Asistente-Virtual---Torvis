@@ -193,9 +193,12 @@ assert(state["torvis.history_error"])
 incoming.window = { event = "conversation", active = true }
 streamed("window")
 assert(state["torvis.snap"].conversation)
-incoming.window.active = false
+incoming.window = { event = "conversation", active = true, wake = true }
 streamed("window")
-assert(not state["torvis.snap"].conversation)
+assert(state["torvis.snap"].conversation and state["torvis.snap"].wake, "ventana de un «Torvis» a secas")
+incoming.window = { event = "conversation", active = false }
+streamed("window")
+assert(not state["torvis.snap"].conversation and not state["torvis.snap"].wake)
 incoming.snapshot.conversation = true
 streamed("snapshot")
 assert(state["torvis.snap"].conversation)

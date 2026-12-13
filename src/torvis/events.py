@@ -139,7 +139,7 @@ class NullBus:
     def set_state(self, state):
         pass
 
-    def set_conversation(self, active):
+    def set_conversation(self, active, wake=False):
         pass
 
     def heard(self, text):
@@ -215,6 +215,7 @@ class EventBus(NullBus):
         self.ask_text = None               # orden escrita en el panel, aún sin atender
         self.last_error = None
         self.conversation = False
+        self.wake = False                  # la ventana es la de un «Torvis» a secas
         self.microphone = None             # micrófono real en uso, si se sabe
         self.day = None                    # el resumen del día, para la tarjeta del panel
         self.server = None
@@ -260,7 +261,7 @@ class EventBus(NullBus):
                 "heard": self.last_heard, "answer": " ".join(self.answer),
                 "approval": self.approval.public() if self.approval else None,
                 "error": self.last_error, "reset_pending": self.reset_pending(),
-                "conversation": self.conversation, "microphone": self.microphone, "day": self.day}
+                "conversation": self.conversation, "wake": self.wake, "microphone": self.microphone, "day": self.day}
 
     def publish(self, event):
         line = (json.dumps(event, ensure_ascii=False) + "\n").encode()
@@ -279,11 +280,14 @@ class EventBus(NullBus):
             self.state = state
             self.publish({"event": "state", "state": state})
 
-    def set_conversation(self, active):
+    def set_conversation(self, active, wake=False):
+        """Torvis escucha sin pedir su nombre. wake: es la ventana corta tras
+        un «Torvis» a secas (espera tu orden), no el modo conversación."""
         active = bool(active)
-        if self.conversation != active:
-            self.conversation = active
-            self.publish({"event": "conversation", "active": active})
+        wake = active and bool(wake)
+        if (self.conversation, self.wake) != (active, wake):
+            self.conversation, self.wake = active, wake
+            self.publish({"event": "conversation", "active": active, "wake": wake})
 
     def heard(self, text):
         self.last_heard = text

@@ -107,6 +107,18 @@ class AssistantTests(unittest.TestCase):
         self.assertGreater(ears.timeouts[1], 0)
         self.assertEqual(agent.ran, ["abre el navegador"])
 
+    def test_the_wake_window_is_not_announced_as_a_conversation(self):
+        """Con el modo conversación apagado, la ventana tras un «Torvis» a
+        secas se anuncia como «di tu orden», no como conversación activa."""
+        windows = []
+        assistant, _, _ = self.build(["Torvis", "abre el navegador", "qué hora es"])  # conversación: 0
+        assistant.bus.set_conversation = lambda active, wake=False: windows.append((active, wake))
+        assistant.converse()
+        self.assertIn((True, True), windows)
+        self.assertNotIn((True, False), windows, "sin modo conversación no hay ventana de conversación")
+        self.assertIn("Te escucho: di tu orden…", self.printed)
+        self.assertNotIn("Escuchando; no hace falta decir «Torvis»…", self.printed)
+
     def test_followup_window_does_not_persist(self):
         assistant, ears, agent = self.build(["Torvis", "abre el navegador", "y ahora esto"])
         assistant.converse()

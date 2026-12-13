@@ -99,7 +99,8 @@ local function render()
   barWidget.render(container({ gap = 6, align = "center" }, children))
   local rows = { { noctalia.tr("tooltip.state"), noctalia.tr(look.text) } }
   if snap.conversation and look == LOOKS.hearing then
-    table.insert(rows, { noctalia.tr("tooltip.state"), noctalia.tr("state.conversation_hint") })
+    table.insert(rows, { noctalia.tr("tooltip.state"),
+      snap.wake and noctalia.tr("state.wake_hint") or noctalia.tr("state.conversation_hint") })
   end
   if snap.approval then
     table.insert(rows, { noctalia.tr("tooltip.approval"), snap.approval.summary or "" })

@@ -276,6 +276,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Decir «Torvis» a secas ya no parece el modo conversación.** Tras un
+  «Torvis» sin orden, Torvis espera unos segundos tu orden; el panel y la
+  barra lo mostraban como «Conversación activa» aunque el modo conversación
+  estuviera desactivado. Ahora dicen «Te escucho: di tu orden» y el modo
+  conversación solo aparece cuando está encendido.
 - **La voz ya no cambia a Piper a mitad de una respuesta larga.** Azure
   limita las peticiones por minuto y Torvis hacía una por frase: al pasarse,
   Azure respondía HTTP 429 y esas frases salían con Piper. Ahora las frases

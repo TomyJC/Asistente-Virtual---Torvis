@@ -161,6 +161,7 @@ local function onLine(line)
     snap.error = event.error
     snap.reset_pending = event.reset_pending == true
     snap.conversation = event.conversation == true
+    snap.wake = event.wake == true
     snap.microphone = event.microphone
     snap.day = event.day
     refreshHistory()
@@ -179,6 +180,7 @@ local function onLine(line)
     snap.day = { items = event.items or {}, correos = event.correos or {} }
   elseif kind == "conversation" then
     snap.conversation = event.active == true
+    snap.wake = event.wake == true
   elseif kind == "paused" then
     snap.paused = event.paused == true
   elseif kind == "heard" then
@@ -208,6 +210,7 @@ local function onLine(line)
     streaming = false
     snap.connected = false
     snap.conversation = false
+    snap.wake = false
     snap.state = "offline"
     snap.approval = nil
     snap.reset_pending = false

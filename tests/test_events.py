@@ -87,6 +87,16 @@ class BusTests(unittest.TestCase):
         snapshot = self.subscriber().events()[0]
         self.assertEqual((snapshot["heard"], snapshot["answer"]), ("abre Zen", "Ya abrí Zen."))
 
+    def test_the_wake_window_is_told_apart_from_a_conversation(self):
+        reader = self.subscriber()
+        self.bus.set_conversation(True, wake=True)
+        reader.wait_for(lambda e: e["event"] == "conversation" and e["active"] and e["wake"])
+        self.assertTrue(self.subscriber().events()[0]["wake"])
+        self.bus.set_conversation(True)
+        reader.wait_for(lambda e: e["event"] == "conversation" and e["active"] and not e["wake"])
+        self.bus.set_conversation(False, wake=True)
+        reader.wait_for(lambda e: e["event"] == "conversation" and not e["active"] and not e["wake"])
+
     def test_pause_changes_are_published(self):
         reader = self.subscriber()
         self.pause.toggle()   # como lo haría el manejador de SIGUSR1

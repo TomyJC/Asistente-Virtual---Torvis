@@ -209,14 +209,18 @@ class Assistant:
             self.bus.finish_approval(request, decision)
             self.set_state("thinking")
 
-    def heard(self, followup_until):
-        """Devuelve la orden sin el «Torvis» inicial, o None si no hay nada que hacer."""
+    def heard(self, followup_until, wake=False):
+        """Devuelve la orden sin el «Torvis» inicial, o None si no hay nada que hacer.
+
+        wake: la ventana viene de un «Torvis» a secas, no del modo conversación;
+        se anuncia distinto para que no parezca que la conversación sigue activa."""
         remaining = max(0, followup_until - time.monotonic())
         if self.ears.is_voice:
-            self.out("Escuchando…" if not remaining else "Escuchando; no hace falta decir «Torvis»…")
+            self.out("Escuchando…" if not remaining else "Te escucho: di tu orden…" if wake
+                     else "Escuchando; no hace falta decir «Torvis»…")
         # Con una ventana abierta Torvis espera tu orden: ahí sí baja la música.
         self.ears.duck_now = bool(remaining)
-        self.bus.set_conversation(bool(remaining))
+        self.bus.set_conversation(bool(remaining), wake=wake)
         self.set_state("listening")
         try:
             raw = self.ears.hear(timeout=remaining or None, max_seconds=COMMAND_SECONDS,
@@ -596,6 +600,7 @@ class Assistant:
             self.say(notice)
         self.suggest_voiceprint()
         followup_until = 0
+        wake_window = False   # la ventana abierta es la de un «Torvis» a secas
         queued = None   # lo que dijiste al interrumpir: se atiende sin volver a escuchar
         try:
             while True:
@@ -627,8 +632,9 @@ class Assistant:
                     command, queued = queued, None
                     self.woke = True
                 else:
-                    command = self.heard(followup_until)
+                    command = self.heard(followup_until, wake=wake_window)
                 followup_until = 0
+                wake_window = False
                 if self.bus.reset_pending():
                     continue
                 if command is None:
@@ -638,6 +644,7 @@ class Assistant:
                     if self.ears.is_voice:
                         self.say("Te escucho.")
                         followup_until = time.monotonic() + FOLLOWUP_SECONDS
+                        wake_window = True
                     continue
                 if end_requested(command):
                     # Cierra la conversación; Torvis sigue esperando su nombre.
