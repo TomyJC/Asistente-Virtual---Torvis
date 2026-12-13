@@ -26,6 +26,7 @@ from .policy import (
     stop_requested,
 )
 from .storage import atomic_json
+from .tareas import MAX_TASKS, Tasks, background_request, cancel_requested
 
 FOLLOWUP_SECONDS = 8      # ventana para continuar tras un «Torvis» a secas
 APPROVAL_TIMEOUT = 15     # espera máxima de una confirmación hablada
@@ -94,6 +95,11 @@ class Assistant:
         # None si no está instalado el extra.
         self.voiceprint = voiceprint
         self.notices = list(notices)   # avisos que se dicen al arrancar (el correo caducó…)
+        # Tareas en segundo plano: corren en sus propios procesos de Claude
+        # mientras sigues hablando con Torvis; lo que necesitan de ti espera
+        # a que Torvis quede libre (attend_tasks).
+        self.tasks = Tasks(lambda text, approve, cancel: self.agent.run(
+            text, approve, self.out, cancel=cancel, background=True))
         # Captura y procesamiento comparten la misma secuencia, sin volver a espera
         # mientras se reconoce la voz o se transcribe una frase válida.
         if hasattr(ears, "on_phrase"):
@@ -139,12 +145,15 @@ class Assistant:
             return title + ": " + str(data.get("file_path", ""))[-180:]
         return title + ": " + detail[:180]
 
-    def approve(self, tool, data):
+    def approve(self, tool, data, task=None):
+        """task: el texto de la tarea en segundo plano que pide la autorización."""
         if self.narrator:
             # Terminar lo que se estaba diciendo antes de preguntar: si no, el
             # micrófono oiría a Torvis en vez de la respuesta.
             self.narrator.drain()
         summary = self.summary(tool, data)
+        if task:
+            summary = f"en la tarea en segundo plano «{task}», {summary}"
         pending = self.agent.state_dir / "ultima-operacion.json"
         atomic_json(pending, {"tool": tool, "input": data})
         self.out("\nNecesito autorización para: " + summary)
@@ -225,7 +234,8 @@ class Assistant:
         try:
             raw = self.ears.hear(timeout=remaining or None, max_seconds=COMMAND_SECONDS,
                                  stop=lambda: self.bus.enroll_pending() or self.bus.reset_pending()
-                                 or self.bus.ask_pending() or self.mail_waiting())
+                                 or self.bus.ask_pending() or self.mail_waiting()
+                                 or self.tasks_waiting())
         finally:
             self.ears.duck_now = False
             self.bus.set_conversation(False)
@@ -243,6 +253,50 @@ class Assistant:
         if command is None or not raw:
             return None
         return command
+
+    def tasks_waiting(self):
+        """Una tarea en segundo plano pide una autorización o terminó, y no
+        estás a mitad de una frase."""
+        return self.phase != "hearing" and self.tasks.needs_attention()
+
+    def attend_tasks(self):
+        """Pregunta lo que piden las tareas en segundo plano y anuncia las
+        que terminaron. Solo desde el bucle principal: tiene el micrófono."""
+        while (approval := self.tasks.next_approval()) is not None:
+            self.interrupt.clear()   # un «para» anterior no responde esta pregunta
+            try:
+                decision = self.approve(approval.tool, approval.data, task=approval.task.text)
+            except Exception:
+                decision = False
+            approval.answer(decision)
+            self.set_state("listening")
+        for task in self.tasks.take_finished():
+            ok = task.status == "terminada"
+            self.remember(f"(en segundo plano) {task.text}", task.answer, ok=ok)
+            if ok:
+                self.say(f"Terminé la tarea en segundo plano. {task.answer}")
+            else:
+                self.say(f"La tarea en segundo plano «{task.text}» no pudo terminar.")
+
+    def start_task(self, text, typed=False):
+        """Arranca una tarea en segundo plano y responde al momento."""
+        task = self.tasks.start(text)
+        if task is None:
+            reply = (f"Ya tengo {MAX_TASKS} tareas en segundo plano. Espera a que termine una "
+                     "o di «cancela las tareas».")
+        else:
+            reply = "Vale, lo hago en segundo plano. Te aviso cuando termine."
+        if typed:
+            self.bus.heard(text)
+            self.out("Torvis: " + reply)
+            self.bus.say(reply)
+        else:
+            self.say(reply)
+
+    def cancel_tasks(self):
+        count = self.tasks.cancel_all()
+        self.say("Cancelé las tareas en segundo plano. Puede haber cambios ya realizados."
+                 if count else "No hay tareas en segundo plano.")
 
     def mail_waiting(self):
         """El aviso del correo está listo y no estás a mitad de una frase."""
@@ -477,7 +531,7 @@ class Assistant:
     def _execute(self, command, narrator, start):
         try:
             extra = {"cancel": self.interrupt} if self.interruptible else {}
-            answer = self.agent.run(command, self.approve, self.out,
+            answer = self.agent.run(self.tasks.context() + command, self.approve, self.out,
                                     on_text=narrator.feed if narrator else None, **extra)
         except Interrupted:
             if narrator:
@@ -620,7 +674,12 @@ class Assistant:
                 if notice:
                     self.bus.set_day(self.briefing.last, self.briefing.mails)
                     self.say(notice)
+                self.attend_tasks()
                 typed = self.bus.take_ask() if queued is None else None
+                if typed is not None and background_request(typed):
+                    self.out("Tú (escrito): " + typed)
+                    self.start_task(background_request(typed), typed=True)
+                    continue
                 if typed is not None:
                     # Escrita en el panel: va directa al agente. Las frases de
                     # control por voz («adiós», «apágate») no aplican aquí, y
@@ -665,6 +724,14 @@ class Assistant:
                     self.say(self.briefing.text(mark=False) or "No pude preparar el resumen ahora.")
                     self.bus.set_day(self.briefing.last, self.briefing.mails)
                     continue
+                if cancel_requested(command):
+                    self.out("Tú: " + command)
+                    self.cancel_tasks()
+                    continue
+                if background_request(command):
+                    self.out("Tú: " + command)
+                    self.start_task(background_request(command))
+                    continue
                 if reset_requested(command):
                     self.agent.reset()
                     self.bus.session_reset()
@@ -682,3 +749,4 @@ class Assistant:
             self.out("\nTorvis detenido. Las acciones ya ejecutadas no se deshacen.")
         finally:
             stop_watch.set()
+            self.tasks.cancel_all()   # sin Torvis nadie las atendería

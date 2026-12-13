@@ -1,5 +1,6 @@
 """El bucle de conversación: activación, ventana de continuación y autorizaciones."""
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -55,8 +56,17 @@ class FakeAgent:
         self.stream = stream   # trozos de texto que llegan antes de terminar
         self.ran = []
         self.resets = 0
+        self.background = []          # tareas en segundo plano
+        self.background_asks = False  # la tarea pide una autorización
+        self.background_answer = "Descargué 12 archivos."
 
-    def run(self, command, approve, progress, on_text=None):
+    def run(self, command, approve, progress, on_text=None, background=False, cancel=None):
+        if background:
+            self.background.append(command)
+            if self.background_asks:
+                if not approve("Bash", {"command": "ls", "description": "lista"}):
+                    return "No me dejaste."
+            return self.background_answer
         self.ran.append(command)
         self.approve = approve
         for chunk in self.stream or []:
@@ -370,3 +380,72 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Traceback", contenido)
         self.assertIn("RuntimeError: se cayó", contenido)
         self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+
+
+class BackgroundTaskTests(unittest.TestCase):
+    """«Torvis, en segundo plano, …»: la tarea corre aparte y Torvis sigue
+    atendiendo; su pregunta y su resultado se dicen al quedar libre."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.printed = []
+
+    def build(self, heard):
+        ears = FakeEars(heard)
+        agent = FakeAgent(self.temp.name, answer="Son las cinco.")
+        return Assistant(agent, ears, "Andre", out=self.printed.append), ears, agent
+
+    def finish(self, assistant):
+        deadline = time.monotonic() + 2
+        while assistant.tasks.running() or not assistant.tasks.needs_attention():
+            if time.monotonic() > deadline:
+                raise AssertionError("la tarea no terminó")
+            time.sleep(0.01)
+
+    def test_the_task_runs_apart_and_the_conversation_goes_on(self):
+        assistant, ears, agent = self.build(["Torvis, en segundo plano, descarga el material de Moodle",
+                                             "Torvis, qué hora es"])
+        assistant.converse()
+        self.assertEqual(agent.background, ["descarga el material de Moodle"])
+        self.assertEqual(agent.ran[-1].splitlines()[-1], "qué hora es", "la conversación sigue")
+        self.assertIn("Vale, lo hago en segundo plano. Te aviso cuando termine.", ears.spoken)
+
+    def test_the_result_is_announced_when_torvis_is_free(self):
+        assistant, ears, agent = self.build([])
+        assistant.start_task("descarga el material")
+        self.finish(assistant)
+        assistant.attend_tasks()
+        self.assertIn("Terminé la tarea en segundo plano. Descargué 12 archivos.", ears.spoken)
+        # Y la conversación principal lo sabe, por si preguntas.
+        self.assertIn("Descargué 12 archivos.", assistant.tasks.context() or "(ya contado)")
+
+    def test_the_main_order_carries_what_the_tasks_are_doing(self):
+        assistant, ears, agent = self.build([])
+        assistant.start_task("descarga el material")
+        self.finish(assistant)
+        assistant.attend_tasks()
+        assistant.execute("cómo va lo de Moodle")
+        self.assertIn("Tareas en segundo plano", agent.ran[-1])
+        self.assertIn("Descargué 12 archivos.", agent.ran[-1])
+
+    def test_a_task_asks_through_the_main_loop(self):
+        assistant, ears, agent = self.build(["sí"])
+        agent.background_asks = True
+        assistant.start_task("lista mis archivos")
+        deadline = time.monotonic() + 2
+        while not assistant.tasks.needs_attention():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
+        assistant.attend_tasks()
+        self.assertTrue(any("en la tarea en segundo plano «lista mis archivos»" in text for text in ears.spoken))
+        self.finish(assistant)
+        assistant.attend_tasks()
+        self.assertIn("Terminé la tarea en segundo plano. Descargué 12 archivos.", ears.spoken)
+
+    def test_cancelling_by_voice(self):
+        assistant, ears, agent = self.build(["Torvis, cancela las tareas"])
+        assistant.converse()
+        self.assertIn("No hay tareas en segundo plano.", ears.spoken)
+        self.assertEqual(agent.ran, [])
+

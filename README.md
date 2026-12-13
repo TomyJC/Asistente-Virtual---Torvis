@@ -12,6 +12,7 @@ Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaL
 «Torvis, guarda dentro un archivo con una lista de cosas para llevar.»
 «Torvis, añade el cargador a esa lista.»
 «Torvis, cambia al escritorio dos.»
+«Torvis, en segundo plano, descarga el material de Moodle.»
 «Torvis, nueva conversación.»
 «Torvis, apágate.»   (cierra el asistente, no el equipo)
 ```
@@ -853,6 +854,16 @@ Tras cada respuesta sigue escuchando unos segundos sin que repitas «Torvis»
 sonando no lo hace: cada orden pide «Torvis» y la música no baja mientras
 hablas con otra persona.
 
+**Tareas en segundo plano.** «Torvis, en segundo plano, descarga el material
+de Moodle» (o «… en paralelo», o «mientras tanto, …») hace la tarea aparte y
+Torvis sigue atendiéndote: puedes preguntarle otras cosas, y también «¿cómo va
+lo de Moodle?». La tarea parte de una copia de la conversación, así que sabe de
+qué hablabais, pero no te habla mientras trabaja: si necesita una autorización,
+o cuando termina, Torvis te lo dice en cuanto queda libre. Una autorización
+sin respuesta en unos 4 minutos se rechaza. Hay hasta 3 a la vez; no controlan
+la pantalla, que estás usando tú. «Torvis, cancela las tareas» las corta. Las
+reglas de permisos son las mismas que para cualquier orden.
+
 **Música.** «Reproducir» prioriza el reproductor configurado y las aplicaciones de
 música frente al navegador; si hace falta, abre el reproductor y espera a que
 responda. Pausar o pasar de canción controla lo que está sonando. Spotifast usa
@@ -1170,6 +1181,7 @@ claro y oscuro.
 | `history.py` | Historial de conversaciones para el panel. |
 | `noctalia_plugin/` | Plugin de Noctalia en Luau: servicio, widget y panel. |
 | `config.py` | Archivo de configuración: lectura, validación, prioridades y plantilla. |
+| `tareas.py` | Tareas en segundo plano: arrancarlas, sus autorizaciones y su resultado. |
 | `narrator.py` | Lectura en streaming: junta el texto en frases y las sintetiza y reproduce en dos hilos. |
 | `audio.py` | Micrófono con detección de actividad, Whisper y reproducción. `Console` es su gemelo en modo `--text`. |
 | `tts.py` | Motores de voz: Piper, Azure por REST (solo biblioteca estándar) y el respaldo entre ambos. |

@@ -975,9 +975,9 @@ def run(argv=None):
     if ears.is_voice:
         signal.signal(signal.SIGUSR1, lambda *_: ears.pause.toggle())
     # El frontend: estado en vivo y aprobación con clic. El proceso de Claude
-    # en curso nunca puede aprobar (Agent.pid).
+    # en curso, ni el de una tarea en segundo plano, puede aprobar (Agent.running).
     bus = events.EventBus(pause=getattr(ears, "pause", None),
-                          forbidden=lambda: {agent.pid}).start()
+                          forbidden=lambda: set(agent.running)).start()
     history = History(agent.state_dir / history_module.FILENAME, enabled=args.history)
     try:
         Assistant(agent, ears, args.name, verbose=args.verbose,

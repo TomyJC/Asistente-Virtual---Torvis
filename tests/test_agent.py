@@ -251,6 +251,33 @@ finish(decision)
         agent.reset()
         self.assertIsNone(agent.session())
 
+    def test_a_background_task_starts_from_a_copy_of_the_conversation(self):
+        """Sabe de qué se hablaba (--resume con --fork-session), pero no se
+        queda con la conversación ni puede controlar la pantalla."""
+        agent = self.agent(manual=False)
+        agent.run("prueba", lambda *a: True, lambda s: None)
+        saved = (agent.state_dir / "session.json").read_text()
+        self.assertEqual(agent.run("descarga el material", lambda *a: True, lambda s: None, background=True), "allow")
+        args = json.loads((self.root / "last-args.json").read_text())
+        self.assertIn("--fork-session", args)
+        self.assertEqual(args[args.index("--resume") + 1], json.loads(saved)["session_id"])
+        self.assertEqual((agent.state_dir / "session.json").read_text(), saved, "la principal no cambia")
+        blocked = args[args.index("--disallowedTools") + 1].split(",")
+        self.assertIn("mcp__torvis-pantalla__escribir", blocked)
+        prompt = (self.root / "last-prompt.txt").read_text()
+        self.assertIn("[Tarea en segundo plano]", prompt)
+        self.assertTrue(prompt.rstrip().endswith("descarga el material"))
+        self.assertEqual(agent.running, set(), "ningún proceso queda como en curso")
+
+    def test_the_main_order_never_forks(self):
+        agent = self.agent(manual=False)
+        agent.run("prueba", lambda *a: True, lambda s: None)
+        agent.run("siguiente", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        self.assertIn("--resume", args)
+        self.assertNotIn("--fork-session", args)
+        self.assertNotIn("--disallowedTools", args)
+
     def test_denial_does_not_execute(self):
         result = self.agent().run("prueba", lambda tool, data: False, lambda s: None)
         self.assertEqual(result, "deny")
