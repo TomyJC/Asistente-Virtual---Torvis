@@ -422,8 +422,9 @@ local function homeTab()
       ui.separator({ orientation = "vertical", color = "outline_variant" }),
       ui.column({ flexGrow = 1, gap = 14 }, intro),
   })
-  -- Con una autorización arriba puede no caber: entonces se desplaza.
-  if snap.connected and snap.approval then
+  -- Con una autorización arriba o la tarjeta de Tu día puede no caber: centrado,
+  -- el contenido se salía por arriba y por abajo y tapaba el pie. Se desplaza.
+  if (snap.connected and snap.approval) or hasDay then
     return ui.scroll({ flexGrow = 1, gap = 12 }, { content })
   end
   return ui.column({ flexGrow = 1, justify = "center" }, { content })

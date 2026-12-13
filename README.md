@@ -118,19 +118,27 @@ journalctl --user -u torvis -f
 `systemctl --user start torvis` lo vuelve a arrancar. Si falla tres veces en un
 minuto (sin sesión de Claude, sin micrófono…), deja de intentarlo.
 
-### Tecla de pausa
+### Atajos de teclado
 
-`torvis --toggle-pause` pausa o reanuda la escucha. En pausa **el micrófono se
-cierra**, no solo se ignora, y una notificación avisa de cada cambio. Una
-autorización pendiente durante la pausa se rechaza. Para una tecla en Niri,
-añade a `~/.config/niri/cfg/keybinds.kdl` dentro de `binds { … }`, con la ruta
-de tu instalación:
+Tres órdenes controlan a Torvis mientras corre:
+
+- `torvis --toggle-pause` pausa o reanuda la escucha. En pausa **el micrófono
+  se cierra**, no solo se ignora, y una notificación avisa de cada cambio. Una
+  autorización pendiente durante la pausa se rechaza.
+- `torvis --interrupt` lo calla mientras habla.
+- `torvis --reset-conversation` empieza una conversación nueva.
+
+Para tenerlas a una tecla en Niri, añade a `~/.config/niri/cfg/keybinds.kdl`
+dentro de `binds { … }`, con la ruta de tu instalación:
 
 ```kdl
-Mod+Alt+T hotkey-overlay-title="Pausar Torvis" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--toggle-pause"; }
+Mod+Z hotkey-overlay-title="Torvis: pausar/reanudar escucha" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--toggle-pause"; }
+Mod+X hotkey-overlay-title="Torvis: callar" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--interrupt"; }
+Mod+U hotkey-overlay-title="Torvis: conversación nueva" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--reset-conversation"; }
 ```
 
-Si la combinación ya está en uso, `niri validate` lo dirá.
+Son una sugerencia: si tu configuración ya usa alguna de esas combinaciones,
+elige otra; `niri validate` avisa de los choques.
 
 Para quitar el servicio: `systemctl --user disable --now torvis` y borra
 `~/.config/systemd/user/torvis.service`.

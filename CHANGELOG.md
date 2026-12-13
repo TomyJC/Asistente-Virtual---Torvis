@@ -236,6 +236,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Inicio ya no se desborda con «Tu día».** Con varios elementos en la
+  tarjeta, el contenido centrado se salía del panel por arriba y por abajo, y
+  la última respuesta tapaba Reiniciar, Detener y Ver conversación. Ahora
+  Inicio se desplaza.
 - **Interrumpir a Torvis mientras habla ya no lo cuelga.** Al decir «Torvis…»
   mientras leía una respuesta, el hilo de escucha y el de voz cerraban a la vez
   el mismo flujo de audio y Torvis se quedaba sin responder. Ahora solo el

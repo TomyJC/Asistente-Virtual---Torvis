@@ -722,8 +722,11 @@ send({ connected = true, state = "listening", day = {
   correos = { { de = "Marina Vega", asunto = "Cambio de aula" } } } })
 assert(text("home.day") and text("examen de Redes") and text("mañana · 15:00") and text("Cambio de aula"))
 assert(not text("home.example.desktop"))
+local function homeScrolls() return find(function(n) return n.kind == "scroll" end) ~= nil end
+assert(homeScrolls(), "con Tu día, Inicio se desplaza en vez de desbordar")
 send({ connected = true, state = "listening", day = { items = {}, correos = {} } })
 assert(not text("home.day") and text("home.example.desktop"))
+assert(not homeScrolls(), "sin Tu día, Inicio sigue centrado")
 
 -- Panel con las imágenes del robot: la cara del estado en la cabecera.
 robotFiles = true
