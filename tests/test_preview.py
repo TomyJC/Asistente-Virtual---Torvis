@@ -52,6 +52,28 @@ class VoicePreviewTests(unittest.TestCase):
                 preview.speak({}, self.path)
         piper.assert_not_called()
 
+    def test_elevenlabs_uses_the_draft_voice_and_model(self):
+        self.path.write_text(self.source + '[elevenlabs]\nkey = "clave-eleven"\n')
+        with patch.object(preview, "ElevenLabsSpeaker") as speaker, patch.object(preview, "play"):
+            engine = preview.speak({"voice.engine": "elevenlabs", "elevenlabs.voice": "abc123",
+                                    "elevenlabs.model": "eleven_multilingual_v2"}, self.path)
+        self.assertEqual(engine, "elevenlabs")
+        speaker.assert_called_once_with("clave-eleven", "abc123", "eleven_multilingual_v2")
+        speaker.return_value.synthesize.assert_called_once_with(preview.SAMPLE)
+
+    def test_elevenlabs_without_key_or_voice_says_what_is_missing(self):
+        with self.assertRaisesRegex(config.ConfigError, "clave de ElevenLabs"):
+            preview.speak({"voice.engine": "elevenlabs", "elevenlabs.voice": "abc123"}, self.path)
+        self.path.write_text(self.source + '[elevenlabs]\nkey = "k"\n')
+        with self.assertRaisesRegex(config.ConfigError, "Elige una voz"):
+            preview.speak({"voice.engine": "elevenlabs"}, self.path)
+
+    def test_a_refused_key_is_explained_in_the_panel(self):
+        from torvis.tts import VoiceAuthError
+        with patch.object(preview, "speak", side_effect=VoiceAuthError("Se acabaron los caracteres.")):
+            code, result = self.run_cli("--preview-voice", "{}")
+        self.assertEqual((code, result["error"]), (1, "Se acabaron los caracteres."))
+
     def test_piper_does_not_load_whisper(self):
         with patch.object(cli, "find_voice", return_value=Path("voz.onnx")), \
                 patch.object(preview, "PiperSpeaker") as piper, patch.object(preview, "play"), \

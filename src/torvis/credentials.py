@@ -1,8 +1,15 @@
-"""Credenciales de Azure en Secret Service, nunca en un backend de archivos."""
+"""Claves de los servicios de voz (Azure, ElevenLabs) en Secret Service, nunca
+en un backend de archivos."""
 from pathlib import Path
 
 SERVICE = "torvis.azure"
 REFERENCE = "@keyring"
+# Cada clave secreta de config.SETTINGS: su entrada del llavero, su nombre y
+# su ajuste. Azure conserva su servicio de siempre.
+SECRETS = {
+    "azure_key": (SERVICE, "Azure", "azure.key"),
+    "elevenlabs_key": ("torvis.elevenlabs", "ElevenLabs", "elevenlabs.key"),
+}
 
 
 class CredentialError(ValueError):
@@ -21,39 +28,42 @@ def account(path):
     return str(Path(path).resolve())
 
 
-def read(path):
+def read(path, dest="azure_key"):
+    service, name, key = SECRETS[dest]
     try:
-        value = backend().get_password(SERVICE, account(path))
+        value = backend().get_password(service, account(path))
     except Exception:
-        raise CredentialError("No se pudo abrir el llavero de Azure. Desbloquea el llavero "
-                              "de tu sesión y vuelve a intentarlo.") from None
+        raise CredentialError(f"No se pudo abrir el llavero para la clave de {name}. Desbloquea "
+                              "el llavero de tu sesión y vuelve a intentarlo.") from None
     if not value:
-        raise CredentialError("La clave de Azure no está en el llavero. Guárdala de nuevo "
-                              "con --set azure.key -.")
+        raise CredentialError(f"La clave de {name} no está en el llavero. Guárdala de nuevo "
+                              f"con --set {key} -.")
     return value
 
 
-def save(path, value):
+def save(path, value, dest="azure_key"):
+    service, name, _ = SECRETS[dest]
     try:
         store = backend()
-        store.set_password(SERVICE, account(path), value)
-        verified = store.get_password(SERVICE, account(path))
+        store.set_password(service, account(path), value)
+        verified = store.get_password(service, account(path))
     except Exception:
-        raise CredentialError("No se pudo guardar la clave de Azure en el llavero. "
+        raise CredentialError(f"No se pudo guardar la clave de {name} en el llavero. "
                               "La configuración no se ha modificado.") from None
     if verified != value:
         raise CredentialError("No se pudo verificar la clave guardada en el llavero. "
                               "La configuración no se ha modificado.")
 
 
-def delete(path):
+def delete(path, dest="azure_key"):
+    service, name, _ = SECRETS[dest]
     try:
         store = backend()
-        if store.get_password(SERVICE, account(path)) is not None:
-            store.delete_password(SERVICE, account(path))
-        if store.get_password(SERVICE, account(path)) is not None:
+        if store.get_password(service, account(path)) is not None:
+            store.delete_password(service, account(path))
+        if store.get_password(service, account(path)) is not None:
             raise ValueError
     except Exception:
-        raise CredentialError("No se pudo retirar la clave de Azure del llavero. "
+        raise CredentialError(f"No se pudo retirar la clave de {name} del llavero. "
                               "La configuración no se ha modificado.") from None
 

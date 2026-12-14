@@ -331,6 +331,15 @@ local function handle(request)
     run(argv({ "--interrupt" }), function(result)
       report(action, result)
     end)
+  elseif action == "elevenlabs_voices" then
+    -- Sin argumentos del panel: la clave la lee Torvis del llavero y nunca
+    -- vuelve; solo llegan los nombres de las voces y el uso.
+    run(argv({ "--voces-elevenlabs" }), function(result)
+      local reply = decode(result.stdout)
+      local ok = result.exitCode == 0 and reply ~= nil and reply.ok == true
+      noctalia.state.set("torvis.result", { action = action, ok = ok,
+        data = ok and reply or { ok = false, error = reply and reply.error or noctalia.tr("notify.failed") } })
+    end)
   elseif action == "voice_download" then
     -- Solo un id del catálogo (es_ES-nombre-calidad): es lo único que llega
     -- como argumento; el núcleo lo comprueba otra vez contra su lista.

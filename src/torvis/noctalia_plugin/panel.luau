@@ -2,7 +2,6 @@
 -- Interfaz de Noctalia. La configuración y las acciones pertenecen al núcleo
 -- de Torvis; este panel solo presenta datos y envía peticiones al servicio.
 
-local ENGINES = { "auto", "piper", "azure" }
 local DEVICES = { "cuda", "cpu" }
 -- config.admin_terminal: las terminales que sabe abrir Torvis (admin.TERMINALS).
 local ADMIN_TERMINALS = { "auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm" }
@@ -1845,43 +1844,6 @@ local function connectorFields()
 end
 
 -- Motor y voz, con la muestra: los usan Ajustes → Voz y la bienvenida.
-local function voiceRows()
-  local engine = value("voice.engine")
-  local rows = {
-    selectField("voice.engine", "settings.engine", ENGINES,
-      { tr("engine.auto"), tr("engine.piper"), tr("engine.azure") }),
-    note(tr("settings.engine_hint")),
-  }
-  if engine ~= "azure" then
-    table.insert(rows, choiceField("voice.piper_model", "settings.piper", options and options.piper))
-  end
-  if engine ~= "piper" then
-    table.insert(rows, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
-    table.insert(rows, note(tr("settings.voices_suggested")))
-    table.insert(rows, percentSlider("azure.rate", "settings.rate_label"))
-    table.insert(rows, percentSlider("azure.pitch", "settings.pitch_label"))
-    table.insert(rows, note(tr(cfg.azure_key_set and "settings.key_set" or "settings.key_missing")))
-  end
-  table.insert(rows, button({ text = tr(previewing and "voice.testing" or "voice.test"),
-    glyph = "volume", variant = "outline", enabled = not previewing and not snap.approval
-      and snap.state ~= "thinking" and snap.state ~= "speaking",
-    onClick = function()
-      local changes = {}
-      for _, key in ipairs({ "voice.engine", "voice.piper_model", "azure.voice", "azure.region",
-          "azure.language", "azure.rate", "azure.pitch" }) do
-        changes[key] = textValue(value(key))
-      end
-      previewing = true
-      previewResult = nil
-      request({ action = "preview", changes = changes })
-      render()
-    end }))
-  table.insert(rows, note(tr("voice.test_hint")))
-  if previewResult then
-    table.insert(rows, note(previewResult.ok and tr("voice.test_done") or previewResult.error or tr("notify.failed")))
-  end
-  return rows
-end
 
 
 local function detectionNote(group)
@@ -2019,19 +1981,12 @@ local function listenSection()
   })
 end
 
--- Voz: el motor en tres botones, la voz con «Probar» y cómo habla.
-local function engineChoice()
-  local engine = value("voice.engine") or "auto"
-  local labels = { auto = "engine.auto", piper = "engine.piper", azure = "engine.azure" }
-  local hints = { auto = "voice.engine_auto_hint", piper = "voice.engine_piper_hint", azure = "voice.engine_azure_hint" }
-  local buttons = {}
-  for _, id in ipairs(ENGINES) do
-    table.insert(buttons, button({ text = tr(labels[id]), variant = engine == id and "primary" or "outline",
-      controlSize = "sm", flexGrow = 1, tooltip = tr(hints[id]),
-      onClick = function() change("voice.engine", id) end }))
-  end
-  return ui.row({ gap = 6 }, buttons)
-end
+-- Voz: una sola lista con todas las voces. Las gratuitas (Piper) siempre;
+-- las de un servicio de pago (Azure, ElevenLabs), cuando el usuario guardó su
+-- clave en una terminal. Elegir una voz elige también su servicio, y la voz
+-- gratuita elegida queda de respaldo si el de pago falla.
+local VOICE_KEYS = { "voice.engine", "voice.piper_model", "azure.voice", "azure.region", "azure.language",
+  "azure.rate", "azure.pitch", "elevenlabs.voice", "elevenlabs.model" }
 
 local function previewButton()
   return button({ text = tr(previewing and "voice.testing" or "voice.test"),
@@ -2039,10 +1994,7 @@ local function previewButton()
     enabled = not previewing and not snap.approval and snap.state ~= "thinking" and snap.state ~= "speaking",
     onClick = function()
       local changes = {}
-      for _, key in ipairs({ "voice.engine", "voice.piper_model", "azure.voice", "azure.region",
-          "azure.language", "azure.rate", "azure.pitch" }) do
-        changes[key] = textValue(value(key))
-      end
+      for _, key in ipairs(VOICE_KEYS) do changes[key] = textValue(value(key)) end
       previewing = true
       previewResult = nil
       request({ action = "preview", changes = changes })
@@ -2050,36 +2002,56 @@ local function previewButton()
     end })
 end
 
--- Las voces gratuitas: el catálogo de Torvis y las que el usuario haya
--- puesto a mano en la carpeta de voces. Una línea por voz: elegirla,
--- descargarla o ver cómo va la descarga.
-function voices.list()
+-- El servicio que habla de verdad: «automático» es Azure con clave y si no, Piper.
+function voices.engine()
+  local engine = textValue(value("voice.engine"))
+  if engine == "" or engine == "auto" then return cfg.azure_key_set and "azure" or "piper" end
+  return engine
+end
+
+-- Elegir una voz: su ajuste y, si cambia, el servicio.
+function voices.pick(engine, key, chosen)
+  change(key, chosen)
+  if voices.engine() ~= engine then change("voice.engine", engine) end
+end
+
+function voices.line(rows, name, detail, action, selected, tooltip)
+  table.insert(rows, ui.row({ gap = 10, align = "center", tooltip = tooltip }, {
+    ui.glyph({ name = selected and "circle-check" or "circle", size = 16,
+      color = selected and accent() or "on_surface_variant" }),
+    ui.label({ text = name, flexGrow = 1, maxWidth = TEXT_WIDTH - 200, maxLines = 1 }),
+    ui.label({ text = detail or "", fontSize = 12, color = "on_surface_variant" }),
+    action,
+  }))
+end
+
+function voices.use(selected, onClick, backup)
+  if selected then return ui.label({ text = tr("voices.in_use"), fontSize = 12, color = accent() }) end
+  if backup then return ui.label({ text = tr("voices.backup"), fontSize = 12, color = "on_surface_variant" }) end
+  return ui.button({ text = tr("voices.use"), variant = "ghost", controlSize = "sm", onClick = onClick })
+end
+
+function voices.group(rows, title)
+  table.insert(rows, ui.label({ text = tr(title), fontSize = 12, color = "on_surface_variant" }))
+end
+
+-- Gratis: el catálogo de Torvis y las que el usuario puso a mano en la carpeta.
+-- Con un servicio de pago en uso, la elegida aparece como «Respaldo».
+function voices.list(rows)
   local chosen = textValue(value("voice.piper_model"))
-  local rows = {}
+  local piper = voices.engine() == "piper"
   local known = {}
-  local function line(name, detail, action, selected, tooltip)
-    table.insert(rows, ui.row({ gap = 10, align = "center", tooltip = tooltip }, {
-      ui.glyph({ name = selected and "circle-check" or "circle", size = 16,
-        color = selected and accent() or "on_surface_variant" }),
-      ui.label({ text = name, flexGrow = 1, maxWidth = TEXT_WIDTH - 200, maxLines = 1 }),
-      ui.label({ text = detail, fontSize = 12, color = "on_surface_variant" }),
-      action,
-    }))
-  end
+  local function pick(path) return function() voices.pick("piper", "voice.piper_model", path) end end
   for _, voice in ipairs(options and type(options.voces) == "table" and options.voces or {}) do
     local id = tostring(voice.id or "")
     local path = voice.ruta and tostring(voice.ruta) or nil
     if path then known[path] = true end
-    local selected = path ~= nil and (chosen == path or (chosen == "" and id == voices.default))
+    local mine = path ~= nil and (chosen == path or (chosen == "" and id == voices.default))
     local name = tostring(voice.nombre or id) .. " · " .. tostring(voice.pais or "")
     local action, detail
     if voice.estado == "instalada" then
-      detail = ""
-      action = selected and ui.label({ text = tr("voices.in_use"), fontSize = 12, color = accent() })
-        or ui.button({ text = tr("voices.use"), variant = "ghost", controlSize = "sm",
-          onClick = function() change("voice.piper_model", path) end })
+      action = voices.use(mine and piper, pick(path), mine and not piper)
     elseif voice.estado == "descargando" or voices.pending[id] then
-      detail = ""
       action = ui.label({ text = tr("voices.downloading", { percent = tostring(tonumber(voice.porcentaje) or 0) }),
         fontSize = 12, color = accent() })
     else
@@ -2093,20 +2065,17 @@ function voices.list()
           render()
         end })
     end
-    line(name, detail, action, selected, tr(voice.calidad == "alta" and "voices.quality_high" or "voices.quality_medium"))
+    voices.line(rows, name, detail, action, mine and piper,
+      tr(voice.calidad == "alta" and "voices.quality_high" or "voices.quality_medium"))
   end
-  -- Las que el usuario puso a mano en la carpeta.
   for _, item in ipairs(options and type(options.piper) == "table" and options.piper or {}) do
     local path = tostring(item.value or "")
     if path ~= "" and not known[path] then
-      local selected = chosen == path
-      line(tostring(item.label or path), "", selected and ui.label({ text = tr("voices.in_use"), fontSize = 12,
-        color = accent() }) or ui.button({ text = tr("voices.use"), variant = "ghost", controlSize = "sm",
-        onClick = function() change("voice.piper_model", path) end }), selected, path)
+      local mine = chosen == path
+      voices.line(rows, tostring(item.label or path), "", voices.use(mine and piper, pick(path), mine and not piper),
+        mine and piper, path)
     end
   end
-  if #rows == 0 then table.insert(rows, note(tr("discovery.loading"))) end
-  return rows
 end
 
 -- ¿Hay descargas en marcha? El panel pregunta por su progreso mientras tanto.
@@ -2118,15 +2087,94 @@ function voices.busy()
   return false
 end
 
+-- Azure: sus voces sugeridas y la guardada, si es otra.
+function voices.azure(rows)
+  local chosen = textValue(value("azure.voice"))
+  local inUse = voices.engine() == "azure"
+  local seen = false
+  local entries = {}
+  for _, item in ipairs(options and type(options.azure_voices) == "table" and options.azure_voices or {}) do
+    table.insert(entries, item)
+    if item.value == chosen then seen = true end
+  end
+  if chosen ~= "" and not seen then table.insert(entries, { value = chosen, label = chosen }) end
+  for _, item in ipairs(entries) do
+    local mine = inUse and chosen == item.value
+    voices.line(rows, tostring(item.label), item.locale and tostring(item.locale) or "",
+      voices.use(mine, function() voices.pick("azure", "azure.voice", item.value) end), mine, nil)
+  end
+end
+
+-- ElevenLabs: las voces de la cuenta del usuario (se piden una vez por sesión
+-- del panel) y los caracteres usados.
+function voices.elevenlabs(rows)
+  if voices.eleven == nil then
+    voices.eleven = { loading = true }
+    request({ action = "elevenlabs_voices" })
+  end
+  local data = voices.eleven
+  if data.loading then
+    table.insert(rows, note(tr("discovery.loading")))
+    return
+  end
+  if not data.ok then
+    table.insert(rows, ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tostring(data.error or tr("notify.failed")), fontSize = 12, color = "error",
+        flexGrow = 1, maxWidth = TEXT_WIDTH - 140 }),
+      ui.button({ text = tr("voices.retry"), variant = "ghost", controlSize = "sm",
+        onClick = function() voices.eleven = nil; render() end }),
+    }))
+    return
+  end
+  local chosen = textValue(value("elevenlabs.voice"))
+  local inUse = voices.engine() == "elevenlabs"
+  for _, item in ipairs(type(data.voces) == "table" and data.voces or {}) do
+    local mine = inUse and chosen == item.value
+    voices.line(rows, tostring(item.label), tostring(item.detalle or ""),
+      voices.use(mine, function() voices.pick("elevenlabs", "elevenlabs.voice", item.value) end), mine, nil)
+  end
+  local use = type(data.uso) == "table" and data.uso or nil
+  if use and tonumber(use.usados) and tonumber(use.limite) then
+    table.insert(rows, note(tr("voices.characters", { used = tostring(use.usados), limit = tostring(use.limite) })))
+  end
+end
+
+-- Cómo añadir un servicio de pago: la clave se escribe en una terminal (nunca
+-- en el panel) y va al llavero.
+function voices.adding(rows)
+  table.insert(rows, ui.button({ text = tr("voices.add_paid"), glyph = voices.open and "chevron-down" or "plus",
+    variant = "ghost", controlSize = "sm", onClick = function()
+      voices.open = not voices.open
+      render()
+    end }))
+  if not voices.open then return end
+  for _, service in ipairs({
+    { id = "azure", name = "Azure", command = "torvis --set azure.key -", set = cfg.azure_key_set, hint = "voices.azure_hint" },
+    { id = "elevenlabs", name = "ElevenLabs", command = "torvis --set elevenlabs.key -", set = cfg.elevenlabs_key_set,
+      hint = "voices.elevenlabs_hint" },
+  }) do
+    table.insert(rows, ui.row({ gap = 8, align = "center", tooltip = tr(service.hint) }, {
+      ui.label({ text = service.name, flexGrow = 1 }),
+      service.set and ui.label({ text = tr("voices.connected"), fontSize = 12, color = accent() })
+        or copyButton("voice-key-" .. service.id, service.command, service.command, "voices.copy_command"),
+    }))
+  end
+  table.insert(rows, note(tr("voices.add_paid_hint")))
+end
+
 local function voiceSection()
-  local engine = value("voice.engine")
-  local rows = { engineChoice() }
-  -- Sin clave de Azure, «automático» habla con Piper: se elige entre sus voces.
-  local piper = engine == "piper" or ((engine == nil or engine == "auto") and not cfg.azure_key_set)
-  if piper then
-    for _, row in ipairs(voices.list()) do table.insert(rows, row) end
-  else
-    table.insert(rows, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
+  local engine = voices.engine()
+  local rows = {}
+  voices.group(rows, "voices.free")
+  voices.list(rows)
+  if #rows == 1 then table.insert(rows, note(tr("discovery.loading"))) end
+  if cfg.azure_key_set then
+    voices.group(rows, "voices.azure")
+    voices.azure(rows)
+  end
+  if cfg.elevenlabs_key_set then
+    voices.group(rows, "voices.elevenlabs")
+    voices.elevenlabs(rows)
   end
   local test = { previewButton() }
   if previewResult then
@@ -2135,21 +2183,26 @@ local function voiceSection()
       maxWidth = TEXT_WIDTH - 160 }))
   end
   table.insert(rows, ui.row({ gap = 10, align = "center" }, test))
+  if engine == "azure" or engine == "elevenlabs" then
+    table.insert(rows, note(tr("voices.privacy", { service = engine == "azure" and "Azure" or "ElevenLabs" })))
+  end
   local extra = {}
-  if not piper then
+  if engine == "azure" then
     table.insert(rows, separator())
     table.insert(rows, percentSlider("azure.rate", "settings.rate_label"))
     table.insert(rows, percentSlider("azure.pitch", "settings.pitch_label"))
-    if not cfg.azure_key_set then
-      table.insert(rows, ui.label({ text = tr("settings.key_missing"), fontSize = 12, color = "error",
-        maxWidth = TEXT_WIDTH - 40 }))
+    if textValue(value("azure.region")) == "" then
+      table.insert(rows, input("azure.region", "settings.region"))
+    else
+      table.insert(extra, input("azure.region", "settings.region"))
     end
-    extra = {
-      input("azure.region", "settings.region"),
-      input("azure.language", "settings.language"),
-      choiceField("voice.piper_model", "settings.piper", options and options.piper),
-    }
+    table.insert(extra, input("azure.language", "settings.language"))
+  elseif engine == "elevenlabs" then
+    table.insert(extra, selectField("elevenlabs.model", "voices.model", { "eleven_flash_v2_5", "eleven_multilingual_v2" },
+      { tr("voices.model_flash"), tr("voices.model_multilingual") }))
   end
+  table.insert(rows, separator())
+  voices.adding(rows)
   if #extra == 0 then return rows end
   return moreOptions(rows, extra)
 end
@@ -2286,7 +2339,7 @@ local function welcomeFields(id)
     table.insert(rows, micMeter() or note(tr("welcome.mic_offline")))
     table.insert(rows, note(tr("welcome.mic_meter_hint")))
   elseif id == "voice" then
-    for _, row in ipairs(voiceRows()) do table.insert(rows, row) end
+    for _, row in ipairs(voiceSection()) do table.insert(rows, row) end
   elseif id == "voiceprint" then
     for _, row in ipairs(voiceprintRows()) do table.insert(rows, row) end
     if not snap.connected then table.insert(rows, note(tr("welcome.service_needed"))) end
@@ -2511,6 +2564,8 @@ noctalia.state.watch("torvis.result", function(result)
   if result.action == "preview" then
     previewing = false
     previewResult = result
+  elseif result.action == "elevenlabs_voices" then
+    voices.eleven = result.data or { ok = false, error = result.error }
   elseif result.action == "voice_download" then
     if not result.ok then voices.pending = {} end
   elseif result.action == "cancel_task" then

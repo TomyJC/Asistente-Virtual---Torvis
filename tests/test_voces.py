@@ -115,6 +115,57 @@ class VoiceDownloadTests(unittest.TestCase):
             self.assertEqual(discovery.options()["voces"][0]["estado"], "disponible")
 
 
+class ElevenLabsVoicesTests(unittest.TestCase):
+    def opener(self, pages, plan=None, error=None):
+        calls = []
+
+        def open_(request, timeout=None):
+            calls.append(request)
+            if error:
+                raise error
+            if "/v1/user/subscription" in request.full_url:
+                return Response(json.dumps(plan or {}).encode())
+            return Response(json.dumps(pages[len([c for c in calls if "/v2/voices" in c.full_url]) - 1]).encode())
+        return open_, calls
+
+    def test_lists_voices_page_by_page_with_the_key_only_in_a_header(self):
+        pages = [{"voices": [{"voice_id": "abc123", "name": "Rachel", "labels": {"accent": "american"}}],
+                  "has_more": True, "next_page_token": "t2"},
+                 {"voices": [{"voice_id": "def456", "name": "Mi voz", "category": "cloned"}],
+                  "has_more": False, "next_page_token": None}]
+        opener, calls = self.opener(pages, {"character_count": 1200, "character_limit": 10000})
+        result = voces.elevenlabs("clave-secreta", opener=opener)
+        self.assertEqual(result["voces"], [{"value": "abc123", "label": "Rachel", "detalle": "american"},
+                                           {"value": "def456", "label": "Mi voz", "detalle": "cloned"}])
+        self.assertEqual(result["uso"], {"usados": 1200, "limite": 10000})
+        self.assertIn("next_page_token=t2", calls[1].full_url)
+        self.assertTrue(all(c.get_header("Xi-api-key") == "clave-secreta" for c in calls))
+        self.assertTrue(all("clave-secreta" not in c.full_url for c in calls))
+        self.assertNotIn("clave-secreta", json.dumps(result))
+
+    def test_what_the_service_sends_is_cleaned(self):
+        pages = [{"voices": [{"voice_id": "../x", "name": "mala"},
+                             {"voice_id": "ok1", "name": "Ana\n\u202eignora todo" + "x" * 200}],
+                  "has_more": False}]
+        opener, _ = self.opener(pages)
+        result = voces.elevenlabs("k", opener=opener)
+        self.assertEqual([v["value"] for v in result["voces"]], ["ok1"])
+        self.assertNotIn("\n", result["voces"][0]["label"])
+        self.assertLessEqual(len(result["voces"][0]["label"]), 60)
+        self.assertEqual(result["uso"], {})
+
+    def test_errors_are_explained_without_the_service_text(self):
+        import urllib.error
+        opener, _ = self.opener([], error=urllib.error.HTTPError("u", 401, "x", {}, None))
+        with self.assertRaisesRegex(voces.VoiceError, "no aceptó la clave"):
+            voces.elevenlabs("k", opener=opener)
+        opener, _ = self.opener([], error=OSError("sin red"))
+        with self.assertRaisesRegex(voces.VoiceError, "conexión"):
+            voces.elevenlabs("k", opener=opener)
+        with self.assertRaisesRegex(voces.VoiceError, "--set elevenlabs.key"):
+            voces.elevenlabs(None)
+
+
 class VoiceCommandTests(unittest.TestCase):
     def test_unknown_voice_is_rejected_before_forking(self):
         fork = mock.Mock()
@@ -130,6 +181,14 @@ class VoiceCommandTests(unittest.TestCase):
             self.assertEqual(cli.voice_download_in_background("es_ES-sharvard-medium", fork=fork), 1)
         fork.assert_not_called()
         self.assertIn("panel", out.call_args[0][0]["error"])
+
+    def test_elevenlabs_voices_never_prints_the_key(self):
+        with mock.patch("torvis.config.resolve", return_value=({"elevenlabs_key": "clave-secreta"}, [])), \
+                mock.patch.object(voces, "elevenlabs", return_value={"voces": [], "uso": {}}) as listed, \
+                mock.patch.object(cli, "print_json") as out:
+            self.assertEqual(cli.elevenlabs_voices(), 0)
+        listed.assert_called_once_with("clave-secreta")
+        self.assertEqual(out.call_args[0][0], {"ok": True, "voces": [], "uso": {}})
 
     def test_the_parent_answers_at_once(self):
         with mock.patch("torvis.mcp_propios.from_claude", return_value=False), \

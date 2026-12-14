@@ -4,10 +4,10 @@ import os
 import wave
 
 from . import config
-from .tts import AzureSpeaker, PiperSpeaker
+from .tts import AzureSpeaker, ElevenLabsSpeaker, PiperSpeaker
 
 VOICE_KEYS = frozenset({"voice.engine", "voice.piper_model", "azure.voice", "azure.region",
-                        "azure.language", "azure.rate", "azure.pitch"})
+                        "azure.language", "azure.rate", "azure.pitch", "elevenlabs.voice", "elevenlabs.model"})
 SAMPLE = "Esta es una muestra de mi voz. Puedes ajustar la velocidad y el tono."
 
 
@@ -73,7 +73,15 @@ def speak(changes, path=None, detach=False):
     engine = values["tts"]
     if engine == "auto":
         engine = "azure" if values["azure_key"] else "piper"
-    if engine == "azure":
+    if engine == "elevenlabs":
+        if not values["elevenlabs_key"]:
+            raise config.ConfigError("Guarda tu clave de ElevenLabs antes de probar su voz.")
+        try:
+            speaker = ElevenLabsSpeaker(values["elevenlabs_key"], values["elevenlabs_voice"],
+                                        values["elevenlabs_model"])
+        except ValueError as exc:
+            raise config.ConfigError(str(exc)) from None
+    elif engine == "azure":
         if not values["azure_key"] or not values["azure_region"]:
             raise config.ConfigError("Configura la clave y la región de Azure antes de probar su voz.")
         speaker = AzureSpeaker(values["azure_key"], values["azure_region"], values["azure_voice"],

@@ -1,4 +1,5 @@
-"""Voces de Torvis: el catálogo gratuito de Piper y su descarga.
+"""Voces de Torvis: el catálogo gratuito de Piper y su descarga, y las voces de
+la cuenta de ElevenLabs del usuario (de pago, opcional).
 
 Las voces vienen del repositorio público de Piper en Hugging Face, fijado en
 una versión (REVISION). Cada archivo lleva su huella SHA-256 escrita aquí: lo
@@ -17,6 +18,9 @@ estado se deduce de los archivos, sin un registro aparte:
 import hashlib
 import json
 import os
+import re
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -53,6 +57,70 @@ CHUNK = 1 << 16
 
 class VoiceError(Exception):
     pass
+
+
+# --- ElevenLabs: las voces de la cuenta del usuario -------------------------------
+
+ELEVENLABS = "https://api.elevenlabs.io"
+ELEVEN_PAGES = 5          # hasta 500 voces; de sobra para una cuenta personal
+_ELEVEN_ID = r"[A-Za-z0-9]{1,64}"
+
+
+def _clean(text, limit=60):
+    """Un texto del servicio para la lista: una línea corta y sin controles."""
+    text = "".join(ch for ch in str(text or "") if ch.isprintable())
+    return " ".join(text.split())[:limit]
+
+
+def _get(path, key, opener, query=None):
+    url = ELEVENLABS + path + ("?" + urllib.parse.urlencode(query) if query else "")
+    request = urllib.request.Request(url, headers={"xi-api-key": key, "Accept": "application/json",
+                                                   "User-Agent": "torvis"})
+    with opener(request, timeout=15) as response:
+        return json.loads(response.read(4 << 20))
+
+
+def elevenlabs(key, opener=urllib.request.urlopen):
+    """Las voces de la cuenta de ElevenLabs y los caracteres gastados del mes.
+
+    Solo sale lo que el panel necesita (identificador, nombre, acento o tipo,
+    y el uso); la clave nunca. Los textos del servicio son datos: se limpian
+    y se recortan."""
+    if not key:
+        raise VoiceError("Guarda tu clave de ElevenLabs con «torvis --set elevenlabs.key -».")
+    items, token = [], None
+    try:
+        for _ in range(ELEVEN_PAGES):
+            query = {"page_size": 100, "sort": "name", "sort_direction": "asc"}
+            if token:
+                query["next_page_token"] = token
+            page = _get("/v2/voices", key, opener, query)
+            for voice in page.get("voices") or []:
+                ident = str(voice.get("voice_id") or "")
+                if not re.fullmatch(_ELEVEN_ID, ident):
+                    continue
+                labels = voice.get("labels") if isinstance(voice.get("labels"), dict) else {}
+                items.append({"value": ident, "label": _clean(voice.get("name")) or ident,
+                              "detalle": _clean(labels.get("accent") or voice.get("category"), 30)})
+            token = page.get("next_page_token")
+            if not page.get("has_more") or not isinstance(token, str):
+                break
+        use = {}
+        try:
+            plan = _get("/v1/user/subscription", key, opener)
+            used, limit = plan.get("character_count"), plan.get("character_limit")
+            if isinstance(used, int) and isinstance(limit, int):
+                use = {"usados": used, "limite": limit}
+        except (OSError, ValueError):
+            pass   # sin el uso, la lista sigue sirviendo
+    except urllib.error.HTTPError as error:
+        if error.code in (401, 403):
+            raise VoiceError("ElevenLabs no aceptó la clave. Guárdala de nuevo con "
+                             "«torvis --set elevenlabs.key -».") from None
+        raise VoiceError(f"ElevenLabs respondió HTTP {error.code}.") from None
+    except (OSError, ValueError, AttributeError):
+        raise VoiceError("No se pudo hablar con ElevenLabs; revisa la conexión.") from None
+    return {"voces": items[:500], "uso": use}
 
 
 def folder():

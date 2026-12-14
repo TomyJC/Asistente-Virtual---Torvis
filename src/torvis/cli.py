@@ -18,7 +18,7 @@ from .audio import Console, Voice
 from .eco import EchoCancel
 from .history import History
 from .multimedia import Ducker, music_playing
-from .tts import AzureSpeaker, FallbackSpeaker, PiperSpeaker
+from .tts import AzureSpeaker, ElevenLabsSpeaker, FallbackSpeaker, PiperSpeaker, VoiceAuthError
 
 VOICE_MODEL = "es_ES-sharvard-medium.onnx"
 MIN_TIMEOUT = 30
@@ -41,6 +41,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
+    pre.add_argument("--voces-elevenlabs", action="store_true",
+                     help="Listar las voces de tu cuenta de ElevenLabs en JSON (lo usa el panel)")
     pre.add_argument("--voz-descargar", metavar="VOZ",
                      help="Descargar una voz gratuita del catálogo de Torvis (lo usa el panel)")
     pre.add_argument("--cancel-task", type=int, metavar="N",
@@ -155,7 +157,7 @@ def parse_args(argv=None, environ=None):
                         help="cpu transcribe sin GPU NVIDIA, más despacio")
     parser.add_argument("--voice", help=f"Ruta del modelo de Piper; por defecto, {VOICE_MODEL} "
                                         "en ~/.local/share/torvis")
-    parser.add_argument("--tts", choices=("auto", "piper", "azure"),
+    parser.add_argument("--tts", choices=("auto", "piper", "azure", "elevenlabs"),
                         help="Motor de voz; auto usa Azure si hay clave")
     parser.add_argument("--azure-voice", help="Voz de Azure, por ejemplo en-GB-OllieMultilingualNeural")
     parser.add_argument("--azure-lang", help="Idioma del texto para Azure; por defecto, el de la voz "
@@ -208,6 +210,8 @@ def frontend_command(early):
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
+    if early.voces_elevenlabs:
+        raise SystemExit(elevenlabs_voices(early.config))
     if early.voz_descargar:
         raise SystemExit(voice_download_in_background(early.voz_descargar))
     if early.cancel_task is not None:
@@ -276,13 +280,14 @@ def frontend_command(early):
         try:
             changes = json.loads(early.preview_voice)
             engine = speak(changes, early.config, detach=True)
-        except (config.ConfigError, json.JSONDecodeError) as exc:
+        except (config.ConfigError, json.JSONDecodeError, VoiceAuthError) as exc:
+            # VoiceAuthError lleva un texto de Torvis, nunca el del servicio.
             print_json({"ok": False, "error": str(exc)})
             raise SystemExit(1) from None
         except (Exception, SystemExit):
             # Una biblioteca externa podría incluir datos privados en su error.
             print_json({"ok": False, "error": "No se pudo reproducir la muestra. Revisa la voz, "
-                        "el modelo local o la conexión con Azure y la salida de audio."})
+                        "el modelo local o la conexión con el servicio de voz y la salida de audio."})
             raise SystemExit(1) from None
         print_json({"ok": True, "engine": engine})
         raise SystemExit(0)
@@ -292,9 +297,15 @@ def frontend_command(early):
         for key, value in early.set:
             from_stdin = value == "-"
             if from_stdin:
-                # La clave de Azure llega así: nunca en los argumentos, que
-                # cualquiera puede leer en /proc/*/cmdline.
-                line = sys.stdin.readline()
+                # Las claves llegan así: nunca en los argumentos, que
+                # cualquiera puede leer en /proc/*/cmdline. Escrita en una
+                # terminal, sin eco (la orden que copia el panel).
+                setting = config.BY_KEY.get(key)
+                if setting is not None and setting.secret and sys.stdin.isatty():
+                    import getpass
+                    line = getpass.getpass(f"Escribe la clave para {key} (no se muestra): ") + "\n"
+                else:
+                    line = sys.stdin.readline()
                 if not line:
                     print_json({"ok": False, "key": key, "error": "No se recibió ningún valor. "
                                 "Para retirar un ajuste, envía una línea vacía."})
@@ -486,24 +497,35 @@ def build_speaker(args, out=echo):
         engine = "azure" if key else "piper"
     if engine == "piper":
         return PiperSpeaker(find_voice(args.voice))
-    if not key or not region:
-        raise SystemExit("Para usar Azure define AZURE_SPEECH_KEY y AZURE_SPEECH_REGION, "
-                         "o azure.key y azure.region en " + str(config.config_path()) + ".")
-    azure = AzureSpeaker(key, region, args.azure_voice, language=args.azure_lang,
-                         rate=args.azure_rate, pitch=args.azure_pitch)
+    if engine == "elevenlabs":
+        if not args.elevenlabs_key:
+            raise SystemExit("Para usar ElevenLabs guarda tu clave con «torvis --set elevenlabs.key -».")
+        try:
+            primary = ElevenLabsSpeaker(args.elevenlabs_key, args.elevenlabs_voice, args.elevenlabs_model)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from None
+    else:
+        if not key or not region:
+            raise SystemExit("Para usar Azure define AZURE_SPEECH_KEY y AZURE_SPEECH_REGION, "
+                             "o azure.key y azure.region en " + str(config.config_path()) + ".")
+        primary = AzureSpeaker(key, region, args.azure_voice, language=args.azure_lang,
+                               rate=args.azure_rate, pitch=args.azure_pitch)
+    # La voz gratuita queda de respaldo: si el servicio de pago falla, Torvis
+    # sigue hablando.
     try:
         fallback = PiperSpeaker(find_voice(args.voice))
     except SystemExit:
-        out("Aviso: sin modelo de Piper, no hay voz de respaldo si Azure falla.")
+        out(f"Aviso: sin modelo de Piper, no hay voz de respaldo si {primary.name} falla.")
         fallback = None
-    return FallbackSpeaker(azure, fallback, out=out)
+    return FallbackSpeaker(primary, fallback, out=out)
 
 
 def build_voice(args):
     echo("Iniciando Torvis…")
     speaker = build_speaker(args)
     if args.verbose:
-        echo("Voz: " + speaker.name + (f" ({args.azure_voice})" if speaker.name == "Azure" else ""))
+        detail = {"Azure": args.azure_voice, "ElevenLabs": args.elevenlabs_voice}.get(speaker.name)
+        echo("Voz: " + speaker.name + (f" ({detail})" if detail else ""))
     device = args.device
     if device is not None:
         device = int(device) if device.isdigit() else device
@@ -604,6 +626,18 @@ def mcp_command(early):
 
 def mcp_login_key(identifier):
     return "mcp:" + identifier
+
+
+def elevenlabs_voices(path=None):
+    """Las voces de la cuenta de ElevenLabs para el panel; la clave no sale."""
+    from . import voces
+    try:
+        key = config.resolve(path)[0].get("elevenlabs_key")
+        print_json({"ok": True, **voces.elevenlabs(key)})
+        return 0
+    except (config.ConfigError, voces.VoiceError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+        return 1
 
 
 def voice_download_in_background(identifier, fork=os.fork):

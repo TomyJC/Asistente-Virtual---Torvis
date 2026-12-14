@@ -63,6 +63,39 @@ class CredentialTests(unittest.TestCase):
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
         self.assertEqual(credentials.read(self.path), "secreto-antiguo")
 
+    def test_elevenlabs_key_has_its_own_entry_and_keeps_azure(self):
+        config.migrate_azure_key(self.path)
+        config.set_value("elevenlabs.key", "clave-eleven", self.path, from_stdin=True)
+        text = self.path.read_text()
+        self.assertNotIn("clave-eleven", text)
+        services = {service for service, _ in self.entries}
+        self.assertEqual(services, {"torvis.azure", "torvis.elevenlabs"})
+        values, _ = config.resolve(self.path, environ={})
+        self.assertEqual((values["azure_key"], values["elevenlabs_key"]), ("secreto-antiguo", "clave-eleven"))
+        public = config.public_values(self.path)
+        self.assertTrue(public["elevenlabs_key_set"] and public["azure_key_set"])
+        self.assertNotIn("clave-eleven", json.dumps(public))
+        # Borrarla quita solo la suya.
+        config.set_value("elevenlabs.key", "", self.path, from_stdin=True)
+        self.assertEqual({service for service, _ in self.entries}, {"torvis.azure"})
+        self.assertIsNone(config.resolve(self.path, environ={})[0]["elevenlabs_key"])
+
+    def test_in_a_terminal_the_key_is_typed_without_echo(self):
+        stdin = Mock()
+        stdin.isatty.return_value = True
+        with patch("sys.stdin", stdin), patch("getpass.getpass", return_value="clave-tecleada") as typed, \
+                redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as done:
+            cli.parse_args(["--config", str(self.path), "--set", "elevenlabs.key", "-"])
+        self.assertEqual(done.exception.code, 0)
+        typed.assert_called_once()
+        stdin.readline.assert_not_called()
+        self.assertEqual(credentials.read(self.path, "elevenlabs_key"), "clave-tecleada")
+        self.assertNotIn("clave-tecleada", self.path.read_text())
+
+    def test_elevenlabs_key_is_never_an_argument(self):
+        with self.assertRaisesRegex(config.ConfigError, "entrada estándar"):
+            config.set_value("elevenlabs.key", "clave", self.path)
+
     def test_public_config_does_not_open_the_keyring(self):
         config.migrate_azure_key(self.path)
         self.store.get_password.side_effect = AssertionError("no abrir el llavero")

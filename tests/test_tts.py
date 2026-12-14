@@ -1,5 +1,6 @@
 """Motores de voz: Azure por REST, respaldo con Piper y elección desde la CLI."""
 import io
+import json
 import os
 import unittest
 import urllib.error
@@ -7,7 +8,7 @@ import wave
 from unittest.mock import MagicMock, patch
 
 from torvis import cli
-from torvis.tts import AzureAuthError, AzureSpeaker, FallbackSpeaker
+from torvis.tts import AzureAuthError, AzureSpeaker, ElevenLabsSpeaker, FallbackSpeaker, VoiceAuthError
 
 
 def response(body):
@@ -92,6 +93,72 @@ class AzureTests(unittest.TestCase):
                 AzureSpeaker("k", region)
 
 
+def wav_bytes(frames=b"\x00\x01" * 50, width=2, rate=24000):
+    data = io.BytesIO()
+    with wave.open(data, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(width)
+        out.setframerate(rate)
+        out.writeframes(frames)
+    return data.getvalue()
+
+
+def eleven_error(code, detail=None):
+    body = io.BytesIO(json.dumps({"detail": detail}).encode()) if detail is not None else None
+    return urllib.error.HTTPError("https://x", code, "error", {}, body)
+
+
+class ElevenLabsTests(unittest.TestCase):
+    def speaker(self, **kwargs):
+        return ElevenLabsSpeaker("clave-secreta", "abc123XYZ", sleep=lambda s: None, **kwargs)
+
+    def test_the_request_carries_the_key_in_a_header_and_the_voice_in_the_path(self):
+        with patch("urllib.request.urlopen", return_value=response(wav_bytes())) as urlopen:
+            audio = self.speaker().synthesize("Hola")
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url,
+                         "https://api.elevenlabs.io/v1/text-to-speech/abc123XYZ?output_format=wav_24000")
+        self.assertEqual(request.get_header("Xi-api-key"), "clave-secreta")
+        self.assertNotIn("clave-secreta", request.full_url)
+        self.assertEqual(json.loads(request.data), {"text": "Hola", "model_id": "eleven_flash_v2_5",
+                                                    "language_code": "es"})
+        with wave.open(io.BytesIO(audio)) as out:
+            self.assertEqual((out.getsampwidth(), out.getframerate()), (2, 24000))
+
+    def test_multilingual_does_not_get_a_language_code(self):
+        body = json.loads(self.speaker(model="eleven_multilingual_v2").body("Hola"))
+        self.assertNotIn("language_code", body)
+
+    def test_the_voice_cannot_change_the_path(self):
+        for voice in ("../v1/user", "abc?x=1", "", None, "a" * 65):
+            with self.assertRaises(ValueError):
+                ElevenLabsSpeaker("k", voice)
+        with self.assertRaises(ValueError):
+            ElevenLabsSpeaker("k", "abc", model="otro")
+
+    def test_a_refused_key_or_no_credit_disables_it_without_repeating_the_service(self):
+        with patch("urllib.request.urlopen", side_effect=eleven_error(401, {"status": "invalid_api_key",
+                                                                          "message": "texto del servicio"})):
+            with self.assertRaises(VoiceAuthError) as error:
+                self.speaker().synthesize("Hola")
+        self.assertNotIn("texto del servicio", str(error.exception))
+        with patch("urllib.request.urlopen", side_effect=eleven_error(401, {"status": "quota_exceeded"})):
+            with self.assertRaisesRegex(VoiceAuthError, "caracteres"):
+                self.speaker().synthesize("Hola")
+
+    def test_too_many_requests_waits_and_retries(self):
+        answers = [eleven_error(429), response(wav_bytes())]
+        with patch("urllib.request.urlopen", side_effect=answers) as urlopen:
+            self.speaker().synthesize("Hola")
+        self.assertEqual(urlopen.call_count, 2)
+
+    def test_audio_that_is_not_a_16_bit_wav_is_an_error(self):
+        for body in (b"", b"no es audio", wav_bytes(b"\x00" * 10, width=1)):
+            with patch("urllib.request.urlopen", return_value=response(body)):
+                with self.assertRaisesRegex(RuntimeError, "no se puede leer"):
+                    self.speaker().synthesize("Hola")
+
+
 class FakeSpeaker:
     def __init__(self, name, error=None):
         self.name = name
@@ -138,15 +205,18 @@ class FallbackTests(unittest.TestCase):
 
 
 class EngineChoiceTests(unittest.TestCase):
-    def build(self, argv, env):
+    def build(self, argv, env, **extra):
         printed = []
         with patch.dict(os.environ, env, clear=False), \
              patch.object(cli, "PiperSpeaker", lambda path: FakeSpeaker("Piper")), \
              patch.object(cli, "find_voice", return_value="voz.onnx"):
-            for name in ("AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION"):
+            for name in ("AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION", "ELEVENLABS_API_KEY"):
                 if name not in env:
                     os.environ.pop(name, None)
-            return cli.build_speaker(cli.parse_args(argv), out=printed.append), printed
+            args = cli.parse_args(argv)
+            for name, value in extra.items():
+                setattr(args, name, value)
+            return cli.build_speaker(args, out=printed.append), printed
 
     def test_auto_picks_piper_without_a_key(self):
         speaker, _ = self.build([], {})
@@ -166,6 +236,18 @@ class EngineChoiceTests(unittest.TestCase):
     def test_forced_piper_ignores_the_key(self):
         speaker, _ = self.build(["--tts", "piper"], {"AZURE_SPEECH_KEY": "k", "AZURE_SPEECH_REGION": "x"})
         self.assertEqual(speaker.name, "Piper")
+
+    def test_elevenlabs_with_piper_as_fallback(self):
+        speaker, _ = self.build(["--tts", "elevenlabs"], {"ELEVENLABS_API_KEY": "k"},
+                                elevenlabs_voice="abc123", elevenlabs_model="eleven_flash_v2_5")
+        self.assertIsInstance(speaker, FallbackSpeaker)
+        self.assertEqual((speaker.name, speaker.fallback.name), ("ElevenLabs", "Piper"))
+
+    def test_elevenlabs_explains_what_is_missing(self):
+        with self.assertRaisesRegex(SystemExit, "elevenlabs.key"):
+            self.build(["--tts", "elevenlabs"], {}, elevenlabs_key=None)
+        with self.assertRaisesRegex(SystemExit, "Elige una voz"):
+            self.build(["--tts", "elevenlabs"], {}, elevenlabs_key="k", elevenlabs_voice=None)
 
     def test_forced_azure_without_credentials_explains_what_is_missing(self):
         with self.assertRaises(SystemExit) as error:

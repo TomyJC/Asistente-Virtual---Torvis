@@ -226,7 +226,7 @@ class SetValueTests(unittest.TestCase):
     def test_the_key_can_come_from_stdin(self):
         with patch("torvis.credentials.save") as save:
             config.set_value("azure.key", "secreta", self.path, from_stdin=True)
-        save.assert_called_once_with(self.path, "secreta")
+        save.assert_called_once_with(self.path, "secreta", "azure_key")
         self.assertEqual(self.values()["azure_key"], "@keyring")
         self.assertNotIn("secreta", self.path.read_text())
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)

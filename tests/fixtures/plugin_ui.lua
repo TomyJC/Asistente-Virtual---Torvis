@@ -100,6 +100,24 @@ local function click(value)
   assert(node.props.enabled ~= false, "botón deshabilitado: " .. value)
   node.props.onClick()
 end
+-- «Usar» en la fila de una voz de la lista de Ajustes → Voz.
+local function useVoice(name)
+  local row = assert(find(function(n)
+    return n.kind == "row" and n.children[2] and n.children[2].props.text == name
+  end), "no hay voz: " .. name)
+  assert(row.children[4].props.text == "voices.use", "no se puede usar: " .. name)
+  row.children[4].props.onClick()
+end
+-- Con las claves de Azure y ElevenLabs guardadas, y las voces de la cuenta.
+local function paidVoices(on)
+  cfg.azure_key_set, cfg.elevenlabs_key_set = on, on
+  watchers["torvis.config"](cfg)
+  if on then
+    watchers["torvis.result"]({ action = "elevenlabs_voices", ok = true, data = { ok = true,
+      voces = { { value = "abc123XYZ", label = "Rachel", detalle = "american" } },
+      uso = { usados = 1200, limite = 10000 } } })
+  end
+end
 local function edit(key, value)
   local node = assert(find(function(n) return string.find(n.props.key or "", "in-" .. key .. "-", 1, true) == 1 end), key)
   node.props.onChange(value)
@@ -264,12 +282,17 @@ for i = 0, 5 do
   end
   collect(tree)
   if i == 1 then
-    -- Sin clave de Azure, «automático» muestra las voces de Piper: los
-    -- ajustes de Azure aparecen al elegirlo.
-    click("engine.azure")
+    -- Los ajustes de cada servicio de pago aparecen al usar una de sus voces.
+    paidVoices(true)
+    useVoice("Dalia")
     if text("settings.advanced") then click("settings.advanced") end
     collect(tree)
     click("action.discard")
+    useVoice("Rachel")
+    if text("settings.advanced") then click("settings.advanced") end
+    collect(tree)
+    click("action.discard")
+    paidVoices(false)
   end
   if i == 4 then
     -- Moodle guarda sus ajustes en su tarjeta: se abre su diálogo.
@@ -280,7 +303,9 @@ for i = 0, 5 do
   end
 end
 for key in pairs(cfg) do
-  if key ~= "azure_key_set" and key ~= "voice.engine" and key ~= "whisper.device" and key ~= "history.enabled"
+  if key ~= "azure_key_set" and key ~= "elevenlabs_key_set" and key ~= "voice.engine"
+      -- Las voces se eligen en la lista, no con un campo.
+      and key ~= "voice.piper_model" and key ~= "azure.voice" and key ~= "elevenlabs.voice" and key ~= "whisper.device" and key ~= "history.enabled"
       and key ~= "audio.echo_cancel" and key ~= "audio.interrupt" and key ~= "moodle.auto" and key ~= "moodle.unzip"
       and key ~= "audio.vad" and key ~= "audio.voiceprint"
       and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar"
@@ -342,8 +367,8 @@ click("action.discard")
 
 -- La muestra recibe el borrador de voz; no puede guardar ni incluir la clave.
 category(1)
-click("engine.azure")
-choose("azure.voice", 1)
+paidVoices(true)
+useVoice("Dalia")
 local slider = assert(find(function(n) return n.props.key == "slider-azure.rate" end))
 slider.props.onChange("-8")
 click("voice.test")
@@ -359,9 +384,8 @@ click("voice.test")
 result("preview", true)
 assert(text("voice.test_done"))
 click("action.discard")
-click("engine.azure")
-assert(selected("azure.voice").props.selectedIndex == 2, "conservar la voz guardada fuera de catálogo")
-click("action.discard")
+assert(text("es-ES-AlvaroNeural"), "conservar la voz guardada fuera de catálogo")
+paidVoices(false)
 
 -- Se acepta tanto el booleano como el texto que puede enviar Noctalia.
 category(5)
@@ -418,14 +442,51 @@ assert(find(function(n) return n.kind == "progress" and n.props.height == 8 end)
 assert(text("listen.hearing_you"), "la voz pasa la línea")
 watchers["torvis.level"](nil)
 
--- Voz: el motor en tres botones, con su explicación en el tooltip.
+-- Voz: una sola lista. Sin claves, solo las gratuitas; añadir un servicio de
+-- pago es copiar su orden para la terminal (la clave nunca pasa por el panel).
 category(1)
-assert(text("engine.auto").props.tooltip == "voice.engine_auto_hint")
-click("engine.azure")
-assert(find(function(n) return n.props.key == "slider-azure.rate" end))
-click("engine.piper")
-assert(not find(function(n) return n.props.key == "slider-azure.rate" end), "con Piper no hay ritmo ni tono de Azure")
+assert(text("voices.free") and not text("voices.azure") and not text("voices.elevenlabs"))
+assert(not find(function(n) return n.kind == "input" and string.find(n.props.key or "", "key", 1, true) end))
+click("voices.add_paid")
+assert(text("torvis --set azure.key -") and text("torvis --set elevenlabs.key -"))
+click("torvis --set elevenlabs.key -")
+assert(clipboard[#clipboard] == "torvis --set elevenlabs.key -")
+click("voices.add_paid")
+-- Con las claves, sus voces salen en la misma lista.
+paidVoices(true)
+assert(text("voices.azure") and text("Dalia") and text("voices.elevenlabs") and text("Rachel"))
+assert(text("voices.characters"), "los caracteres usados de ElevenLabs")
+assert(text("voices.privacy"), "con Azure en uso, se avisa de que el texto sale del equipo")
+local withDefault = clone(detected)
+withDefault.voces = { { id = "es_ES-sharvard-medium", nombre = "Sharvard", pais = "España", calidad = "media",
+  mb = 77, estado = "instalada", ruta = "/datos/es_ES-sharvard-medium.onnx" } }
+watchers["torvis.options"](withDefault)
+useVoice("Rachel")
+assert(find(function(n) return n.props.text == "voices.backup" end), "la gratuita queda de respaldo")
+assert(not find(function(n) return n.props.key == "slider-azure.rate" end), "sin ritmo ni tono de Azure")
+click("action.save")
+local picked = {}
+for _, item in ipairs(last().changes) do picked[item.key] = item.value end
+assert(picked["voice.engine"] == "elevenlabs" and picked["elevenlabs.voice"] == "abc123XYZ")
+result("save", false)
 click("action.discard")
+-- Volver a una voz gratuita también cambia el servicio.
+useVoice("voz")
+click("action.save")
+picked = {}
+for _, item in ipairs(last().changes) do picked[item.key] = item.value end
+assert(picked["voice.engine"] == "piper" and picked["voice.piper_model"] == "/tmp/voz.onnx")
+result("save", false)
+click("action.discard")
+-- Si ElevenLabs falla, se ve por qué y se puede reintentar.
+watchers["torvis.result"]({ action = "elevenlabs_voices", ok = false,
+  data = { ok = false, error = "ElevenLabs no aceptó la clave." } })
+assert(text("ElevenLabs no aceptó la clave."))
+before = #requests
+click("voices.retry")
+assert(last().action == "elevenlabs_voices" and #requests == before + 1)
+paidVoices(false)
+watchers["torvis.options"](detected)
 
 -- Voces gratuitas: una lista con la que está en uso, las que se pueden usar y
 -- las que hay que descargar, con su progreso.

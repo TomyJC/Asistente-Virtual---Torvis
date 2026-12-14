@@ -90,6 +90,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Voces de pago en la misma lista: Azure y ElevenLabs.** Ajustes → Voz
+  junta todas las voces: las gratuitas de Piper y, cuando guardas su clave,
+  las de Azure y las de tu cuenta de ElevenLabs (con los caracteres usados).
+  Elegir una voz elige su servicio; la gratuita elegida queda de respaldo si
+  el de pago falla. «Añadir un servicio de pago» copia la orden de terminal
+  para guardar la clave, que va al llavero y nunca pasa por el panel.
+  ElevenLabs es un motor nuevo (`voice.engine = "elevenlabs"`,
+  `elevenlabs.voice`, `elevenlabs.model`). `--set <clave> -` en una terminal
+  pide ahora la clave sin mostrarla.
 - **Voces gratuitas desde el panel.** Ajustes → Voz muestra una lista de
   voces de Piper en español (España, México y Argentina) para usar o
   descargar con un clic, con su progreso. Se bajan de una versión fija del

@@ -443,5 +443,20 @@
   "voices.downloading": "Downloading {percent} %",
   "voices.size": "{mb} MB",
   "voices.quality_high": "High quality",
-  "voices.quality_medium": "Medium quality"
+  "voices.quality_medium": "Medium quality",
+  "voices.free": "Free · on your computer",
+  "voices.azure": "Azure · paid",
+  "voices.elevenlabs": "ElevenLabs · paid",
+  "voices.backup": "Backup",
+  "voices.characters": "{used} of {limit} characters used",
+  "voices.add_paid": "Add a paid service",
+  "voices.add_paid_hint": "Copy the command, paste it in a terminal and type your key: it is stored in the keyring, never in the panel. Then reopen the panel and its voices show up in this list.",
+  "voices.azure_hint": "Microsoft neural voices. You need a key and the region of your Azure Speech resource.",
+  "voices.elevenlabs_hint": "The most natural voices, and the ones you clone in your account. The free plan has few characters a month.",
+  "voices.connected": "Connected",
+  "voices.copy_command": "Copy the command",
+  "voices.privacy": "What Torvis says is sent to {service} to turn it into speech. If it fails, your free voice speaks.",
+  "voices.model": "Model",
+  "voices.model_flash": "Fast (Flash)",
+  "voices.model_multilingual": "More natural (Multilingual)"
 }

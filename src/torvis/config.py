@@ -89,7 +89,7 @@ SETTINGS = [
     Setting("device", "audio.device", str, None),
     Setting("whisper_model", "whisper.model", str, "auto"),
     Setting("whisper_device", "whisper.device", str, "cuda", choices=("cuda", "cpu")),
-    Setting("tts", "voice.engine", str, "auto", choices=("auto", "piper", "azure")),
+    Setting("tts", "voice.engine", str, "auto", choices=("auto", "piper", "azure", "elevenlabs")),
     Setting("voice", "voice.piper_model", str, None),
     Setting("azure_key", "azure.key", str, None, env="AZURE_SPEECH_KEY", secret=True),
     Setting("azure_region", "azure.region", str, None, env="AZURE_SPEECH_REGION",
@@ -101,6 +101,12 @@ SETTINGS = [
             pattern=r"[+-]?\d{1,2}%", example="-8%"),
     Setting("azure_pitch", "azure.pitch", str, "0%", env="AZURE_SPEECH_PITCH",
             pattern=r"[+-]?\d{1,2}%", example="-5%"),
+    # ElevenLabs (de pago, opcional): la clave va al llavero como la de Azure.
+    Setting("elevenlabs_key", "elevenlabs.key", str, None, env="ELEVENLABS_API_KEY", secret=True),
+    Setting("elevenlabs_voice", "elevenlabs.voice", str, None, pattern=r"[A-Za-z0-9]{1,64}",
+            example="JBFqnCBsd6RMkjVDRZzb"),
+    Setting("elevenlabs_model", "elevenlabs.model", str, "eleven_flash_v2_5",
+            choices=("eleven_flash_v2_5", "eleven_multilingual_v2")),
     Setting("history", "history.enabled", bool, True),
     Setting("media_player", "media.player", str, None, pattern=r"[A-Za-z0-9_-]+", example="spotifast"),
     Setting("moodle_url", "moodle.url", str, None, pattern=r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?",
@@ -219,11 +225,12 @@ def resolve(path=None, environ=None, *, load_secrets=True):
         else:
             default = setting.default
             values[setting.dest] = default() if callable(default) else default
-    if load_secrets and values.get("azure_key") == credentials.REFERENCE:
-        try:
-            values["azure_key"] = credentials.read(path)
-        except credentials.CredentialError as exc:
-            raise ConfigError(str(exc)) from None
+    for dest in credentials.SECRETS:
+        if load_secrets and values.get(dest) == credentials.REFERENCE:
+            try:
+                values[dest] = credentials.read(path, dest)
+            except credentials.CredentialError as exc:
+                raise ConfigError(str(exc)) from None
     return values, warnings
 
 
@@ -284,7 +291,7 @@ system = {system}
 # device = "cuda"
 
 [voice]
-# "auto" usa Azure si hay clave; si no, Piper.
+# "auto" usa Azure si hay clave; si no, Piper. También "elevenlabs".
 # engine = "auto"
 # piper_model = "~/.local/share/torvis/es_ES-sharvard-medium.onnx"
 
@@ -297,6 +304,13 @@ system = {system}
 # language = "es-ES"
 # rate = "-8%"
 # pitch = "-5%"
+
+[elevenlabs]
+# De pago (opcional). Guarda la clave con «torvis --set elevenlabs.key -»; va
+# al llavero. La voz es su identificador; elígela en el panel (Ajustes → Voz).
+# key = "@keyring"
+# voice = "JBFqnCBsd6RMkjVDRZzb"
+# model = "eleven_flash_v2_5"
 
 [history]
 # Guarda tus órdenes y sus respuestas en ~/.local/state/torvis/historial.jsonl
@@ -457,7 +471,7 @@ def set_value(key, text, path=None, from_stdin=False):
     path = Path(path or config_path()).resolve()
     value = None if text == "" else check(setting, parse_value(setting, text), "--set")
     if setting.secret:
-        return set_secret(path, value)
+        return set_secret(path, value, setting.dest)
     section, _, name = key.rpartition(".")
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
@@ -531,7 +545,7 @@ def write_checked(path, text):
     os.replace(temp, path)
 
 
-def set_secret(path, value):
+def set_secret(path, value, dest="azure_key"):
     """Verifica el llavero antes de reemplazar el archivo, sin copias del secreto.
 
     Se conservan los valores de los ajustes. Se reescribe el TOML para retirar
@@ -540,24 +554,24 @@ def set_secret(path, value):
     path = Path(path).resolve()
     values, _ = read_file(path)
     if value == credentials.REFERENCE:
-        raise ConfigError("@keyring es una referencia reservada, no una clave de Azure.")
-    values.pop("azure_key", None)
+        raise ConfigError("@keyring es una referencia reservada, no una clave.")
+    values.pop(dest, None)
     if value:
-        values["azure_key"] = credentials.REFERENCE
+        values[dest] = credentials.REFERENCE
     sections = {}
     for setting in SETTINGS:
         if setting.dest in values:
             section, _, name = setting.key.rpartition(".")
             sections.setdefault(section, []).append(f"{name} = {toml_value(values[setting.dest])}")
-    lines = ["# Configuración de Torvis. La clave de Azure se guarda en el llavero."]
+    lines = ["# Configuración de Torvis. Las claves se guardan en el llavero."]
     for section, entries in sections.items():
         lines += (["", f"[{section}]"] if section else []) + entries
     text_out = "\n".join(lines) + "\n"
     try:
         if value:
-            credentials.save(path, value)
+            credentials.save(path, value, dest)
         else:
-            credentials.delete(path)
+            credentials.delete(path, dest)
     except credentials.CredentialError as exc:
         raise ConfigError(str(exc)) from None
     temporary = None

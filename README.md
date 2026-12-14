@@ -242,14 +242,17 @@ detectar dispositivos sin grabar audio. Whisper ofrece perfiles de calidad; el
 dispositivo GPU/CPU y el umbral quedan en **Más opciones**. La GPU no se cambia
 automáticamente. Un modelo de Whisper nuevo puede descargarse al reiniciar.
 
-En **Voz**, sin Azure configurado, hay una lista de voces gratuitas de Piper en
-español (España, México y Argentina): **Usar** elige una instalada y
-**Descargar** baja otra a `~/.local/share/torvis/` con su progreso. Cada voz
+En **Voz** hay una sola lista con todas las voces. Las gratuitas de Piper en
+español (España, México y Argentina) siempre: **Usar** elige una instalada y
+**Descargar** baja otra a `~/.local/share/torvis/` con su progreso. Las de Azure
+y ElevenLabs aparecen debajo cuando guardas su clave; **Añadir un servicio de
+pago** copia la orden de terminal para hacerlo (la clave nunca pasa por el
+panel). Elegir una voz elige también su servicio, y con uno de pago la voz
+gratuita elegida queda como **Respaldo**. Cada voz
 viene de una versión fija del repositorio público de Piper y se comprueba con su
 huella SHA-256 antes de usarla; si no coincide, se descarta. Una voz que ya
 tienes nunca se sobrescribe, y las que pongas a mano en esa carpeta también
-salen en la lista. Con Azure, eliges entre sus voces sugeridas o un valor
-personalizado; velocidad y tono usan deslizadores.
+salen en la lista. Con Azure, velocidad y tono usan deslizadores.
 **Escuchar muestra** prueba el borrador sin guardarlo ni cargar Whisper. Usa la
 clave del archivo, nunca la solicita al panel; con Azure envía una frase fija de
 ejemplo a Microsoft y falla si ese motor no responde, sin sustituir la muestra
@@ -305,12 +308,12 @@ tu recurso de Azure Speech en el llavero de Linux (Secret Service, como
 GNOME Keyring o KWallet con ese servicio activo) y configura la región:
 
 ```sh
-.venv/bin/python -c 'import getpass; print(getpass.getpass("Clave de Azure: "))' | .venv/bin/torvis --set azure.key -
+.venv/bin/torvis --set azure.key -          # pide la clave sin mostrarla
 .venv/bin/torvis --set azure.region westeurope
 .venv/bin/torvis --set azure.voice es-ES-AlvaroNeural
 ```
 
-La entrada de la clave queda oculta y no pasa por los argumentos ni por el historial
+En una terminal, la clave se escribe sin eco y no pasa por los argumentos ni por el historial
 de la terminal. `config.toml` guarda únicamente `key = "@keyring"`. Cada archivo
 de configuración tiene una entrada distinta, identificada por su ruta absoluta;
 si lo cambias de ubicación, vuelve a guardar la clave. El llavero debe estar
@@ -324,6 +327,25 @@ Para retirar la clave, envía una línea vacía a `--set azure.key -`.
 Las variables de entorno siguen teniendo prioridad por compatibilidad; si antes
 guardaste la clave como variable universal de fish, retírala con
 `set -eU AZURE_SPEECH_KEY` después de migrar y abre una terminal nueva.
+
+## Voz de ElevenLabs (opcional, de pago)
+
+ElevenLabs tiene las voces más naturales y las que clones en tu cuenta. Su plan
+gratuito trae pocos caracteres al mes, así que en la práctica es para quien
+pague. Guarda tu clave igual que la de Azure (va al llavero, entrada
+`torvis.elevenlabs`):
+
+```sh
+.venv/bin/torvis --set elevenlabs.key -     # pide la clave sin mostrarla
+```
+
+Después, en **Ajustes → Voz** aparecen las voces de tu cuenta y los caracteres
+usados, en la misma lista que las gratuitas; **Usar** elige una. En **Más
+opciones** está el modelo: «Rápido» (`eleven_flash_v2_5`, el predeterminado) o
+«Más natural» (`eleven_multilingual_v2`). Se envía solo el texto que Torvis va a
+decir; la clave viaja en una cabecera. Si ElevenLabs falla, habla tu voz
+gratuita de Piper; si rechaza la clave o se acaban los caracteres, Torvis lo
+avisa una vez y sigue con Piper el resto de la sesión.
 
 Con la clave definida, Torvis usa Azure automáticamente. **Piper sigue cargado
 como respaldo:** si Azure no responde, esa frase se dice con Piper y se vuelve a
@@ -1119,7 +1141,8 @@ vive en `~/.local/state/torvis/historial.jsonl` (permisos `0600`, las últimas
 4000, unas siete semanas); `history.enabled = false` lo desactiva. Al renovar sesión se envía a Claude
 el resumen de `pendientes.json` y un extracto limitado del historial.
 También se envían las peticiones activadas, el contenido de `memoria.md` en cada petición y los datos que consulte en cada
-tarea; Claude Code conserva su propio historial. Con Azure, el texto de cada
+tarea; Claude Code conserva su propio historial. Con ElevenLabs, el texto de
+cada respuesta hablada se envía a ElevenLabs. Con Azure, el texto de cada
 respuesta hablada se envía a Microsoft para sintetizarlo; con Piper no sale del equipo. Una búsqueda en internet envía
 la consulta a un buscador. Con el correo conectado, Claude recibe el remitente,
 el asunto, la fecha y el extracto de los correos que liste, y el texto de los
