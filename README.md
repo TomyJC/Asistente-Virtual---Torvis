@@ -860,9 +860,12 @@ Torvis sigue atendiéndote: puedes preguntarle otras cosas, y también «¿cómo
 lo de Moodle?». La tarea parte de una copia de la conversación, así que sabe de
 qué hablabais, pero no te habla mientras trabaja: si necesita una autorización,
 o cuando termina, Torvis te lo dice en cuanto queda libre. Una autorización
-sin respuesta en unos 4 minutos se rechaza. Hay hasta 3 a la vez; no controlan
-la pantalla, que estás usando tú. «Torvis, cancela las tareas» las corta. Las
-reglas de permisos son las mismas que para cualquier orden.
+sin respuesta en unos 4 minutos se rechaza. Hay hasta 3 a la vez y pueden
+hacer lo mismo que una orden normal, también usar la pantalla: el teclado y el
+ratón van por turnos (una tarea cada vez; la siguiente espera a que la otra
+lleve 45 s sin tocarla), pero si tú usas la pantalla a la vez, sí pueden
+chocar contigo. «Torvis, cancela las tareas» las corta. Las reglas de
+permisos son las mismas que para cualquier orden.
 
 **Música.** «Reproducir» prioriza el reproductor configurado y las aplicaciones de
 música frente al navegador; si hace falta, abre el reproductor y espera a que

@@ -448,5 +448,58 @@ class ServerTests(unittest.TestCase):
                                         "desplazar", "clic", "escribir", "pulsar_teclas"})
 
 
+
+class TurnTests(unittest.TestCase):
+    """Con tareas en segundo plano, la pantalla se controla por turnos."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = str(Path(self.temp.name) / "turno")
+        self.now = [1000.0]
+        self.living = {1, 2}
+
+    def turn(self, pid, meanwhile=None):
+        from torvis.pantalla_mcp import Turn
+
+        def sleep(seconds):
+            self.now[0] += seconds
+            if meanwhile:
+                meanwhile()   # lo que hace la otra tarea mientras se espera
+        return Turn(self.path, pid=pid, clock=lambda: self.now[0], sleep=sleep, alive=self.living.__contains__)
+
+    def test_the_other_waits_until_the_screen_is_free(self):
+        first, second = self.turn(1), self.turn(2)
+        self.assertTrue(first.take())
+        self.assertTrue(first.take(), "quien tiene el turno sigue")
+        start = self.now[0]
+        self.assertTrue(second.take())
+        self.assertGreaterEqual(self.now[0] - start, first.HOLD, "solo tras una pausa de la primera")
+        self.assertEqual(oct(Path(self.path).stat().st_mode & 0o777), "0o600")
+
+    def test_a_task_that_keeps_using_the_screen_keeps_it(self):
+        first = self.turn(1)
+        second = self.turn(2, meanwhile=first.take)
+        first.take()
+        self.assertFalse(second.take(), "espera un rato y desiste: la primera no la suelta")
+
+    def test_a_finished_task_leaves_the_screen_free(self):
+        first, second = self.turn(1), self.turn(2)
+        first.take()
+        self.living.discard(1)
+        self.assertTrue(second.take())
+
+    def test_a_busy_screen_is_an_error_for_the_model(self):
+        from torvis import pantalla_mcp
+
+        class Busy:
+            def take(self):
+                return False
+
+        server = pantalla_mcp.build(screen=Screen(FakeDesk()), turn=Busy())
+        result = asyncio.run(server.call_tool("pulsar_teclas", {"teclas": "ctrl+l"}))
+        self.assertIn("otra tarea de Torvis", json.dumps(result, default=str, ensure_ascii=False))
+
+
 if __name__ == "__main__":
     unittest.main()

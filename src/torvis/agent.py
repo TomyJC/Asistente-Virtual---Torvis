@@ -334,13 +334,14 @@ def check_version(cli):
 
 
 # Lo que sabe una tarea en segundo plano: el usuario sigue hablando con
-# Torvis en la conversación principal, así que no puede preguntarle nada ni
-# usar su pantalla (el control de la pantalla, además, se le quita al motor).
-# La música sí: «en segundo plano, ponme una canción» es una petición normal.
+# Torvis en la conversación principal, así que no puede preguntarle nada.
+# Puede hacer lo mismo que una orden normal (el dueño lo decidió así): la
+# pantalla se usa por turnos (pantalla_mcp.Turn) y lo arriesgado se pregunta.
 BACKGROUND = """[Tarea en segundo plano] El usuario sigue hablando contigo en la conversación
 principal mientras haces esto. Hazla de principio a fin sin preguntar: si falta un
-dato indispensable, termina y di cuál. No controles la pantalla. Al terminar, di
-el resultado en una o dos frases.
+dato indispensable, termina y di cuál. Si usas la pantalla, el usuario puede estar
+usándola: mira antes de cada clic o texto y comprueba que la ventana es la tuya.
+Al terminar, di el resultado en una o dos frases.
 """
 
 
@@ -471,12 +472,10 @@ class Agent:
         except Exception:
             return ""
 
-    def disallowed(self, background=False):
+    def disallowed(self):
         """--disallowedTools con las herramientas que el usuario desactivó en
-        un MCP propio: las rechaza el motor, no solo un interruptor visual.
-        En segundo plano, además, el control de la pantalla: la está usando
-        el usuario."""
-        names = sorted(SCREEN_CONTROL) if background else []
+        un MCP propio: las rechaza el motor, no solo un interruptor visual."""
+        names = []
         for engine, spec in self.connectors.items():
             own = spec.get("propio") or {}
             names += [f"mcp__{EXTERNAL_PREFIX}{engine}__{tool}" for tool in own.get("desactivadas", [])]
@@ -761,7 +760,7 @@ class Agent:
             cmd = [self.cli, "-p", "--output-format", "stream-json", "--verbose",
                    "--include-partial-messages",
                    "--tools", self.tools(),
-                   *self.disallowed(background),
+                   *self.disallowed(),
                    "--permission-mode", "manual" if self.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config", self.mcp_config(),

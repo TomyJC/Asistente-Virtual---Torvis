@@ -253,7 +253,7 @@ finish(decision)
 
     def test_a_background_task_starts_from_a_copy_of_the_conversation(self):
         """Sabe de qué se hablaba (--resume con --fork-session), pero no se
-        queda con la conversación ni puede controlar la pantalla."""
+        queda con la conversación. Puede hacer lo mismo que una orden normal."""
         agent = self.agent(manual=False)
         agent.run("prueba", lambda *a: True, lambda s: None)
         saved = (agent.state_dir / "session.json").read_text()
@@ -262,12 +262,10 @@ finish(decision)
         self.assertIn("--fork-session", args)
         self.assertEqual(args[args.index("--resume") + 1], json.loads(saved)["session_id"])
         self.assertEqual((agent.state_dir / "session.json").read_text(), saved, "la principal no cambia")
-        blocked = args[args.index("--disallowedTools") + 1].split(",")
-        self.assertIn("mcp__torvis-pantalla__escribir", blocked)
+        self.assertNotIn("--disallowedTools", args, "nada se le quita: la pantalla va por turnos")
         prompt = (self.root / "last-prompt.txt").read_text()
         self.assertIn("[Tarea en segundo plano]", prompt)
         self.assertNotIn("música", prompt, "poner una canción en segundo plano está permitido")
-        self.assertNotIn("mcp__torvis-multimedia__poner_musica", blocked)
         self.assertTrue(prompt.rstrip().endswith("descarga el material"))
         self.assertEqual(agent.running, set(), "ningún proceso queda como en curso")
 

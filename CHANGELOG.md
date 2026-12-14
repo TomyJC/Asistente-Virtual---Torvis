@@ -99,9 +99,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   también por la tarea. Parte de una copia de la conversación, pero no la
   cambia. No habla mientras trabaja: su autorización (con el nombre de la
   tarea) y su resultado se dicen en cuanto Torvis queda libre; una
-  autorización sin respuesta se rechaza. Hasta 3 a la vez, sin control de la
-  pantalla; «Torvis, cancela las tareas» las corta. También desde el panel,
-  escribiendo la orden.
+  autorización sin respuesta se rechaza. Hasta 3 a la vez, y pueden hacer lo
+  mismo que una orden normal (también poner música y usar la pantalla); el
+  teclado y el ratón se usan por turnos, para que dos tareas no escriban una
+  encima de otra. «Torvis, cancela las tareas» las corta. También desde el
+  panel, escribiendo la orden.
 - **MCP remotos con inicio de sesión (OAuth).** Si un servicio pide entrar
   con tu cuenta, Comprobar lo detecta y el formulario cambia solo a
   «Guardar e iniciar sesión»: Torvis abre el navegador, espera la vuelta en
