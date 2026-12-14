@@ -39,7 +39,7 @@ PROVIDERS = {
 }
 # Lo que puede ser el nombre de un modelo (config.SETTINGS lo comprueba igual).
 MODEL = re.compile(r"[A-Za-z0-9._:/@-]{1,120}")
-MODELS_LIMIT = 300
+MODELS_LIMIT = 1000
 # Los que siempre necesitan clave.
 NEEDS_KEY = {"openrouter", "groq", "openai"}
 ERROR_CHARS = 200

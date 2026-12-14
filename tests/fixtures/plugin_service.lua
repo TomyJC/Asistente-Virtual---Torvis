@@ -159,6 +159,13 @@ handle({ action = "engine_models", key = "no debe pasar", model = "--set" })
 assert(jobs[#jobs].args[4] == "--modelos-motor" and jobs[#jobs].args[5] == nil)
 jobs[#jobs].callback({ exitCode = 0, stdout = "ok" })
 assert(state["torvis.result"].action == "engine_models" and state["torvis.result"].ok)
+-- Un proveedor de la lista cerrada pasa como argumento; nada más.
+handle({ action = "engine_models", provider = "groq" })
+assert(jobs[#jobs].args[5] == "groq" and jobs[#jobs].args[6] == nil)
+for _, bad in ipairs({ "--set", "groq; ls", "GROQ", 3 }) do
+  handle({ action = "engine_models", provider = bad })
+  assert(jobs[#jobs].args[4] == "--modelos-motor" and jobs[#jobs].args[5] == nil, tostring(bad))
+end
 handle({ action = "engine_models" })
 jobs[#jobs].callback({ exitCode = 1, stdout = "" })
 assert(not state["torvis.result"].ok and state["torvis.result"].data.error)

@@ -309,10 +309,12 @@ Por defecto, las tareas las hace Claude Code con tu cuenta. El motor abierto
 usa otra IA: un modelo en tu equipo con [Ollama](https://ollama.com) (gratis y
 sin internet) o un servicio en la nube que hable la API de OpenAI
 (OpenRouter, Groq, OpenAI, LM Studio…). Se elige en el panel, en
-**Ajustes → Asistente → IA**: el modelo sale en un desplegable (los que tienes
-en Ollama o, con la clave guardada, los del servicio en la nube, con los
-gratuitos de OpenRouter primero). Cambiarla pide reiniciar Torvis. También
-se puede escribir en `config.toml`:
+**Ajustes → Asistente → IA**, con tres botones: **Claude**, **En tu equipo**
+(Ollama) o **En la nube** (y ahí, el servicio). El modelo se elige de una
+lista con buscador: los que tienes en Ollama o los del servicio (en
+OpenRouter, los gratuitos primero, y se ven antes de guardar la clave; Groq
+y OpenAI los muestran con su clave guardada). Cambiarla pide reiniciar
+Torvis. También se puede escribir en `config.toml`:
 
 ```toml
 [motor]

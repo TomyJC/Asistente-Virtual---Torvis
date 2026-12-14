@@ -41,8 +41,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
-    pre.add_argument("--modelos-motor", action="store_true",
-                     help="Listar en JSON los modelos del proveedor del motor abierto (lo usa el panel)")
+    pre.add_argument("--modelos-motor", nargs="?", const="", metavar="PROVEEDOR",
+                     help="Listar en JSON los modelos del proveedor del motor abierto, o de otro (lo usa el panel)")
     pre.add_argument("--voces-elevenlabs", action="store_true",
                      help="Listar las voces de tu cuenta de ElevenLabs en JSON (lo usa el panel)")
     pre.add_argument("--voz-descargar", metavar="VOZ",
@@ -212,8 +212,8 @@ def frontend_command(early):
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
-    if early.modelos_motor:
-        raise SystemExit(engine_models(early.config))
+    if early.modelos_motor is not None:
+        raise SystemExit(engine_models(early.config, early.modelos_motor))
     if early.voces_elevenlabs:
         raise SystemExit(elevenlabs_voices(early.config))
     if early.voz_descargar:
@@ -676,14 +676,26 @@ def elevenlabs_voices(path=None):
         return 1
 
 
-def engine_models(path=None):
-    """Los modelos del proveedor del motor abierto, para el panel. La clave
-    la lee Torvis del llavero y nunca sale: solo llegan los nombres."""
-    from .motores.proveedores import Client, ProviderError
+def engine_models(path=None, provider=""):
+    """Los modelos de un proveedor del motor abierto, para el panel: el
+    guardado o el que se está eligiendo. La clave la lee Torvis del llavero y
+    solo va al proveedor guardado (es la suya); a otro se pregunta sin clave
+    (OpenRouter lista sus modelos sin ella). Al panel solo llegan nombres."""
+    from .motores.proveedores import NEEDS_KEY, PROVIDERS, Client, ProviderError
     try:
         values = config.resolve(path)[0]
-        client = Client(values.get("engine_provider") or "ollama", "-", values.get("engine_address"),
-                        values.get("engine_key"))
+        saved = values.get("engine_provider") or "ollama"
+        provider = provider or saved
+        if provider not in PROVIDERS:
+            raise ValueError("Proveedor desconocido.")
+        own = provider == saved
+        key = values.get("engine_key") if own else None
+        if provider == "compatible" and not own:
+            raise ValueError("Guarda primero la dirección del servicio para ver sus modelos.")
+        if provider in NEEDS_KEY - {"openrouter"} and not key:
+            raise ValueError(f"Para ver los modelos de {PROVIDERS[provider][2]}, guarda este servicio y su clave "
+                             "(la orden de abajo).")
+        client = Client(provider, "-", values.get("engine_address") if own else None, key)
         print_json({"ok": True, "proveedor": client.provider, "modelos": client.models()})
         return 0
     except (config.ConfigError, ProviderError, ValueError) as exc:

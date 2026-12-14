@@ -764,6 +764,31 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(reply, {"ok": True, "proveedor": "groq", "modelos": [{"value": "llama", "label": "llama"}]})
         self.assertNotIn("gsk_secreta", out.getvalue())
 
+    def test_listing_another_provider_never_sends_the_saved_key(self):
+        import contextlib
+        import io
+        self.path.write_text('[motor]\nproveedor = "groq"\nclave = "@keyring"\n')
+        self.path.chmod(0o600)
+        keys = []
+
+        def models(client, timeout=8):
+            keys.append((client.provider, client.key, client.address))
+            return []
+        replies = {}
+        with patch("torvis.credentials.read", return_value="gsk_secreta"), \
+                patch("torvis.motores.proveedores.Client.models", models):
+            for provider in ("openrouter", "openai", "compatible", "nada", "groq"):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    cli.engine_models(self.path, provider)
+                replies[provider] = json.loads(out.getvalue())
+        # OpenRouter lista sin clave; OpenAI y «compatible» piden guardar antes.
+        self.assertEqual(keys, [("openrouter", None, "https://openrouter.ai/api/v1"),
+                                ("groq", "gsk_secreta", "https://api.groq.com/openai/v1")])
+        self.assertFalse(replies["openai"]["ok"])
+        self.assertIn("guarda", replies["openai"]["error"])
+        self.assertFalse(replies["compatible"]["ok"] or replies["nada"]["ok"])
+
     def test_settings_are_checked(self):
         for text in ('[motor]\ntipo = "gpt"\n', '[motor]\ndireccion = "http://192.168.1.5:11434"\n',
                      '[motor]\nmodelo = "a b"\n'):

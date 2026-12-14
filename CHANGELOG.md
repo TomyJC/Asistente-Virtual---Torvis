@@ -105,8 +105,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   locales: la música y la pantalla siempre cargadas, el resto lo busca cuando
   hace falta. Recuerda la conversación entre órdenes y hace tareas en
   segundo plano, cada una con sus conectores. Se elige en Ajustes →
-  Asistente → IA, con los modelos en un desplegable y la orden de la clave
-  para copiar. Aún sin conectores remotos. Claude Code sigue siendo el motor
+  Asistente → IA con tres botones (Claude, en tu equipo, en la nube), una
+  lista de modelos con buscador y la orden de la clave para copiar. La clave
+  solo se usa con el servicio guardado. Aún sin conectores remotos. Claude Code sigue siendo el motor
   por defecto. Una orden destructiva que sale de un texto leído, y no de lo
   que pidió el usuario, se rechaza sin preguntar. `scripts/medir_motores.py`
   compara motores con 20 órdenes reales. Las órdenes de Bash que solo

@@ -142,6 +142,10 @@ local function category(index)
   local node = assert(find(function(n) return n.props.key == "section-" .. names[index + 1] end))
   node.props.onClick()
 end
+local function press(key)
+  local node = assert(find(function(n) return n.props.key == key end), "no existe: " .. key)
+  node.props.onClick()
+end
 local function choose(key, index)
   local node = assert(find(function(n) return n.props.key == "select-" .. key end), key)
   node.props.onChange(index)
@@ -310,10 +314,12 @@ for i = 0, 5 do
   end
   if i == 3 then
     -- Los ajustes del motor abierto aparecen al elegirlo.
-    choose("engine", "5")
-    if text("settings.advanced") then click("settings.advanced") end
+    press("engine-cloud")
+    watchers["torvis.result"]({ action = "engine_models", ok = false, data = { ok = false, error = "Sin red." } })
+    choose("engine-service", "3")
+    watchers["torvis.result"]({ action = "engine_models", ok = false, data = { ok = false, error = "Sin red." } })
     collect(tree)
-    choose("engine", "1")
+    press("engine-local")
     if text("settings.advanced") then click("settings.advanced") end
     collect(tree)
     click("action.discard")
@@ -338,7 +344,7 @@ for key in pairs(cfg) do
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
       and key ~= "panel.bienvenida"
       -- La IA se elige en un desplegable que fija los dos; la clave, en una terminal.
-      and key ~= "motor.tipo" and key ~= "motor.proveedor" and key ~= "engine_key_set" then
+      and key ~= "motor.tipo" and key ~= "motor.proveedor" and key ~= "motor.modelo" and key ~= "engine_key_set" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
@@ -413,8 +419,9 @@ click("action.discard")
 assert(hasVoice("es-ES-AlvaroNeural"), "conservar la voz guardada fuera de catálogo")
 paidVoices(false)
 
--- Ajustes → Asistente: elegir la IA. Claude por defecto; el motor abierto
--- con un modelo de este equipo o de un servicio en la nube.
+-- Ajustes → Asistente: elegir la IA con tres botones. Claude por defecto;
+-- en tu equipo, los modelos de Ollama; en la nube, servicio, clave y una
+-- lista de modelos con buscador.
 local function pending(key)
   click("action.save")
   local found
@@ -422,57 +429,81 @@ local function pending(key)
   result("save", false)
   return found
 end
-local function modelNamed(label)
-  for i, option in ipairs(selected("motor.modelo").props.options) do
-    if option == label then return tostring(i - 1) end
+local function hasKey(key) return find(function(n) return n.props.key == key end) ~= nil end
+local function searchModel(text)
+  local node = assert(find(function(n) return n.kind == "input" and n.props.key == "engine-search-openrouter" end))
+  node.props.onChange(text)
+end
+local function modelRequests(from)
+  local found = {}
+  for i = from + 1, #requests do
+    if requests[i].action == "engine_models" then table.insert(found, requests[i]) end
   end
-  error("no hay modelo: " .. label)
+  return found
 end
 category(3)
-assert(selected("engine").props.selectedIndex == 0, "Claude por defecto")
+assert(hasKey("engine-claude") and hasKey("engine-local") and hasKey("engine-cloud"))
 assert(find(function(n) return string.find(n.props.key or "", "in-model-", 1, true) == 1 end), "modelo de Claude")
-assert(not find(function(n) return n.props.key == "select-motor.modelo" end))
-choose("engine", "1")
+assert(not hasKey("model-qwen3.5:4b"))
+-- En tu equipo: los modelos de Ollama, uno con un clic.
+press("engine-local")
 assert(not find(function(n) return string.find(n.props.key or "", "in-model-", 1, true) == 1 end))
-choose("motor.modelo", modelNamed("qwen3.5:4b · 3,3 GB"))
-assert(text("engine.local_hint") and text("engine.permissions_hint"))
+assert(text("engine.none"), "aún sin modelo")
+press("model-qwen3.5:4b")
+assert(text("qwen3.5:4b"), "el elegido, a la vista")
+assert(text("engine.local_hint"))
+assert(not hasKey("engine-search-ollama"), "con pocos modelos, sin buscador")
 -- «ollama» ya es el proveedor por defecto: elegirlo solo cambia el tipo.
 assert(pending("motor.tipo") == "abierto" and cfg["motor.proveedor"] == "ollama")
 assert(pending("motor.modelo") == "qwen3.5:4b")
--- En la nube: aviso de privacidad y la orden de terminal para la clave.
+-- En la nube: OpenRouter por defecto, y sus modelos se piden sin guardar.
 local before = #requests
-choose("engine", "2")
+press("engine-cloud")
 assert(pending("motor.proveedor") == "openrouter")
+assert(pending("motor.modelo") == nil, "el modelo de Ollama no vale en la nube")
+-- La lista ya se pidió antes (falló sin red): se reintenta con un clic.
+assert(#modelRequests(before) == 0 and text("Sin red."), "la lista se recuerda")
+click("voices.retry")
+local asked = modelRequests(before)
+assert(#asked == 1 and asked[1].provider == "openrouter" and asked[1].key == nil, "una vez y sin la clave")
+assert(text("discovery.loading"))
+local many = {}
+for i = 1, 30 do table.insert(many, { value = "vendor/modelo-" .. i, label = "vendor/modelo-" .. i }) end
+table.insert(many, 1, { value = "qwen/qwen3-coder:free", label = "qwen/qwen3-coder:free · gratis" })
+watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, proveedor = "openrouter",
+  modelos = many } })
+assert(#modelRequests(before) == 1, "no se vuelve a pedir")
+assert(hasKey("model-qwen/qwen3-coder:free") and not hasKey("model-vendor/modelo-30"), "los primeros a la vista")
+assert(text("engine.more"), "el resto, buscando")
+searchModel("modelo-30")
+assert(hasKey("model-vendor/modelo-30") and not hasKey("model-qwen/qwen3-coder:free"))
+searchModel("nada-de-esto")
+assert(text("engine.no_match"))
+searchModel("")
+press("model-qwen/qwen3-coder:free")
+assert(pending("motor.modelo") == "qwen/qwen3-coder:free")
 assert(text("engine.cloud_hint"), "avisar de que los datos salen del equipo")
-assert(find(function(n) return n.props.text == "torvis --set motor.clave -" end), "copiar la orden de la clave")
 click("torvis --set motor.clave -")
 assert(clipboard[#clipboard] == "torvis --set motor.clave -")
-for i = before + 1, #requests do assert(requests[i].action ~= "engine_models", "sin clave no se pide nada") end
+-- Otro servicio: su propia lista, y un error se puede reintentar.
+choose("engine-service", "1")
+assert(pending("motor.proveedor") == "groq")
+asked = modelRequests(before)
+assert(#asked == 2 and asked[2].provider == "groq")
+watchers["torvis.result"]({ action = "engine_models", ok = false, data = { ok = false, error = "Guarda la clave." } })
+assert(text("Guarda la clave."))
+click("voices.retry")
+assert(#modelRequests(before) == 3)
 click("action.discard")
--- Con la clave guardada, los modelos se piden una vez; nunca llega la clave.
+-- Con la clave guardada para ese servicio, se ve como guardada.
 local savedEngine = { cfg["motor.tipo"], cfg["motor.proveedor"], cfg.engine_key_set }
 cfg["motor.tipo"], cfg["motor.proveedor"], cfg.engine_key_set = "abierto", "openrouter", true
-local beforeKey = #requests
 watchers["torvis.config"](cfg)
 category(3)
-local modelRequests = {}
-for i = beforeKey + 1, #requests do
-  if requests[i].action == "engine_models" then table.insert(modelRequests, requests[i]) end
-end
-assert(#modelRequests == 1, "pedir los modelos una vez: " .. #modelRequests)
-assert(modelRequests[1].key == nil and modelRequests[1].provider == nil, "sin datos del panel")
-local asked = #requests
-watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, modelos = {
-  { value = "qwen/qwen3-coder:free", label = "qwen/qwen3-coder:free · gratis" } } } })
-assert(#requests == asked, "no se vuelve a pedir")
 assert(text("voices.connected"), "clave guardada")
-choose("motor.modelo", modelNamed("qwen/qwen3-coder:free · gratis"))
-assert(pending("motor.modelo") == "qwen/qwen3-coder:free")
+choose("engine-service", "1")
+assert(not text("voices.connected"), "la clave guardada es de otro servicio")
 click("action.discard")
-watchers["torvis.result"]({ action = "engine_models", ok = false, data = { ok = false, error = "OpenRouter rechazó la clave." } })
-assert(text("OpenRouter rechazó la clave."))
-click("voices.retry")
-assert(last().action == "engine_models")
 cfg["motor.tipo"], cfg["motor.proveedor"], cfg.engine_key_set = savedEngine[1], savedEngine[2], savedEngine[3]
 watchers["torvis.config"](cfg)
 

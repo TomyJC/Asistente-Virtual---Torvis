@@ -341,9 +341,14 @@ local function handle(request)
         data = ok and reply or { ok = false, error = reply and reply.error or noctalia.tr("notify.failed") } })
     end)
   elseif action == "engine_models" then
-    -- Igual que las voces de ElevenLabs: sin argumentos del panel. La clave
-    -- del proveedor la lee Torvis del llavero; aquí solo llegan los nombres.
-    run(argv({ "--modelos-motor" }), function(result)
+    -- Del panel solo llega qué proveedor, de una lista cerrada. La clave la
+    -- lee Torvis del llavero (y solo va al proveedor guardado); aquí solo
+    -- llegan los nombres de los modelos.
+    local providers = { ollama = true, openrouter = true, groq = true, openai = true, compatible = true }
+    local provider = type(request.provider) == "string" and providers[request.provider] and request.provider or ""
+    local args = { "--modelos-motor" }
+    if provider ~= "" then table.insert(args, provider) end
+    run(argv(args), function(result)
       local reply = decode(result.stdout)
       local ok = result.exitCode == 0 and reply ~= nil and reply.ok == true
       noctalia.state.set("torvis.result", { action = action, ok = ok,
