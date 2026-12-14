@@ -1,15 +1,13 @@
-"""Integración con el agente oficial de Claude Code y permisos por llamada."""
+"""El agente de Torvis: el prompt, la memoria, las sesiones y los conectores.
+
+Lo que hace cada motor (hoy, Claude Code) vive en motores/: aquí se prepara
+la orden y se recuerda la conversación.
+"""
 import importlib.util
 import json
 import os
-import re
-import select
-import shlex
 import shutil
-import signal
-import subprocess
 import sys
-import tempfile
 import time
 import uuid
 from datetime import datetime
@@ -19,21 +17,26 @@ from . import agenda, catalogo, continuity, fuentes, learned, memory, pantalla
 from . import apps as installed_apps
 from .history import FILENAME as HISTORY_FILE
 from .history import History
+from .motores import Interrupted, Turno  # noqa: F401 (app.py la importa de aquí)
+from .motores.claude import (  # noqa: F401 (nombres públicos de siempre)
+    AUTO_UNAVAILABLE,
+    MIN_VERSION,
+    TOOL_ARGUMENT,
+    AutoModeUnavailable,
+    ClaudeEngine,
+    StreamReader,
+    check_version,
+    failure,
+)
 from .policy import (
     CONNECTOR_CONFIRM,
-    CONNECTOR_OPT_IN,
     DEFAULT_APPS,
     EXTERNAL_PREFIX,
     SCREEN_CONTROL,
     SCREEN_LOOK,
-    TOOL_SEARCH,
-    TOOLS,
-    describe,
     screen_risky,
 )
 from .storage import atomic_json
-
-MIN_VERSION = (2, 1, 295)
 
 # Cuándo empezar una conversación nueva. Reanudar una sesión reenvía todo su
 # historial en cada orden: con cientos de órdenes, el primer texto tarda el
@@ -54,35 +57,8 @@ RECAP_TURNS = 6
 RECAP_CHARS = 300             # por orden y por respuesta
 RECAP_BUDGET = 2400           # caracteres en total (~700 tokens), lo más reciente primero
 FRESH_FILE = "nueva-conversacion"
-# Derivado de policy.TOOLS: así la lista que recibe Claude y la que acepta el
-# hook no pueden desincronizarse.
-TOOL_ARGUMENT = ",".join(sorted(TOOLS))
 
 
-class AutoModeUnavailable(RuntimeError):
-    """El modo automático de permisos no está disponible en esta sesión."""
-
-
-# La CLI no devuelve un código de error distinguible, así que hay que mirar el
-# texto. Se hace solo aquí: quien llama distingue por el tipo de la excepción.
-_MISSING = r"unavailable|unsupported|not\s+(?:available|supported|enabled|eligible)|no\s+(?:est[aá]|disponible)"
-_AUTO = r"auto|autom[aá]tic\w*"
-AUTO_UNAVAILABLE = re.compile(
-    rf"(?:{_AUTO}).{{0,40}}(?:{_MISSING})"
-    rf"|(?:{_MISSING}).{{0,40}}(?:{_AUTO})"
-    r"|invalid.{0,40}permission.?mode|permission.?mode.{0,40}invalid",
-    re.I | re.S)
-
-
-class Interrupted(Exception):
-    """El usuario interrumpió la tarea («Torvis, para» o el botón del panel)."""
-
-
-def failure(message, manual):
-    """Traduce el texto de error de la CLI a una excepción con tipo."""
-    if not manual and AUTO_UNAVAILABLE.search(message):
-        return AutoModeUnavailable(message)
-    return RuntimeError(message)
 
 
 # {name}, {system} y {browser} salen de la configuración: el prompt no debe
@@ -253,84 +229,6 @@ def media_available():
     return importlib.util.find_spec("mcp") is not None and shutil.which("busctl") is not None
 
 
-class StreamReader:
-    """Lee sin bloquear la salida stream-json de la CLI.
-
-    Cada línea es un evento JSON. Los trozos de texto (text_delta) se pasan a
-    on_text en cuanto llegan; el evento final «result» trae la respuesta
-    completa y el identificador de sesión, igual que con --output-format json.
-    """
-
-    RAW_LIMIT = 4000
-
-    def __init__(self, pipe, on_text=None):
-        self.fd = pipe.fileno()
-        os.set_blocking(self.fd, False)
-        self.on_text = on_text
-        self.partial = b""
-        self.result = None
-        self.context = 0     # tokens de contexto de la última llamada al modelo
-        self.raw = ""        # líneas que no son JSON, para el mensaje de error
-        self.eof = False
-
-    def poll(self, timeout):
-        """Espera datos hasta timeout segundos y procesa lo que haya. False al
-        llegar al final de la salida."""
-        if self.eof:
-            return False
-        ready, _, _ = select.select([self.fd], [], [], timeout)
-        if not ready:
-            return True
-        while True:
-            try:
-                chunk = os.read(self.fd, 65536)
-            except BlockingIOError:
-                return True
-            if not chunk:
-                self.eof = True
-                if self.partial.strip():
-                    self._line(self.partial)
-                return False
-            *lines, self.partial = (self.partial + chunk).split(b"\n")
-            for line in lines:
-                self._line(line)
-
-    def _line(self, line):
-        text = line.decode("utf-8", errors="replace").strip()
-        if not text:
-            return
-        try:
-            event = json.loads(text)
-        except ValueError:
-            self.raw = (self.raw + text + "\n")[-self.RAW_LIMIT:]
-            return
-        if not isinstance(event, dict):
-            return
-        if event.get("type") == "result":
-            self.result = event
-        elif event.get("type") == "assistant":
-            usage = (event.get("message") or {}).get("usage") or {}
-            total = sum(usage.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
-                                                     "cache_creation_input_tokens", "output_tokens"))
-            if isinstance(total, int) and total:
-                self.context = total
-        elif event.get("type") == "stream_event" and self.on_text:
-            inner = event.get("event") or {}
-            delta = inner.get("delta") or {}
-            if inner.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
-                self.on_text(delta.get("text", ""))
-
-
-def check_version(cli):
-    result = subprocess.run([str(cli), "--version"], capture_output=True, text=True, timeout=10)
-    match = re.search(r"(\d+)\.(\d+)\.(\d+)", result.stdout)
-    if result.returncode or not match:
-        raise RuntimeError("No pude comprobar la versión de Claude Code: " + result.stderr[:300])
-    version = tuple(map(int, match.groups()))
-    if version < MIN_VERSION:
-        raise RuntimeError("Esta versión necesita Claude Code 2.1.295 o posterior para bloquear "
-                           "herramientas si el hook falla. Ejecuta ~/.local/bin/claude update.")
-    return result.stdout.strip()
 
 
 # Lo que sabe una tarea en segundo plano: el usuario sigue hablando con
@@ -432,6 +330,8 @@ class Agent:
         self.env = os.environ.copy()
         for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
             self.env.pop(key, None)
+        # El motor que ejecuta las órdenes (motores/): hoy, Claude Code.
+        self.engine = ClaudeEngine(self)
 
     def system_prompt(self):
         if not self.browser:
@@ -475,34 +375,6 @@ class Agent:
             return installed_apps.summary()
         except Exception:
             return ""
-
-    def disallowed(self):
-        """--disallowedTools con las herramientas que el usuario desactivó en
-        un MCP propio: las rechaza el motor, no solo un interruptor visual."""
-        names = []
-        for engine, spec in self.connectors.items():
-            own = spec.get("propio") or {}
-            names += [f"mcp__{EXTERNAL_PREFIX}{engine}__{tool}" for tool in own.get("desactivadas", [])]
-        return ["--disallowedTools", ",".join(names)] if names else []
-
-    def tools(self):
-        """--tools: con conectores importados, también ToolSearch, para que
-        sus herramientas (un servidor puede traer cien) se carguen solo
-        cuando hagan falta en vez de ocupar contexto en cada orden."""
-        return TOOL_ARGUMENT + ("," + TOOL_SEARCH if self.on_demand() else "")
-
-    def on_demand(self):
-        """Hay herramientas que se cargan bajo demanda: las de los MCP
-        importados, las del catálogo y las de los conectores propios que no
-        están en ALWAYS_LOADED."""
-        return any(not server.get("alwaysLoad") for server in self.servers().values())
-
-    def engine_env(self):
-        if not self.on_demand():
-            return self.env
-        # Medido con packet-tracer (111 herramientas): de 55 000 a 8 000
-        # tokens por orden. Los de ALWAYS_LOADED llevan alwaysLoad y no esperan.
-        return {**self.env, "ENABLE_TOOL_SEARCH": "true"}
 
     def mcp_config(self):
         """Los conectores de Torvis. --strict-mcp-config hace que sean los
@@ -734,12 +606,12 @@ class Agent:
             keep_session=None):
         """Ejecuta una orden y devuelve la respuesta completa. on_text recibe
         el texto a trozos mientras se genera, para empezar a hablar antes.
-        Si cancel (un threading.Event) se activa, se termina Claude y se lanza
-        Interrupted: el usuario interrumpió a Torvis.
+        Si cancel (un threading.Event) se activa, el motor se detiene y se
+        lanza Interrupted: el usuario interrumpió a Torvis.
 
         background: una tarea en segundo plano. Parte de una copia de la
-        conversación (--fork-session), así sabe de qué se hablaba, pero no la
-        continúa: la conversación principal sigue siendo la del usuario.
+        conversación, así sabe de qué se hablaba, pero no la continúa: la
+        conversación principal sigue siendo la del usuario.
 
         keep_session: si devuelve False al terminar, la sesión no pasa a ser
         la principal (la orden se fue a segundo plano y ya hay otra)."""
@@ -752,110 +624,18 @@ class Agent:
             prompt = BACKGROUND + prompt
         else:
             context = self.continuity_prompt(previous)
-        with tempfile.TemporaryDirectory(prefix="pending-", dir=self.state_dir) as temp:
-            directory = Path(temp)
-            unattended = sorted(CONNECTOR_OPT_IN) if self.moodle_auto else []
-            hook_command = shlex.join([sys.executable, "-m", "torvis.hook", temp,
-                                      "manual" if self.manual else "auto", ",".join(self.apps),
-                                      ",".join(unattended), ",".join(sorted(self.connectors)),
-                                      ",".join(sorted(self.catalog))])
-            hook_config = [{"matcher": ".*", "hooks": [{
-                "type": "command", "command": hook_command,
-                "timeout": 260, "onFailure": "block",
-            }]}]
-            events = {"PreToolUse": hook_config}
-            if not self.manual:
-                events["PermissionRequest"] = hook_config
-            settings = {"hooks": events, "disableAllHooks": False}
-            cmd = [self.cli, "-p", "--output-format", "stream-json", "--verbose",
-                   "--include-partial-messages",
-                   "--tools", self.tools(),
-                   *self.disallowed(),
-                   "--permission-mode", "manual" if self.manual else "auto", "--setting-sources", "",
-                   "--settings", json.dumps(settings),
-                   "--strict-mcp-config", "--mcp-config", self.mcp_config(),
-                   "--append-system-prompt", self.system_prompt() + memory.section(self.memory_file)
-                   + learned.section(self.skills_file, self.installed_summary()) + self.agenda_section()
-                   + context,
-                   "--system-prompt-snapshot", "off",
-                   "--max-turns", "30"]
-            if previous:
-                cmd.extend(["--resume", previous])
-                if fork:
-                    cmd.append("--fork-session")
-            if self.model:
-                cmd.extend(["--model", self.model])
-            seen_requests, seen_events, granted = set(), set(), set()
-            with tempfile.TemporaryFile(mode="w+t") as err:
-                process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
-                    text=True, cwd=self.workdir, env=self.engine_env(), start_new_session=True)
-                self.running.add(process.pid)
-                if claimed:
-                    self.in_use.add(previous)
-                reader = StreamReader(process.stdout, on_text)
-                deadline = time.monotonic() + self.timeout
-                last_progress = time.monotonic()
-                try:
-                    process.stdin.write(stamp(prompt))
-                    process.stdin.close()
-                    while process.poll() is None:
-                        for path in sorted(directory.glob("*.event")):
-                            if path.name not in seen_events:
-                                event = json.loads(path.read_text())
-                                title, detail = describe(event["tool"], event["input"])
-                                if self.verbose:
-                                    progress(f"Herramienta: {title}\n{detail[:1500]}")
-                                seen_events.add(path.name)
-                        for path in sorted(directory.glob("*.request")):
-                            if path.name in seen_requests:
-                                continue
-                            request = json.loads(path.read_text())
-                            allowed = self.decide(request, approve, granted)
-                            atomic_json(path.with_suffix(".response"), {"approved": allowed is True})
-                            seen_requests.add(path.name)
-                        if cancel is not None and cancel.is_set():
-                            raise Interrupted()
-                        if time.monotonic() > deadline:
-                            raise TimeoutError("La tarea superó el límite de tiempo; "
-                                               "puede haber cambios ya realizados.")
-                        if time.monotonic() - last_progress > 15:
-                            if self.verbose:
-                                progress("Claude sigue trabajando…")
-                            last_progress = time.monotonic()
-                        reader.poll(0.1)   # espera la salida en vez de dormir
-                    # Lo que quede en la tubería tras salir el proceso. Con
-                    # límite: un proceso nieto podría mantenerla abierta.
-                    drain_until = time.monotonic() + 2
-                    while reader.poll(0.1) and time.monotonic() < drain_until:
-                        pass
-                finally:
-                    if process.poll() is None:
-                        os.killpg(process.pid, signal.SIGTERM)
-                        try:
-                            process.wait(timeout=3)
-                        except subprocess.TimeoutExpired:
-                            os.killpg(process.pid, signal.SIGKILL)
-                            process.wait()
-                    if process.stdin and not process.stdin.closed:
-                        process.stdin.close()
-                    process.stdout.close()
-                    self.running.discard(process.pid)
-                    if claimed:
-                        self.in_use.discard(previous)
-                err.seek(0)
-                error = err.read()
-                envelope = reader.result
-                if process.returncode:
-                    detail = error or (envelope and str(envelope.get("result") or "")) or reader.raw
-                    raise failure((detail or "Claude Code terminó con error.")[:4000], self.manual)
-                if envelope is None:
-                    raise RuntimeError("Claude no devolvió un resultado: " + (reader.raw or error)[:1500])
-                if envelope.get("session_id") and not background and (keep_session is None or keep_session()):
-                    self.remember(envelope["session_id"], reader.context)
-                if envelope.get("is_error"):
-                    raise failure(str(envelope.get("result") or envelope.get("errors") or envelope)[:4000],
-                                  self.manual)
-                answer = envelope.get("result")
-                if not isinstance(answer, str) or not answer.strip():
-                    raise RuntimeError("Claude terminó sin respuesta; revisa las herramientas mostradas.")
-                return answer.strip()
+        instructions = (self.system_prompt() + memory.section(self.memory_file)
+                        + learned.section(self.skills_file, self.installed_summary()) + self.agenda_section()
+                        + context)
+        turn = Turno(prompt=stamp(prompt), instructions=instructions, previous=previous, fork=fork,
+                     approve=approve, progress=progress, on_text=on_text, cancel=cancel)
+        if claimed:
+            self.in_use.add(previous)
+        try:
+            result = self.engine.run(turn)
+        finally:
+            if claimed:
+                self.in_use.discard(previous)
+        if result.session and not background and (keep_session is None or keep_session()):
+            self.remember(result.session, result.context)
+        return result.answer

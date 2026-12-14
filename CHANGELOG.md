@@ -6,6 +6,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- **El motor, aparte (primer paso para usar otras IA).** Lo que hace Claude
+  Code vive ahora en `motores/claude.py`, y el portero de permisos es una
+  función (`hook.decide`) que podrá usar cualquier motor. Para el usuario no
+  cambia nada: Claude se lanza con los mismos argumentos y cada herramienta
+  recibe la misma decisión que antes.
 - **Ajustes → Escucha y Voz, más sencillos.** Una lista con una línea por
   ajuste y su explicación en el tooltip, sin tarjetas. La sensibilidad es un
   deslizador junto al medidor en vivo (la barra debe pasar la línea al

@@ -243,7 +243,7 @@ class AgentTests(unittest.TestCase):
             launched.append(command)
             raise OSError("sin motor en las pruebas")
         for order in ("¿qué ves en mi pantalla?", "pon música"):
-            with patch("torvis.agent.subprocess.Popen", side_effect=capture):
+            with patch("torvis.motores.claude.subprocess.Popen", side_effect=capture):
                 try:
                     agent.run(order, lambda *a: False, progress=lambda *a: None)
                 except Exception:

@@ -1,0 +1,271 @@
+"""Motor Claude Code: lanza `claude -p` aislado con el portero de Torvis.
+
+Claude Code llama al portero (python -m torvis.hook) antes de cada
+herramienta. Lo que pide confirmación llega como un archivo .request y lo
+contesta Agent.decide.
+"""
+import json
+import os
+import re
+import select
+import shlex
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from ..policy import CONNECTOR_OPT_IN, EXTERNAL_PREFIX, TOOL_SEARCH, TOOLS, describe
+from ..storage import atomic_json
+from . import Interrupted, Resultado
+
+MIN_VERSION = (2, 1, 295)
+# Derivado de policy.TOOLS: así la lista que recibe Claude y la que acepta el
+# hook no pueden desincronizarse.
+TOOL_ARGUMENT = ",".join(sorted(TOOLS))
+
+
+class AutoModeUnavailable(RuntimeError):
+    """El modo automático de permisos no está disponible en esta sesión."""
+
+
+# La CLI no devuelve un código de error distinguible, así que hay que mirar el
+# texto. Se hace solo aquí: quien llama distingue por el tipo de la excepción.
+_MISSING = r"unavailable|unsupported|not\s+(?:available|supported|enabled|eligible)|no\s+(?:est[aá]|disponible)"
+_AUTO = r"auto|autom[aá]tic\w*"
+AUTO_UNAVAILABLE = re.compile(
+    rf"(?:{_AUTO}).{{0,40}}(?:{_MISSING})"
+    rf"|(?:{_MISSING}).{{0,40}}(?:{_AUTO})"
+    r"|invalid.{0,40}permission.?mode|permission.?mode.{0,40}invalid",
+    re.I | re.S)
+
+
+def failure(message, manual):
+    """Traduce el texto de error de la CLI a una excepción con tipo."""
+    if not manual and AUTO_UNAVAILABLE.search(message):
+        return AutoModeUnavailable(message)
+    return RuntimeError(message)
+
+
+class StreamReader:
+    """Lee sin bloquear la salida stream-json de la CLI.
+
+    Cada línea es un evento JSON. Los trozos de texto (text_delta) se pasan a
+    on_text en cuanto llegan; el evento final «result» trae la respuesta
+    completa y el identificador de sesión, igual que con --output-format json.
+    """
+
+    RAW_LIMIT = 4000
+
+    def __init__(self, pipe, on_text=None):
+        self.fd = pipe.fileno()
+        os.set_blocking(self.fd, False)
+        self.on_text = on_text
+        self.partial = b""
+        self.result = None
+        self.context = 0     # tokens de contexto de la última llamada al modelo
+        self.raw = ""        # líneas que no son JSON, para el mensaje de error
+        self.eof = False
+
+    def poll(self, timeout):
+        """Espera datos hasta timeout segundos y procesa lo que haya. False al
+        llegar al final de la salida."""
+        if self.eof:
+            return False
+        ready, _, _ = select.select([self.fd], [], [], timeout)
+        if not ready:
+            return True
+        while True:
+            try:
+                chunk = os.read(self.fd, 65536)
+            except BlockingIOError:
+                return True
+            if not chunk:
+                self.eof = True
+                if self.partial.strip():
+                    self._line(self.partial)
+                return False
+            *lines, self.partial = (self.partial + chunk).split(b"\n")
+            for line in lines:
+                self._line(line)
+
+    def _line(self, line):
+        text = line.decode("utf-8", errors="replace").strip()
+        if not text:
+            return
+        try:
+            event = json.loads(text)
+        except ValueError:
+            self.raw = (self.raw + text + "\n")[-self.RAW_LIMIT:]
+            return
+        if not isinstance(event, dict):
+            return
+        if event.get("type") == "result":
+            self.result = event
+        elif event.get("type") == "assistant":
+            usage = (event.get("message") or {}).get("usage") or {}
+            total = sum(usage.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
+                                                     "cache_creation_input_tokens", "output_tokens"))
+            if isinstance(total, int) and total:
+                self.context = total
+        elif event.get("type") == "stream_event" and self.on_text:
+            inner = event.get("event") or {}
+            delta = inner.get("delta") or {}
+            if inner.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+                self.on_text(delta.get("text", ""))
+
+
+def check_version(cli):
+    result = subprocess.run([str(cli), "--version"], capture_output=True, text=True, timeout=10)
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", result.stdout)
+    if result.returncode or not match:
+        raise RuntimeError("No pude comprobar la versión de Claude Code: " + result.stderr[:300])
+    version = tuple(map(int, match.groups()))
+    if version < MIN_VERSION:
+        raise RuntimeError("Esta versión necesita Claude Code 2.1.295 o posterior para bloquear "
+                           "herramientas si el hook falla. Ejecuta ~/.local/bin/claude update.")
+    return result.stdout.strip()
+
+
+
+
+
+class ClaudeEngine:
+    """Ejecuta un Turno con la CLI de Claude Code. Lee de agent lo común:
+    conectores, permisos del usuario, carpeta de trabajo y entorno."""
+
+    name = "Claude Code"
+
+    def __init__(self, agent):
+        self.agent = agent
+
+    def disallowed(self):
+        """--disallowedTools con las herramientas que el usuario desactivó en
+        un MCP propio: las rechaza el motor, no solo un interruptor visual."""
+        names = []
+        for engine, spec in self.agent.connectors.items():
+            own = spec.get("propio") or {}
+            names += [f"mcp__{EXTERNAL_PREFIX}{engine}__{tool}" for tool in own.get("desactivadas", [])]
+        return ["--disallowedTools", ",".join(names)] if names else []
+
+    def tools(self):
+        """--tools: con conectores importados, también ToolSearch, para que
+        sus herramientas (un servidor puede traer cien) se carguen solo
+        cuando hagan falta en vez de ocupar contexto en cada orden."""
+        return TOOL_ARGUMENT + ("," + TOOL_SEARCH if self.on_demand() else "")
+
+    def on_demand(self):
+        """Hay herramientas que se cargan bajo demanda: las de los MCP
+        importados, las del catálogo y las de los conectores propios que no
+        están en ALWAYS_LOADED."""
+        return any(not server.get("alwaysLoad") for server in self.agent.servers().values())
+
+    def env(self):
+        if not self.on_demand():
+            return self.agent.env
+        # Medido con packet-tracer (111 herramientas): de 55 000 a 8 000
+        # tokens por orden. Los de ALWAYS_LOADED llevan alwaysLoad y no esperan.
+        return {**self.agent.env, "ENABLE_TOOL_SEARCH": "true"}
+
+    def run(self, turn):
+        agent = self.agent
+        with tempfile.TemporaryDirectory(prefix="pending-", dir=agent.state_dir) as temp:
+            directory = Path(temp)
+            unattended = sorted(CONNECTOR_OPT_IN) if agent.moodle_auto else []
+            hook_command = shlex.join([sys.executable, "-m", "torvis.hook", temp,
+                                      "manual" if agent.manual else "auto", ",".join(agent.apps),
+                                      ",".join(unattended), ",".join(sorted(agent.connectors)),
+                                      ",".join(sorted(agent.catalog))])
+            hook_config = [{"matcher": ".*", "hooks": [{
+                "type": "command", "command": hook_command,
+                "timeout": 260, "onFailure": "block",
+            }]}]
+            events = {"PreToolUse": hook_config}
+            if not agent.manual:
+                events["PermissionRequest"] = hook_config
+            settings = {"hooks": events, "disableAllHooks": False}
+            cmd = [agent.cli, "-p", "--output-format", "stream-json", "--verbose",
+                   "--include-partial-messages",
+                   "--tools", self.tools(),
+                   *self.disallowed(),
+                   "--permission-mode", "manual" if agent.manual else "auto", "--setting-sources", "",
+                   "--settings", json.dumps(settings),
+                   "--strict-mcp-config", "--mcp-config", agent.mcp_config(),
+                   "--append-system-prompt", turn.instructions,
+                   "--system-prompt-snapshot", "off",
+                   "--max-turns", "30"]
+            if turn.previous:
+                cmd.extend(["--resume", turn.previous])
+                if turn.fork:
+                    cmd.append("--fork-session")
+            if agent.model:
+                cmd.extend(["--model", agent.model])
+            seen_requests, seen_events, granted = set(), set(), set()
+            with tempfile.TemporaryFile(mode="w+t") as err:
+                process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
+                    text=True, cwd=agent.workdir, env=self.env(), start_new_session=True)
+                agent.running.add(process.pid)
+                reader = StreamReader(process.stdout, turn.on_text)
+                deadline = time.monotonic() + agent.timeout
+                last_progress = time.monotonic()
+                try:
+                    process.stdin.write(turn.prompt)
+                    process.stdin.close()
+                    while process.poll() is None:
+                        for path in sorted(directory.glob("*.event")):
+                            if path.name not in seen_events:
+                                event = json.loads(path.read_text())
+                                title, detail = describe(event["tool"], event["input"])
+                                if agent.verbose:
+                                    turn.progress(f"Herramienta: {title}\n{detail[:1500]}")
+                                seen_events.add(path.name)
+                        for path in sorted(directory.glob("*.request")):
+                            if path.name in seen_requests:
+                                continue
+                            request = json.loads(path.read_text())
+                            allowed = agent.decide(request, turn.approve, granted)
+                            atomic_json(path.with_suffix(".response"), {"approved": allowed is True})
+                            seen_requests.add(path.name)
+                        if turn.cancel is not None and turn.cancel.is_set():
+                            raise Interrupted()
+                        if time.monotonic() > deadline:
+                            raise TimeoutError("La tarea superó el límite de tiempo; "
+                                               "puede haber cambios ya realizados.")
+                        if time.monotonic() - last_progress > 15:
+                            if agent.verbose:
+                                turn.progress("Claude sigue trabajando…")
+                            last_progress = time.monotonic()
+                        reader.poll(0.1)   # espera la salida en vez de dormir
+                    # Lo que quede en la tubería tras salir el proceso. Con
+                    # límite: un proceso nieto podría mantenerla abierta.
+                    drain_until = time.monotonic() + 2
+                    while reader.poll(0.1) and time.monotonic() < drain_until:
+                        pass
+                finally:
+                    if process.poll() is None:
+                        os.killpg(process.pid, signal.SIGTERM)
+                        try:
+                            process.wait(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            os.killpg(process.pid, signal.SIGKILL)
+                            process.wait()
+                    if process.stdin and not process.stdin.closed:
+                        process.stdin.close()
+                    process.stdout.close()
+                    agent.running.discard(process.pid)
+                err.seek(0)
+                error = err.read()
+                envelope = reader.result
+                if process.returncode:
+                    detail = error or (envelope and str(envelope.get("result") or "")) or reader.raw
+                    raise failure((detail or "Claude Code terminó con error.")[:4000], agent.manual)
+                if envelope is None:
+                    raise RuntimeError("Claude no devolvió un resultado: " + (reader.raw or error)[:1500])
+                if envelope.get("is_error"):
+                    raise failure(str(envelope.get("result") or envelope.get("errors") or envelope)[:4000],
+                                  agent.manual)
+                answer = envelope.get("result")
+                if not isinstance(answer, str) or not answer.strip():
+                    raise RuntimeError("Claude terminó sin respuesta; revisa las herramientas mostradas.")
+                return Resultado(answer.strip(), envelope.get("session_id"), reader.context)

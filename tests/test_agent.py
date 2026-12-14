@@ -171,7 +171,7 @@ finish(decision)
         agent.run("prueba", lambda *a: True, lambda s: None)
         args = json.loads((self.root / "last-args.json").read_text())
         # ToolSearch solo se añade si hay herramientas bajo demanda (historial).
-        expected = TOOLS | ({"ToolSearch"} if agent.on_demand() else set())
+        expected = TOOLS | ({"ToolSearch"} if agent.engine.on_demand() else set())
         self.assertEqual(set(args[args.index("--tools") + 1].split(",")), expected)
 
     def test_memory_is_created_and_survives_a_reset(self):
@@ -235,7 +235,7 @@ finish(decision)
         self.assertIn("2.1.295", check_version(self.cli))
 
     def test_old_version_rejected(self):
-        with patch("torvis.agent.subprocess.run") as run:
+        with patch("torvis.motores.claude.subprocess.run") as run:
             run.return_value.stdout = "2.1.100"
             run.return_value.returncode = 0
             with self.assertRaises(RuntimeError):

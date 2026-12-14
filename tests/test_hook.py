@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from torvis import hook, policy
+
 HOOK = [sys.executable, "-m", "torvis.hook"]
 
 
@@ -148,3 +150,34 @@ class CalendarHookTests(unittest.TestCase):
             except subprocess.TimeoutExpired:
                 pass   # espera la respuesta del usuario
             self.assertTrue(list(Path(directory).glob("*.request")))
+
+
+class DecideTests(unittest.TestCase):
+    """El portero como función: lo que usará cualquier motor de Torvis."""
+
+    def test_unknown_tools_and_bad_input_are_refused(self):
+        self.assertEqual(hook.decide("Inventada", {}), (hook.DENY, hook.NOT_ENABLED))
+        self.assertEqual(hook.decide("Bash", "ls"), (hook.DENY, hook.NOT_ENABLED))
+
+    def test_sudo_and_the_config_are_refused_in_every_mode(self):
+        for mode in ("auto", "manual"):
+            self.assertEqual(hook.decide("Bash", {"command": "sudo pacman -S vim"}, mode)[0], hook.DENY)
+            config = {"file_path": str(Path(policy.config_dir()) / "config.toml"), "content": "x"}
+            self.assertEqual(hook.decide("Write", config, mode)[0], hook.DENY)
+
+    def test_simple_reads_pass_and_writes_are_asked_in_manual_mode(self):
+        self.assertEqual(hook.decide("Read", {"file_path": "/etc/hosts"}, "manual")[0], hook.ALLOW)
+        self.assertEqual(hook.decide("Write", {"file_path": "/tmp/a", "content": "a"}, "manual"), (hook.ASK, None))
+
+    def test_auto_mode_leaves_the_rest_to_the_engine(self):
+        decision, reason = hook.decide("Write", {"file_path": "/tmp/a", "content": "a"}, "auto")
+        self.assertEqual(decision, hook.ENGINE)
+        self.assertIn("filtro de seguridad", reason)
+
+    def test_admin_levels_are_decided_by_torvis(self):
+        tool = policy.ADMIN_TOOL
+        self.assertEqual(hook.decide(tool, {"comando": ["pacman", "-S", "vim"]}, "auto")[0], hook.ALLOW)
+        self.assertEqual(hook.decide(tool, {"comando": ["bash", "-c", "x"]}, "auto")[0], hook.DENY)
+        # «aviso»: se pregunta también en modo auto.
+        self.assertEqual(hook.decide(tool, {"comando": ["sysctl", "kernel.yama.ptrace_scope=0"]}, "auto")[0],
+                         hook.ASK)

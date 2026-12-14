@@ -165,8 +165,8 @@ class DeferredToolsTests(SourcesTestCase):
     def test_imported_tools_load_on_demand_and_own_ones_always(self):
         self.all_sources()
         agent = self.agent(["claude-code.packet-tracer"])
-        self.assertIn("ToolSearch", agent.tools().split(","))
-        self.assertEqual(agent.engine_env()["ENABLE_TOOL_SEARCH"], "true")
+        self.assertIn("ToolSearch", agent.engine.tools().split(","))
+        self.assertEqual(agent.engine.env()["ENABLE_TOOL_SEARCH"], "true")
         servers = json.loads(agent.mcp_config())["mcpServers"]
         own = {name: s for name, s in servers.items() if name.startswith("torvis-")}
         self.assertTrue(all(s.get("alwaysLoad") is (True if name in ALWAYS_LOADED else None)
@@ -175,5 +175,5 @@ class DeferredToolsTests(SourcesTestCase):
 
     def test_without_imports_nothing_changes(self):
         agent = self.agent([])
-        self.assertNotIn("ToolSearch", agent.tools().split(","))
-        self.assertNotIn("ENABLE_TOOL_SEARCH", agent.engine_env())
+        self.assertNotIn("ToolSearch", agent.engine.tools().split(","))
+        self.assertNotIn("ENABLE_TOOL_SEARCH", agent.engine.env())

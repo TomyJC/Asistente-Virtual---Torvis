@@ -205,14 +205,14 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(servers["cat-google"]["args"],
                          ["-m", "torvis.lanzador", "--catalogo", "google", "--nivel", "borradores"])
         self.assertNotIn("alwaysLoad", servers["cat-google"])
-        self.assertIn("ToolSearch", agent.tools())
-        self.assertEqual(agent.engine_env().get("ENABLE_TOOL_SEARCH"), "true")
+        self.assertIn("ToolSearch", agent.engine.tools())
+        self.assertEqual(agent.engine.env().get("ENABLE_TOOL_SEARCH"), "true")
         self.assertIn(catalogo.GOOGLE.instrucciones, agent.system_prompt())
 
     def test_without_packages_nothing_changes(self):
         agent = Agent(self.cli, self.root, self.root / "state", recall=False, admin=False)
         self.assertFalse(any(name.startswith("cat-") for name in json.loads(agent.mcp_config())["mcpServers"]))
-        self.assertNotIn("ToolSearch", agent.tools())
+        self.assertNotIn("ToolSearch", agent.engine.tools())
         self.assertNotIn("catálogo", agent.system_prompt())
 
 
@@ -236,7 +236,7 @@ class BudgetTests(unittest.TestCase):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
         for name, server in agent.servers().items():
             self.assertEqual(server.get("alwaysLoad"), True if name in ALWAYS_LOADED else None, name)
-        self.assertTrue(agent.on_demand())
+        self.assertTrue(agent.engine.on_demand())
 
     def test_the_prompt_does_not_grow_unnoticed(self):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "spotify"],

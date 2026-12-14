@@ -839,8 +839,8 @@ class UnattendedDownloadTests(unittest.TestCase):
         def capture(command, **kwargs):
             launched.append(command)
             raise OSError("sin motor en las pruebas")
-        with patch("torvis.agent.subprocess.Popen", side_effect=capture), \
-                patch("torvis.agent.subprocess.run", side_effect=capture):
+        with patch("torvis.motores.claude.subprocess.Popen", side_effect=capture), \
+                patch("torvis.motores.claude.subprocess.run", side_effect=capture):
             try:
                 agent.run("hola", lambda *a: False, progress=lambda *a: None)
             except Exception:

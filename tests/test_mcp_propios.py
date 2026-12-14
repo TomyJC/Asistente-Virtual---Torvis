@@ -139,7 +139,7 @@ class LaunchTests(Base):
         mcp.save(self.entry(variables=[], desactivadas=["borrar_nota"]))
         agent = Agent("claude", self.root, self.root / "estado", recall=False, admin=False,
                       imported=["torvis.mis-apuntes"])
-        self.assertEqual(agent.disallowed(), ["--disallowedTools", "mcp__ext-mis-apuntes__borrar_nota"])
+        self.assertEqual(agent.engine.disallowed(), ["--disallowedTools", "mcp__ext-mis-apuntes__borrar_nota"])
 
 
 class RemoteDefinitionTests(Base):
@@ -212,7 +212,7 @@ class RemoteDefinitionTests(Base):
         self.assertIsNone(lanzador.remote("claude-code.algo"))
         agent = Agent("claude", self.root, self.root / "estado", recall=False, admin=False,
                       imported=["torvis.documentaci-n"])
-        self.assertEqual(agent.disallowed(), ["--disallowedTools", "mcp__ext-documentaci-n__borrar"])
+        self.assertEqual(agent.engine.disallowed(), ["--disallowedTools", "mcp__ext-documentaci-n__borrar"])
         row = next(r for r in fuentes.status(["torvis.documentaci-n"]) if r["id"] == "torvis.documentaci-n")
         self.assertEqual(row["detalle"], "https://docs.ejemplo.com/mcp")
         self.assertEqual(row["propio"]["transporte"], "remoto")

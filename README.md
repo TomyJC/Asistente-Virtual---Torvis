@@ -1226,10 +1226,11 @@ claro y oscuro.
 | `narrator.py` | Lectura en streaming: junta el texto en frases y las sintetiza y reproduce en dos hilos. |
 | `audio.py` | Micrófono con detección de actividad, Whisper y reproducción. `Console` es su gemelo en modo `--text`. |
 | `tts.py` | Motores de voz: Piper, Azure por REST (solo biblioteca estándar) y el respaldo entre ambos. |
-| `agent.py` | Invocación de la CLI de Claude Code, sesión y clasificación de errores. |
+| `agent.py` | Prepara cada orden (prompt, memoria, conectores) y recuerda la sesión. |
+| `motores/claude.py` | El motor Claude Code: lanza `claude -p` aislado y clasifica sus errores. |
 | `policy.py` | Activación, confirmaciones y política de modo manual. |
 | `memory.py` | Memoria personal duradera e inyección en el prompt. |
-| `hook.py` | Puente de permisos, lanzado como `python -m torvis.hook`. |
+| `hook.py` | El portero: `decide()` juzga cada herramienta para cualquier motor; `main()` es el puente de Claude Code (`python -m torvis.hook`). |
 | `catalogo.py` | Catálogo de conectores: paquetes con versión fijada y perfil de permisos por herramienta. |
 | `catalogo_estado.py` | Estado de cada paquete (activo, sesión, lo que falta) para la terminal y el panel. |
 | `google_cuenta.py` · `spotify_cuenta.py` | Sesión de cada paquete, solo en el llavero. |
