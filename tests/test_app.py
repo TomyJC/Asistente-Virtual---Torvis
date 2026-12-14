@@ -449,7 +449,7 @@ class BackgroundTaskTests(unittest.TestCase):
         assistant.bus.set_tasks = lambda tasks, order=None: published.append(tasks)
         assistant.start_task("descarga el material")
         self.finish(assistant)
-        self.assertIn([{"texto": "descarga el material"}], published)
+        self.assertIn([{"id": 1, "texto": "descarga el material", "minutos": 0, "espera": False}], published)
         self.assertEqual(published[-1], [], "al terminar, el círculo desaparece")
 
     def test_the_bar_counts_the_order_in_progress_too(self):

@@ -41,6 +41,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
+    pre.add_argument("--cancel-task", type=int, metavar="N",
+                     help="Cancelar la tarea en segundo plano número N del Torvis en marcha")
     frontend = pre.add_argument_group("frontend (lo usa el plugin de Noctalia)")
     frontend.add_argument("--reset-conversation", action="store_true",
                           help="Pedir una conversación nueva al asistente en reposo (solo desde el panel)")
@@ -200,6 +202,13 @@ def frontend_command(early):
     if early.interrupt:
         try:
             reply = events.request({"cmd": "interrupt"})
+        except OSError:
+            raise SystemExit("Torvis no está en marcha.") from None
+        print_json(reply)
+        raise SystemExit(0 if reply.get("ok") else 1)
+    if early.cancel_task is not None:
+        try:
+            reply = events.request({"cmd": "cancel_task", "id": early.cancel_task})
         except OSError:
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)

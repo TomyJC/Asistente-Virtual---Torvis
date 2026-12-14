@@ -99,6 +99,18 @@ class ResetLoopTests(unittest.TestCase):
             with patch.object(ears, "hear", side_effect=hear):
                 Assistant(agent, ears, bus=bus, out=lambda *_: None).heard(0)
 
+    def test_cli_cancels_one_background_task(self):
+        for reply, code in (({"ok": True}, 0), ({"ok": False, "error": "Esa tarea ya terminó."}, 1)):
+            output = io.StringIO()
+            with patch("torvis.cli.events.request", return_value=reply) as request, redirect_stdout(output):
+                with self.assertRaises(SystemExit) as exc:
+                    cli.parse_args(["--cancel-task", "3"])
+            self.assertEqual(exc.exception.code, code)
+            request.assert_called_once_with({"cmd": "cancel_task", "id": 3})
+        with patch("torvis.cli.events.request", side_effect=OSError):
+            with self.assertRaisesRegex(SystemExit, "no está en marcha"):
+                cli.parse_args(["--cancel-task", "3"])
+
     def test_cli_reports_rejection_and_unavailable_service(self):
         for reply, code in (({"ok": True, "pending": True}, 0), ({"ok": False, "error": "ocupado"}, 1)):
             output = io.StringIO()

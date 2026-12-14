@@ -331,6 +331,16 @@ local function handle(request)
     run(argv({ "--interrupt" }), function(result)
       report(action, result)
     end)
+  elseif action == "cancel_task" then
+    -- Solo un número entero: es lo único que llega como argumento.
+    local id = request.id
+    if type(id) ~= "number" or id ~= math.floor(id) or id < 1 or id > 100000 then
+      noctalia.state.set("torvis.result", { action = action, ok = false, error = noctalia.tr("notify.failed") })
+      return
+    end
+    run(argv({ "--cancel-task", tostring(math.floor(id)) }), function(result)
+      report(action, result)
+    end)
   elseif action == "pause" then
     run(argv({ "--toggle-pause" }), function(result)
       report(action, result)

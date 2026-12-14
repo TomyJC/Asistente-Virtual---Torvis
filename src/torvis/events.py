@@ -184,6 +184,9 @@ class NullBus:
     def set_tasks(self, tasks, order=None):
         pass
 
+    def on_cancel_task(self, handler):
+        pass
+
     def take_interrupt(self):
         return False
 
@@ -221,6 +224,7 @@ class EventBus(NullBus):
         self.wake = False                  # la ventana es la de un «Torvis» a secas
         self.tasks = []                    # tareas en segundo plano en curso
         self.order = None                  # la orden que se está haciendo ahora
+        self.cancel_task = None            # cancela una tarea (lo pone el asistente)
         self.microphone = None             # micrófono real en uso, si se sabe
         self.day = None                    # el resumen del día, para la tarjeta del panel
         self.server = None
@@ -328,11 +332,17 @@ class EventBus(NullBus):
             self.microphone = name
             self.publish({"event": "microphone", "name": name})
 
+    def on_cancel_task(self, handler):
+        """handler(número) -> bool: cancela una tarea en segundo plano."""
+        self.cancel_task = handler
+
     def set_tasks(self, tasks, order=None):
         """Las tareas en segundo plano en curso, [{"texto": …}], y la orden
         que Torvis hace ahora (su texto, o None). La barra cuenta todo en un
         círculo sobre el icono."""
-        tasks = [{"texto": str(task.get("texto", ""))[:200]} for task in tasks]
+        tasks = [{"id": int(task.get("id") or 0), "texto": str(task.get("texto", ""))[:200],
+                  "minutos": max(0, int(task.get("minutos") or 0)), "espera": bool(task.get("espera"))}
+                 for task in tasks]
         order = str(order)[:200] if order else None
         if (tasks, order) != (self.tasks, self.order):
             self.tasks, self.order = tasks, order
@@ -461,6 +471,18 @@ class EventBus(NullBus):
                     reply = {"ok": False, "error": "Torvis no está haciendo nada ahora."}
                 else:
                     self.interrupt_requested.set()
+                    reply = {"ok": True}
+                self._reply(conn, reply)
+            elif command == "cancel_task":
+                # Como parar: inofensivo, pero no desde el propio Claude.
+                number = request.get("id")
+                if from_engine(pid, set(self.forbidden())):
+                    reply = {"ok": False, "error": "Claude no puede cancelar tareas"}
+                elif not isinstance(number, int) or isinstance(number, bool) or self.cancel_task is None:
+                    reply = {"ok": False, "error": "tarea no válida"}
+                elif not self.cancel_task(number):
+                    reply = {"ok": False, "error": "Esa tarea ya terminó."}
+                else:
                     reply = {"ok": True}
                 self._reply(conn, reply)
             elif command == "reset_conversation":

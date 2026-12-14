@@ -110,6 +110,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   plano»— y atiende la nueva; su resultado se anuncia al terminar. «Torvis,
   para» sigue cortándolo todo. La orden nueva parte de una copia de la
   conversación, para que dos procesos no escriban en la misma sesión.
+- **Tarjeta «En curso» en Inicio.** Muestra la orden de ahora y cada tarea
+  en segundo plano con los minutos que lleva o si espera tu permiso, y un
+  botón para cancelar cada una por separado (también `torvis --cancel-task N`,
+  que Claude no puede usar).
 - **Cuántas cosas está haciendo, en el icono de la barra.** Un círculo con
   un número sobre la esquina del icono de Torvis cuenta la orden en curso y
   las tareas en segundo plano (una orden normal sale como 1), y el tooltip

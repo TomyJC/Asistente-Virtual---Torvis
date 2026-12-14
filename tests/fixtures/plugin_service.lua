@@ -132,6 +132,17 @@ local beforeInterruptIpc = #jobs
 onIpc("interrupt", "")
 assert(#jobs == beforeInterruptIpc + 1 and jobs[#jobs].args[4] == "--interrupt")
 
+-- Cancelar una tarea: solo un número entero llega como argumento.
+handle({ action = "cancel_task", id = 3 })
+assert(jobs[#jobs].args[4] == "--cancel-task" and jobs[#jobs].args[5] == "3" and jobs[#jobs].args[6] == nil)
+local beforeCancel = #jobs
+for _, bad in ipairs({ "3; rm -rf ~", 2.5, -1, 0, 100001 }) do
+  handle({ action = "cancel_task", id = bad })
+end
+handle({ action = "cancel_task" })
+assert(#jobs == beforeCancel, "un id raro no lanza nada")
+assert(state["torvis.result"].action == "cancel_task" and not state["torvis.result"].ok)
+
 -- Orden escrita: un único argumento «--ask=…», aunque empiece por «-», y
 -- nunca por IPC (solo el panel escribe a Torvis).
 handle({ action = "ask", text = "--help; rm -rf ~" })

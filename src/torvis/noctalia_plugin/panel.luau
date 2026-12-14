@@ -50,6 +50,7 @@ local mcpBrowse = nil    -- el explorador de archivos: { dir, entries, filter } 
 local integNotice = nil   -- lo que queda por hacer tras guardar (escribir un secreto, reiniciar)
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local copiedId = nil      -- lo último que se copió del chat
+local cancelling = {}     -- tareas cuya cancelación ya se pidió (por número)
 -- Qué respuestas se dibujan como campo seleccionable: la más reciente y la que
 -- se pida con su botón. Un campo de varias líneas pesa mucho más que una
 -- etiqueta; con uno por respuesta el panel iba lento.
@@ -344,6 +345,64 @@ local function micMeter()
   })
 end
 
+-- En curso: la orden de ahora y las tareas en segundo plano, con el
+-- estilo de Integraciones. Cada tarea se cancela por separado; la orden de
+-- ahora se para con el botón «Parar» de la izquierda.
+local function tasksCard()
+  local tasks = snap.connected and type(snap.tasks) == "table" and snap.tasks or {}
+  local order = snap.connected and type(snap.order) == "string" and snap.order ~= "" and snap.order or nil
+  local count = #tasks + (order and 1 or 0)
+  if count == 0 then
+    cancelling = {}
+    return nil
+  end
+  local rows = { ui.row({ gap = 12, align = "center" }, {
+    ui.column({ radius = 10, fill = surface(), padding = 8 }, {
+      ui.glyph({ name = "list-check", size = 18, color = accent() }),
+    }),
+    ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({ text = tr("tasks.title", { count = tostring(count) }), fontSize = 15, fontWeight = "bold" }),
+      ui.label({ text = tr("tasks.hint"), fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 110 }),
+    }),
+  }) }
+  local function row(glyph, color, text, detail, action)
+    local children = {
+      ui.glyph({ name = glyph, size = 18, color = color }),
+      ui.column({ gap = 1, flexGrow = 1 }, {
+        ui.label({ text = text, fontSize = 13, maxWidth = TEXT_WIDTH - 120, maxLines = 2 }),
+        ui.label({ text = detail, fontSize = 11, color = color == "error" and "error" or "on_surface_variant" }),
+      }),
+    }
+    if action then table.insert(children, action) end
+    table.insert(rows, ui.separator({ color = "outline_variant" }))
+    table.insert(rows, ui.row({ gap = 10, align = "center" }, children))
+  end
+  if order then
+    row("player-play", accent(), order, tr("tasks.now"))
+  end
+  local alive = {}
+  for _, task in ipairs(tasks) do
+    local id = tonumber(task.id)
+    if id then alive[id] = true end
+    local minutes = tonumber(task.minutos) or 0
+    local detail = task.espera and tr("tasks.waiting")
+      or (minutes < 1 and tr("tasks.just_now") or tr("tasks.minutes", { count = tostring(minutes) }))
+    local busy = id and cancelling[id]
+    row(task.espera and "hand-stop" or "loader-2", task.espera and "error" or accent(),
+      tostring(task.texto or ""), busy and tr("tasks.cancelling") or detail,
+      id and ui.button({ glyph = "x", variant = "ghost", controlSize = "sm", tooltip = tr("tasks.cancel"),
+        enabled = not busy, onClick = function()
+          cancelling[id] = true
+          request({ action = "cancel_task", id = id })
+          render()
+        end }) or nil)
+  end
+  for id in pairs(cancelling) do
+    if not alive[id] then cancelling[id] = nil end
+  end
+  return card({ border = accent(), borderWidth = 1, padding = 14, gap = 10 }, rows)
+end
+
 local function homeTab()
   local look = current()
   local last = snap.answer
@@ -363,6 +422,8 @@ local function homeTab()
     ui.label({ text = tr("home.title"), fontSize = 24, fontWeight = "bold", maxWidth = TEXT_WIDTH }),
     note(tr("home.body")),
   }
+  local working = tasksCard()
+  if working then table.insert(intro, working) end
   local day = snap.connected and type(snap.day) == "table" and snap.day or nil
   local hasDay = day and ((#(day.items or {}) > 0) or (#(day.correos or {}) > 0))
   if hasDay then
@@ -428,7 +489,7 @@ local function homeTab()
   })
   -- Con una autorización arriba o la tarjeta de Tu día puede no caber: centrado,
   -- el contenido se salía por arriba y por abajo y tapaba el pie. Se desplaza.
-  if (snap.connected and snap.approval) or hasDay then
+  if (snap.connected and snap.approval) or hasDay or working then
     return ui.scroll({ flexGrow = 1, gap = 12 }, { content })
   end
   return ui.column({ flexGrow = 1, justify = "center" }, { content })
@@ -2426,6 +2487,8 @@ noctalia.state.watch("torvis.result", function(result)
   if result.action == "preview" then
     previewing = false
     previewResult = result
+  elseif result.action == "cancel_task" then
+    if not result.ok then cancelling = {} end
   elseif result.action == "save" then
     saving = false
     saveResult = result

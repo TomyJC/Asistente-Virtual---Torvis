@@ -871,6 +871,9 @@ ratón van por turnos (una tarea cada vez; la siguiente espera a que la otra
 lleve 45 s sin tocarla), pero si tú usas la pantalla a la vez, sí pueden
 chocar contigo. «Torvis, cancela las tareas» las corta. Las reglas de
 permisos son las mismas que para cualquier orden.
+En el panel, Inicio muestra la tarjeta «En curso»: la orden de ahora y cada
+tarea con los minutos que lleva o si espera tu permiso, con un botón para
+cancelar cada una (o `torvis --cancel-task N`, útil para una tecla de Niri).
 
 **Música.** «Reproducir» prioriza el reproductor configurado y las aplicaciones de
 música frente al navegador; si hace falta, abre el reproductor y espera a que

@@ -99,12 +99,24 @@ class BusTests(unittest.TestCase):
 
     def test_background_tasks_are_published(self):
         reader = self.subscriber()
-        self.bus.set_tasks([{"texto": "descarga el material", "otro": "no sale"}])
-        reader.wait_for(lambda e: e["event"] == "tasks" and e["tasks"] == [{"texto": "descarga el material"}])
-        self.assertEqual(self.subscriber().events()[0]["tasks"], [{"texto": "descarga el material"}])
+        public = {"id": 2, "texto": "descarga el material", "minutos": 3, "espera": True}
+        self.bus.set_tasks([{**public, "otro": "no sale"}])
+        reader.wait_for(lambda e: e["event"] == "tasks" and e["tasks"] == [public])
+        self.assertEqual(self.subscriber().events()[0]["tasks"], [public])
         self.bus.set_tasks([], "pon música")
         reader.wait_for(lambda e: e["event"] == "tasks" and e["order"] == "pon música")
         self.assertEqual(self.subscriber().events()[0]["order"], "pon música")
+
+    def test_a_task_is_cancelled_from_outside_claude(self):
+        cancelled = []
+        self.bus.on_cancel_task(lambda number: cancelled.append(number) or number == 2)
+        self.assertEqual(events.request({"cmd": "cancel_task", "id": 2}, self.path), {"ok": True})
+        self.assertFalse(events.request({"cmd": "cancel_task", "id": 7}, self.path)["ok"], "ya terminó")
+        for bad in ("2", None, True, 2.5):
+            self.assertFalse(events.request({"cmd": "cancel_task", "id": bad}, self.path)["ok"], bad)
+        with patch("torvis.events.from_engine", return_value=True):
+            self.assertFalse(events.request({"cmd": "cancel_task", "id": 2}, self.path)["ok"])
+        self.assertEqual(cancelled, [2, 7])
 
     def test_pause_changes_are_published(self):
         reader = self.subscriber()

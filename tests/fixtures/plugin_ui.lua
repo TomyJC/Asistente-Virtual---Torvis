@@ -191,6 +191,33 @@ assert(text("state.speaking"))
 send({ connected = true, state = "listening", conversation = true, paused = true })
 assert(text("state.paused") and not text("state.hearing"))
 
+-- En curso: la orden de ahora y las tareas, cada una con su botón para cancelarla.
+send({ connected = true, state = "listening" })
+assert(not text("tasks.title"), "sin nada en marcha no hay tarjeta")
+send({ connected = true, state = "thinking", order = "abre un vídeo", tasks = {
+  { id = 4, texto = "descarga Moodle", minutos = 3, espera = false },
+  { id = 5, texto = "ordena descargas", minutos = 0, espera = true },
+} })
+assert(text("tasks.title") and text("abre un vídeo") and text("tasks.now"))
+assert(text("descarga Moodle") and text("tasks.minutes") and text("tasks.waiting"))
+local cancels = {}
+local function collectCancels(node)
+  if node.props.tooltip == "tasks.cancel" then table.insert(cancels, node) end
+  for _, child in ipairs(node.children) do collectCancels(child) end
+end
+collectCancels(tree)
+assert(#cancels == 2, "la orden de ahora se para con «Parar», no aquí")
+cancels[1].props.onClick()
+assert(last().action == "cancel_task" and last().id == 4)
+assert(text("tasks.cancelling"))
+cancels = {}
+collectCancels(tree)
+assert(cancels[1].props.enabled == false, "no se pide dos veces")
+result("cancel_task", false)
+assert(not text("tasks.cancelling"), "si falla, se puede volver a intentar")
+send({ connected = true, state = "listening", tasks = {} })
+assert(not text("tasks.title"))
+
 -- Una respuesta de varios párrafos se resume en uno: no desborda la tarjeta.
 send({ connected = true, state = "listening", answer = "Primer párrafo.\n\n¿Segundo   párrafo?\nFin." })
 assert(text("Primer párrafo. ¿Segundo párrafo? Fin.").props.maxLines == 4)

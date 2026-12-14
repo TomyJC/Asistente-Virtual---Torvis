@@ -63,6 +63,7 @@ class Approval:
     data: dict
     done: threading.Event = field(default_factory=threading.Event)
     decision: bool = False
+    asked: bool = False   # el bucle principal ya la está preguntando
 
     def answer(self, decision):
         self.decision = decision is True
@@ -119,6 +120,29 @@ class Tasks:
         with self.lock:
             return list(self.tasks)
 
+    def cancel(self, number):
+        """Cancela una tarea (la tarjeta del panel). False si ya no está."""
+        with self.lock:
+            task = next((t for t in self.tasks if t.number == number), None)
+            if task is None:
+                return False
+            mine = [a for a in self.approvals if a.task is task]
+            self.approvals = [a for a in self.approvals if a.task is not task]
+        task.cancel.set()
+        for approval in mine:
+            approval.answer(False)
+        self.on_change()
+        return True
+
+    def public(self):
+        """Las tareas en curso para el panel: número, texto, minutos que
+        llevan y si esperan tu permiso."""
+        now = self.clock()
+        with self.lock:
+            waiting = {id(a.task) for a in self.approvals}
+            return [{"id": task.number, "texto": task.text, "minutos": int((now - task.started) // 60),
+                     "espera": id(task) in waiting} for task in self.tasks]
+
     def cancel_all(self):
         """Cancela las tareas en curso. Devuelve cuántas había."""
         with self.lock:
@@ -132,11 +156,17 @@ class Tasks:
 
     def needs_attention(self):
         with self.lock:
-            return bool(self.approvals or self.finished)
+            return bool(self.finished or any(not a.asked for a in self.approvals))
 
     def next_approval(self):
+        """La siguiente autorización. Sigue contando como pendiente (para el
+        panel) hasta que se responde."""
         with self.lock:
-            return self.approvals.pop(0) if self.approvals else None
+            for approval in self.approvals:
+                if not approval.asked:
+                    approval.asked = True
+                    return approval
+            return None
 
     def take_finished(self):
         with self.lock:
@@ -179,10 +209,12 @@ class Tasks:
         with self.lock:
             self.approvals.append(approval)
         self.on_change()
-        if not approval.done.wait(self.approval_wait):
-            with self.lock:
-                if approval in self.approvals:
-                    self.approvals.remove(approval)
+        answered = approval.done.wait(self.approval_wait)
+        with self.lock:
+            if approval in self.approvals:
+                self.approvals.remove(approval)
+        self.on_change()
+        if not answered:
             return False
         return approval.decision and not task.cancel.is_set()
 

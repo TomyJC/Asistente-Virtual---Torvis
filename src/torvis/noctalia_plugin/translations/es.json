@@ -444,5 +444,13 @@
   "voice.engine_azure_hint": "Azure suena más natural; necesita internet y la clave en el llavero.",
   "voice.voice_title": "Voz",
   "voice.how_title": "Cómo habla",
-  "voice.piper_fallback_hint": "La voz de Piper que se usa si Azure no responde."
+  "voice.piper_fallback_hint": "La voz de Piper que se usa si Azure no responde.",
+  "tasks.title": "En curso ({count})",
+  "tasks.hint": "Pídele otra cosa mientras trabaja: lo de ahora sigue en segundo plano.",
+  "tasks.now": "Ahora mismo · «Parar» la corta",
+  "tasks.just_now": "En segundo plano · acaba de empezar",
+  "tasks.minutes": "En segundo plano · {count} min",
+  "tasks.waiting": "Espera tu permiso: Torvis te lo pregunta al quedar libre",
+  "tasks.cancel": "Cancelar esta tarea",
+  "tasks.cancelling": "Cancelando…"
 }

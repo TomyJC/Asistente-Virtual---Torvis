@@ -258,7 +258,15 @@ class Assistant:
         return command
 
     def publish_tasks(self):
-        self.bus.set_tasks([{"texto": task.text} for task in self.tasks.running()], self.current_order)
+        self.bus.set_tasks(self.tasks.public(), self.current_order)
+
+    TASK_REFRESH_SECONDS = 30
+
+    def watch_tasks(self, stop):
+        """Actualiza los minutos de las tareas en la tarjeta del panel."""
+        while not stop.wait(self.TASK_REFRESH_SECONDS):
+            if self.tasks.running():
+                self.publish_tasks()
 
     def tasks_waiting(self):
         """Una tarea en segundo plano pide una autorización o terminó, y no
@@ -742,6 +750,8 @@ class Assistant:
             threading.Thread(target=self.watch_microphone, args=(stop_watch,), daemon=True).start()
         if self.briefing:
             threading.Thread(target=self.watch_day, args=(stop_watch,), daemon=True).start()
+        threading.Thread(target=self.watch_tasks, args=(stop_watch,), daemon=True).start()
+        self.bus.on_cancel_task(self.tasks.cancel)
         # La primera vez de cada día, el resumen de lo que viene en vez del «listo».
         opening = self.briefing.text() if self.briefing and self.briefing.due() else None
         self.say(f"{opening} Te escucho." if opening else f"Listo, {self.name}. Te escucho.")

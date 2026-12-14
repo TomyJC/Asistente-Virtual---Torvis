@@ -108,6 +108,49 @@ class TasksTests(unittest.TestCase):
         self.assertEqual(answers, [False])
         self.assertEqual(tasks.take_finished(), [], "una cancelada no se anuncia")
 
+    def test_one_task_can_be_cancelled_and_its_question_dropped(self):
+        answers = []
+
+        def run(text, approve, cancel):
+            if text == "pregunta":
+                answers.append(approve("Bash", {}))
+            cancel.wait(2)
+            raise RuntimeError("cortada")
+
+        gate = threading.Event()
+        tasks = Tasks(run)
+        first = tasks.start("pregunta")
+        tasks.start("otra")
+        wait_until(tasks.needs_attention)
+        self.assertEqual([t["espera"] for t in tasks.public()], [True, False], "el panel ve quién espera")
+        self.assertTrue(tasks.cancel(first.number))
+        wait_until(lambda: len(tasks.running()) == 1)
+        self.assertEqual(answers, [False])
+        self.assertEqual([t["texto"] for t in tasks.public()], ["otra"])
+        self.assertFalse(tasks.cancel(first.number), "ya no está")
+        tasks.cancel_all()
+        gate.set()
+
+    def test_an_approval_being_asked_still_counts_as_waiting(self):
+        tasks = Tasks(lambda text, approve, cancel: approve("Bash", {}) and "ok")
+        tasks.start("lista")
+        wait_until(tasks.needs_attention)
+        approval = tasks.next_approval()
+        self.assertFalse(tasks.needs_attention(), "no se pregunta dos veces")
+        self.assertTrue(tasks.public()[0]["espera"])
+        self.assertIsNone(tasks.next_approval())
+        approval.answer(True)
+        wait_until(lambda: not tasks.running())
+
+    def test_minutes_for_the_panel(self):
+        clock = [0.0]
+        gate = threading.Event()
+        tasks = Tasks(lambda text, approve, cancel: gate.wait(2) and "ok", clock=lambda: clock[0])
+        tasks.start("larga")
+        clock[0] = 130
+        self.assertEqual(tasks.public()[0]["minutos"], 2)
+        gate.set()
+
     def test_a_failed_task_is_reported_without_details(self):
         def run(text, approve, cancel):
             raise RuntimeError("traza con /ruta/secreta")

@@ -444,5 +444,13 @@
   "voice.engine_azure_hint": "Azure sounds more natural; it needs internet and the key in the keyring.",
   "voice.voice_title": "Voice",
   "voice.how_title": "How it speaks",
-  "voice.piper_fallback_hint": "The Piper voice used when Azure does not answer."
+  "voice.piper_fallback_hint": "The Piper voice used when Azure does not answer.",
+  "tasks.title": "In progress ({count})",
+  "tasks.hint": "Ask for something else while it works: the current one carries on in the background.",
+  "tasks.now": "Right now · «Stop» ends it",
+  "tasks.just_now": "In the background · just started",
+  "tasks.minutes": "In the background · {count} min",
+  "tasks.waiting": "Waiting for your permission: Torvis asks when it is free",
+  "tasks.cancel": "Cancel this task",
+  "tasks.cancelling": "Cancelling…"
 }
