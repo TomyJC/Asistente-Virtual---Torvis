@@ -9,6 +9,7 @@ REFERENCE = "@keyring"
 SECRETS = {
     "azure_key": (SERVICE, "Azure", "azure.key"),
     "elevenlabs_key": ("torvis.elevenlabs", "ElevenLabs", "elevenlabs.key"),
+    "engine_key": ("torvis.motor", "Motor abierto", "motor.clave"),
 }
 
 

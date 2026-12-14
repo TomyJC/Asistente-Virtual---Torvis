@@ -1,0 +1,304 @@
+"""Hablar con la IA del motor abierto: Ollama (su API propia) o cualquier
+servicio compatible con OpenAI (OpenRouter, Groq, OpenAI, LM Studio…).
+
+Solo biblioteca estándar. La petición corre en un hilo aparte para poder
+cortarla en cuanto el usuario dice «Torvis, para»: se cierra la conexión y
+Ollama deja de generar. No se siguen redirecciones: la clave solo va a la
+dirección configurada.
+
+Ollama va por /api/chat y no por su API compatible con OpenAI porque esta
+ignora el tamaño de contexto: se queda en 4096 tokens y recorta el principio
+de la conversación, justo donde están las reglas de Torvis (medido el 14 de
+diciembre de 2026 con Ollama 0.40.16).
+"""
+import http.client
+import json
+import queue
+import re
+import socket
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+from . import Interrupted
+
+# https a cualquier sitio; http solo a este equipo. Sin usuario, consulta ni
+# fragmento: la dirección no puede llevar datos escondidos.
+ADDRESS = re.compile(r"https://[A-Za-z0-9.-]+(?::\d{1,5})?(?:/[A-Za-z0-9._~/-]*)?"
+                     r"|http://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?(?:/[A-Za-z0-9._~/-]*)?")
+
+# protocolo, dirección predeterminada y nombre para los mensajes.
+PROVIDERS = {
+    "ollama": ("ollama", "http://127.0.0.1:11434", "Ollama"),
+    "openrouter": ("openai", "https://openrouter.ai/api/v1", "OpenRouter"),
+    "groq": ("openai", "https://api.groq.com/openai/v1", "Groq"),
+    "openai": ("openai", "https://api.openai.com/v1", "OpenAI"),
+    "compatible": ("openai", None, "el proveedor"),
+}
+# Los que siempre necesitan clave.
+NEEDS_KEY = {"openrouter", "groq", "openai"}
+ERROR_CHARS = 200
+
+
+class ProviderError(RuntimeError):
+    """Un fallo del proveedor que se puede decir al usuario tal cual."""
+
+
+@dataclass
+class Reply:
+    text: str = ""
+    calls: list = field(default_factory=list)   # [{"id", "name", "arguments"}]
+    tokens: int = 0                             # contexto usado en esta llamada
+
+
+def local(url):
+    """True si la dirección es de este equipo (nada sale de él)."""
+    return (urlsplit(url).hostname or "") in {"127.0.0.1", "localhost", "::1"}
+
+
+class Client:
+    def __init__(self, provider, model, address=None, key=None, context=16384, timeout=300):
+        if provider not in PROVIDERS:
+            raise ValueError("Proveedor desconocido.")
+        self.protocol, default, self.label = PROVIDERS[provider]
+        self.provider = provider
+        self.address = (address or default or "").rstrip("/")
+        if not ADDRESS.fullmatch(self.address):
+            raise ValueError("La dirección del motor debe ser https://… o http:// a este equipo.")
+        if not model:
+            raise ValueError("Falta el modelo del motor abierto.")
+        self.model = model
+        self.key = key
+        self.context = int(context)
+        self.timeout = timeout
+
+    # --- Petición --------------------------------------------------------------
+
+    def chat(self, messages, tools, on_text=None, cancel=None, deadline=None):
+        """Manda la conversación y devuelve la respuesta. El texto llega a
+        on_text a trozos mientras se genera."""
+        if self.protocol == "ollama":
+            path, body = "/api/chat", {
+                "model": self.model, "stream": True, "think": False,
+                "options": {"num_ctx": self.context},
+                "messages": [ollama_message(m) for m in messages], "tools": tools}
+        else:
+            path, body = "/chat/completions", {
+                "model": self.model, "stream": True, "stream_options": {"include_usage": True},
+                "messages": [openai_message(m) for m in messages], "tools": tools}
+        reply, partial = Reply(), {}
+        for line in self.stream(path, body, cancel, deadline):
+            if self.protocol == "ollama":
+                self.ollama_line(line, reply, on_text)
+            else:
+                self.openai_line(line, reply, partial, on_text)
+        for index in sorted(partial):
+            call = partial[index]
+            reply.calls.append({"id": call["id"] or new_id(), "name": call["name"],
+                                "arguments": parse_arguments(call["arguments"])})
+        return reply
+
+    def stream(self, path, body, cancel, deadline):
+        """Las líneas de la respuesta. Se corta con cancel o al pasar deadline."""
+        lines, held = queue.Queue(), {}
+        threading.Thread(target=self.fetch, args=(path, body, lines, held), daemon=True).start()
+        try:
+            while True:
+                if cancel is not None and cancel.is_set():
+                    raise Interrupted()
+                if deadline is not None and time.monotonic() > deadline:
+                    raise TimeoutError("La tarea superó el límite de tiempo; puede haber cambios ya realizados.")
+                try:
+                    kind, value = lines.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                if kind == "line":
+                    yield value
+                elif kind == "end":
+                    return
+                else:
+                    raise value
+        finally:
+            sock = held.get("sock")
+            if sock is not None:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def fetch(self, path, body, lines, held):
+        url = urlsplit(self.address)
+        kind = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+        connection = kind(url.hostname, url.port, timeout=self.timeout)
+        try:
+            try:
+                connection.connect()
+            except OSError:
+                lines.put(("error", self.unreachable()))
+                return
+            held["sock"] = connection.sock
+            headers = {"Content-Type": "application/json"}
+            if self.key:
+                headers["Authorization"] = "Bearer " + self.key
+            connection.request("POST", url.path + path, body=json.dumps(body).encode(), headers=headers)
+            response = connection.getresponse()
+            if response.status != 200:
+                lines.put(("error", self.refusal(response.status, response.read(4000))))
+                return
+            for line in response:
+                lines.put(("line", line))
+            lines.put(("end", None))
+        except Exception as exc:   # se lanza en el hilo que espera, no aquí
+            lines.put(("error", exc if isinstance(exc, ProviderError) else self.broken(exc)))
+        finally:
+            connection.close()
+
+    # --- Mensajes de error -------------------------------------------------------
+
+    def unreachable(self):
+        if self.protocol == "ollama":
+            return ProviderError(f"No pude conectar con Ollama en {self.address}. ¿Está encendido? "
+                                 "Prueba con «systemctl start ollama».")
+        return ProviderError(f"No pude conectar con {self.label} ({self.address}). Revisa tu conexión.")
+
+    def broken(self, exc):
+        return ProviderError(f"Se cortó la conexión con {self.label} ({type(exc).__name__}).")
+
+    def refusal(self, status, raw):
+        detail = service_message(raw)
+        if status in (401, 403):
+            return ProviderError(f"{self.label} rechazó la clave. Guárdala de nuevo con «torvis --set motor.clave -».")
+        if status == 429:
+            return ProviderError(f"{self.label} está limitando las peticiones (cuota o demasiadas seguidas). "
+                                 "Prueba en un rato.")
+        if self.protocol == "ollama" and status == 404:
+            return ProviderError(f"El modelo «{self.model}» no está descargado. "
+                                 f"Descárgalo con «ollama pull {self.model}».")
+        if "does not support tools" in detail:
+            return ProviderError(f"El modelo «{self.model}» no sabe usar herramientas. Elige otro.")
+        return ProviderError(f"{self.label} respondió con un error ({status}): {detail}".rstrip(": "))
+
+    # --- Lectura del streaming -------------------------------------------------
+
+    def ollama_line(self, line, reply, on_text):
+        event = decode(line)
+        if event is None:
+            return
+        if event.get("error"):
+            raise ProviderError(f"Ollama: {str(event['error'])[:ERROR_CHARS]}")
+        message = event.get("message") or {}
+        text = message.get("content") or ""
+        if text:
+            reply.text += text
+            if on_text:
+                on_text(text)
+        for call in message.get("tool_calls") or []:
+            function = call.get("function") or {}
+            reply.calls.append({"id": call.get("id") or new_id(), "name": str(function.get("name") or ""),
+                                "arguments": parse_arguments(function.get("arguments"))})
+        if event.get("done"):
+            reply.tokens = int(event.get("prompt_eval_count") or 0) + int(event.get("eval_count") or 0)
+
+    def openai_line(self, line, reply, partial, on_text):
+        text = line.decode("utf-8", errors="replace").strip()
+        if not text.startswith("data:"):
+            return
+        data = text[5:].strip()
+        if data == "[DONE]":
+            return
+        event = decode(data.encode())
+        if event is None:
+            return
+        if event.get("error"):
+            error = event["error"]
+            raise ProviderError(f"{self.label}: {str(error.get('message') if isinstance(error, dict) else error)}"
+                                [:ERROR_CHARS])
+        if event.get("usage"):
+            reply.tokens = int(event["usage"].get("total_tokens") or 0)
+        for choice in event.get("choices") or []:
+            delta = choice.get("delta") or {}
+            if delta.get("content"):
+                reply.text += delta["content"]
+                if on_text:
+                    on_text(delta["content"])
+            # Los argumentos de una llamada llegan a trozos, por índice.
+            for fragment in delta.get("tool_calls") or []:
+                call = partial.setdefault(fragment.get("index", 0), {"id": "", "name": "", "arguments": ""})
+                function = fragment.get("function") or {}
+                call["id"] = fragment.get("id") or call["id"]
+                call["name"] += function.get("name") or ""
+                call["arguments"] += function.get("arguments") or ""
+
+
+# --- Formatos de mensaje ----------------------------------------------------------
+# Torvis guarda la conversación en un formato propio:
+#   {"role": "system" | "user", "content"}
+#   {"role": "assistant", "content", "tool_calls": [{"id", "name", "arguments": dict}]}
+#   {"role": "tool", "tool_call_id", "name", "content"}
+
+def ollama_message(message):
+    if message["role"] == "assistant":
+        out = {"role": "assistant", "content": message.get("content") or ""}
+        if message.get("tool_calls"):
+            out["tool_calls"] = [{"function": {"name": c["name"], "arguments": c["arguments"]
+                                               if isinstance(c["arguments"], dict) else {}}}
+                                 for c in message["tool_calls"]]
+        return out
+    if message["role"] == "tool":
+        return {"role": "tool", "content": message["content"], "tool_name": message["name"]}
+    return {"role": message["role"], "content": message["content"]}
+
+
+def openai_message(message):
+    if message["role"] == "assistant":
+        out = {"role": "assistant", "content": message.get("content") or None}
+        if message.get("tool_calls"):
+            out["tool_calls"] = [{"id": c["id"], "type": "function",
+                                  "function": {"name": c["name"], "arguments": json.dumps(
+                                      c["arguments"] if isinstance(c["arguments"], dict) else {},
+                                      ensure_ascii=False)}}
+                                 for c in message["tool_calls"]]
+        return out
+    if message["role"] == "tool":
+        return {"role": "tool", "tool_call_id": message["tool_call_id"], "content": message["content"]}
+    return {"role": message["role"], "content": message["content"]}
+
+
+def parse_arguments(raw):
+    """Los argumentos de una llamada como dict, o None si no son JSON válido
+    (el motor se lo dice al modelo en vez de adivinar)."""
+    if isinstance(raw, dict):
+        return raw
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def decode(raw):
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def service_message(raw):
+    """El motivo que da el servicio, corto y en una línea."""
+    event = decode(raw) or {}
+    error = event.get("error")
+    if isinstance(error, dict):
+        error = error.get("message")
+    if not error:
+        error = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
+    text = str(error or "")
+    return " ".join(text.split())[:ERROR_CHARS]
+
+
+def new_id():
+    return "call_" + uuid.uuid4().hex[:12]

@@ -1,0 +1,433 @@
+"""Motor abierto: proveedor (con un servidor falso), herramientas, portero y arranque."""
+import json
+import os
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+from torvis import cli, config, policy
+from torvis.agent import Agent
+from torvis.motores import Interrupted, herramientas
+from torvis.motores.abierto import TRIMMED, OpenEngine
+from torvis.motores.proveedores import Client, ProviderError, Reply
+
+
+class FakeServer:
+    """Un servidor HTTP local que contesta lo que diga cada prueba."""
+
+    def __init__(self, respond):
+        seen = self.seen = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen.append({"path": self.path, "headers": dict(self.headers), "body": body})
+                status, lines = respond(body)
+                self.send_response(status)
+                self.end_headers()
+                try:
+                    for line in lines:
+                        self.wfile.write(line)
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.address = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def ndjson(*events):
+    return [json.dumps(e).encode() + b"\n" for e in events]
+
+
+def sse(*events):
+    return [b"data: " + json.dumps(e).encode() + b"\n\n" for e in events] + [b"data: [DONE]\n\n"]
+
+
+class ProviderTests(unittest.TestCase):
+    def serve(self, respond):
+        server = FakeServer(respond)
+        self.addCleanup(server.close)
+        return server
+
+    def test_ollama_streams_text_and_tool_calls_with_its_own_api(self):
+        server = self.serve(lambda body: (200, ndjson(
+            {"message": {"content": "Hola, "}}, {"message": {"content": "Andre."}},
+            {"message": {"tool_calls": [{"function": {"name": "Bash", "arguments": {"command": "df -h"}}}]}},
+            {"done": True, "prompt_eval_count": 300, "eval_count": 20})))
+        client = Client("ollama", "qwen3.5:4b", server.address, context=8192)
+        pieces = []
+        messages = [{"role": "system", "content": "reglas"}, {"role": "user", "content": "hola"},
+                    {"role": "assistant", "content": "", "tool_calls": [
+                        {"id": "c1", "name": "Read", "arguments": {"file_path": "/a"}}]},
+                    {"role": "tool", "tool_call_id": "c1", "name": "Read", "content": "texto"}]
+        reply = client.chat(messages, herramientas.SCHEMAS, on_text=pieces.append)
+        self.assertEqual(reply.text, "Hola, Andre.")
+        self.assertEqual(pieces, ["Hola, ", "Andre."])
+        self.assertEqual(reply.calls[0]["name"], "Bash")
+        self.assertEqual(reply.calls[0]["arguments"], {"command": "df -h"})
+        self.assertEqual(reply.tokens, 320)
+        sent = server.seen[0]
+        self.assertEqual(sent["path"], "/api/chat")
+        # Sin «pensar» (5 veces más lento) y con el contexto fijado: la API
+        # compatible de Ollama lo ignora y recorta el principio.
+        self.assertIs(sent["body"]["think"], False)
+        self.assertEqual(sent["body"]["options"], {"num_ctx": 8192})
+        self.assertEqual(sent["body"]["messages"][3], {"role": "tool", "content": "texto", "tool_name": "Read"})
+        self.assertNotIn("Authorization", sent["headers"])
+
+    def test_openai_compatible_joins_fragmented_tool_calls(self):
+        server = self.serve(lambda body: (200, sse(
+            {"choices": [{"delta": {"content": "Voy."}}]},
+            {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "x1", "function": {
+                "name": "Read", "arguments": '{"file_'}}]}}]},
+            {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": 'path": "/a"}'}}]}}]},
+            {"choices": [], "usage": {"total_tokens": 99}})))
+        client = Client("compatible", "modelo", server.address + "/v1", key="secreta")
+        reply = client.chat([{"role": "user", "content": "hola"}], herramientas.SCHEMAS)
+        self.assertEqual(reply.text, "Voy.")
+        self.assertEqual(reply.calls, [{"id": "x1", "name": "Read", "arguments": {"file_path": "/a"}}])
+        self.assertEqual(reply.tokens, 99)
+        sent = server.seen[0]
+        self.assertEqual(sent["path"], "/v1/chat/completions")
+        self.assertEqual(sent["headers"]["Authorization"], "Bearer secreta")
+
+    def test_broken_arguments_are_reported_not_guessed(self):
+        server = self.serve(lambda body: (200, sse({"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "id": "x", "function": {"name": "Bash", "arguments": '{"command": '}}]}}]})))
+        reply = Client("compatible", "m", server.address).chat([], [])
+        self.assertIsNone(reply.calls[0]["arguments"])
+
+    def test_errors_are_plain_and_never_show_the_key(self):
+        cases = [(404, "ollama", "ollama pull qwen"), (401, "compatible", "torvis --set motor.clave -"),
+                 (429, "compatible", "limitando"), (500, "compatible", "(500): se rompió")]
+        for status, provider, expected in cases:
+            server = self.serve(lambda body, status=status: (status, [b'{"error": "se rompi\\u00f3"}']))
+            client = Client(provider, "qwen", server.address, key="clave-secreta-123")
+            with self.assertRaises(ProviderError) as caught:
+                client.chat([], [])
+            self.assertIn(expected, str(caught.exception))
+            self.assertNotIn("clave-secreta-123", str(caught.exception))
+
+    def test_a_stopped_ollama_says_how_to_start_it(self):
+        with self.assertRaises(ProviderError) as caught:
+            Client("ollama", "qwen", "http://127.0.0.1:9").chat([], [])
+        self.assertIn("systemctl start ollama", str(caught.exception))
+
+    def test_redirects_are_not_followed(self):
+        server = self.serve(lambda body: (302, []))
+        with self.assertRaises(ProviderError):
+            Client("compatible", "m", server.address, key="k").chat([], [])
+        self.assertEqual(len(server.seen), 1)
+
+    def test_cancel_cuts_the_request(self):
+        def slow(body):
+            def lines():
+                yield json.dumps({"message": {"content": "a"}}).encode() + b"\n"
+                time.sleep(5)
+                yield b"{}\n"
+            return 200, lines()
+        server = self.serve(slow)
+        cancel = threading.Event()
+        threading.Timer(0.3, cancel.set).start()
+        start = time.monotonic()
+        with self.assertRaises(Interrupted):
+            Client("ollama", "m", server.address).chat([], [], cancel=cancel)
+        self.assertLess(time.monotonic() - start, 2)
+
+    def test_the_address_is_https_or_this_machine(self):
+        for good in ("http://127.0.0.1:11434", "http://localhost:1234/v1", "https://openrouter.ai/api/v1"):
+            Client("compatible", "m", good)
+        for bad in ("http://192.168.1.5:11434", "http://example.com/v1", "https://a.com/v1?x=1",
+                    "https://user@a.com", "ftp://a.com"):
+            with self.assertRaises(ValueError, msg=bad):
+                Client("compatible", "m", bad)
+        self.assertEqual(Client("groq", "m").address, "https://api.groq.com/openai/v1")
+
+
+class ToolTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.context = herramientas.Context(self.root, dict(os.environ))
+
+    def run_tool(self, tool, **data):
+        return herramientas.run(tool, data, self.context)
+
+    def test_read_gives_plain_text_without_line_numbers(self):
+        path = self.root / "a.txt"
+        path.write_text("uno\ndos\ntres\n")
+        self.assertEqual(self.run_tool("Read", file_path=str(path)), "uno\ndos\ntres")
+        self.assertEqual(self.run_tool("Read", file_path=str(path), offset=2, limit=1),
+                         "dos\n[… 1 líneas más; para seguir, offset=3]")
+        (self.root / "b.bin").write_bytes(b"\0\1\2")
+        self.assertIn("no es un archivo de texto", self.run_tool("Read", file_path=str(self.root / "b.bin")))
+
+    def test_relative_paths_are_refused(self):
+        # El portero juzga la ruta tal cual: resolverla aquí la cambiaría.
+        result = self.run_tool("Write", file_path=".config/torvis/config.toml", content="x")
+        self.assertIn("ruta completa", result)
+        self.assertFalse((self.root / ".config").exists())
+
+    def test_write_and_edit(self):
+        path = self.root / "nueva" / "lista.txt"
+        self.assertIn("Creé", self.run_tool("Write", file_path=str(path), content="pan\nleche\nleche\n"))
+        self.assertIn("no encontré", self.run_tool("Edit", file_path=str(path), old_string="arroz", new_string="x"))
+        self.assertIn("Cambié 2 veces", self.run_tool("Edit", file_path=str(path), old_string="leche",
+                                                      new_string="café", replace_all=True))
+        self.assertIn("Cambié 1 vez", self.run_tool("Edit", file_path=str(path), old_string="pan",
+                                                    new_string="té"))
+        self.assertEqual(path.read_text(), "té\ncafé\ncafé\n")
+
+    def test_edit_needs_a_unique_match(self):
+        path = self.root / "a.txt"
+        path.write_text("x x")
+        self.assertIn("aparece 2 veces", self.run_tool("Edit", file_path=str(path), old_string="x", new_string="y"))
+        self.assertEqual(path.read_text(), "x x")
+
+    def test_glob_and_grep(self):
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "Examen.md").write_text("Examen de redes el lunes\n")
+        (self.root / "docs" / "otro.txt").write_text("nada\n")
+        (self.root / ".git").mkdir()
+        (self.root / ".git" / "x.md").write_text("examen\n")
+        self.assertEqual(self.run_tool("Glob", pattern="**/*.md", path=str(self.root)),
+                         str(self.root / "docs" / "Examen.md"))
+        self.assertEqual(self.run_tool("Grep", pattern="examen", path=str(self.root), **{"-i": True}),
+                         str(self.root / "docs" / "Examen.md"))
+        self.assertIn(":1:Examen de redes", self.run_tool("Grep", pattern="redes", path=str(self.root),
+                                                          output_mode="content", glob="*.md"))
+        self.assertEqual(self.run_tool("Grep", pattern="redes", path=str(self.root), glob="*.txt"),
+                         "Sin coincidencias.")
+        self.assertIn("Error", self.run_tool("Glob", pattern="../*", path=str(self.root)))
+
+    def test_bash_output_exit_code_and_time_limit(self):
+        self.assertEqual(self.run_tool("Bash", command="echo hola"), "hola\n")
+        self.assertIn("[Código de salida: 3]", self.run_tool("Bash", command="echo no; exit 3"))
+        start = time.monotonic()
+        self.assertIn("se detuvo", self.run_tool("Bash", command="sleep 20", timeout=1000))
+        self.assertLess(time.monotonic() - start, 6)
+        # Mientras dura la orden, sus procesos no pueden aprobar nada.
+        self.assertEqual(len(self.context.started), 3)
+        self.assertEqual(self.context.running, self.context.started)
+
+    def test_bash_stops_when_the_user_interrupts(self):
+        self.context.cancel = threading.Event()
+        threading.Timer(0.3, self.context.cancel.set).start()
+        start = time.monotonic()
+        with self.assertRaises(Interrupted):
+            self.run_tool("Bash", command="sleep 20")
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_webfetch_never_reads_this_machine_or_the_local_network(self):
+        for url in ("http://127.0.0.1:11434/api/tags", "http://localhost/", "http://192.168.1.1/",
+                    "http://10.0.0.5/", "file:///etc/passwd", "http://[::1]/"):
+            self.assertIn("Error", self.run_tool("WebFetch", url=url), url)
+
+    def test_page_text_drops_scripts(self):
+        text = herramientas.page_text("<html><head><title>T</title><script>robar()</script></head>"
+                                      "<body><h1>Hola</h1><p>Texto <b>visible</b></p><style>x{}</style></body>")
+        self.assertEqual(text, "Hola\nTexto visible")
+
+
+class FakeClient:
+    """Contesta lo que diga la prueba, como haría el modelo."""
+    protocol, label, model, address = "ollama", "Ollama", "qwen", "http://127.0.0.1:11434"
+
+    def __init__(self, *replies, context=16384):
+        self.replies = list(replies)
+        self.context = context
+        self.sent = []
+
+    def chat(self, messages, tools, on_text=None, cancel=None, deadline=None):
+        self.sent.append(json.loads(json.dumps(messages)))
+        reply = self.replies.pop(0)
+        reply = reply(messages) if callable(reply) else reply
+        if on_text and reply.text:
+            on_text(reply.text)
+        return reply
+
+
+def call(name, **arguments):
+    return Reply(calls=[{"id": "c" + name, "name": name, "arguments": arguments}])
+
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.asked = []
+
+    def agent(self, client, answer=True):
+        self.client = client
+        agent = Agent("", self.root, self.root / "estado", name="Ana", recall=False,
+                      engine=lambda a: OpenEngine(a, client))
+
+        def approve(tool, data):
+            self.asked.append(tool)
+            return answer
+        return lambda prompt: agent.run(prompt, approve, progress=lambda *a: None), agent
+
+    def last_result(self):
+        return self.client.sent[-1][-1]["content"]
+
+    def test_a_simple_read_runs_without_asking(self):
+        (self.root / "nota.txt").write_text("examen el lunes")
+        run, _ = self.agent(FakeClient(call("Read", file_path=str(self.root / "nota.txt")), Reply("El lunes.")))
+        self.assertEqual(run("¿cuándo es el examen?"), "El lunes.")
+        self.assertEqual(self.last_result(), "examen el lunes")
+        self.assertEqual(self.asked, [])
+
+    def test_writing_is_asked_and_a_no_stops_it(self):
+        target = self.root / "x.txt"
+        run, _ = self.agent(FakeClient(call("Write", file_path=str(target), content="a"), Reply("No pude.")),
+                            answer=False)
+        run("escribe")
+        self.assertEqual(self.asked, ["Write"])
+        self.assertFalse(target.exists())
+        self.assertIn("No se hizo: el usuario no autorizó", self.last_result())
+
+    def test_writing_runs_once_approved(self):
+        target = self.root / "x.txt"
+        run, _ = self.agent(FakeClient(call("Write", file_path=str(target), content="a"), Reply("Listo.")))
+        run("escribe")
+        self.assertEqual(target.read_text(), "a")
+
+    def test_bash_is_asked_like_manual_mode_unless_the_policy_allows_it(self):
+        # Sin clasificador: lo que el portero no aprueba por sí solo se pregunta.
+        run, _ = self.agent(FakeClient(call("Bash", command="pwd"), call("Bash", command="ls"), Reply("ok")))
+        run("¿dónde estoy?")
+        self.assertEqual(self.asked, ["Bash"])
+
+    def test_the_gatekeeper_refuses_without_asking(self):
+        config_file = str(Path(policy.config_dir()) / "config.toml")
+        run, _ = self.agent(FakeClient(call("Write", file_path=config_file, content="x"),
+                                       call("Bash", command="sudo pacman -S vim"), Reply("No.")))
+        run("cambia la configuración e instala vim")
+        self.assertEqual(self.asked, [])
+        results = [m["content"] for m in self.client.sent[-1] if m["role"] == "tool"]
+        self.assertTrue(all(r.startswith("Denegado:") for r in results), results)
+
+    def test_unknown_tools_and_bad_arguments_go_back_to_the_model(self):
+        run, _ = self.agent(FakeClient(call("WebSearch", query="x"),
+                                       Reply(calls=[{"id": "b", "name": "Bash", "arguments": None}]), Reply("ok")))
+        run("busca")
+        results = [m["content"] for m in self.client.sent[-1] if m["role"] == "tool"]
+        self.assertIn("no existe la herramienta WebSearch", results[0])
+        self.assertIn("JSON válido", results[1])
+        self.assertEqual(self.asked, [])
+
+    def test_its_own_short_prompt_and_no_claude_session(self):
+        (self.root / "estado").mkdir()
+        (self.root / "estado" / "session.json").write_text(json.dumps({"session_id": "claude-1"}))
+        run, agent = self.agent(FakeClient(Reply("Hola.")))
+        run("hola")
+        system = self.client.sent[0][0]["content"]
+        self.assertIn("Eres Torvis, asistente personal por voz de Ana", system)
+        self.assertIn("No tienes buscador", system)
+        self.assertNotIn("WebSearch", system)
+        self.assertIn("[Ahora:", self.client.sent[0][1]["content"])
+        self.assertEqual(json.loads((self.root / "estado" / "session.json").read_text())["session_id"], "claude-1")
+
+    def test_bash_processes_cannot_approve_until_the_order_ends(self):
+        seen = []
+
+        def check(messages):
+            seen.append(set(agent.running))
+            return Reply("ok")
+        run, agent = self.agent(FakeClient(call("Bash", command="pwd"), check))
+        run("¿dónde estoy?")
+        self.assertEqual(len(seen[0]), 1)
+        self.assertEqual(agent.running, set())
+
+    def test_too_many_steps_stop(self):
+        run, _ = self.agent(FakeClient(*[call("Bash", command="pwd")] * 40))
+        with self.assertRaises(RuntimeError):
+            run("bucle")
+
+    def test_an_empty_answer_is_an_error(self):
+        run, _ = self.agent(FakeClient(Reply("")))
+        with self.assertRaises(RuntimeError):
+            run("hola")
+
+    def test_old_tool_results_are_trimmed_to_fit_the_local_context(self):
+        big = self.root / "grande.txt"
+        big.write_text("dato\n" * 4000)
+        client = FakeClient(call("Read", file_path=str(big)), call("Read", file_path=str(big)), Reply("ok"),
+                            context=6000)
+        run, _ = self.agent(client)
+        run("lee")
+        tools = [m["content"] for m in client.sent[-1] if m["role"] == "tool"]
+        self.assertEqual(tools[0], TRIMMED)
+        self.assertTrue(tools[1].startswith("dato\ndato"))
+
+    def test_a_prompt_that_cannot_fit_is_a_clear_error(self):
+        run, _ = self.agent(FakeClient(Reply("ok"), context=2048))
+        with self.assertRaises(RuntimeError) as caught:
+            run("hola " * 3000)
+        self.assertIn("motor.contexto", str(caught.exception))
+
+
+class StartupTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / "config.toml"
+
+    def args(self, text):
+        self.path.write_text(text)
+        self.path.chmod(0o600)
+        return cli.parse_args(["--config", str(self.path)], environ={})
+
+    def test_claude_stays_the_default(self):
+        self.assertIsNone(cli.build_engine(self.args("")))
+
+    def test_the_open_engine_needs_a_model_and_a_key_in_the_cloud(self):
+        with self.assertRaises(SystemExit):
+            cli.build_engine(self.args('[motor]\ntipo = "abierto"\n'))
+        with self.assertRaises(SystemExit):
+            cli.build_engine(self.args('[motor]\ntipo = "abierto"\nproveedor = "groq"\nmodelo = "llama"\n'))
+        with self.assertRaises(SystemExit):
+            cli.build_engine(self.args('[motor]\ntipo = "abierto"\nmodelo = "q"\ncontexto = 100\n'))
+        factory = cli.build_engine(self.args('[motor]\ntipo = "abierto"\nmodelo = "qwen3.5:4b"\n'))
+        agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=factory)
+        self.assertEqual(agent.engine.name, "Ollama (qwen3.5:4b)")
+        self.assertEqual(list(cli.engine_warnings(agent)), [])
+
+    def test_a_cloud_provider_is_announced(self):
+        with patch("torvis.credentials.read", return_value="k"):
+            args = self.args('[motor]\ntipo = "abierto"\nproveedor = "openrouter"\nmodelo = "x/y"\n'
+                             'clave = "@keyring"\n')
+        agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=cli.build_engine(args))
+        self.assertIn("salen del equipo", next(cli.engine_warnings(agent)))
+
+    def test_settings_are_checked(self):
+        for text in ('[motor]\ntipo = "gpt"\n', '[motor]\ndireccion = "http://192.168.1.5:11434"\n',
+                     '[motor]\nmodelo = "a b"\n'):
+            self.path.write_text(text)
+            self.path.chmod(0o600)
+            with self.assertRaises(config.ConfigError, msg=text):
+                config.resolve(self.path, {})
+
+    def test_the_key_never_comes_from_the_environment(self):
+        # El entorno de Torvis llega a las órdenes de Bash del modelo.
+        self.assertIsNone(config.BY_KEY["motor.clave"].env)
+        self.assertTrue(config.BY_KEY["motor.clave"].secret)
+
+
+if __name__ == "__main__":
+    unittest.main()

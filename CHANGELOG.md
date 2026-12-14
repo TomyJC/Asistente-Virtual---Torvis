@@ -95,6 +95,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Motor abierto (en pruebas): Torvis con otra IA.** Con `[motor] tipo =
+  "abierto"`, las tareas las hace un modelo en tu equipo con Ollama (gratis y
+  sin internet) o un servicio compatible con OpenAI (OpenRouter, Groq,
+  OpenAI…), con la clave en el llavero. Sabe ejecutar órdenes, leer y
+  escribir archivos y leer una página; cada acción pasa por el mismo portero
+  de Torvis y, sin el clasificador de Claude, lo que no es una lectura simple
+  se pregunta. Aún sin conectores ni memoria de la conversación. Claude Code
+  sigue siendo el motor por defecto.
 - **Voces de pago junto a las gratuitas: Azure y ElevenLabs.** Ajustes → Voz
   tiene un solo desplegable con todas las voces que puedes usar: las
   gratuitas de Piper y, cuando guardas su clave, las de Azure y las de tu

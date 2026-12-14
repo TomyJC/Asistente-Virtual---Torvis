@@ -20,7 +20,8 @@ Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaL
 ## Requisitos
 
 - Python 3.12 o posterior.
-- Claude Code **2.1.295 o posterior**, con la sesión ya iniciada. Las versiones
+- Claude Code **2.1.295 o posterior**, con la sesión ya iniciada (salvo con el
+  [motor abierto](#motor-abierto-otra-ia-en-pruebas)). Las versiones
   anteriores no bloquean una herramienta cuando falla un hook, que es la base del
   control de permisos de Torvis. Actualiza con `~/.local/bin/claude update`.
 - GPU NVIDIA con CUDA para transcribir rápido. Sin ella, `whisper.device = "cpu"`
@@ -301,6 +302,43 @@ núcleo Python independiente de la presentación y añadir una aplicación de
 escritorio que pueda consumirlo sin Noctalia. Los procesos, el audio, el llavero,
 el inicio automático y la autenticación de las peticiones necesitarán adaptadores
 por plataforma. El [plan de interfaz](docs/guia-interfaz-codex.md) detalla esa ruta.
+
+## Motor abierto: otra IA (en pruebas)
+
+Por defecto, las tareas las hace Claude Code con tu cuenta. El motor abierto
+usa otra IA: un modelo en tu equipo con [Ollama](https://ollama.com) (gratis y
+sin internet) o un servicio en la nube que hable la API de OpenAI
+(OpenRouter, Groq, OpenAI, LM Studio…). De momento se elige en
+`config.toml`; el panel llegará después.
+
+```toml
+[motor]
+tipo = "abierto"
+proveedor = "ollama"        # u openrouter, groq, openai, compatible
+modelo = "qwen3.5:4b"       # «ollama pull qwen3.5:4b» para descargarlo
+```
+
+Para un servicio en la nube, guarda su clave con `torvis --set motor.clave -`:
+la pide sin mostrarla y va al llavero. Con «compatible», pon también
+`direccion = "https://…/v1"`. Una dirección `http://` solo vale para este
+equipo, así que la clave nunca viaja sin cifrar.
+
+Qué sabe hacer hoy: ejecutar órdenes (Bash), leer, buscar, crear y cambiar
+archivos, y leer una página web concreta. **Todavía no usa los conectores**
+(música, pantalla, Moodle, correo…) **ni recuerda la conversación** entre
+órdenes; solo lleva un resumen de lo último que hablasteis. No tiene buscador
+de internet.
+
+**Permisos.** El motor abierto no tiene el clasificador del modo auto de
+Claude, así que funciona como `--manual`: las lecturas simples pasan solas y
+lo demás (una orden de Bash, escribir un archivo, leer una página) se te
+pregunta. Las mismas reglas de Torvis lo frenan antes de preguntar: no usa
+`sudo`, no toca la configuración de Torvis y no lee direcciones de tu equipo
+ni de tu red local.
+
+Con un modelo local, Torvis le da 16 384 tokens de contexto
+(`motor.contexto`); más es más memoria de la GPU. Con `qwen3.5:4b` en una
+RTX 4060, una orden de un paso tarda unos 5 segundos.
 
 ## Voz de Azure (opcional)
 
@@ -1228,6 +1266,9 @@ claro y oscuro.
 | `tts.py` | Motores de voz: Piper, Azure por REST (solo biblioteca estándar) y el respaldo entre ambos. |
 | `agent.py` | Prepara cada orden (prompt, memoria, conectores) y recuerda la sesión. |
 | `motores/claude.py` | El motor Claude Code: lanza `claude -p` aislado y clasifica sus errores. |
+| `motores/abierto.py` | El motor abierto: el bucle con la IA, cada herramienta por el portero. |
+| `motores/proveedores.py` | Habla con Ollama (`/api/chat`) o con un servicio compatible con OpenAI. |
+| `motores/herramientas.py` | Bash, Read, Write, Edit, Glob, Grep y WebFetch del motor abierto. |
 | `policy.py` | Activación, confirmaciones y política de modo manual. |
 | `memory.py` | Memoria personal duradera e inyección en el prompt. |
 | `hook.py` | El portero: `decide()` juzga cada herramienta para cualquier motor; `main()` es el puente de Claude Code (`python -m torvis.hook`). |

@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import credentials, policy
+from .motores.proveedores import ADDRESS
 
 FILENAME = "config.toml"
 APP_NAME = policy.APP_NAME
@@ -133,6 +134,20 @@ SETTINGS = [
     Setting("catalog", "catalogo.activos", list, []),
     Setting("catalog_google_level", "catalogo.google.nivel", str, "leer",
             choices=("leer", "organizar", "borradores", "enviar")),
+    # Qué IA hace las tareas: Claude Code o el motor abierto (motores/abierto.py).
+    Setting("engine", "motor.tipo", str, "claude", choices=("claude", "abierto")),
+    Setting("engine_provider", "motor.proveedor", str, "ollama",
+            choices=("ollama", "openrouter", "groq", "openai", "compatible")),
+    Setting("engine_model", "motor.modelo", str, None, pattern=r"[A-Za-z0-9._:/@-]{1,120}",
+            example="qwen3.5:4b"),
+    # Solo para «ollama» (otra máquina o puerto) y «compatible».
+    Setting("engine_address", "motor.direccion", str, None, pattern=ADDRESS.pattern,
+            example="http://127.0.0.1:1234/v1"),
+    # Sin variable de entorno: el entorno de Torvis llega a las órdenes de Bash.
+    Setting("engine_key", "motor.clave", str, None, secret=True),
+    # Tokens de contexto del modelo local (Ollama): caben el prompt, la
+    # memoria y los resultados de las herramientas.
+    Setting("engine_context", "motor.contexto", int, 16384),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 # Claves de versiones anteriores: se avisan y se ignoran, para que una
@@ -388,6 +403,25 @@ system = {system}
 # conectores). Se marca sola al terminarla o cerrarla; en Ajustes → Personal
 # se puede volver a abrir.
 # bienvenida = false
+
+[motor]
+# Qué IA hace las tareas. «claude» (por defecto) usa Claude Code con tu
+# cuenta. «abierto» usa otra IA: un modelo en este equipo con Ollama
+# (gratis y sin internet) o un servicio en la nube. Con el abierto, todo lo
+# que no sea una lectura simple se te pregunta antes, también sin --manual.
+# tipo = "claude"
+# ollama, openrouter, groq, openai o compatible (cualquier servicio con la
+# API de OpenAI: pon su dirección abajo). Con uno en la nube, tus órdenes y
+# lo que lean las herramientas salen del equipo.
+# proveedor = "ollama"
+# El modelo, tal como lo llama el proveedor («ollama list» para los locales).
+# modelo = "qwen3.5:4b"
+# direccion = "http://127.0.0.1:11434"
+# La clave de un proveedor en la nube: «torvis --set motor.clave -» la pide
+# sin mostrarla y la guarda en el llavero.
+# clave = "@keyring"
+# Tokens de contexto del modelo local. Más es más memoria de la GPU.
+# contexto = 16384
 
 [catalogo]
 # Paquetes revisados por Torvis, con su versión fijada y sus permisos por

@@ -464,6 +464,35 @@ def find_claude():
     return Path(found)
 
 
+def build_engine(args):
+    """El motor de motor.tipo, para Agent(engine=…): None es Claude Code."""
+    if args.engine != "abierto":
+        return None
+    from .motores.abierto import OpenEngine
+    from .motores.proveedores import NEEDS_KEY, Client
+
+    if not args.engine_model:
+        raise SystemExit("Elige el modelo del motor abierto, por ejemplo: torvis --set motor.modelo qwen3.5:4b")
+    if args.engine_provider in NEEDS_KEY and not args.engine_key:
+        raise SystemExit("Falta la clave del proveedor. Guárdala con «torvis --set motor.clave -».")
+    if args.engine_provider == "compatible" and not args.engine_address:
+        raise SystemExit("Falta la dirección del servicio: torvis --set motor.direccion https://…/v1")
+    if not 2048 <= args.engine_context <= 262144:
+        raise SystemExit("motor.contexto debe estar entre 2048 y 262144 tokens.")
+    client = Client(args.engine_provider, args.engine_model, args.engine_address, args.engine_key,
+                    args.engine_context, timeout=args.timeout)
+    return lambda agent: OpenEngine(agent, client)
+
+
+def engine_warnings(agent):
+    from .motores.proveedores import local
+
+    client = getattr(agent.engine, "client", None)
+    if client is not None and not local(client.address):
+        yield (f"Aviso: el motor abierto usa {client.label}, en la nube: tus órdenes y lo que lean "
+               "las herramientas salen del equipo.")
+
+
 def data_dir():
     return Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "torvis"
 
@@ -736,7 +765,7 @@ def build_briefing(args, agent):
     if not args.briefing:
         return None
     mail = None
-    if args.briefing_mail and "google" in agent.catalog:
+    if args.briefing_mail and "google" in agent.catalog and agent.cli:
         from . import correo_importante, google_cuenta
 
         def mail():
@@ -1011,10 +1040,18 @@ def run(argv=None):
     for warning in args.config_warnings:
         echo(warning)
 
-    cli = find_claude()
-    version = check_version(cli)
-    if args.verbose:
-        echo(version)
+    engine = build_engine(args)
+    if engine is None:
+        cli = find_claude()
+        version = check_version(cli)
+        if args.verbose:
+            echo(version)
+    else:
+        # Con el motor abierto, Claude Code es opcional (solo el resumen del correo lo usa).
+        try:
+            cli = find_claude()
+        except SystemExit:
+            cli = ""
 
     lock = service.single_instance()  # noqa: F841 — vive mientras dure el proceso
     agent = Agent(cli, args.workdir, state_dir(), args.model, args.timeout,
@@ -1025,7 +1062,12 @@ def run(argv=None):
                   moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
                   agenda_folder=args.agenda_folder, recall=args.history, imported=args.imported,
                   screen=args.screen, screen_control=args.screen_control, admin_terminal=args.admin_terminal,
-                  catalog=args.catalog, catalog_levels={"google": args.catalog_google_level})
+                  catalog=args.catalog, catalog_levels={"google": args.catalog_google_level},
+                  engine=engine)
+    if args.verbose:
+        echo("Motor: " + agent.engine.name)
+    for warning in engine_warnings(agent):
+        echo(warning)
     for warning in connector_warnings(agent.connectors):
         echo(warning)
     for warning in catalog_warnings(agent):

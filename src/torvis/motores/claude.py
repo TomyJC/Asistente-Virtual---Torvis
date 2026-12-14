@@ -136,9 +136,13 @@ class ClaudeEngine:
     conectores, permisos del usuario, carpeta de trabajo y entorno."""
 
     name = "Claude Code"
+    sessions = True
 
     def __init__(self, agent):
         self.agent = agent
+
+    def system_prompt(self):
+        return self.agent.system_prompt()
 
     def disallowed(self):
         """--disallowedTools con las herramientas que el usuario desactivó en

@@ -325,7 +325,9 @@ for key in pairs(cfg) do
       and key ~= "pantalla.vision" and key ~= "pantalla.control" and key ~= "resumen.activado" and key ~= "resumen.correo"
       -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
-      and key ~= "panel.bienvenida" then
+      and key ~= "panel.bienvenida"
+      -- El motor tendrá su sección en Ajustes → Asistente (fase 5 del plan del motor abierto).
+      and key:sub(1, 6) ~= "motor." and key ~= "engine_key_set" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
