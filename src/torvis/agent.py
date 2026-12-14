@@ -336,10 +336,11 @@ def check_version(cli):
 # Lo que sabe una tarea en segundo plano: el usuario sigue hablando con
 # Torvis en la conversación principal, así que no puede preguntarle nada ni
 # usar su pantalla (el control de la pantalla, además, se le quita al motor).
+# La música sí: «en segundo plano, ponme una canción» es una petición normal.
 BACKGROUND = """[Tarea en segundo plano] El usuario sigue hablando contigo en la conversación
 principal mientras haces esto. Hazla de principio a fin sin preguntar: si falta un
-dato indispensable, termina y di cuál. No controles la pantalla ni cambies la
-música. Al terminar, di el resultado en una o dos frases.
+dato indispensable, termina y di cuál. No controles la pantalla. Al terminar, di
+el resultado en una o dos frases.
 """
 
 

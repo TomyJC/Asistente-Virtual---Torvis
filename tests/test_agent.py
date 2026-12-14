@@ -266,6 +266,8 @@ finish(decision)
         self.assertIn("mcp__torvis-pantalla__escribir", blocked)
         prompt = (self.root / "last-prompt.txt").read_text()
         self.assertIn("[Tarea en segundo plano]", prompt)
+        self.assertNotIn("música", prompt, "poner una canción en segundo plano está permitido")
+        self.assertNotIn("mcp__torvis-multimedia__poner_musica", blocked)
         self.assertTrue(prompt.rstrip().endswith("descarga el material"))
         self.assertEqual(agent.running, set(), "ningún proceso queda como en curso")
 
