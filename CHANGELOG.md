@@ -104,6 +104,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   teclado y el ratón se usan por turnos, para que dos tareas no escriban una
   encima de otra. «Torvis, cancela las tareas» las corta. También desde el
   panel, escribiendo la orden.
+- **Pedir otra cosa ya no corta lo que estaba haciendo.** Mientras Torvis
+  trabaja, «Torvis, <otra orden>» (o «Torvis» a secas) deja la orden en
+  curso trabajando en segundo plano —«Sigo con lo anterior en segundo
+  plano»— y atiende la nueva; su resultado se anuncia al terminar. «Torvis,
+  para» sigue cortándolo todo. La orden nueva parte de una copia de la
+  conversación, para que dos procesos no escriban en la misma sesión.
 - **Cuántas tareas hay, en el icono de la barra.** Mientras haya tareas en
   segundo plano, un círculo con su número aparece sobre la esquina del icono
   de Torvis, y el tooltip dice cuáles son.

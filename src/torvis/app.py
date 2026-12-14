@@ -28,6 +28,7 @@ from .policy import (
 from .storage import atomic_json
 from .tareas import MAX_TASKS, Tasks, background_request, cancel_requested
 
+DETACHED = object()   # run_order: la orden siguió en segundo plano
 FOLLOWUP_SECONDS = 8      # ventana para continuar tras un «Torvis» a secas
 APPROVAL_TIMEOUT = 15     # espera máxima de una confirmación hablada
 APPROVAL_SECONDS = 5      # duración máxima de la frase de confirmación
@@ -207,6 +208,7 @@ class Assistant:
                     self.say("No entendí. ¿Sí o no?")
             if self.interrupt.is_set():
                 decision = False
+                self.approval_cut = True
                 self.out("Interrumpido: acción rechazada.")
             elif clicked and clicked():
                 decision = request.answer
@@ -503,13 +505,15 @@ class Assistant:
         escucha sí lo cierra, porque llega a converse().
 
         Mientras tanto se puede interrumpir: «Torvis, para» (o el botón del
-        panel) corta la tarea y la voz; «Torvis, <otra orden>» además la
-        ejecuta después. Devuelve esa orden siguiente, o None.
+        panel) corta la tarea y la voz; «Torvis, <otra orden>» (o «Torvis» a
+        secas) calla la voz y deja la orden en curso trabajando en segundo
+        plano, y atiende la nueva. Devuelve esa orden siguiente, o None.
 
         typed: la orden se escribió en el panel; la respuesta va solo al panel."""
         start = time.perf_counter()
         self.interrupt.clear()
         self.next_command = None
+        self.approval_cut = False   # «Torvis, …» respondió (con un no) una autorización
         self.bus.take_interrupt()   # un «Parar» viejo no corta esta orden
         self.bus.heard(command)
         self.set_state("thinking")
@@ -531,11 +535,96 @@ class Assistant:
             self.narrator = None
             self.silent = False
 
+    def run_order(self, command, narrator):
+        """Ejecuta la orden en un hilo y devuelve su respuesta, o DETACHED si
+        pasó a segundo plano.
+
+        Este hilo (el principal) se queda con el micrófono: responde las
+        autorizaciones que pide la orden y vigila las interrupciones. Con
+        «Torvis, para» la corta; con «Torvis, <otra orden>» la deja seguir
+        como tarea en segundo plano: calla su voz, sus autorizaciones pasan a
+        la cola de las tareas y su resultado se anuncia al terminar."""
+        prompt = self.tasks.context() + command
+        started = self.tasks.clock()
+        cancel, finished, detached = threading.Event(), threading.Event(), threading.Event()
+        lock = threading.Lock()
+        outcome, pending, holder = {}, [], {}
+
+        def feed(chunk):
+            if narrator and not detached.is_set():
+                narrator.feed(chunk)
+
+        def approve(tool, data):
+            if detached.is_set():
+                return self.tasks.ask(holder["task"], tool, data)
+            request = {"tool": tool, "data": data, "done": threading.Event(), "answer": False}
+            with lock:
+                pending.append(request)
+            while not request["done"].wait(0.05):
+                with lock:
+                    if detached.is_set() and request in pending:
+                        pending.remove(request)
+                        break
+            else:
+                return request["answer"]
+            return self.tasks.ask(holder["task"], tool, data)
+
+        def work():
+            try:
+                outcome["answer"] = self.agent.run(prompt, approve, self.out, on_text=feed, cancel=cancel,
+                                                   keep_session=lambda: not detached.is_set())
+            except BaseException as exc:   # se relanza en el hilo principal
+                outcome["error"] = exc
+            with lock:
+                finished.set()
+                adopted = holder.get("task") if detached.is_set() else None
+            if adopted is not None:
+                self.tasks.complete(adopted, outcome.get("answer", ""), outcome.get("error"))
+
+        def detach():
+            with lock:
+                if finished.is_set():
+                    return False   # ya terminó: solo queda cortar la lectura
+                task = self.tasks.adopt(command, cancel=cancel, started=started)
+                if task is None:
+                    return False   # ya hay demasiadas: se corta como antes
+                holder["task"] = task
+                detached.set()
+                return True
+
+        threading.Thread(target=work, daemon=True, name="orden").start()
+        try:
+            while not finished.wait(0.05):
+                with lock:
+                    request = pending.pop(0) if pending else None
+                if request is not None:
+                    try:
+                        request["answer"] = self.approve(request["tool"], request["data"]) is True
+                    finally:
+                        request["done"].set()
+                    continue
+                if self.interrupt.is_set():
+                    if self.next_command is not None and not self.approval_cut and detach():
+                        return DETACHED
+                    cancel.set()
+                    finished.wait()
+        except KeyboardInterrupt:
+            cancel.set()
+            finished.wait(5)
+            raise
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["answer"]
+
     def _execute(self, command, narrator, start):
         try:
-            extra = {"cancel": self.interrupt} if self.interruptible else {}
-            answer = self.agent.run(self.tasks.context() + command, self.approve, self.out,
-                                    on_text=narrator.feed if narrator else None, **extra)
+            answer = self.run_order(command, narrator)
+            if answer is DETACHED:
+                if narrator:
+                    narrator.cancel()
+                self.out("La orden anterior sigue en segundo plano.")
+                self.say("Sigo con lo anterior en segundo plano.")
+                return self.next_command
         except Interrupted:
             if narrator:
                 narrator.cancel()

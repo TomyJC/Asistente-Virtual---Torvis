@@ -105,7 +105,7 @@ class ActivityTests(unittest.TestCase):
                 raise AssertionError("el agente no liberó la reproducción")
         ears._sd = output(wait)
         assistant = self.assistant(ears)
-        def run(command, approve, progress, on_text):
+        def run(command, approve, progress, on_text, **_):
             on_text("La primera frase ya puede escucharse. ")
             self.assertTrue(started.wait(2))
             self.assertEqual(self.bus.state, "speaking")

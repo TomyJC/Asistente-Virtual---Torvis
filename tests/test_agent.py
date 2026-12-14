@@ -269,6 +269,36 @@ finish(decision)
         self.assertTrue(prompt.rstrip().endswith("descarga el material"))
         self.assertEqual(agent.running, set(), "ningún proceso queda como en curso")
 
+    def test_an_order_while_another_continues_the_session_starts_from_a_copy(self):
+        """La orden que pasó a segundo plano sigue escribiendo en la sesión
+        principal; la siguiente parte de una copia y es la nueva principal."""
+        agent = self.agent(manual=False)
+        agent.run("prueba", lambda *a: True, lambda s: None)
+        cancel = threading.Event()
+        worker = threading.Thread(target=lambda: self.assertRaises(
+            Interrupted, agent.run, "slow", lambda *a: True, lambda s: None, cancel=cancel,
+            keep_session=lambda: False))
+        worker.start()
+        deadline = time.monotonic() + 10
+        while not agent.in_use:
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.02)
+        agent.run("siguiente", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        self.assertIn("--fork-session", args)
+        cancel.set()
+        worker.join(10)
+        self.assertEqual(agent.in_use, set())
+
+    def test_an_order_left_in_the_background_does_not_take_the_session(self):
+        agent = self.agent(manual=False)
+        agent.run("prueba", lambda *a: True, lambda s: None)
+        saved = (agent.state_dir / "session.json").read_text()
+        (agent.state_dir / "session.json").write_text(saved.replace('"context": 0', '"context": 1'))
+        before = (agent.state_dir / "session.json").read_text()
+        agent.run("otra", lambda *a: True, lambda s: None, keep_session=lambda: False)
+        self.assertEqual((agent.state_dir / "session.json").read_text(), before)
+
     def test_the_main_order_never_forks(self):
         agent = self.agent(manual=False)
         agent.run("prueba", lambda *a: True, lambda s: None)

@@ -92,15 +92,27 @@ class Tasks:
 
     def start(self, text):
         """Arranca la tarea; None si ya hay MAX_TASKS en curso."""
+        task = self.adopt(text)
+        if task is not None:
+            # Después de avisar: una tarea rápida avisaría al revés.
+            threading.Thread(target=self._work, args=(task,), daemon=True,
+                             name=f"tarea-{task.number}").start()
+        return task
+
+    def adopt(self, text, cancel=None, started=None):
+        """Apunta como tarea una orden que ya está en marcha (la que sigue en
+        segundo plano al darle otra orden a Torvis). Quien la ejecuta llama a
+        ask() para sus autorizaciones y a complete() al terminar. None si ya
+        hay MAX_TASKS."""
         with self.lock:
             if len(self.tasks) >= MAX_TASKS:
                 return None
             self.counter += 1
-            task = Task(self.counter, text, self.clock())
+            task = Task(self.counter, text, self.clock() if started is None else started)
+            if cancel is not None:
+                task.cancel = cancel
             self.tasks.append(task)
-        self.on_change()   # antes del hilo: una tarea rápida avisaría al revés
-        threading.Thread(target=self._work, args=(task,), daemon=True,
-                         name=f"tarea-{task.number}").start()
+        self.on_change()
         return task
 
     def running(self):
@@ -155,6 +167,11 @@ class Tasks:
 
     # Desde el hilo de cada tarea ----------------------------------------------
 
+    def ask(self, task, tool, data):
+        """Una autorización de la tarea: espera a que la responda el bucle
+        principal (o al plazo, y entonces es un no)."""
+        return self._approve(task, tool, data)
+
     def _approve(self, task, tool, data):
         if task.cancel.is_set():
             return False
@@ -171,12 +188,19 @@ class Tasks:
 
     def _work(self, task):
         try:
-            task.answer = self.run(task.text, lambda tool, data: self._approve(task, tool, data), task.cancel)
-            task.status = "terminada"
+            answer = self.run(task.text, lambda tool, data: self._approve(task, tool, data), task.cancel)
         except Exception as exc:
+            self.complete(task, error=exc)
+        else:
+            self.complete(task, answer)
+
+    def complete(self, task, answer="", error=None):
+        if error is None:
+            task.answer, task.status = answer, "terminada"
+        else:
             task.status = "cancelada" if task.cancel.is_set() else "falló"
             if task.status == "falló":
-                task.answer = f"No pudo terminar ({type(exc).__name__})."
+                task.answer = f"No pudo terminar ({type(error).__name__})."
         with self.lock:
             if task in self.tasks:
                 self.tasks.remove(task)

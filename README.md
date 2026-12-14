@@ -842,9 +842,11 @@ y continúa. `Ctrl+C` durante una tarea la cancela y Torvis sigue escuchando;
 mientras habla, corta la lectura; mientras escucha, cierra Torvis.
 
 **Interrumpir.** Mientras Torvis trabaja o habla sigue escuchando. «Torvis,
-para» (o «calla», «basta», «cancela»…) corta la tarea y la voz al instante;
-«Torvis, <otra orden>» la corta y hace la nueva; «Torvis» a secas la corta y
-espera tu orden. Solo cuenta lo que empieza por «Torvis»: su propio eco, la tele
+para» (o «calla», «basta», «cancela»…) corta la tarea y la voz al instante.
+«Torvis, <otra orden>» no corta lo que estaba haciendo: Torvis dice «Sigo con
+lo anterior en segundo plano», atiende la nueva y la anterior sigue como tarea
+en segundo plano (ver abajo); «Torvis» a secas hace lo mismo y espera tu orden.
+Si ya había terminado y solo la estaba leyendo, deja de leer. Solo cuenta lo que empieza por «Torvis»: su propio eco, la tele
 u otra persona no lo paran. Una autorización interrumpida se rechaza. También
 se para con el botón «Parar» del panel o con `torvis --interrupt` (sirve para
 una tecla de Niri, como la de pausa). `audio.interrupt = false` lo desactiva.
@@ -854,14 +856,17 @@ Tras cada respuesta sigue escuchando unos segundos sin que repitas «Torvis»
 sonando no lo hace: cada orden pide «Torvis» y la música no baja mientras
 hablas con otra persona.
 
-**Tareas en segundo plano.** «Torvis, en segundo plano, descarga el material
-de Moodle» (o «… en paralelo», o «mientras tanto, …») hace la tarea aparte y
-Torvis sigue atendiéndote: puedes preguntarle otras cosas, y también «¿cómo va
+**Tareas en segundo plano.** Basta con pedirle otra cosa mientras trabaja
+(«Torvis, <otra orden>»): lo que estaba haciendo sigue aparte. También puedes
+pedirlo desde el principio: «Torvis, en segundo plano, descarga el material
+de Moodle» (o «… en paralelo», o «mientras tanto, …»). Torvis sigue
+atendiéndote: puedes preguntarle otras cosas, y también «¿cómo va
 lo de Moodle?». La tarea parte de una copia de la conversación, así que sabe de
 qué hablabais, pero no te habla mientras trabaja: si necesita una autorización,
 o cuando termina, Torvis te lo dice en cuanto queda libre. Una autorización
 sin respuesta en unos 4 minutos se rechaza. Hay hasta 3 a la vez y pueden
-hacer lo mismo que una orden normal, también usar la pantalla: el teclado y el
+hacer lo mismo que una orden normal, también usar la pantalla (si ya hay 3,
+una orden nueva corta la que estaba en curso, como antes): el teclado y el
 ratón van por turnos (una tarea cada vez; la siguiente espera a que la otra
 lleve 45 s sin tocarla), pero si tú usas la pantalla a la vez, sí pueden
 chocar contigo. «Torvis, cancela las tareas» las corta. Las reglas de

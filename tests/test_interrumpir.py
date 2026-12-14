@@ -57,7 +57,7 @@ class SlowAgent:
         self.ran = []
         self.steps = []   # pasos intermedios (como pedir una autorización)
 
-    def run(self, command, approve, progress, on_text=None, cancel=None):
+    def run(self, command, approve, progress, on_text=None, cancel=None, keep_session=None, background=False):
         self.ran.append(command)
         for step in self.steps:
             step(approve)
@@ -102,16 +102,67 @@ class InterruptTests(unittest.TestCase):
         self.assertNotIn("Hecho.", ears.spoken)
         self.assertTrue(any("Tarea interrumpida" in line for line in self.printed))
 
-    def test_a_new_order_replaces_the_one_in_progress(self):
-        assistant, _, agent = self.build(["Torvis, tarea larga"], ["Torvis, pon música"])
+    def test_a_new_order_leaves_the_one_in_progress_working(self):
+        """«Torvis, <otra orden>» no corta lo que estaba haciendo: sigue en
+        segundo plano y Torvis atiende lo nuevo."""
+        assistant, ears, agent = self.build(["Torvis, tarea larga"], ["Torvis, pon música"])
         assistant.converse()
-        self.assertEqual(agent.ran, ["tarea larga", "pon música"])
+        self.assertEqual(agent.ran[0], "tarea larga")
+        self.assertEqual(agent.ran[1].splitlines()[-1], "pon música")
+        self.assertIn("«tarea larga»: en curso", agent.ran[1], "la nueva orden sabe que sigue la otra")
+        self.assertIn("Sigo con lo anterior en segundo plano.", ears.spoken)
+        self.assertFalse(any("Tarea interrumpida" in line for line in self.printed))
 
-    def test_a_bare_name_cuts_and_waits_for_the_order(self):
+    def test_the_order_left_behind_is_announced_when_it_ends(self):
+        assistant, ears, agent = self.build([], ["Torvis, pon música"], seconds=0.6)
+        self.assertEqual(assistant.execute("tarea larga"), "pon música")
+        self.assertEqual([task.text for task in assistant.tasks.running()], ["tarea larga"])
+        deadline = time.monotonic() + 3
+        while not assistant.tasks.needs_attention():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.02)
+        assistant.attend_tasks()
+        self.assertIn("Terminé la tarea en segundo plano. Hecho.", ears.spoken)
+        self.assertEqual(ears.spoken.count("Hecho."), 0, "su respuesta no se leyó encima de la nueva")
+
+    def test_its_questions_wait_in_the_task_queue(self):
+        assistant, ears, agent = self.build([], ["Torvis, pon música"], seconds=0)
+        answers = []
+        asked = threading.Event()
+
+        def ask(approve):
+            asked.wait(2)   # pregunta ya en segundo plano
+            answers.append(approve("Bash", {"description": "Lista"}))
+
+        agent.steps.append(ask)
+        original = assistant.tasks.adopt
+
+        def adopt(*args, **kwargs):
+            task = original(*args, **kwargs)
+            asked.set()
+            return task
+
+        assistant.tasks.adopt = adopt
+        assistant.execute("tarea larga")
+        deadline = time.monotonic() + 3
+        while not assistant.tasks.needs_attention():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.02)
+        approval = assistant.tasks.next_approval()
+        self.assertEqual(approval.task.text, "tarea larga")
+        approval.answer(True)
+        deadline = time.monotonic() + 3
+        while not answers:
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.02)
+        self.assertEqual(answers, [True])
+
+    def test_a_bare_name_keeps_it_working_and_waits_for_the_order(self):
         assistant, ears, agent = self.build(["Torvis, tarea larga", "abre el correo"], ["Torvis"])
         assistant.converse()
         self.assertIn("Te escucho.", ears.spoken)
-        self.assertEqual(agent.ran, ["tarea larga", "abre el correo"])
+        self.assertEqual(agent.ran[0], "tarea larga")
+        self.assertEqual(agent.ran[1].splitlines()[-1], "abre el correo")
 
     def test_phrases_without_the_name_do_not_interrupt(self):
         # El eco de su propia voz, la tele u otra persona: no llevan «Torvis».

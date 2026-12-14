@@ -388,6 +388,10 @@ class Agent:
         # Los procesos de Claude en curso (la orden y las tareas en segundo
         # plano): ninguno puede aprobar nada.
         self.running = set()
+        # Sesiones que continúa ahora mismo un proceso (sin copiarla). Una
+        # orden que pasa a segundo plano sigue con la principal: la siguiente
+        # parte de una copia para no escribir dos procesos en la misma.
+        self.in_use = set()
         self.system = system
         self.browser = browser
         self.apps = list(DEFAULT_APPS if apps is None else apps)
@@ -726,7 +730,8 @@ class Agent:
                                         "updated": time.time(), "context": context,
                                         "carry": self.carry})
 
-    def run(self, prompt, approve, progress=print, on_text=None, cancel=None, background=False):
+    def run(self, prompt, approve, progress=print, on_text=None, cancel=None, background=False,
+            keep_session=None):
         """Ejecuta una orden y devuelve la respuesta completa. on_text recibe
         el texto a trozos mientras se genera, para empezar a hablar antes.
         Si cancel (un threading.Event) se activa, se termina Claude y se lanza
@@ -734,8 +739,13 @@ class Agent:
 
         background: una tarea en segundo plano. Parte de una copia de la
         conversación (--fork-session), así sabe de qué se hablaba, pero no la
-        continúa: la conversación principal sigue siendo la del usuario."""
+        continúa: la conversación principal sigue siendo la del usuario.
+
+        keep_session: si devuelve False al terminar, la sesión no pasa a ser
+        la principal (la orden se fue a segundo plano y ya hay otra)."""
         previous = self.session()
+        fork = bool(previous) and (background or previous in self.in_use)
+        claimed = bool(previous) and not fork
         if background:
             context = (continuity.section(self.pending_file) + (self.saved_carry() if previous else "")
                        if self.recall else "")
@@ -771,7 +781,7 @@ class Agent:
                    "--max-turns", "30"]
             if previous:
                 cmd.extend(["--resume", previous])
-                if background:
+                if fork:
                     cmd.append("--fork-session")
             if self.model:
                 cmd.extend(["--model", self.model])
@@ -780,6 +790,8 @@ class Agent:
                 process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
                     text=True, cwd=self.workdir, env=self.engine_env(), start_new_session=True)
                 self.running.add(process.pid)
+                if claimed:
+                    self.in_use.add(previous)
                 reader = StreamReader(process.stdout, on_text)
                 deadline = time.monotonic() + self.timeout
                 last_progress = time.monotonic()
@@ -828,6 +840,8 @@ class Agent:
                         process.stdin.close()
                     process.stdout.close()
                     self.running.discard(process.pid)
+                    if claimed:
+                        self.in_use.discard(previous)
                 err.seek(0)
                 error = err.read()
                 envelope = reader.result
@@ -836,7 +850,7 @@ class Agent:
                     raise failure((detail or "Claude Code terminó con error.")[:4000], self.manual)
                 if envelope is None:
                     raise RuntimeError("Claude no devolvió un resultado: " + (reader.raw or error)[:1500])
-                if envelope.get("session_id") and not background:
+                if envelope.get("session_id") and not background and (keep_session is None or keep_session()):
                     self.remember(envelope["session_id"], reader.context)
                 if envelope.get("is_error"):
                     raise failure(str(envelope.get("result") or envelope.get("errors") or envelope)[:4000],
