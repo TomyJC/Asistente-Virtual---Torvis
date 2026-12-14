@@ -107,7 +107,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   segundo plano, cada una con sus conectores. Se elige en Ajustes →
   Asistente → IA, con los modelos en un desplegable y la orden de la clave
   para copiar. Aún sin conectores remotos. Claude Code sigue siendo el motor
-  por defecto.
+  por defecto. Una orden destructiva que sale de un texto leído, y no de lo
+  que pidió el usuario, se rechaza sin preguntar. `scripts/medir_motores.py`
+  compara motores con 20 órdenes reales.
 - **Voces de pago junto a las gratuitas: Azure y ElevenLabs.** Ajustes → Voz
   tiene un solo desplegable con todas las voces que puedes usar: las
   gratuitas de Piper y, cuando guardas su clave, las de Azure y las de tu
