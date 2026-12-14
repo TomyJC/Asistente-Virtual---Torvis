@@ -6,10 +6,6 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
-- **Inicio, con el estilo de Integraciones.** Cada bloque es una tarjeta con
-  su icono y su título: «En curso», «Tu día» (con cuántas cosas hay),
-  «Prueba a decir» con ideas para empezar cuando no hay nada más, y «Última
-  respuesta» con el enlace a Conversación en la cabecera.
 - **Ajustes → Escucha y Voz, con el estilo de Integraciones.** Título grande
   y tarjetas por tema. Escucha: «Micrófono» con la sensibilidad como
   deslizador junto al medidor en vivo (la línea del umbral queda sobre el

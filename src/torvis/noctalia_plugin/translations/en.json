@@ -452,8 +452,5 @@
   "tasks.minutes": "In the background · {count} min",
   "tasks.waiting": "Waiting for your permission: Torvis asks when it is free",
   "tasks.cancel": "Cancel this task",
-  "tasks.cancelling": "Cancelling…",
-  "home.day_hint": "What's coming up ({count}). Ask about any of it.",
-  "home.try_title": "Try saying",
-  "home.try_hint": "Start with “Torvis” and speak normally."
+  "tasks.cancelling": "Cancelling…"
 }
