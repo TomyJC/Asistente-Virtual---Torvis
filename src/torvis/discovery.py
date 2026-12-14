@@ -129,12 +129,22 @@ def piper_models():
     return items
 
 
+def voice_catalog():
+    """Las voces gratuitas de Torvis con su estado (instalada, descargando…)."""
+    from . import voces
+    try:
+        return voces.catalog()
+    except OSError:
+        return []
+
+
 def options():
     """Contrato JSON público. Sin secretos ni acceso a servicios en la nube."""
     return {
         "browsers": browsers(),
         "microphones": microphones(),
         "piper": piper_models(),
+        "voces": voice_catalog(),
         "azure_voices": [{"value": value, "label": name, "locale": locale} for value, name, locale in AZURE_VOICES],
         "voiceprint": voiceprint_status(),
     }

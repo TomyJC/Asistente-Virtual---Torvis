@@ -51,7 +51,7 @@ uv sync --extra cuda --extra correo --extra huella
 El modelo de voz (unos 76 MB) y el entorno virtual no se versionan. Torvis busca
 el `.onnx` en `~/.local/share/torvis/` (respeta `XDG_DATA_HOME`) y, por
 compatibilidad, en la carpeta actual y en la del proyecto. `--voice RUTA` indica
-otro modelo.
+otro modelo. Más voces gratuitas se descargan desde el panel (Ajustes → Voz).
 
 ## Configuración
 
@@ -242,8 +242,14 @@ detectar dispositivos sin grabar audio. Whisper ofrece perfiles de calidad; el
 dispositivo GPU/CPU y el umbral quedan en **Más opciones**. La GPU no se cambia
 automáticamente. Un modelo de Whisper nuevo puede descargarse al reiniciar.
 
-En **Voz**, puedes elegir modelos de Piper encontrados en el equipo, voces
-sugeridas de Azure o un valor personalizado; velocidad y tono usan deslizadores.
+En **Voz**, sin Azure configurado, hay una lista de voces gratuitas de Piper en
+español (España, México y Argentina): **Usar** elige una instalada y
+**Descargar** baja otra a `~/.local/share/torvis/` con su progreso. Cada voz
+viene de una versión fija del repositorio público de Piper y se comprueba con su
+huella SHA-256 antes de usarla; si no coincide, se descarta. Una voz que ya
+tienes nunca se sobrescribe, y las que pongas a mano en esa carpeta también
+salen en la lista. Con Azure, eliges entre sus voces sugeridas o un valor
+personalizado; velocidad y tono usan deslizadores.
 **Escuchar muestra** prueba el borrador sin guardarlo ni cargar Whisper. Usa la
 clave del archivo, nunca la solicita al panel; con Azure envía una frase fija de
 ejemplo a Microsoft y falla si ese motor no responde, sin sustituir la muestra

@@ -132,6 +132,6 @@ class VoiceDiscoveryTests(unittest.TestCase):
                 patch.object(discovery, "microphones", return_value={"items": []}), \
                 patch.object(discovery, "piper_models", return_value=[]):
             result = discovery.options()
-        self.assertEqual(set(result), {"browsers", "microphones", "piper", "azure_voices", "voiceprint"})
+        self.assertEqual(set(result), {"browsers", "microphones", "piper", "azure_voices", "voiceprint", "voces"})
         self.assertIn("es-ES-AlvaroNeural", json.dumps(result))
         self.assertNotIn("key", json.dumps(result))

@@ -143,6 +143,21 @@ handle({ action = "cancel_task" })
 assert(#jobs == beforeCancel, "un id raro no lanza nada")
 assert(state["torvis.result"].action == "cancel_task" and not state["torvis.result"].ok)
 
+-- Descargar una voz: solo un nombre del catálogo llega como argumento.
+handle({ action = "voice_download", id = "es_AR-daniela-high" })
+assert(jobs[#jobs].args[4] == "--voz-descargar" and jobs[#jobs].args[5] == "es_AR-daniela-high"
+  and jobs[#jobs].args[6] == nil)
+local beforeVoice = #jobs
+for _, bad in ipairs({ "../../etc/passwd", "es_AR-daniela-high; rm -rf ~", "--help", "es_AR-Daniela-high", 3,
+    string.rep("a", 80) }) do
+  handle({ action = "voice_download", id = bad })
+end
+handle({ action = "voice_download" })
+assert(#jobs == beforeVoice, "un nombre raro no lanza nada")
+assert(state["torvis.result"].action == "voice_download" and not state["torvis.result"].ok)
+onIpc("voice_download", "es_AR-daniela-high")
+assert(#jobs == beforeVoice, "descargar no se expone por IPC")
+
 -- Orden escrita: un único argumento «--ask=…», aunque empiece por «-», y
 -- nunca por IPC (solo el panel escribe a Torvis).
 handle({ action = "ask", text = "--help; rm -rf ~" })

@@ -435,5 +435,13 @@
   "tasks.waiting": "Espera tu permiso",
   "tasks.cancel": "Cancelar esta tarea",
   "tasks.cancelling": "Cancelando…",
-  "settings.voiceprint_unavailable": "No instalada"
+  "settings.voiceprint_unavailable": "No instalada",
+  "voices.use": "Usar",
+  "voices.in_use": "En uso",
+  "voices.download": "Descargar",
+  "voices.retry": "Reintentar",
+  "voices.downloading": "Descargando {percent} %",
+  "voices.size": "{mb} MB",
+  "voices.quality_high": "Calidad alta",
+  "voices.quality_medium": "Calidad media"
 }

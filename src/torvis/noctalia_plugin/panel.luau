@@ -51,6 +51,9 @@ local integNotice = nil   -- lo que queda por hacer tras guardar (escribir un se
 local catalogLevel = {}   -- el nivel elegido en el panel antes de conectar
 local copiedId = nil      -- lo último que se copió del chat
 local cancelling = {}     -- tareas cuya cancelación ya se pidió (por número)
+-- Voces gratuitas: pending, las descargas recién pedidas; since, ms desde la
+-- última consulta del progreso. Una tabla para no pasar del límite de locales.
+local voices = { pending = {}, since = 0, default = "es_ES-sharvard-medium" }
 -- Qué respuestas se dibujan como campo seleccionable: la más reciente y la que
 -- se pida con su botón. Un campo de varias líneas pesa mucho más que una
 -- etiqueta; con uno por respuesta el panel iba lento.
@@ -2047,13 +2050,83 @@ local function previewButton()
     end })
 end
 
+-- Las voces gratuitas: el catálogo de Torvis y las que el usuario haya
+-- puesto a mano en la carpeta de voces. Una línea por voz: elegirla,
+-- descargarla o ver cómo va la descarga.
+function voices.list()
+  local chosen = textValue(value("voice.piper_model"))
+  local rows = {}
+  local known = {}
+  local function line(name, detail, action, selected, tooltip)
+    table.insert(rows, ui.row({ gap = 10, align = "center", tooltip = tooltip }, {
+      ui.glyph({ name = selected and "circle-check" or "circle", size = 16,
+        color = selected and accent() or "on_surface_variant" }),
+      ui.label({ text = name, flexGrow = 1, maxWidth = TEXT_WIDTH - 200, maxLines = 1 }),
+      ui.label({ text = detail, fontSize = 12, color = "on_surface_variant" }),
+      action,
+    }))
+  end
+  for _, voice in ipairs(options and type(options.voces) == "table" and options.voces or {}) do
+    local id = tostring(voice.id or "")
+    local path = voice.ruta and tostring(voice.ruta) or nil
+    if path then known[path] = true end
+    local selected = path ~= nil and (chosen == path or (chosen == "" and id == voices.default))
+    local name = tostring(voice.nombre or id) .. " · " .. tostring(voice.pais or "")
+    local action, detail
+    if voice.estado == "instalada" then
+      detail = ""
+      action = selected and ui.label({ text = tr("voices.in_use"), fontSize = 12, color = accent() })
+        or ui.button({ text = tr("voices.use"), variant = "ghost", controlSize = "sm",
+          onClick = function() change("voice.piper_model", path) end })
+    elseif voice.estado == "descargando" or voices.pending[id] then
+      detail = ""
+      action = ui.label({ text = tr("voices.downloading", { percent = tostring(tonumber(voice.porcentaje) or 0) }),
+        fontSize = 12, color = accent() })
+    else
+      detail = tr("voices.size", { mb = tostring(tonumber(voice.mb) or 0) })
+      action = button({ text = tr(voice.estado == "error" and "voices.retry" or "voices.download"),
+        glyph = "download", variant = "outline", controlSize = "sm",
+        tooltip = voice.estado == "error" and tostring(voice.error or "") or nil,
+        onClick = function()
+          voices.pending[id] = true
+          request({ action = "voice_download", id = id })
+          render()
+        end })
+    end
+    line(name, detail, action, selected, tr(voice.calidad == "alta" and "voices.quality_high" or "voices.quality_medium"))
+  end
+  -- Las que el usuario puso a mano en la carpeta.
+  for _, item in ipairs(options and type(options.piper) == "table" and options.piper or {}) do
+    local path = tostring(item.value or "")
+    if path ~= "" and not known[path] then
+      local selected = chosen == path
+      line(tostring(item.label or path), "", selected and ui.label({ text = tr("voices.in_use"), fontSize = 12,
+        color = accent() }) or ui.button({ text = tr("voices.use"), variant = "ghost", controlSize = "sm",
+        onClick = function() change("voice.piper_model", path) end }), selected, path)
+    end
+  end
+  if #rows == 0 then table.insert(rows, note(tr("discovery.loading"))) end
+  return rows
+end
+
+-- ¿Hay descargas en marcha? El panel pregunta por su progreso mientras tanto.
+function voices.busy()
+  if next(voices.pending) ~= nil then return true end
+  for _, voice in ipairs(options and type(options.voces) == "table" and options.voces or {}) do
+    if voice.estado == "descargando" then return true end
+  end
+  return false
+end
+
 local function voiceSection()
   local engine = value("voice.engine")
   local rows = { engineChoice() }
-  if engine ~= "piper" then
-    table.insert(rows, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
+  -- Sin clave de Azure, «automático» habla con Piper: se elige entre sus voces.
+  local piper = engine == "piper" or ((engine == nil or engine == "auto") and not cfg.azure_key_set)
+  if piper then
+    for _, row in ipairs(voices.list()) do table.insert(rows, row) end
   else
-    table.insert(rows, choiceField("voice.piper_model", "settings.piper", options and options.piper))
+    table.insert(rows, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
   end
   local test = { previewButton() }
   if previewResult then
@@ -2063,7 +2136,7 @@ local function voiceSection()
   end
   table.insert(rows, ui.row({ gap = 10, align = "center" }, test))
   local extra = {}
-  if engine ~= "piper" then
+  if not piper then
     table.insert(rows, separator())
     table.insert(rows, percentSlider("azure.rate", "settings.rate_label"))
     table.insert(rows, percentSlider("azure.pitch", "settings.pitch_label"))
@@ -2423,7 +2496,14 @@ noctalia.state.watch("torvis.config", function(next)
 end)
 
 noctalia.state.watch("torvis.options", function(next)
-  if type(next) == "table" then options = next; render() end
+  if type(next) == "table" then
+    options = next
+    -- Lo pedido ya aparece como descargando (o terminó): deja de contar aparte.
+    for _, voice in ipairs(type(next.voces) == "table" and next.voces or {}) do
+      if voice.estado ~= "disponible" then voices.pending[tostring(voice.id)] = nil end
+    end
+    render()
+  end
 end)
 
 noctalia.state.watch("torvis.result", function(result)
@@ -2431,6 +2511,8 @@ noctalia.state.watch("torvis.result", function(result)
   if result.action == "preview" then
     previewing = false
     previewResult = result
+  elseif result.action == "voice_download" then
+    if not result.ok then voices.pending = {} end
   elseif result.action == "cancel_task" then
     if not result.ok then cancelling = {} end
   elseif result.action == "save" then
@@ -2517,6 +2599,14 @@ end)
 function onFrameTick(deltaMs)
   -- Noctalia 5.4 entrega los argumentos de callbacks como texto.
   local delta = math.min(tonumber(deltaMs) or 0, 1000)
+  -- Mientras se descarga una voz, su progreso llega con las opciones.
+  if voices.busy() then
+    voices.since = voices.since + delta
+    if voices.since >= 2000 then
+      voices.since = 0
+      request({ action = "options" })
+    end
+  end
   -- Mientras se espera al navegador, el estado del inicio de sesión llega
   -- con la configuración: se pide cada dos segundos.
   if dialog and dialog.waiting then

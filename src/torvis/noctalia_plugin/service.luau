@@ -331,6 +331,18 @@ local function handle(request)
     run(argv({ "--interrupt" }), function(result)
       report(action, result)
     end)
+  elseif action == "voice_download" then
+    -- Solo un id del catálogo (es_ES-nombre-calidad): es lo único que llega
+    -- como argumento; el núcleo lo comprueba otra vez contra su lista.
+    local id = request.id
+    if type(id) ~= "string" or #id > 60 or not string.match(id, "^es_%u%u%-[%l%d_]+%-[%l_]+$") then
+      noctalia.state.set("torvis.result", { action = action, ok = false, error = noctalia.tr("notify.failed") })
+      return
+    end
+    run(argv({ "--voz-descargar", id }), function(result)
+      report(action, result)
+      refreshOptions()
+    end)
   elseif action == "cancel_task" then
     -- Solo un número entero: es lo único que llega como argumento.
     local id = request.id

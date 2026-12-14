@@ -90,6 +90,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Voces gratuitas desde el panel.** Ajustes → Voz muestra una lista de
+  voces de Piper en español (España, México y Argentina) para usar o
+  descargar con un clic, con su progreso. Se bajan de una versión fija del
+  repositorio de Piper y se comprueba la huella SHA-256 de cada archivo; lo
+  que no coincide se descarta, y una voz ya instalada no se toca. Es el
+  primer paso para tener todas las voces, gratuitas y de pago, en una lista.
+
 - **Tareas en segundo plano.** «Torvis, en segundo plano, <tarea>» (o «… en
   paralelo», o «mientras tanto, …») hace la tarea en su propio proceso de
   Claude y Torvis sigue escuchándote: puedes preguntarle otras cosas y

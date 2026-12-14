@@ -41,6 +41,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
+    pre.add_argument("--voz-descargar", metavar="VOZ",
+                     help="Descargar una voz gratuita del catálogo de Torvis (lo usa el panel)")
     pre.add_argument("--cancel-task", type=int, metavar="N",
                      help="Cancelar la tarea en segundo plano número N del Torvis en marcha")
     frontend = pre.add_argument_group("frontend (lo usa el plugin de Noctalia)")
@@ -206,6 +208,8 @@ def frontend_command(early):
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
+    if early.voz_descargar:
+        raise SystemExit(voice_download_in_background(early.voz_descargar))
     if early.cancel_task is not None:
         try:
             reply = events.request({"cmd": "cancel_task", "id": early.cancel_task})
@@ -600,6 +604,31 @@ def mcp_command(early):
 
 def mcp_login_key(identifier):
     return "mcp:" + identifier
+
+
+def voice_download_in_background(identifier, fork=os.fork):
+    """Descarga una voz del catálogo sin esperar: Noctalia corta las órdenes
+    largas. El panel sigue el progreso con las opciones (voces.status)."""
+    from . import mcp_propios, voces
+    if identifier not in voces.BY_ID:
+        print_json({"ok": False, "error": "Esa voz no está en el catálogo de Torvis."})
+        return 1
+    if mcp_propios.from_claude():
+        print_json({"ok": False, "error": "Las voces se descargan desde el panel."})
+        return 1
+    pid = fork()
+    if pid:
+        print_json({"ok": True, "started": True})
+        return 0
+    os.setsid()
+    null = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(null, fd)
+    try:
+        voces.download(identifier)
+    except Exception:
+        os._exit(1)
+    os._exit(0)
 
 
 def mcp_login_in_background(identifier):

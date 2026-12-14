@@ -263,6 +263,14 @@ for i = 0, 5 do
     for _, child in ipairs(node.children) do collect(child) end
   end
   collect(tree)
+  if i == 1 then
+    -- Sin clave de Azure, «automático» muestra las voces de Piper: los
+    -- ajustes de Azure aparecen al elegirlo.
+    click("engine.azure")
+    if text("settings.advanced") then click("settings.advanced") end
+    collect(tree)
+    click("action.discard")
+  end
   if i == 4 then
     -- Moodle guarda sus ajustes en su tarjeta: se abre su diálogo.
     click(text("integ.configure") and "integ.configure" or "integ.manage")
@@ -334,6 +342,7 @@ click("action.discard")
 
 -- La muestra recibe el borrador de voz; no puede guardar ni incluir la clave.
 category(1)
+click("engine.azure")
 choose("azure.voice", 1)
 local slider = assert(find(function(n) return n.props.key == "slider-azure.rate" end))
 slider.props.onChange("-8")
@@ -350,7 +359,9 @@ click("voice.test")
 result("preview", true)
 assert(text("voice.test_done"))
 click("action.discard")
+click("engine.azure")
 assert(selected("azure.voice").props.selectedIndex == 2, "conservar la voz guardada fuera de catálogo")
+click("action.discard")
 
 -- Se acepta tanto el booleano como el texto que puede enviar Noctalia.
 category(5)
@@ -410,10 +421,45 @@ watchers["torvis.level"](nil)
 -- Voz: el motor en tres botones, con su explicación en el tooltip.
 category(1)
 assert(text("engine.auto").props.tooltip == "voice.engine_auto_hint")
+click("engine.azure")
 assert(find(function(n) return n.props.key == "slider-azure.rate" end))
 click("engine.piper")
 assert(not find(function(n) return n.props.key == "slider-azure.rate" end), "con Piper no hay ritmo ni tono de Azure")
 click("action.discard")
+
+-- Voces gratuitas: una lista con la que está en uso, las que se pueden usar y
+-- las que hay que descargar, con su progreso.
+local withVoices = clone(detected)
+withVoices.voces = {
+  { id = "es_ES-sharvard-medium", nombre = "Sharvard", pais = "España", calidad = "media", mb = 77,
+    estado = "instalada", ruta = "/datos/es_ES-sharvard-medium.onnx" },
+  { id = "es_MX-claude-high", nombre = "Claude", pais = "México", calidad = "alta", mb = 63,
+    estado = "instalada", ruta = "/datos/es_MX-claude-high.onnx" },
+  { id = "es_AR-daniela-high", nombre = "Daniela", pais = "Argentina", calidad = "alta", mb = 114,
+    estado = "disponible" },
+}
+watchers["torvis.options"](withVoices)
+assert(text("Sharvard · España") and text("voices.in_use"), "sin elegir, la de serie está en uso")
+assert(text("voz"), "también las que el usuario puso a mano")
+click("voices.use")
+click("action.save")
+assert(last().changes[1].key == "voice.piper_model" and last().changes[1].value == "/datos/es_MX-claude-high.onnx")
+result("save", false)
+click("action.discard")
+before = #requests
+click("voices.download")
+assert(#requests == before + 1 and last().action == "voice_download" and last().id == "es_AR-daniela-high")
+assert(text("voices.downloading"), "se ve en marcha antes de que llegue el progreso")
+for _ = 1, 3 do onFrameTick("1000") end
+assert(last().action == "options", "pregunta por el progreso mientras descarga")
+withVoices.voces[3] = { id = "es_AR-daniela-high", nombre = "Daniela", pais = "Argentina", mb = 114,
+  estado = "error", error = "No se pudo descargar; revisa la conexión." }
+watchers["torvis.options"](withVoices)
+assert(text("voices.retry").props.tooltip == "No se pudo descargar; revisa la conexión.")
+before = #requests
+for _ = 1, 3 do onFrameTick("1000") end
+assert(#requests == before, "sin descargas, no pregunta")
+watchers["torvis.options"](detected)
 
 -- No guardar valores que impedirían arrancar.
 category(3)
