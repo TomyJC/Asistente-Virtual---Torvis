@@ -97,6 +97,12 @@ class BusTests(unittest.TestCase):
         self.bus.set_conversation(False, wake=True)
         reader.wait_for(lambda e: e["event"] == "conversation" and not e["active"] and not e["wake"])
 
+    def test_background_tasks_are_published(self):
+        reader = self.subscriber()
+        self.bus.set_tasks([{"texto": "descarga el material", "otro": "no sale"}])
+        reader.wait_for(lambda e: e["event"] == "tasks" and e["tasks"] == [{"texto": "descarga el material"}])
+        self.assertEqual(self.subscriber().events()[0]["tasks"], [{"texto": "descarga el material"}])
+
     def test_pause_changes_are_published(self):
         reader = self.subscriber()
         self.pause.toggle()   # como lo haría el manejador de SIGUSR1

@@ -443,6 +443,15 @@ class BackgroundTaskTests(unittest.TestCase):
         assistant.attend_tasks()
         self.assertIn("Terminé la tarea en segundo plano. Descargué 12 archivos.", ears.spoken)
 
+    def test_the_bar_knows_how_many_tasks_are_running(self):
+        published = []
+        assistant, ears, agent = self.build([])
+        assistant.bus.set_tasks = published.append
+        assistant.start_task("descarga el material")
+        self.finish(assistant)
+        self.assertIn([{"texto": "descarga el material"}], published)
+        self.assertEqual(published[-1], [], "al terminar, el círculo desaparece")
+
     def test_cancelling_by_voice(self):
         assistant, ears, agent = self.build(["Torvis, cancela las tareas"])
         assistant.converse()

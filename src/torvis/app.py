@@ -99,7 +99,7 @@ class Assistant:
         # mientras sigues hablando con Torvis; lo que necesitan de ti espera
         # a que Torvis quede libre (attend_tasks).
         self.tasks = Tasks(lambda text, approve, cancel: self.agent.run(
-            text, approve, self.out, cancel=cancel, background=True))
+            text, approve, self.out, cancel=cancel, background=True), on_change=self.publish_tasks)
         # Captura y procesamiento comparten la misma secuencia, sin volver a espera
         # mientras se reconoce la voz o se transcribe una frase válida.
         if hasattr(ears, "on_phrase"):
@@ -253,6 +253,9 @@ class Assistant:
         if command is None or not raw:
             return None
         return command
+
+    def publish_tasks(self):
+        self.bus.set_tasks([{"texto": task.text} for task in self.tasks.running()])
 
     def tasks_waiting(self):
         """Una tarea en segundo plano pide una autorización o terminó, y no

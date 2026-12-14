@@ -104,6 +104,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   teclado y el ratón se usan por turnos, para que dos tareas no escriban una
   encima de otra. «Torvis, cancela las tareas» las corta. También desde el
   panel, escribiendo la orden.
+- **Cuántas tareas hay, en el icono de la barra.** Mientras haya tareas en
+  segundo plano, un círculo con su número aparece sobre la esquina del icono
+  de Torvis, y el tooltip dice cuáles son.
 - **MCP remotos con inicio de sesión (OAuth).** Si un servicio pide entrar
   con tu cuenta, Comprobar lo detecta y el formulario cambia solo a
   «Guardar e iniciar sesión»: Torvis abre el navegador, espera la vuelta en

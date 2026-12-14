@@ -951,7 +951,7 @@ local bar
 barWidget = {
   render = function(t) bar = t end,
   isVertical = function() return false end,
-  setTooltip = function() end,
+  setTooltip = function(rows) barTooltip = rows end,
 }
 local function inBar(kind, predicate)
   return find(function(n) return n.kind == kind and (predicate == nil or predicate(n)) end, bar)
@@ -965,6 +965,25 @@ assert(inBar("glyph", function(n) return n.props.name == "alert-triangle" end))
 assert(inBar("label", function(n) return n.props.text == "state.approval" end))
 send({ connected = true, state = "starting", paused = true })
 assert(inBar("glyph", function(n) return n.props.name == "microphone-off" end))
+
+-- Tareas en segundo plano: un círculo con su número sobre el icono.
+send({ connected = true, state = "listening" })
+assert(not inBar("label"), "sin tareas no hay círculo")
+send({ connected = true, state = "listening", tasks = { { texto = "descarga Moodle" }, { texto = "ordena" } } })
+local circle = inBar("row", function(n) return n.props.radius == n.props.width and n.props.fill == "primary" end)
+assert(circle and circle.props.translateX, "el círculo se pinta sobre la esquina")
+assert(inBar("label", function(n) return n.props.text == "2" end))
+local listed = false
+for _, row in ipairs(barTooltip) do
+  if row[1] == "tooltip.tasks" and string.find(row[2], "descarga Moodle", 1, true) then listed = true end
+end
+assert(listed, "el tooltip dice cuáles son")
+local many = {}
+for i = 1, 12 do many[i] = { texto = "t" .. i } end
+send({ connected = true, state = "listening", tasks = many })
+assert(inBar("label", function(n) return n.props.text == "9+" end))
+send({ connected = true, state = "listening", tasks = {} })
+assert(not inBar("label"))
 
 -- Con las imágenes instaladas: el robot, animado por fotogramas según el estado.
 robotFiles = true

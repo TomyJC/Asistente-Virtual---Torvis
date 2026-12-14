@@ -181,6 +181,9 @@ class NullBus:
     def set_microphone(self, name):
         pass
 
+    def set_tasks(self, tasks):
+        pass
+
     def take_interrupt(self):
         return False
 
@@ -216,6 +219,7 @@ class EventBus(NullBus):
         self.last_error = None
         self.conversation = False
         self.wake = False                  # la ventana es la de un «Torvis» a secas
+        self.tasks = []                    # tareas en segundo plano en curso
         self.microphone = None             # micrófono real en uso, si se sabe
         self.day = None                    # el resumen del día, para la tarjeta del panel
         self.server = None
@@ -261,7 +265,8 @@ class EventBus(NullBus):
                 "heard": self.last_heard, "answer": " ".join(self.answer),
                 "approval": self.approval.public() if self.approval else None,
                 "error": self.last_error, "reset_pending": self.reset_pending(),
-                "conversation": self.conversation, "wake": self.wake, "microphone": self.microphone, "day": self.day}
+                "conversation": self.conversation, "wake": self.wake, "tasks": self.tasks,
+                "microphone": self.microphone, "day": self.day}
 
     def publish(self, event):
         line = (json.dumps(event, ensure_ascii=False) + "\n").encode()
@@ -321,6 +326,14 @@ class EventBus(NullBus):
         if name != self.microphone:
             self.microphone = name
             self.publish({"event": "microphone", "name": name})
+
+    def set_tasks(self, tasks):
+        """Las tareas en segundo plano en curso: [{"texto": …}]. La barra
+        muestra cuántas hay en un círculo sobre el icono."""
+        tasks = [{"texto": str(task.get("texto", ""))[:200]} for task in tasks]
+        if tasks != self.tasks:
+            self.tasks = tasks
+            self.publish({"event": "tasks", "tasks": tasks})
 
     def reset_pending(self):
         return self.reset_requested.is_set()

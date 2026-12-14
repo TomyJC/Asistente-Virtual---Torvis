@@ -187,6 +187,7 @@
   "home.hint.conversation": "You can continue without saying “Torvis”.",
   "home.hint.wake": "I'm listening: say your request.",
   "state.wake_hint": "Waiting for your request",
+  "tooltip.tasks": "Background tasks ({count})",
   "state.conversation_hint": "Conversation active",
   "mic.none": "No microphone: check that it is connected.",
   "mic.tooltip": "Microphone level. The mark is the threshold: above it, Torvis treats sound as voice.",

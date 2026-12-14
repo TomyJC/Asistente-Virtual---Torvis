@@ -206,6 +206,18 @@ incoming.offline = { event = "disconnected" }
 streamed("offline")
 assert(not state["torvis.snap"].conversation)
 
+-- Las tareas en segundo plano llegan del núcleo y se vacían al desconectar.
+incoming.jobs = { event = "tasks", tasks = { { texto = "descarga" } } }
+streamed("jobs")
+assert(#state["torvis.snap"].tasks == 1)
+incoming.jobs = { event = "tasks", tasks = "basura" }
+streamed("jobs")
+assert(#state["torvis.snap"].tasks == 0, "un valor raro no rompe la barra")
+incoming.jobs = { event = "tasks", tasks = { { texto = "descarga" } } }
+streamed("jobs")
+streamed("offline")
+assert(#state["torvis.snap"].tasks == 0)
+
 -- Medidor del micrófono: el nivel va aparte, sin republicar el estado; el
 -- nombre del micrófono sí forma parte del estado y se borra al desconectar.
 incoming.snapshot = { event = "snapshot", state = "listening", microphone = "Micrófono USB" }

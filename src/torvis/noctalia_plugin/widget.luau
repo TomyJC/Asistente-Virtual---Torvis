@@ -84,19 +84,41 @@ local function robotNode(look)
   return ui.row({ padding = 1, radius = SIZE, border = anim.ring, borderWidth = 1 }, { image })
 end
 
+-- Las tareas en segundo plano: un círculo con su número sobre la esquina
+-- del icono. Noctalia no superpone nodos: el círculo va al lado y se pinta
+-- desplazado (translateX/Y solo mueven el dibujo, no el hueco que ocupa).
+local function taskCount()
+  return type(snap.tasks) == "table" and #snap.tasks or 0
+end
+
+local BADGE = 14
+
+local function badge(count, vertical)
+  return ui.row({ width = BADGE, height = BADGE, radius = BADGE, fill = "primary", justify = "center",
+    align = "center", translateX = vertical and 6 or -10, translateY = vertical and -10 or -7 }, {
+    ui.label({ text = count > 9 and "9+" or tostring(count), fontSize = 9, fontWeight = "bold",
+      color = "on_primary" }),
+  })
+end
+
 local function render()
   local look = current()
-  local container = barWidget.isVertical() and ui.column or ui.row
+  local vertical = barWidget.isVertical()
+  local container = vertical and ui.column or ui.row
   local children = {}
   if useRobot() then
     table.insert(children, robotNode(look))
   else
     table.insert(children, ui.glyph({ name = look.glyph, size = 16, color = look.color }))
   end
+  local tasks = taskCount()
+  if tasks > 0 then
+    table.insert(children, badge(tasks, vertical))
+  end
   if showLabel or snap.approval ~= nil or snap.state == "approval" then
     table.insert(children, ui.label({ text = noctalia.tr(look.text), color = look.color }))
   end
-  barWidget.render(container({ gap = 6, align = "center" }, children))
+  barWidget.render(container({ gap = tasks > 0 and 0 or 6, align = "center" }, children))
   local rows = { { noctalia.tr("tooltip.state"), noctalia.tr(look.text) } }
   if snap.conversation and look == LOOKS.hearing then
     table.insert(rows, { noctalia.tr("tooltip.state"),
@@ -106,6 +128,11 @@ local function render()
     table.insert(rows, { noctalia.tr("tooltip.approval"), snap.approval.summary or "" })
   elseif snap.heard and snap.heard ~= "" then
     table.insert(rows, { noctalia.tr("tooltip.heard"), snap.heard })
+  end
+  if tasks > 0 then
+    local names = {}
+    for _, task in ipairs(snap.tasks) do table.insert(names, "• " .. tostring(task.texto or "")) end
+    table.insert(rows, { noctalia.tr("tooltip.tasks", { count = tostring(tasks) }), table.concat(names, "\n") })
   end
   table.insert(rows, { noctalia.tr("tooltip.hint"), noctalia.tr("tooltip.clicks") })
   barWidget.setTooltip(rows)

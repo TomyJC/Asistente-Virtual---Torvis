@@ -98,9 +98,9 @@ class Tasks:
             self.counter += 1
             task = Task(self.counter, text, self.clock())
             self.tasks.append(task)
+        self.on_change()   # antes del hilo: una tarea rápida avisaría al revés
         threading.Thread(target=self._work, args=(task,), daemon=True,
                          name=f"tarea-{task.number}").start()
-        self.on_change()
         return task
 
     def running(self):
