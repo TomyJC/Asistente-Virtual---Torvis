@@ -100,13 +100,26 @@ local function click(value)
   assert(node.props.enabled ~= false, "botón deshabilitado: " .. value)
   node.props.onClick()
 end
--- «Usar» en la fila de una voz de la lista de Ajustes → Voz.
-local function useVoice(name)
-  local row = assert(find(function(n)
-    return n.kind == "row" and n.children[2] and n.children[2].props.text == name
-  end), "no hay voz: " .. name)
-  assert(row.children[4].props.text == "voices.use", "no se puede usar: " .. name)
-  row.children[4].props.onClick()
+-- Elegir una voz en el desplegable de Ajustes → Voz por el principio de su
+-- nombre («Dalia» → «Dalia · Azure»).
+local function voiceOptions(key)
+  return assert(find(function(n) return n.props.key == "select-" .. (key or "voice") end), "sin desplegable")
+end
+local function useVoice(name, key)
+  local select = voiceOptions(key)
+  for i, label in ipairs(select.props.options) do
+    if string.sub(label, 1, #name + 1) == name .. " " then
+      select.props.onChange(tostring(i - 1))
+      return
+    end
+  end
+  error("no hay voz: " .. name)
+end
+local function hasVoice(name)
+  for _, label in ipairs(voiceOptions().props.options) do
+    if string.sub(label, 1, #name + 1) == name .. " " then return true end
+  end
+  return false
 end
 -- Con las claves de Azure y ElevenLabs guardadas, y las voces de la cuenta.
 local function paidVoices(on)
@@ -384,7 +397,7 @@ click("voice.test")
 result("preview", true)
 assert(text("voice.test_done"))
 click("action.discard")
-assert(text("es-ES-AlvaroNeural"), "conservar la voz guardada fuera de catálogo")
+assert(hasVoice("es-ES-AlvaroNeural"), "conservar la voz guardada fuera de catálogo")
 paidVoices(false)
 
 -- Se acepta tanto el booleano como el texto que puede enviar Noctalia.
@@ -445,7 +458,8 @@ watchers["torvis.level"](nil)
 -- Voz: una sola lista. Sin claves, solo las gratuitas; añadir un servicio de
 -- pago es copiar su orden para la terminal (la clave nunca pasa por el panel).
 category(1)
-assert(text("voices.free") and not text("voices.azure") and not text("voices.elevenlabs"))
+assert(hasVoice("voz") and not hasVoice("Dalia") and not hasVoice("Rachel"), "sin claves, solo las gratuitas")
+assert(not find(function(n) return n.props.key == "select-voice-backup" end), "sin servicio de pago no hay respaldo")
 assert(not find(function(n) return n.kind == "input" and string.find(n.props.key or "", "key", 1, true) end))
 click("voices.add_paid")
 assert(text("torvis --set azure.key -") and text("torvis --set elevenlabs.key -"))
@@ -454,15 +468,22 @@ assert(clipboard[#clipboard] == "torvis --set elevenlabs.key -")
 click("voices.add_paid")
 -- Con las claves, sus voces salen en la misma lista.
 paidVoices(true)
-assert(text("voices.azure") and text("Dalia") and text("voices.elevenlabs") and text("Rachel"))
-assert(text("voices.characters"), "los caracteres usados de ElevenLabs")
-assert(text("voices.privacy"), "con Azure en uso, se avisa de que el texto sale del equipo")
+assert(hasVoice("Dalia") and hasVoice("Rachel"), "sus voces, en el mismo desplegable")
+assert(voiceOptions().props.options[voiceOptions().props.selectedIndex + 1] == "es-ES-AlvaroNeural · Azure",
+  "la guardada está elegida")
+local function voiceRow() return find(function(n) return n.kind == "row" and n.children[2]
+  and n.children[2].children and n.children[2].children[1] and n.children[2].children[1].props.key == "select-voice" end) end
+assert(string.find(voiceRow().props.tooltip, "voices.privacy", 1, true), "el aviso de privacidad, en el tooltip")
 local withDefault = clone(detected)
 withDefault.voces = { { id = "es_ES-sharvard-medium", nombre = "Sharvard", pais = "España", calidad = "media",
   mb = 77, estado = "instalada", ruta = "/datos/es_ES-sharvard-medium.onnx" } }
 watchers["torvis.options"](withDefault)
 useVoice("Rachel")
-assert(find(function(n) return n.props.text == "voices.backup" end), "la gratuita queda de respaldo")
+assert(string.find(voiceRow().props.tooltip, "voices.characters", 1, true), "los caracteres usados de ElevenLabs")
+local backup = voiceOptions("voice-backup")
+assert(backup.props.options[backup.props.selectedIndex + 1] == "Sharvard (España) · voices.tag_free",
+  "la gratuita de serie queda de respaldo")
+for _, label in ipairs(backup.props.options) do assert(not string.find(label, "Azure", 1, true)) end
 assert(not find(function(n) return n.props.key == "slider-azure.rate" end), "sin ritmo ni tono de Azure")
 click("action.save")
 local picked = {}
@@ -482,6 +503,7 @@ click("action.discard")
 watchers["torvis.result"]({ action = "elevenlabs_voices", ok = false,
   data = { ok = false, error = "ElevenLabs no aceptó la clave." } })
 assert(text("ElevenLabs no aceptó la clave."))
+assert(not hasVoice("Rachel"))
 before = #requests
 click("voices.retry")
 assert(last().action == "elevenlabs_voices" and #requests == before + 1)
@@ -500,13 +522,19 @@ withVoices.voces = {
     estado = "disponible" },
 }
 watchers["torvis.options"](withVoices)
-assert(text("Sharvard · España") and text("voices.in_use"), "sin elegir, la de serie está en uso")
-assert(text("voz"), "también las que el usuario puso a mano")
-click("voices.use")
+local select = voiceOptions()
+assert(select.props.options[select.props.selectedIndex + 1] == "Sharvard (España) · voices.tag_free",
+  "sin elegir, la de serie está en uso")
+assert(hasVoice("voz"), "también las que el usuario puso a mano")
+assert(not hasVoice("Daniela"), "las que faltan no están en el desplegable")
+assert(not text("voices.download"), "las descargas van plegadas")
+useVoice("Claude")
 click("action.save")
 assert(last().changes[1].key == "voice.piper_model" and last().changes[1].value == "/datos/es_MX-claude-high.onnx")
 result("save", false)
 click("action.discard")
+click("voices.more_free")
+assert(text("Daniela · Argentina") and not text("Claude · México"), "solo las que faltan")
 before = #requests
 click("voices.download")
 assert(#requests == before + 1 and last().action == "voice_download" and last().id == "es_AR-daniela-high")

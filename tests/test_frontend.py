@@ -394,7 +394,6 @@ class PluginSourceTests(unittest.TestCase):
         used |= {f"section.{key}" for key in ("personal", "voice", "listen", "agent", "connectors", "privacy")}
         used |= {f"connectors.group.{key}" for key in ("cuentas", "musica", "estudios", "trabajo", "proyectos",
                                                          "otros")}
-        used |= {f"engine.{key}" for key in ("auto", "piper", "azure")}
         used |= {f"home.hint.{key}" for key in ("offline", "paused", "ready")}
         self.assertEqual(used - set(es), set())
 

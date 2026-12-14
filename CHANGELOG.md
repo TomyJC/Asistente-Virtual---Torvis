@@ -90,18 +90,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
-- **Voces de pago en la misma lista: Azure y ElevenLabs.** Ajustes → Voz
-  junta todas las voces: las gratuitas de Piper y, cuando guardas su clave,
-  las de Azure y las de tu cuenta de ElevenLabs (con los caracteres usados).
-  Elegir una voz elige su servicio; la gratuita elegida queda de respaldo si
-  el de pago falla. «Añadir un servicio de pago» copia la orden de terminal
+- **Voces de pago junto a las gratuitas: Azure y ElevenLabs.** Ajustes → Voz
+  tiene un solo desplegable con todas las voces que puedes usar: las
+  gratuitas de Piper y, cuando guardas su clave, las de Azure y las de tu
+  cuenta de ElevenLabs. Elegir una voz elige su servicio; con una de pago,
+  «Respaldo» dice qué voz gratuita habla si falla. Las voces gratuitas que
+  faltan se descargan desde «Más voces gratuitas», plegado. «Añadir un servicio de pago» copia la orden de terminal
   para guardar la clave, que va al llavero y nunca pasa por el panel.
   ElevenLabs es un motor nuevo (`voice.engine = "elevenlabs"`,
   `elevenlabs.voice`, `elevenlabs.model`). `--set <clave> -` en una terminal
   pide ahora la clave sin mostrarla.
-- **Voces gratuitas desde el panel.** Ajustes → Voz muestra una lista de
-  voces de Piper en español (España, México y Argentina) para usar o
-  descargar con un clic, con su progreso. Se bajan de una versión fija del
+- **Voces gratuitas desde el panel.** Ajustes → Voz permite descargar con
+  un clic más voces de Piper en español (España, México y Argentina), con su
+  progreso. Se bajan de una versión fija del
   repositorio de Piper y se comprueba la huella SHA-256 de cada archivo; lo
   que no coincide se descarta, y una voz ya instalada no se toca. Es el
   primer paso para tener todas las voces, gratuitas y de pago, en una lista.

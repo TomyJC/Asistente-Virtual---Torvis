@@ -242,13 +242,14 @@ detectar dispositivos sin grabar audio. Whisper ofrece perfiles de calidad; el
 dispositivo GPU/CPU y el umbral quedan en **Más opciones**. La GPU no se cambia
 automáticamente. Un modelo de Whisper nuevo puede descargarse al reiniciar.
 
-En **Voz** hay una sola lista con todas las voces. Las gratuitas de Piper en
-español (España, México y Argentina) siempre: **Usar** elige una instalada y
-**Descargar** baja otra a `~/.local/share/torvis/` con su progreso. Las de Azure
-y ElevenLabs aparecen debajo cuando guardas su clave; **Añadir un servicio de
-pago** copia la orden de terminal para hacerlo (la clave nunca pasa por el
-panel). Elegir una voz elige también su servicio, y con uno de pago la voz
-gratuita elegida queda como **Respaldo**. Cada voz
+En **Voz**, un solo desplegable tiene todas las voces que ya puedes usar, cada
+una con su origen («Sharvard (España) · gratis», «Dalia · Azure», «Rachel ·
+ElevenLabs»); elegir una elige también su servicio. Con una de pago aparece
+**Respaldo**: la voz gratuita que habla si ese servicio falla. **Más voces
+gratuitas** (plegado) baja otras voces de Piper en español (España, México y
+Argentina) a `~/.local/share/torvis/`, con su progreso. Las de Azure y
+ElevenLabs aparecen cuando guardas su clave; **Añadir un servicio de pago**
+copia la orden de terminal para hacerlo (la clave nunca pasa por el panel). Cada voz
 viene de una versión fija del repositorio público de Piper y se comprueba con su
 huella SHA-256 antes de usarla; si no coincide, se descarta. Una voz que ya
 tienes nunca se sobrescribe, y las que pongas a mano en esa carpeta también
@@ -339,8 +340,8 @@ pague. Guarda tu clave igual que la de Azure (va al llavero, entrada
 .venv/bin/torvis --set elevenlabs.key -     # pide la clave sin mostrarla
 ```
 
-Después, en **Ajustes → Voz** aparecen las voces de tu cuenta y los caracteres
-usados, en la misma lista que las gratuitas; **Usar** elige una. En **Más
+Después, en **Ajustes → Voz** aparecen las voces de tu cuenta en el mismo
+desplegable que las gratuitas, y los caracteres usados en su tooltip. En **Más
 opciones** está el modelo: «Rápido» (`eleven_flash_v2_5`, el predeterminado) o
 «Más natural» (`eleven_multilingual_v2`). Se envía solo el texto que Torvis va a
 decir; la clave viaja en una cabecera. Si ElevenLabs falla, habla tu voz

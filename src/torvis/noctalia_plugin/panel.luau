@@ -2015,67 +2015,73 @@ function voices.pick(engine, key, chosen)
   if voices.engine() ~= engine then change("voice.engine", engine) end
 end
 
-function voices.line(rows, name, detail, action, selected, tooltip)
-  table.insert(rows, ui.row({ gap = 10, align = "center", tooltip = tooltip }, {
-    ui.glyph({ name = selected and "circle-check" or "circle", size = 16,
-      color = selected and accent() or "on_surface_variant" }),
-    ui.label({ text = name, flexGrow = 1, maxWidth = TEXT_WIDTH - 200, maxLines = 1 }),
-    ui.label({ text = detail or "", fontSize = 12, color = "on_surface_variant" }),
-    action,
-  }))
-end
-
-function voices.use(selected, onClick, backup)
-  if selected then return ui.label({ text = tr("voices.in_use"), fontSize = 12, color = accent() }) end
-  if backup then return ui.label({ text = tr("voices.backup"), fontSize = 12, color = "on_surface_variant" }) end
-  return ui.button({ text = tr("voices.use"), variant = "ghost", controlSize = "sm", onClick = onClick })
-end
-
-function voices.group(rows, title)
-  table.insert(rows, ui.label({ text = tr(title), fontSize = 12, color = "on_surface_variant" }))
-end
-
--- Gratis: el catálogo de Torvis y las que el usuario puso a mano en la carpeta.
--- Con un servicio de pago en uso, la elegida aparece como «Respaldo».
-function voices.list(rows)
-  local chosen = textValue(value("voice.piper_model"))
-  local piper = voices.engine() == "piper"
-  local known = {}
-  local function pick(path) return function() voices.pick("piper", "voice.piper_model", path) end end
+-- Las voces que ya se pueden usar, en un desplegable: las gratuitas
+-- instaladas, las de Azure y las de la cuenta de ElevenLabs (si hay clave).
+-- Cada una dice de dónde viene.
+function voices.choices()
+  local entries = {}
+  local seen = {}
+  local function add(engine, key, choice, name, tag)
+    if choice == nil or choice == "" or seen[engine .. choice] then return end
+    seen[engine .. choice] = true
+    table.insert(entries, { engine = engine, key = key, value = choice, label = name .. " · " .. tag })
+  end
+  local free = tr("voices.tag_free")
   for _, voice in ipairs(options and type(options.voces) == "table" and options.voces or {}) do
-    local id = tostring(voice.id or "")
-    local path = voice.ruta and tostring(voice.ruta) or nil
-    if path then known[path] = true end
-    local mine = path ~= nil and (chosen == path or (chosen == "" and id == voices.default))
-    local name = tostring(voice.nombre or id) .. " · " .. tostring(voice.pais or "")
-    local action, detail
-    if voice.estado == "instalada" then
-      action = voices.use(mine and piper, pick(path), mine and not piper)
-    elseif voice.estado == "descargando" or voices.pending[id] then
-      action = ui.label({ text = tr("voices.downloading", { percent = tostring(tonumber(voice.porcentaje) or 0) }),
-        fontSize = 12, color = accent() })
-    else
-      detail = tr("voices.size", { mb = tostring(tonumber(voice.mb) or 0) })
-      action = button({ text = tr(voice.estado == "error" and "voices.retry" or "voices.download"),
-        glyph = "download", variant = "outline", controlSize = "sm",
-        tooltip = voice.estado == "error" and tostring(voice.error or "") or nil,
-        onClick = function()
-          voices.pending[id] = true
-          request({ action = "voice_download", id = id })
-          render()
-        end })
+    if voice.estado == "instalada" and voice.ruta then
+      add("piper", "voice.piper_model", tostring(voice.ruta),
+        tostring(voice.nombre or voice.id) .. " (" .. tostring(voice.pais or "") .. ")", free)
     end
-    voices.line(rows, name, detail, action, mine and piper,
-      tr(voice.calidad == "alta" and "voices.quality_high" or "voices.quality_medium"))
   end
   for _, item in ipairs(options and type(options.piper) == "table" and options.piper or {}) do
-    local path = tostring(item.value or "")
-    if path ~= "" and not known[path] then
-      local mine = chosen == path
-      voices.line(rows, tostring(item.label or path), "", voices.use(mine and piper, pick(path), mine and not piper),
-        mine and piper, path)
+    add("piper", "voice.piper_model", tostring(item.value or ""), tostring(item.label or ""), free)
+  end
+  if cfg.azure_key_set then
+    for _, item in ipairs(options and type(options.azure_voices) == "table" and options.azure_voices or {}) do
+      add("azure", "azure.voice", tostring(item.value), tostring(item.label), "Azure")
+    end
+    add("azure", "azure.voice", textValue(value("azure.voice")), textValue(value("azure.voice")), "Azure")
+  end
+  local eleven = voices.eleven
+  if cfg.elevenlabs_key_set and eleven and eleven.ok then
+    for _, item in ipairs(type(eleven.voces) == "table" and eleven.voces or {}) do
+      add("elevenlabs", "elevenlabs.voice", tostring(item.value), tostring(item.label), "ElevenLabs")
     end
   end
+  return entries
+end
+
+-- La voz gratuita en uso (o de respaldo): la elegida o, sin elegir, la de serie.
+function voices.freeChoice()
+  local chosen = textValue(value("voice.piper_model"))
+  if chosen ~= "" then return chosen end
+  for _, voice in ipairs(options and type(options.voces) == "table" and options.voces or {}) do
+    if voice.id == voices.default and voice.ruta then return tostring(voice.ruta) end
+  end
+  return ""
+end
+
+-- Una fila «etiqueta · desplegable». current dice qué entrada está elegida.
+function voices.picker(id, label, entries, current, onPick, tooltip, extra)
+  local labels, at = {}, nil
+  for i, entry in ipairs(entries) do
+    table.insert(labels, entry.label)
+    if current(entry) then at = i - 1 end
+  end
+  if #labels == 0 then
+    table.insert(labels, tr("discovery.loading"))
+    at = 0
+  end
+  local children = {
+    ui.label({ text = label, fontSize = 13, minWidth = 80 }),
+    ui.column({ flexGrow = 1 }, { ui.select({ key = "select-" .. id, options = labels, selectedIndex = at or 0,
+      onChange = function(index)
+        local entry = entries[(tonumber(index) or 0) + 1]
+        if entry then onPick(entry) end
+      end }) }),
+  }
+  if extra then table.insert(children, extra) end
+  return ui.row({ gap = 10, align = "center", tooltip = tooltip }, children)
 end
 
 -- ¿Hay descargas en marcha? El panel pregunta por su progreso mientras tanto.
@@ -2087,55 +2093,44 @@ function voices.busy()
   return false
 end
 
--- Azure: sus voces sugeridas y la guardada, si es otra.
-function voices.azure(rows)
-  local chosen = textValue(value("azure.voice"))
-  local inUse = voices.engine() == "azure"
-  local seen = false
-  local entries = {}
-  for _, item in ipairs(options and type(options.azure_voices) == "table" and options.azure_voices or {}) do
-    table.insert(entries, item)
-    if item.value == chosen then seen = true end
+-- Más voces gratuitas: solo las que faltan, para descargarlas.
+function voices.downloads(rows)
+  local missing = {}
+  for _, voice in ipairs(options and type(options.voces) == "table" and options.voces or {}) do
+    if voice.estado ~= "instalada" then table.insert(missing, voice) end
   end
-  if chosen ~= "" and not seen then table.insert(entries, { value = chosen, label = chosen }) end
-  for _, item in ipairs(entries) do
-    local mine = inUse and chosen == item.value
-    voices.line(rows, tostring(item.label), item.locale and tostring(item.locale) or "",
-      voices.use(mine, function() voices.pick("azure", "azure.voice", item.value) end), mine, nil)
-  end
-end
-
--- ElevenLabs: las voces de la cuenta del usuario (se piden una vez por sesión
--- del panel) y los caracteres usados.
-function voices.elevenlabs(rows)
-  if voices.eleven == nil then
-    voices.eleven = { loading = true }
-    request({ action = "elevenlabs_voices" })
-  end
-  local data = voices.eleven
-  if data.loading then
-    table.insert(rows, note(tr("discovery.loading")))
-    return
-  end
-  if not data.ok then
-    table.insert(rows, ui.row({ gap = 8, align = "center" }, {
-      ui.label({ text = tostring(data.error or tr("notify.failed")), fontSize = 12, color = "error",
-        flexGrow = 1, maxWidth = TEXT_WIDTH - 140 }),
-      ui.button({ text = tr("voices.retry"), variant = "ghost", controlSize = "sm",
-        onClick = function() voices.eleven = nil; render() end }),
+  if #missing == 0 then return end
+  table.insert(rows, ui.button({ text = tr("voices.more_free"),
+    glyph = voices.more and "chevron-down" or "chevron-right", variant = "ghost", controlSize = "sm",
+    onClick = function()
+      voices.more = not voices.more
+      render()
+    end }))
+  if not voices.more then return end
+  for _, voice in ipairs(missing) do
+    local id = tostring(voice.id or "")
+    local action
+    if voice.estado == "descargando" or voices.pending[id] then
+      action = ui.label({ text = tr("voices.downloading", { percent = tostring(tonumber(voice.porcentaje) or 0) }),
+        fontSize = 12, color = accent() })
+    else
+      action = button({ text = tr(voice.estado == "error" and "voices.retry" or "voices.download"),
+        glyph = "download", variant = "outline", controlSize = "sm",
+        tooltip = voice.estado == "error" and tostring(voice.error or "") or nil,
+        onClick = function()
+          voices.pending[id] = true
+          request({ action = "voice_download", id = id })
+          render()
+        end })
+    end
+    table.insert(rows, ui.row({ gap = 10, align = "center",
+      tooltip = tr(voice.calidad == "alta" and "voices.quality_high" or "voices.quality_medium") }, {
+      ui.label({ text = tostring(voice.nombre or id) .. " · " .. tostring(voice.pais or ""), flexGrow = 1,
+        maxWidth = TEXT_WIDTH - 200, maxLines = 1 }),
+      ui.label({ text = tr("voices.size", { mb = tostring(tonumber(voice.mb) or 0) }), fontSize = 12,
+        color = "on_surface_variant" }),
+      action,
     }))
-    return
-  end
-  local chosen = textValue(value("elevenlabs.voice"))
-  local inUse = voices.engine() == "elevenlabs"
-  for _, item in ipairs(type(data.voces) == "table" and data.voces or {}) do
-    local mine = inUse and chosen == item.value
-    voices.line(rows, tostring(item.label), tostring(item.detalle or ""),
-      voices.use(mine, function() voices.pick("elevenlabs", "elevenlabs.voice", item.value) end), mine, nil)
-  end
-  local use = type(data.uso) == "table" and data.uso or nil
-  if use and tonumber(use.usados) and tonumber(use.limite) then
-    table.insert(rows, note(tr("voices.characters", { used = tostring(use.usados), limit = tostring(use.limite) })))
   end
 end
 
@@ -2164,31 +2159,57 @@ end
 
 local function voiceSection()
   local engine = voices.engine()
-  local rows = {}
-  voices.group(rows, "voices.free")
-  voices.list(rows)
-  if #rows == 1 then table.insert(rows, note(tr("discovery.loading"))) end
-  if cfg.azure_key_set then
-    voices.group(rows, "voices.azure")
-    voices.azure(rows)
+  local paid = engine == "azure" or engine == "elevenlabs"
+  -- ElevenLabs: sus voces se piden una vez por sesión del panel.
+  if cfg.elevenlabs_key_set and voices.eleven == nil then
+    voices.eleven = { loading = true }
+    request({ action = "elevenlabs_voices" })
   end
-  if cfg.elevenlabs_key_set then
-    voices.group(rows, "voices.elevenlabs")
-    voices.elevenlabs(rows)
+  local free = voices.freeChoice()
+  local current = { piper = free, azure = textValue(value("azure.voice")),
+    elevenlabs = textValue(value("elevenlabs.voice")) }
+  local entries = voices.choices()
+  -- El aviso de privacidad y los caracteres usados, en el tooltip.
+  local tip = nil
+  if paid then
+    tip = tr("voices.privacy", { service = engine == "azure" and "Azure" or "ElevenLabs" })
+    local use = engine == "elevenlabs" and voices.eleven and type(voices.eleven.uso) == "table" and voices.eleven.uso
+    if use and tonumber(use.usados) and tonumber(use.limite) then
+      tip = tip .. "\n" .. tr("voices.characters", { used = tostring(use.usados), limit = tostring(use.limite) })
+    end
   end
-  local test = { previewButton() }
+  local edited = draft["voice.engine"] ~= nil or draft["voice.piper_model"] ~= nil or draft["azure.voice"] ~= nil
+    or draft["elevenlabs.voice"] ~= nil
+  local rows = {
+    voices.picker("voice", tr("voices.voice") .. (edited and tr("settings.modified") or ""), entries,
+      function(entry) return entry.engine == engine and entry.value == current[engine] end,
+      function(entry) voices.pick(entry.engine, entry.key, entry.value) end, tip, previewButton()),
+  }
+  if paid then
+    local freeEntries = {}
+    for _, entry in ipairs(entries) do
+      if entry.engine == "piper" then table.insert(freeEntries, entry) end
+    end
+    table.insert(rows, voices.picker("voice-backup", tr("voices.backup"), freeEntries,
+      function(entry) return entry.value == free end,
+      function(entry) change("voice.piper_model", entry.value) end, tr("voices.backup_hint")))
+  end
   if previewResult then
-    table.insert(test, ui.label({ text = previewResult.ok and tr("voice.test_done") or previewResult.error
+    table.insert(rows, ui.label({ text = previewResult.ok and tr("voice.test_done") or previewResult.error
       or tr("notify.failed"), fontSize = 12, color = previewResult.ok and accent() or "error",
-      maxWidth = TEXT_WIDTH - 160 }))
+      maxWidth = TEXT_WIDTH - 40 }))
   end
-  table.insert(rows, ui.row({ gap = 10, align = "center" }, test))
-  if engine == "azure" or engine == "elevenlabs" then
-    table.insert(rows, note(tr("voices.privacy", { service = engine == "azure" and "Azure" or "ElevenLabs" })))
+  local eleven = voices.eleven
+  if cfg.elevenlabs_key_set and eleven and not eleven.loading and not eleven.ok then
+    table.insert(rows, ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tostring(eleven.error or tr("notify.failed")), fontSize = 12, color = "error",
+        flexGrow = 1, maxWidth = TEXT_WIDTH - 140 }),
+      ui.button({ text = tr("voices.retry"), variant = "ghost", controlSize = "sm",
+        onClick = function() voices.eleven = nil; render() end }),
+    }))
   end
   local extra = {}
   if engine == "azure" then
-    table.insert(rows, separator())
     table.insert(rows, percentSlider("azure.rate", "settings.rate_label"))
     table.insert(rows, percentSlider("azure.pitch", "settings.pitch_label"))
     if textValue(value("azure.region")) == "" then
@@ -2202,6 +2223,7 @@ local function voiceSection()
       { tr("voices.model_flash"), tr("voices.model_multilingual") }))
   end
   table.insert(rows, separator())
+  voices.downloads(rows)
   voices.adding(rows)
   if #extra == 0 then return rows end
   return moreOptions(rows, extra)
