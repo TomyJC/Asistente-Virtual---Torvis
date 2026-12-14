@@ -378,10 +378,12 @@ toggle.props.onChange("true")
 assert(text("action.save").props.enabled)
 click("action.discard")
 
--- Escucha con el estilo nuevo: tarjetas y deslizadores que no pueden dar un
--- valor que impida arrancar.
+-- Escucha: una lista sencilla (menos es más). Las explicaciones van en el
+-- tooltip y los deslizadores no pueden dar un valor que impida arrancar.
 category(2)
-assert(text("listen.title") and text("listen.mic_title") and text("listen.phrase_title") and text("listen.how_title"))
+assert(not find(function(n) return n.kind == "label" and n.props.text == "settings.interrupt_hint" end),
+  "la explicación no ocupa una línea")
+assert(find(function(n) return n.props.tooltip == "settings.interrupt_hint" end), "va en el tooltip")
 local function sliderOf(key) return assert(find(function(n) return n.props.key == "slider-" .. key end), key) end
 sliderOf("audio.threshold").props.onChange("0")
 sliderOf("audio.silence").props.onChange("12")
@@ -401,15 +403,16 @@ click("action.discard")
 send({ connected = true, state = "listening" })
 watchers["torvis.level"]({ rms = 0.05, threshold = 0.008 })
 onFrameTick("200")
-assert(find(function(n) return n.kind == "progress" and n.props.height == 8 end), "medidor en la tarjeta")
+assert(find(function(n) return n.kind == "progress" and n.props.height == 8 end), "medidor junto a la sensibilidad")
 assert(text("listen.hearing_you"), "la voz pasa la línea")
 watchers["torvis.level"](nil)
 
--- Voz: el motor en tres botones, con su explicación.
+-- Voz: el motor en tres botones, con su explicación en el tooltip.
 category(1)
-assert(text("voice.title") and text("voice.engine_title") and text("voice.voice_title"))
+assert(text("engine.auto").props.tooltip == "voice.engine_auto_hint")
+assert(find(function(n) return n.props.key == "slider-azure.rate" end))
 click("engine.piper")
-assert(text("voice.engine_piper_hint") and not text("voice.how_title"), "con Piper no hay ritmo ni tono de Azure")
+assert(not find(function(n) return n.props.key == "slider-azure.rate" end), "con Piper no hay ritmo ni tono de Azure")
 click("action.discard")
 
 -- No guardar valores que impedirían arrancar.

@@ -6,15 +6,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
-- **Ajustes → Escucha y Voz, con el estilo de Integraciones.** Título grande
-  y tarjetas por tema. Escucha: «Micrófono» con la sensibilidad como
-  deslizador junto al medidor en vivo (la línea del umbral queda sobre el
-  deslizador: la barra debe pasarla al hablar), «Tus frases» con el silencio
-  y la conversación como deslizadores, y «Mientras hablas» con los
-  interruptores en filas. Voz: el motor en tres botones con su explicación,
-  la voz con «Probar» al lado y «Cómo habla» (ritmo y tono). El modelo de
+- **Ajustes → Escucha y Voz, más sencillos.** Una lista con una línea por
+  ajuste y su explicación en el tooltip, sin tarjetas. La sensibilidad es un
+  deslizador junto al medidor en vivo (la barra debe pasar la línea al
+  hablar); el silencio y la conversación, deslizadores en vez de números; el
+  motor de voz, tres botones con «Probar» debajo de la voz. El modelo de
   Whisper, la región y el idioma van en «Más opciones». Ningún ajuste cambia.
-
 - **Añadir MCP, más sencillo.** En este equipo: «Elegir programa…» abre un
   explorador de archivos dentro del panel (accesos a Inicio, `~/.local/bin` y
   `/usr/bin`, buscar en la carpeta, subir) en vez de escribir la ruta. Remoto:
@@ -110,9 +107,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   plano»— y atiende la nueva; su resultado se anuncia al terminar. «Torvis,
   para» sigue cortándolo todo. La orden nueva parte de una copia de la
   conversación, para que dos procesos no escriban en la misma sesión.
-- **Tarjeta «En curso» en Inicio.** Muestra la orden de ahora y cada tarea
-  en segundo plano con los minutos que lleva o si espera tu permiso, y un
-  botón para cancelar cada una por separado (también `torvis --cancel-task N`,
+- **Tarjeta «En curso» en Inicio.** Una línea por cosa: la orden de ahora y
+  cada tarea en segundo plano con los minutos que lleva o si espera tu
+  permiso, y una ✕ para cancelar cada una por separado (también `torvis --cancel-task N`,
   que Claude no puede usar).
 - **Cuántas cosas está haciendo, en el icono de la barra.** Un círculo con
   un número sobre la esquina del icono de Torvis cuenta la orden en curso y

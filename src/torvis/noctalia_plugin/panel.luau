@@ -351,31 +351,20 @@ end
 local function tasksCard()
   local tasks = snap.connected and type(snap.tasks) == "table" and snap.tasks or {}
   local order = snap.connected and type(snap.order) == "string" and snap.order ~= "" and snap.order or nil
-  local count = #tasks + (order and 1 or 0)
-  if count == 0 then
+  if #tasks == 0 and not order then
     cancelling = {}
     return nil
   end
-  local rows = { ui.row({ gap = 12, align = "center" }, {
-    ui.column({ radius = 10, fill = surface(), padding = 8 }, {
-      ui.glyph({ name = "list-check", size = 18, color = accent() }),
-    }),
-    ui.column({ gap = 2, flexGrow = 1 }, {
-      ui.label({ text = tr("tasks.title", { count = tostring(count) }), fontSize = 15, fontWeight = "bold" }),
-      ui.label({ text = tr("tasks.hint"), fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 110 }),
-    }),
-  }) }
+  -- Una línea por cosa: qué es, cuánto lleva y, si es una tarea, su ✕.
+  local rows = { ui.label({ text = tr("tasks.title"), fontSize = 11, color = accent() }) }
   local function row(glyph, color, text, detail, action)
     local children = {
-      ui.glyph({ name = glyph, size = 18, color = color }),
-      ui.column({ gap = 1, flexGrow = 1 }, {
-        ui.label({ text = text, fontSize = 13, maxWidth = TEXT_WIDTH - 120, maxLines = 2 }),
-        ui.label({ text = detail, fontSize = 11, color = color == "error" and "error" or "on_surface_variant" }),
-      }),
+      ui.glyph({ name = glyph, size = 16, color = color }),
+      ui.label({ text = text, fontSize = 13, flexGrow = 1, maxWidth = TEXT_WIDTH - 170, maxLines = 1 }),
+      ui.label({ text = detail, fontSize = 11, color = color == "error" and "error" or "on_surface_variant" }),
     }
     if action then table.insert(children, action) end
-    table.insert(rows, ui.separator({ color = "outline_variant" }))
-    table.insert(rows, ui.row({ gap = 10, align = "center" }, children))
+    table.insert(rows, ui.row({ gap = 10, align = "center", tooltip = text }, children))
   end
   if order then
     row("player-play", accent(), order, tr("tasks.now"))
@@ -400,7 +389,7 @@ local function tasksCard()
   for id in pairs(cancelling) do
     if not alive[id] then cancelling[id] = nil end
   end
-  return card({ border = accent(), borderWidth = 1, padding = 14, gap = 10 }, rows)
+  return card({ border = "outline_variant", borderWidth = 1, padding = 14, gap = 8 }, rows)
 end
 
 local function homeTab()
@@ -829,40 +818,44 @@ local function percentSlider(key, label)
   }))
 end
 
--- Huella de voz: estado, botón para configurarla y cuánto se exige.
-local function voiceprintCard()
+-- El nombre de un ajuste, marcado si tiene un cambio sin guardar.
+local function modified(key, label)
+  return tr(label) .. (draft[key] ~= nil and tr("settings.modified") or "")
+end
+
+-- Huella de voz: usarla, configurarla y cuánto se exige. Sin explicaciones
+-- largas: van en el tooltip.
+local function voiceprintRows()
   local status = options and options.voiceprint or {}
-  local children = { ui.row({ gap = 12, align = "center" }, {
-    ui.column({ radius = 10, fill = surfaceAccent(), padding = 8 }, {
-      ui.glyph({ name = "fingerprint", size = 18, color = accent() }),
-    }),
-    ui.label({ text = tr("settings.voiceprint"), fontSize = 15, fontWeight = "bold", flexGrow = 1 }),
-  }) }
   if not status.available then
-    table.insert(children, note(tr("settings.voiceprint_missing")))
-    return card({ padding = 16, gap = 12 }, children)
+    return { ui.row({ gap = 10, align = "center", tooltip = tr("settings.voiceprint_missing") }, {
+      ui.label({ text = tr("settings.voiceprint"), flexGrow = 1 }),
+      ui.label({ text = tr("settings.voiceprint_unavailable"), fontSize = 12, color = "on_surface_variant" }),
+    }) }
   end
-  table.insert(children, note(tr(status.configured and "settings.voiceprint_ready" or "settings.voiceprint_none")))
-  table.insert(children, button({
-    text = tr(status.configured and "action.voiceprint_redo" or "action.voiceprint_setup"),
-    glyph = "fingerprint", variant = "outline", enabled = snap.connected and snap.state == "listening" and not snap.paused and not snap.approval,
-    onClick = function() request({ action = "enroll" }) end }))
-  if status.configured then
-    table.insert(children, ui.button({ text = tr("action.voiceprint_add"), glyph = "map-pin", variant = "ghost", enabled = snap.connected and snap.state == "listening" and not snap.paused and not snap.approval,
-      onClick = function() request({ action = "enroll", mode = "add" }) end }))
-  end
-  table.insert(children, note(tr("settings.voiceprint_how")))
-  if status.configured then table.insert(children, note(tr("settings.voiceprint_positions"))) end
-  table.insert(children, ui.row({ gap = 8, align = "center" }, {
-    ui.label({ text = tr("settings.voiceprint_use"), flexGrow = 1 }),
-    ui.toggle({ checked = value("audio.voiceprint") ~= false, onChange = function(checked)
-      change("audio.voiceprint", checked == true or checked == "true")
-    end }),
+  local ready = snap.connected and snap.state == "listening" and not snap.paused and not snap.approval
+  local rows = {
+    ui.row({ gap = 10, align = "center",
+      tooltip = tr(status.configured and "settings.voiceprint_ready" or "settings.voiceprint_none") }, {
+      ui.label({ text = modified("audio.voiceprint", "settings.voiceprint_use"), flexGrow = 1 }),
+      ui.toggle({ checked = value("audio.voiceprint") ~= false, onChange = function(checked)
+        change("audio.voiceprint", checked == true or checked == "true")
+      end }),
+    }),
+    ui.row({ gap = 8 }, {
+      button({ text = tr(status.configured and "action.voiceprint_redo" or "action.voiceprint_setup"),
+        glyph = "fingerprint", variant = "outline", controlSize = "sm", enabled = ready,
+        tooltip = tr("settings.voiceprint_how"), onClick = function() request({ action = "enroll" }) end }),
+      status.configured and ui.button({ text = tr("action.voiceprint_add"), glyph = "map-pin", variant = "ghost",
+        controlSize = "sm", enabled = ready, tooltip = tr("settings.voiceprint_positions"),
+        onClick = function() request({ action = "enroll", mode = "add" }) end }) or ui.label({ text = "", fontSize = 1 }),
+    }),
+  }
+  table.insert(rows, ui.column({ tooltip = tr("settings.voiceprint_strictness_hint") }, {
+    selectField("audio.voiceprint_strictness", "settings.voiceprint_strictness",
+      { "baja", "media", "alta" }, { tr("strictness.low"), tr("strictness.medium"), tr("strictness.high") }),
   }))
-  table.insert(children, selectField("audio.voiceprint_strictness", "settings.voiceprint_strictness",
-    { "baja", "media", "alta" }, { tr("strictness.low"), tr("strictness.medium"), tr("strictness.high") }))
-  table.insert(children, note(tr("settings.voiceprint_strictness_hint")))
-  return card({ padding = 16, gap = 12 }, children)
+  return rows
 end
 
 -- Catálogo de Torvis: paquetes revisados (Google, Spotify) con su sesión. El
@@ -1897,66 +1890,33 @@ local function detectionNote(group)
   return note(tr(group == "browsers" and "settings.browser_hint" or "settings.microphone_hint"))
 end
 
--- Fase 5: el estilo de Integraciones en el resto de Ajustes. Tarjetas por
--- tema con su icono, filas compactas con interruptor y deslizadores en vez de
--- números; lo técnico, plegado en «Más opciones».
+-- Escucha y Voz: una lista sencilla, menos es más. Una línea por ajuste y
+-- su explicación en el tooltip; deslizadores en vez de números; lo técnico,
+-- plegado en «Más opciones».
 
--- Una tarjeta de sección: icono, título y, si hay, una línea que la explica.
-local function sectionCard(glyph, title, hint, children, extra)
-  local head = {
-    ui.column({ radius = 10, fill = surfaceAccent(), padding = 8 }, {
-      ui.glyph({ name = glyph, size = 18, color = accent() }),
-    }),
-    ui.column({ gap = 2, flexGrow = 1 }, {
-      ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
-      hint and ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 110 })
-        or ui.column({}, {}),
-    }),
-  }
-  if extra then table.insert(head, extra) end
-  local rows = { ui.row({ gap = 12, align = "center" }, head) }
-  for _, child in ipairs(children) do table.insert(rows, child) end
-  return card({ padding = 16, gap = 12 }, rows)
-end
-
--- Un interruptor con su explicación debajo, en una sola fila.
 local function toggleRow(key, label, hint)
-  return ui.row({ gap = 10, align = "center" }, {
-    ui.column({ gap = 2, flexGrow = 1 }, {
-      ui.label({ text = tr(label) .. (draft[key] ~= nil and tr("settings.modified") or ""), fontWeight = "medium" }),
-      ui.label({ text = tr(hint), fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 110 }),
-    }),
+  return ui.row({ gap = 10, align = "center", tooltip = tr(hint) }, {
+    ui.label({ text = modified(key, label), flexGrow = 1 }),
     ui.toggle({ checked = value(key) ~= false, onChange = function(checked)
       change(key, checked == true or checked == "true")
     end }),
   })
 end
 
-local function rowsWithSeparators(rows)
-  local out = {}
-  for i, row in ipairs(rows) do
-    if i > 1 then table.insert(out, ui.separator({ color = "outline_variant" })) end
-    table.insert(out, row)
-  end
-  return out
-end
-
--- Un deslizador con su valor a la derecha y una explicación debajo. scale
--- pasa del valor guardado al del deslizador y back al revés.
+-- Un deslizador con su valor a la derecha. scale pasa del valor guardado al
+-- del deslizador y back al revés.
 local function sliderRow(key, label, hint, min, max, scale, back, shown)
   local current = scale(value(key))
-  return ui.column({ gap = 4 }, {
+  return ui.column({ gap = 4, tooltip = tr(hint) }, {
     ui.row({ gap = 8, align = "center" }, {
-      ui.label({ text = tr(label) .. (draft[key] ~= nil and tr("settings.modified") or ""), fontWeight = "medium",
-        flexGrow = 1 }),
-      ui.label({ text = shown(current), fontSize = 13, color = accent(), fontWeight = "bold" }),
+      ui.label({ text = modified(key, label), flexGrow = 1 }),
+      ui.label({ text = shown(current), fontSize = 13, color = accent() }),
     }),
     ui.slider({ key = "slider-" .. key, min = min, max = max, step = 1, value = current,
       onChange = function(raw)
         local n = math.floor((tonumber(raw) or min) + 0.5)
         change(key, back(math.max(min, math.min(max, n))))
       end }),
-    ui.label({ text = tr(hint), fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 40 }),
   })
 end
 
@@ -1977,10 +1937,9 @@ local function sensitivityBlock()
   local loud = live and shownLevel >= position / 100
   local children = {
     ui.row({ gap = 8, align = "center" }, {
-      ui.label({ text = tr("listen.sensitivity") .. (draft["audio.threshold"] ~= nil and tr("settings.modified") or ""),
-        fontWeight = "medium", flexGrow = 1 }),
-      ui.label({ text = tr(loud and "listen.hearing_you" or "listen.quiet"), fontSize = 12,
-        color = loud and accent() or "on_surface_variant" }),
+      ui.label({ text = modified("audio.threshold", "listen.sensitivity"), flexGrow = 1 }),
+      live and ui.label({ text = tr(loud and "listen.hearing_you" or "listen.quiet"), fontSize = 12,
+        color = loud and accent() or "on_surface_variant" }) or ui.label({ text = "", fontSize = 1 }),
     }),
   }
   if live then
@@ -1993,88 +1952,88 @@ local function sensitivityBlock()
       local n = math.max(5, math.min(80, math.floor((tonumber(raw) or position) + 0.5)))
       change("audio.threshold", string.format("%.4f", thresholdFromPosition(n)))
     end }))
-  table.insert(children, ui.row({}, {
-    ui.label({ text = tr("listen.more_sensitive"), fontSize = 11, color = "on_surface_variant", flexGrow = 1 }),
-    ui.label({ text = tr("listen.less_sensitive"), fontSize = 11, color = "on_surface_variant" }),
-  }))
-  table.insert(children, ui.label({ text = tr(live and "listen.sensitivity_hint" or "listen.sensitivity_offline"),
-    fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 40 }))
-  return ui.column({ gap = 6 }, children)
+  return ui.column({ gap = 6, tooltip = tr("listen.sensitivity_hint") }, children)
 end
 
--- «Más opciones» al pie de una sección.
-local function moreOptions(children)
-  local out = { ui.button({ text = tr(advanced[section] and "settings.less" or "settings.advanced"),
+-- Solo se avisa si algo va mal al detectar los micrófonos.
+local function micProblem()
+  if not options then return nil end
+  local group = options.microphones
+  if options.error or not group or group.status ~= "ok" then return note(tr("discovery.unavailable")) end
+  if #group.items == 0 then return note(tr("discovery.empty")) end
+  return nil
+end
+
+-- «Más opciones» al pie de una sección, sin caja.
+local function moreOptions(rows, children)
+  table.insert(rows, ui.button({ text = tr(advanced[section] and "settings.less" or "settings.advanced"),
     glyph = advanced[section] and "chevron-down" or "chevron-right",
     variant = "ghost", controlSize = "sm", onClick = function()
       advanced[section] = not advanced[section]
       render()
-    end }) }
-  if advanced[section] then table.insert(out, card({ padding = 16, gap = 10 }, children)) end
-  return out
+    end }))
+  if advanced[section] then
+    for _, child in ipairs(children) do table.insert(rows, child) end
+  end
+  return rows
+end
+
+local function separator()
+  return ui.separator({ color = "outline_variant" })
 end
 
 local function listenSection()
   local rows = {
-    pageTitle(tr("settings.eyebrow"), tr("listen.title"), tr("listen.subtitle")),
-    sectionCard("microphone", tr("listen.mic_title"), tr("listen.mic_hint"), {
-      choiceField("audio.device", "settings.microphone", options and options.microphones and options.microphones.items,
-        "choice.system"),
-      detectionNote("microphones"),
-      sensitivityBlock(),
-    }, ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("discovery.refresh"),
-      onClick = function() request({ action = "options" }) end })),
-    sectionCard("wave-sine", tr("listen.phrase_title"), tr("listen.phrase_hint"), {
-      sliderRow("audio.silence", "settings.silence", "listen.silence_hint", 3, 50,
-        function(v) return math.floor((tonumber(textValue(v)) or 1) * 10 + 0.5) end,
-        function(n) return tostring(n / 10) end,
-        function(n) return decimal(n / 10) .. " s" end),
-      ui.separator({ color = "outline_variant" }),
-      sliderRow("audio.conversation", "settings.conversation", "listen.conversation_hint", 0, 60,
-        function(v) return math.floor(tonumber(textValue(v)) or 8) end,
-        function(n) return tostring(n) end,
-        function(n) return n == 0 and tr("listen.off") or (tostring(n) .. " s") end),
-    }),
-    sectionCard("adjustments", tr("listen.how_title"), nil, rowsWithSeparators({
-      toggleRow("audio.interrupt", "settings.interrupt", "settings.interrupt_hint"),
-      toggleRow("audio.vad", "settings.vad", "settings.vad_hint"),
-      toggleRow("audio.echo_cancel", "settings.echo", "settings.echo_hint"),
-      toggleRow("audio.duck", "settings.duck", "settings.duck_hint"),
-    })),
-    voiceprintCard(),
+    choiceField("audio.device", "settings.microphone", options and options.microphones and options.microphones.items,
+      "choice.system"),
   }
-  for _, item in ipairs(moreOptions({
+  local problem = micProblem()
+  if problem then table.insert(rows, problem) end
+  table.insert(rows, sensitivityBlock())
+  table.insert(rows, separator())
+  table.insert(rows, sliderRow("audio.silence", "settings.silence", "listen.silence_hint", 3, 50,
+    function(v) return math.floor((tonumber(textValue(v)) or 1) * 10 + 0.5) end,
+    function(n) return tostring(n / 10) end,
+    function(n) return decimal(n / 10) .. " s" end))
+  table.insert(rows, sliderRow("audio.conversation", "settings.conversation", "listen.conversation_hint", 0, 60,
+    function(v) return math.floor(tonumber(textValue(v)) or 8) end,
+    function(n) return tostring(n) end,
+    function(n) return n == 0 and tr("listen.off") or (tostring(n) .. " s") end))
+  table.insert(rows, separator())
+  table.insert(rows, toggleRow("audio.interrupt", "settings.interrupt", "settings.interrupt_hint"))
+  table.insert(rows, toggleRow("audio.vad", "settings.vad", "settings.vad_hint"))
+  table.insert(rows, toggleRow("audio.echo_cancel", "settings.echo", "settings.echo_hint"))
+  table.insert(rows, toggleRow("audio.duck", "settings.duck", "settings.duck_hint"))
+  table.insert(rows, separator())
+  for _, item in ipairs(voiceprintRows()) do table.insert(rows, item) end
+  return moreOptions(rows, {
     choiceField("whisper.model", "settings.whisper_model", {
       { value = "base", label = tr("whisper.light") },
       { value = "small", label = tr("whisper.balanced") },
       { value = "medium", label = tr("whisper.precise") },
-    }), note(tr("settings.whisper_hint")),
+    }),
     selectField("whisper.device", "settings.whisper", DEVICES, { tr("device.cuda"), tr("device.cpu") }),
-  })) do table.insert(rows, item) end
-  return rows
+  })
 end
 
--- Voz: el motor en tres botones, la voz con su muestra y cómo habla.
+-- Voz: el motor en tres botones, la voz con «Probar» y cómo habla.
 local function engineChoice()
   local engine = value("voice.engine") or "auto"
   local labels = { auto = "engine.auto", piper = "engine.piper", azure = "engine.azure" }
+  local hints = { auto = "voice.engine_auto_hint", piper = "voice.engine_piper_hint", azure = "voice.engine_azure_hint" }
   local buttons = {}
   for _, id in ipairs(ENGINES) do
     table.insert(buttons, button({ text = tr(labels[id]), variant = engine == id and "primary" or "outline",
-      controlSize = "sm", flexGrow = 1, onClick = function() change("voice.engine", id) end }))
+      controlSize = "sm", flexGrow = 1, tooltip = tr(hints[id]),
+      onClick = function() change("voice.engine", id) end }))
   end
-  return ui.column({ gap = 6 }, {
-    ui.row({ gap = 6 }, buttons),
-    ui.label({ text = engine == "piper" and tr("voice.engine_piper_hint") or engine == "azure"
-      and tr("voice.engine_azure_hint") or tr("voice.engine_auto_hint"), fontSize = 12, color = "on_surface_variant",
-      maxWidth = TEXT_WIDTH - 40 }),
-  })
+  return ui.row({ gap = 6 }, buttons)
 end
 
 local function previewButton()
   return button({ text = tr(previewing and "voice.testing" or "voice.test"),
-    glyph = "volume", variant = "primary", enabled = not previewing and not snap.approval
-      and snap.state ~= "thinking" and snap.state ~= "speaking",
+    glyph = "volume", variant = "outline", controlSize = "sm", tooltip = tr("voice.test_hint"),
+    enabled = not previewing and not snap.approval and snap.state ~= "thinking" and snap.state ~= "speaking",
     onClick = function()
       local changes = {}
       for _, key in ipairs({ "voice.engine", "voice.piper_model", "azure.voice", "azure.region",
@@ -2090,50 +2049,36 @@ end
 
 local function voiceSection()
   local engine = value("voice.engine")
-  local voice = {}
+  local rows = { engineChoice() }
   if engine ~= "piper" then
-    table.insert(voice, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
-    table.insert(voice, note(tr("settings.voices_suggested")))
+    table.insert(rows, choiceField("azure.voice", "settings.voice", options and options.azure_voices))
   else
-    table.insert(voice, choiceField("voice.piper_model", "settings.piper", options and options.piper))
+    table.insert(rows, choiceField("voice.piper_model", "settings.piper", options and options.piper))
   end
   local test = { previewButton() }
   if previewResult then
     table.insert(test, ui.label({ text = previewResult.ok and tr("voice.test_done") or previewResult.error
       or tr("notify.failed"), fontSize = 12, color = previewResult.ok and accent() or "error",
-      maxWidth = TEXT_WIDTH - 200 }))
+      maxWidth = TEXT_WIDTH - 160 }))
   end
-  table.insert(voice, ui.row({ gap = 10, align = "center" }, test))
-  local rows = {
-    pageTitle(tr("settings.eyebrow"), tr("voice.title"), tr("voice.subtitle")),
-    sectionCard("sparkles", tr("voice.engine_title"), nil, { engineChoice() }),
-    sectionCard("volume", tr("voice.voice_title"), tr("voice.test_hint"), voice),
-  }
-  if engine ~= "piper" then
-    local keySet = cfg.azure_key_set
-    table.insert(rows, sectionCard("wave-sine", tr("voice.how_title"), nil, {
-      percentSlider("azure.rate", "settings.rate_label"),
-      percentSlider("azure.pitch", "settings.pitch_label"),
-    }))
-    table.insert(rows, ui.row({ gap = 8, align = "center" }, {
-      ui.glyph({ name = keySet and "check" or "alert-circle", size = 16, color = keySet and accent() or "error" }),
-      ui.label({ text = tr(keySet and "settings.key_set" or "settings.key_missing"), fontSize = 12,
-        color = "on_surface_variant", maxWidth = TEXT_WIDTH - 40 }),
-    }))
-  end
+  table.insert(rows, ui.row({ gap = 10, align = "center" }, test))
   local extra = {}
   if engine ~= "piper" then
-    table.insert(extra, input("azure.region", "settings.region"))
-    table.insert(extra, input("azure.language", "settings.language"))
+    table.insert(rows, separator())
+    table.insert(rows, percentSlider("azure.rate", "settings.rate_label"))
+    table.insert(rows, percentSlider("azure.pitch", "settings.pitch_label"))
+    if not cfg.azure_key_set then
+      table.insert(rows, ui.label({ text = tr("settings.key_missing"), fontSize = 12, color = "error",
+        maxWidth = TEXT_WIDTH - 40 }))
+    end
+    extra = {
+      input("azure.region", "settings.region"),
+      input("azure.language", "settings.language"),
+      choiceField("voice.piper_model", "settings.piper", options and options.piper),
+    }
   end
-  if engine ~= "piper" then
-    table.insert(extra, choiceField("voice.piper_model", "settings.piper", options and options.piper))
-    table.insert(extra, note(tr("voice.piper_fallback_hint")))
-  end
-  if #extra > 0 then
-    for _, item in ipairs(moreOptions(extra)) do table.insert(rows, item) end
-  end
-  return rows
+  if #extra == 0 then return rows end
+  return moreOptions(rows, extra)
 end
 
 local function settingsFields()
@@ -2270,7 +2215,7 @@ local function welcomeFields(id)
   elseif id == "voice" then
     for _, row in ipairs(voiceRows()) do table.insert(rows, row) end
   elseif id == "voiceprint" then
-    table.insert(rows, voiceprintCard())
+    for _, row in ipairs(voiceprintRows()) do table.insert(rows, row) end
     if not snap.connected then table.insert(rows, note(tr("welcome.service_needed"))) end
   elseif id == "connect" then
     if dialog then
@@ -2335,9 +2280,8 @@ local function settingsTab()
         onClick = function() section = id; render() end }),
     }))
   end
-  -- Integraciones, Voz y Escucha llevan su propio título grande.
-  local bigTitle = section == "connectors" or section == "voice" or section == "listen"
-  local form = bigTitle and {} or {
+  -- Integraciones lleva su propio título grande (connectorFields).
+  local form = section == "connectors" and {} or {
     ui.label({ text = tr("section." .. section), fontSize = 18, fontWeight = "bold" }),
     ui.row({ align = "center", gap = 6 }, {
       ui.label({ text = tr("settings.apply_hint"), fontSize = 12, flexGrow = 1, color = "on_surface_variant" }),
