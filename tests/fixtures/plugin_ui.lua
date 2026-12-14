@@ -932,8 +932,17 @@ assert(not text("home.example.desktop"))
 local function homeScrolls() return find(function(n) return n.kind == "scroll" end) ~= nil end
 assert(homeScrolls(), "con Tu día, Inicio se desplaza en vez de desbordar")
 send({ connected = true, state = "listening", day = { items = {}, correos = {} } })
-assert(not text("home.day") and text("home.example.desktop"))
+assert(not text("home.day") and text("home.example.desktop") and text("home.try_title"))
 assert(not homeScrolls(), "sin Tu día, Inicio sigue centrado")
+-- Con algo en marcha, «En curso» ocupa el sitio de las ideas para empezar.
+send({ connected = true, state = "thinking", order = "abre Zen", day = { items = {}, correos = {} } })
+assert(text("tasks.title") and not text("home.try_title"))
+-- La última respuesta, en su tarjeta con el enlace a Conversación.
+send({ connected = true, state = "listening", answer = "Ya abrí Zen." })
+assert(text("home.last_answer") and text("Ya abrí Zen."))
+click("home.open_chat")
+assert(askInput(), "lleva a Conversación")
+onIpc("tab", "home")
 
 -- Panel con las imágenes del robot: la cara del estado en la cabecera.
 robotFiles = true

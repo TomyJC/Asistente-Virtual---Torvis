@@ -452,5 +452,8 @@
   "tasks.minutes": "En segundo plano · {count} min",
   "tasks.waiting": "Espera tu permiso: Torvis te lo pregunta al quedar libre",
   "tasks.cancel": "Cancelar esta tarea",
-  "tasks.cancelling": "Cancelando…"
+  "tasks.cancelling": "Cancelando…",
+  "home.day_hint": "Lo próximo que tienes ({count}). Pregúntale por cualquiera.",
+  "home.try_title": "Prueba a decir",
+  "home.try_hint": "Empieza con «Torvis» y habla con normalidad."
 }

@@ -184,6 +184,37 @@ local function note(text)
   return ui.label({ text = text, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH })
 end
 
+-- La cabecera de una tarjeta con el estilo de Integraciones: icono en su
+-- recuadro, título y, si hay, una línea que la explica.
+local function cardHead(glyph, title, hint, extra)
+  local head = {
+    ui.column({ radius = 10, fill = surfaceAccent(), padding = 8 }, {
+      ui.glyph({ name = glyph, size = 18, color = accent() }),
+    }),
+    ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
+      hint and ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 110 })
+        or ui.column({}, {}),
+    }),
+  }
+  if extra then table.insert(head, extra) end
+  return ui.row({ gap = 12, align = "center" }, head)
+end
+
+-- Una fila de una tarjeta: icono, texto y una línea de detalle.
+local function itemRow(glyph, color, text, detail, action)
+  local children = {
+    ui.glyph({ name = glyph, size = 18, color = color }),
+    ui.column({ gap = 1, flexGrow = 1 }, {
+      ui.label({ text = text, fontSize = 13, maxWidth = TEXT_WIDTH - 120, maxLines = 2 }),
+      detail and ui.label({ text = detail, fontSize = 11, color = color == "error" and "error" or "on_surface_variant" })
+        or ui.column({}, {}),
+    }),
+  }
+  if action then table.insert(children, action) end
+  return ui.row({ gap = 10, align = "center" }, children)
+end
+
 local function openSettings(id)
   tab = "settings"
   section = id
@@ -356,26 +387,10 @@ local function tasksCard()
     cancelling = {}
     return nil
   end
-  local rows = { ui.row({ gap = 12, align = "center" }, {
-    ui.column({ radius = 10, fill = surface(), padding = 8 }, {
-      ui.glyph({ name = "list-check", size = 18, color = accent() }),
-    }),
-    ui.column({ gap = 2, flexGrow = 1 }, {
-      ui.label({ text = tr("tasks.title", { count = tostring(count) }), fontSize = 15, fontWeight = "bold" }),
-      ui.label({ text = tr("tasks.hint"), fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 110 }),
-    }),
-  }) }
+  local rows = { cardHead("list-check", tr("tasks.title", { count = tostring(count) }), tr("tasks.hint")) }
   local function row(glyph, color, text, detail, action)
-    local children = {
-      ui.glyph({ name = glyph, size = 18, color = color }),
-      ui.column({ gap = 1, flexGrow = 1 }, {
-        ui.label({ text = text, fontSize = 13, maxWidth = TEXT_WIDTH - 120, maxLines = 2 }),
-        ui.label({ text = detail, fontSize = 11, color = color == "error" and "error" or "on_surface_variant" }),
-      }),
-    }
-    if action then table.insert(children, action) end
     table.insert(rows, ui.separator({ color = "outline_variant" }))
-    table.insert(rows, ui.row({ gap = 10, align = "center" }, children))
+    table.insert(rows, itemRow(glyph, color, text, detail, action))
   end
   if order then
     row("player-play", accent(), order, tr("tasks.now"))
@@ -400,7 +415,7 @@ local function tasksCard()
   for id in pairs(cancelling) do
     if not alive[id] then cancelling[id] = nil end
   end
-  return card({ border = accent(), borderWidth = 1, padding = 14, gap = 10 }, rows)
+  return card({ border = accent(), borderWidth = 1, padding = 16, gap = 10 }, rows)
 end
 
 local function homeTab()
@@ -418,9 +433,11 @@ local function homeTab()
     enrolling = "home.hint.enrolling", listening = "home.hint.ready",
   }
   local intro = {
-    ui.label({ text = tr("home.eyebrow"), fontSize = 12, color = accent() }),
-    ui.label({ text = tr("home.title"), fontSize = 24, fontWeight = "bold", maxWidth = TEXT_WIDTH }),
-    note(tr("home.body")),
+    ui.column({ gap = 4 }, {
+      ui.label({ text = tr("home.eyebrow"), fontSize = 11, color = accent() }),
+      ui.label({ text = tr("home.title"), fontSize = 24, fontWeight = "bold", maxWidth = TEXT_WIDTH }),
+      note(tr("home.body")),
+    }),
   }
   local working = tasksCard()
   if working then table.insert(intro, working) end
@@ -428,48 +445,37 @@ local function homeTab()
   local hasDay = day and ((#(day.items or {}) > 0) or (#(day.correos or {}) > 0))
   if hasDay then
     -- Tu día: lo que dijo el resumen al arrancar, más lo que no cupo en voz alta.
-    local rows = { ui.label({ text = tr("home.day"), fontSize = 11, color = accent() }) }
+    local count = #(day.items or {}) + #(day.correos or {})
+    local rows = { cardHead("calendar-event", tr("home.day"), tr("home.day_hint", { count = tostring(count) })) }
     local glyphs = { examen = "school", laboratorio = "flask", entrega = "clock", clase = "book" }
     for _, item in ipairs(day.items or {}) do
       local when = tostring(item.dia or "") .. ((item.hora and item.hora ~= "") and (" · " .. item.hora) or "")
-      table.insert(rows, ui.row({ gap = 10, align = "center" }, {
-        ui.glyph({ name = glyphs[item.tipo] or "calendar", color = accent(), size = 18 }),
-        ui.column({ gap = 1, flexGrow = 1 }, {
-          ui.label({ text = tostring(item.texto or ""), fontSize = 13, maxWidth = TEXT_WIDTH - 60, maxLines = 2 }),
-          ui.label({ text = when, fontSize = 11, color = "on_surface_variant" }),
-        }),
-      }))
+      table.insert(rows, ui.separator({ color = "outline_variant" }))
+      table.insert(rows, itemRow(glyphs[item.tipo] or "calendar", accent(), tostring(item.texto or ""), when))
     end
     for _, mail in ipairs(day.correos or {}) do
-      table.insert(rows, ui.row({ gap = 10, align = "center" }, {
-        ui.glyph({ name = "mail", color = accent(), size = 18 }),
-        ui.column({ gap = 1, flexGrow = 1 }, {
-          ui.label({ text = tostring(mail.asunto or ""), fontSize = 13, maxWidth = TEXT_WIDTH - 60, maxLines = 2 }),
-          ui.label({ text = tostring(mail.de or ""), fontSize = 11, color = "on_surface_variant" }),
-        }),
-      }))
+      table.insert(rows, ui.separator({ color = "outline_variant" }))
+      table.insert(rows, itemRow("mail", accent(), tostring(mail.asunto or ""), tostring(mail.de or "")))
     end
-    table.insert(intro, card({ border = "outline_variant", borderWidth = 1, padding = 14, gap = 8 }, rows))
+    table.insert(intro, card({ padding = 16, gap = 10 }, rows))
+  elseif not working then
+    -- Sin nada del día ni en marcha: ideas para empezar.
+    local rows = { cardHead("sparkles", tr("home.try_title"), tr("home.try_hint")) }
+    for _, example in ipairs({ { "layout", "desktop" }, { "music", "music" }, { "mail", "mail" } }) do
+      table.insert(rows, ui.separator({ color = "outline_variant" }))
+      table.insert(rows, itemRow(example[1], accent(), tr("home.example." .. example[2])))
+    end
+    table.insert(intro, card({ padding = 16, gap = 10 }, rows))
   end
-  for _, example in ipairs(hasDay and {} or { { "layout", "desktop" }, { "music", "music" }, { "mail", "mail" } }) do
-    table.insert(intro, ui.separator({ color = "outline_variant" }))
-    table.insert(intro, ui.row({ gap = 10, align = "center" }, {
-      ui.glyph({ name = example[1], color = accent(), size = 20 }),
-      ui.label({ text = tr("home.example." .. example[2]), fontSize = 13, maxWidth = TEXT_WIDTH - 38 }),
-    }))
-  end
-  table.insert(intro, card({ border = accent(), borderWidth = 1, padding = 14, gap = 6,
+  table.insert(intro, card({ border = accent(), borderWidth = 1, padding = 16, gap = 10,
     fill = surfaceAccent() }, {
-    ui.label({ text = tr("home.last_answer"), fontSize = 11, color = accent() }),
+    cardHead("message-circle", tr("home.last_answer"), nil, ui.button({ text = tr("home.open_chat"),
+      glyph = "arrow-right", variant = "ghost", controlSize = "sm", onClick = function() tab = "chat"; render() end })),
     -- Vista previa: maxLines cuenta cada párrafo por separado, así que una
     -- respuesta con saltos de línea desbordaba la tarjeta y tapaba el pie.
     -- Se une en un solo párrafo; la respuesta completa está en Conversación.
     ui.label({ text = last and (string.gsub(last, "%s+", " ")) or tr("home.no_answer"),
-      maxWidth = TEXT_WIDTH - 28, maxLines = 4 }),
-    ui.row({ justify = "end" }, {
-      ui.button({ text = tr("home.open_chat"), glyph = "message-circle", variant = "ghost", controlSize = "sm",
-        onClick = function() tab = "chat"; render() end }),
-    }),
+      maxWidth = TEXT_WIDTH - 28, maxLines = 4, color = last and "on_surface" or "on_surface_variant" }),
   }))
   local content = ui.row({ gap = 22 }, {
       ui.column({ width = 190, gap = 12, align = "center" }, {
@@ -1903,18 +1909,7 @@ end
 
 -- Una tarjeta de sección: icono, título y, si hay, una línea que la explica.
 local function sectionCard(glyph, title, hint, children, extra)
-  local head = {
-    ui.column({ radius = 10, fill = surfaceAccent(), padding = 8 }, {
-      ui.glyph({ name = glyph, size = 18, color = accent() }),
-    }),
-    ui.column({ gap = 2, flexGrow = 1 }, {
-      ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
-      hint and ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 110 })
-        or ui.column({}, {}),
-    }),
-  }
-  if extra then table.insert(head, extra) end
-  local rows = { ui.row({ gap = 12, align = "center" }, head) }
+  local rows = { cardHead(glyph, title, hint, extra) }
   for _, child in ipairs(children) do table.insert(rows, child) end
   return card({ padding = 16, gap = 12 }, rows)
 end
