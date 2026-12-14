@@ -601,7 +601,9 @@ class Agent:
             context = int(value.get("context") or 0)
         except (ValueError, KeyError, TypeError):
             return None   # sin hora (formato antiguo) o dañado: conversación nueva
-        if idle > SESSION_IDLE or context > SESSION_HARD or (context > SESSION_SOFT and idle > SESSION_PAUSE):
+        # Cada motor dice cuándo renovar: el contexto de un modelo local es mucho menor.
+        soft, hard = getattr(self.engine, "limits", (SESSION_SOFT, SESSION_HARD))
+        if idle > SESSION_IDLE or context > hard or (context > soft and idle > SESSION_PAUSE):
             return None
         return session
 
@@ -624,8 +626,8 @@ class Agent:
 
         keep_session: si devuelve False al terminar, la sesión no pasa a ser
         la principal (la orden se fue a segundo plano y ya hay otra)."""
-        # Un motor sin sesiones (el abierto, por ahora) empieza cada orden de
-        # cero, con lo último que se habló en el prompt (continuity_prompt).
+        # Un motor sin sesiones empieza cada orden de cero, con lo último que
+        # se habló en el prompt (continuity_prompt).
         previous = self.session() if self.engine.sessions else None
         fork = bool(previous) and (background or previous in self.in_use)
         claimed = bool(previous) and not fork
@@ -639,7 +641,8 @@ class Agent:
                         + learned.section(self.skills_file, self.installed_summary()) + self.agenda_section()
                         + context)
         turn = Turno(prompt=stamp(prompt), instructions=instructions, previous=previous, fork=fork,
-                     approve=approve, progress=progress, on_text=on_text, cancel=cancel)
+                     approve=approve, progress=progress, on_text=on_text, cancel=cancel,
+                     background=background)
         if claimed:
             self.in_use.add(previous)
         try:

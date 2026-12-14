@@ -8,11 +8,14 @@ Code: lo que el portero no permite por sí solo se pregunta siempre, como en
 el modo manual.
 """
 import json
+import threading
 import time
+import uuid
 from pathlib import Path
 
 from .. import hook
 from ..policy import CONNECTOR_OPT_IN, describe
+from ..storage import atomic_json
 from . import Interrupted, Resultado, herramientas
 from .conectores import ConnectorError, Connectors
 from .proveedores import Client
@@ -21,6 +24,13 @@ MAX_STEPS = 30
 OUTPUT_RESERVE = 1024        # tokens que se dejan libres para la respuesta
 CHARS_PER_TOKEN = 3.2        # en español, a la baja: mejor recortar de más
 TRIMMED = "[Resultado anterior recortado para ahorrar espacio.]"
+# Conversaciones guardadas (una por archivo) y cuántas se conservan.
+SESSIONS_DIR = "conversaciones"
+SESSIONS_KEPT = 30
+# Cuándo empezar una conversación nueva, en fracción del contexto del modelo:
+# tras una pausa, a partir de SOFT; siempre, a partir de HARD (Agent.session).
+SESSION_SOFT, SESSION_HARD = 0.4, 0.6
+INTERRUPTED = "[No llegó a ejecutarse: la orden se interrumpió.]"
 IMAGE_TOKENS = 1500          # lo que ocupa una captura en el contexto, a lo alto
 SEARCH = "ToolSearch"        # el nombre de Claude Code: el portero ya lo trata como una lectura
 SEARCH_SCHEMA = {"type": "function", "function": {
@@ -59,13 +69,18 @@ class OpenEngine:
     """Ejecuta un Turno con un modelo por API. Lee de agent lo común: carpeta
     de trabajo, entorno, permisos del usuario y cómo preguntarle."""
 
-    sessions = False   # recordar la conversación llega en la fase 4
+    sessions = True
 
     def __init__(self, agent, client: Client):
         self.agent = agent
         self.client = client
         self.name = f"{client.label} ({client.model})"
         self.connectors = Connectors(agent, reserved=herramientas.NAMES | {SEARCH})
+        self.shared_busy = False
+        self.lease_lock = threading.Lock()
+        self.folder = agent.state_dir / SESSIONS_DIR
+        # Agent.session renueva la conversación antes de que deje de caber.
+        self.limits = (int(client.context * SESSION_SOFT), int(client.context * SESSION_HARD))
 
     def system_prompt(self):
         """Las reglas, más las de los conectores. Los conectores arrancan aquí
@@ -94,25 +109,89 @@ class OpenEngine:
     def stop(self):
         self.connectors.stop()
 
-    def tool_list(self, active):
+    def tool_list(self, active, connectors):
         tools = list(herramientas.SCHEMAS)
-        tools += [self.connectors.schema(n) for n in sorted(self.connectors.always | active)]
-        if set(self.connectors.deferred()) - active:
+        tools += [connectors.schema(n) for n in sorted(connectors.always | active)]
+        if set(connectors.deferred()) - active:
             tools.append(SEARCH_SCHEMA)
         return tools
+
+    # --- Conectores por orden -------------------------------------------------------
+
+    def lease(self):
+        """Los conectores para una orden. La pantalla se usa por turnos entre
+        procesos (pantalla_mcp.Turn): dos órdenes a la vez (una tarea en
+        segundo plano) no pueden compartir el mismo conector, así que la
+        segunda recibe los suyos mientras dure, como con Claude Code."""
+        with self.lease_lock:
+            if not self.shared_busy:
+                self.shared_busy = True
+                return self.connectors, False
+        own = Connectors(self.agent, reserved=herramientas.NAMES | {SEARCH})
+        own.start()
+        return own, True
+
+    def release(self, connectors, own):
+        if own:
+            connectors.stop()
+        else:
+            with self.lease_lock:
+                self.shared_busy = False
+
+    # --- Conversaciones guardadas ----------------------------------------------------
+
+    def session_path(self, session):
+        return self.folder / f"{uuid.UUID(session)}.json"
+
+    def load(self, session):
+        """Los mensajes de una conversación guardada, o [] si no existe."""
+        if not session:
+            return []
+        try:
+            value = json.loads(self.session_path(session).read_text())
+        except (OSError, ValueError):
+            return []
+        messages = value.get("messages") if isinstance(value, dict) else None
+        if not isinstance(messages, list):
+            return []
+        return complete([m for m in messages if isinstance(m, dict) and m.get("role") in {"user", "assistant", "tool"}
+                         and isinstance(m.get("content", ""), str | None)])
+
+    def save(self, session, messages):
+        """Guarda la conversación sin el prompt de sistema (se rehace en cada
+        orden) ni las imágenes (pesan; el modelo ya las vio)."""
+        self.folder.mkdir(mode=0o700, exist_ok=True)
+        kept = []
+        for message in complete(messages[1:]):
+            message = {k: v for k, v in message.items() if k != "images"}
+            if message["role"] == "tool" and message.get("content") and len(message["content"]) > 4000:
+                message["content"] = herramientas.clip(message["content"], 4000)
+            kept.append(message)
+        atomic_json(self.session_path(session), {"version": 1, "messages": kept})
+        files = sorted(self.folder.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for old in files[SESSIONS_KEPT:]:
+            old.unlink(missing_ok=True)
 
     def run(self, turn):
         agent = self.agent
         deadline = time.monotonic() + agent.timeout
-        messages = [{"role": "system", "content": turn.instructions}, {"role": "user", "content": turn.prompt}]
+        history = self.load(turn.previous)
+        # Continuar la misma conversación o, si es una copia (una tarea en
+        # segundo plano) o no estaba guardada, empezar una con nombre nuevo.
+        session = turn.previous if history and not turn.fork else str(uuid.uuid4())
+        messages = [{"role": "system", "content": turn.instructions}, *history,
+                    {"role": "user", "content": turn.prompt}]
+        start = len(messages) - 1   # lo de esta orden: lo último que se recorta
         context = herramientas.Context(agent.workdir, agent.env, agent.running, set(), turn.cancel, deadline)
         granted, tokens, active = set(), 0, set()
+        connectors, own = self.lease()
+        answered = False
         try:
             for _ in range(MAX_STEPS):
                 if turn.cancel is not None and turn.cancel.is_set():
                     raise Interrupted()
-                tools = self.tool_list(active)
-                self.fit(messages, tools)
+                tools = self.tool_list(active, connectors)
+                start = self.fit(messages, tools, start)
                 reply = self.client.chat(messages, tools, on_text=turn.on_text,
                                          cancel=turn.cancel, deadline=deadline)
                 tokens = reply.tokens or tokens
@@ -121,9 +200,10 @@ class OpenEngine:
                     answer = reply.text.strip()
                     if not answer:
                         raise RuntimeError("El modelo terminó sin respuesta.")
-                    return Resultado(answer, None, tokens)
+                    answered = True
+                    return Resultado(answer, session, tokens)
                 for call in reply.calls:
-                    result, images = self.call(call, turn, granted, context, active)
+                    result, images = self.call(call, turn, granted, context, active, connectors)
                     messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                      "content": result, "images": images})
             raise RuntimeError("La tarea necesitó demasiados pasos; puede haber cambios ya realizados.")
@@ -131,16 +211,21 @@ class OpenEngine:
             # Las órdenes de Bash ya terminaron; sus procesos no podían
             # aprobar nada mientras duraba la orden del usuario.
             agent.running.difference_update(context.started)
+            self.release(connectors, own)
+            # Una orden interrumpida también queda en la conversación que
+            # continuaba: la siguiente sabe qué se llegó a hacer.
+            if answered or session == turn.previous:
+                self.save(session, messages)
 
-    def call(self, call, turn, granted, context, active):
+    def call(self, call, turn, granted, context, active, connectors):
         """Una llamada del modelo: el portero decide, y solo entonces se
         ejecuta. Devuelve (texto, imágenes) para el modelo."""
         agent = self.agent
         tool, data = call["name"], call["arguments"]
         # El portero juzga el nombre completo de un conector, como con Claude.
-        full = tool if tool in herramientas.NAMES or tool == SEARCH else self.connectors.full_name(tool)
+        full = tool if tool in herramientas.NAMES or tool == SEARCH else connectors.full_name(tool)
         if full is None:
-            known = sorted(herramientas.NAMES | self.connectors.always | active)
+            known = sorted(herramientas.NAMES | connectors.always | active)
             return f"Error: no existe la herramienta {tool}. Usa: {', '.join(known)}, o busca con {SEARCH}.", []
         if not isinstance(data, dict):
             return "Error: los argumentos no son un JSON válido. Vuelve a intentarlo.", []
@@ -158,30 +243,31 @@ class OpenEngine:
                 return ("No se hizo: el usuario no autorizó esta acción. Dile en una frase que no lo hiciste "
                         "y no lo intentes por otra vía."), []
         if tool == SEARCH:
-            return self.search(data.get("query"), active), []
+            return self.search(data.get("query"), active, connectors), []
         if tool in herramientas.NAMES:
             return herramientas.run(tool, data, context), []
         try:
-            text, images = self.connectors.call(tool, data, context.deadline, turn.cancel)
+            text, images = connectors.call(tool, data, context.deadline, turn.cancel)
         except ConnectorError as exc:
             return f"Error: {exc}", []
         return herramientas.clip(text), images
 
-    def search(self, query, active):
-        found = self.connectors.search(query if isinstance(query, str) else "")
+    def search(self, query, active, connectors):
+        found = connectors.search(query if isinstance(query, str) else "")
         if not found:
             return "No encontré herramientas para eso. Prueba con otras palabras o hazlo con Bash."
         active.update(found)
-        lines = [f"- {name}: {self.connectors.schema(name)['function']['description'][:200]}" for name in found]
+        lines = [f"- {name}: {connectors.schema(name)['function']['description'][:200]}" for name in found]
         return "Cargadas; ya puedes usarlas:\n" + "\n".join(lines)
 
-    def fit(self, messages, tools):
-        """Que la conversación quepa en el contexto del modelo local. Ollama
-        recortaría por el principio, donde están las reglas; aquí se quitan
-        primero los resultados de herramientas antiguos y, si aún no cabe, se
-        acortan los últimos (los que el modelo necesita para seguir)."""
+    def fit(self, messages, tools, start):
+        """Que la conversación quepa en el contexto del modelo local, y
+        devuelve dónde empieza ahora la orden actual. Ollama recortaría por el
+        principio, donde están las reglas. Aquí, por orden: los resultados de
+        herramientas antiguos, las órdenes anteriores enteras (de la más
+        antigua) y, si aún no cabe, se acortan los últimos resultados."""
         if self.client.protocol != "ollama":
-            return
+            return start
         budget = (self.client.context - OUTPUT_RESERVE) * CHARS_PER_TOKEN
         fixed = len(json.dumps(tools, ensure_ascii=False))
         image = IMAGE_TOKENS * CHARS_PER_TOKEN
@@ -189,13 +275,19 @@ class OpenEngine:
         def size():
             return fixed + sum(len(m.get("content") or "") + image * len(m.get("images") or [])
                                + len(json.dumps(m.get("tool_calls") or [], ensure_ascii=False)) for m in messages)
-        last = max((i for i, m in enumerate(messages) if m["role"] == "assistant"), default=len(messages))
-        for message in messages[:last]:
+
+        def last():
+            return max((i for i, m in enumerate(messages) if m["role"] == "assistant"), default=len(messages))
+        for message in messages[1:last()]:
             if size() <= budget:
-                return
+                return start
             if message["role"] == "tool":
                 message["content"], message["images"] = TRIMMED, []
-        recent = [m for m in messages[last:] if m["role"] == "tool"]
+        while size() > budget and start > 1:
+            end = next((i for i in range(2, start + 1) if messages[i]["role"] == "user"), start)
+            del messages[1:end]
+            start -= end - 1
+        recent = [m for m in messages[last():] if m["role"] == "tool"]
         excess = size() - budget
         if excess > 0 and recent:
             each = max(0, max(len(m["content"]) for m in recent) - int(excess / len(recent)) - 200)
@@ -204,3 +296,24 @@ class OpenEngine:
         if size() > budget:
             raise RuntimeError(f"La orden no cabe en el contexto del modelo ({self.client.context} tokens). "
                                "Súbelo con «torvis --set motor.contexto 32768» o acorta la memoria.")
+        return start
+
+
+def complete(messages):
+    """La conversación con un resultado para cada llamada a herramienta: una
+    orden interrumpida deja llamadas sin respuesta, y los proveedores
+    rechazan una conversación así."""
+    out, waiting = [], []
+    for message in messages:
+        if message["role"] != "tool" and waiting:
+            out += [{"role": "tool", "tool_call_id": c.get("id"), "name": c.get("name"), "content": INTERRUPTED}
+                    for c in waiting]
+            waiting = []
+        if message["role"] == "tool":
+            waiting = [c for c in waiting if c.get("id") != message.get("tool_call_id")]
+        out.append(message)
+        if message["role"] == "assistant":
+            waiting = [c for c in message.get("tool_calls") or [] if isinstance(c, dict)]
+    out += [{"role": "tool", "tool_call_id": c.get("id"), "name": c.get("name"), "content": INTERRUPTED}
+            for c in waiting]
+    return out

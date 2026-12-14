@@ -23,6 +23,7 @@ class Turno:
     progress: Callable = print
     on_text: Callable | None = None
     cancel: object = None          # threading.Event: el usuario interrumpió
+    background: bool = False       # una tarea en segundo plano
 
 
 @dataclass

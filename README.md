@@ -329,8 +329,16 @@ archivos, leer una página web concreta y usar los conectores de Torvis
 catálogo y tus MCP locales. La música y la pantalla van siempre cargadas; el
 resto lo busca cuando lo necesita, para no llenar el contexto de un modelo
 pequeño. **Todavía no usa conectores remotos** (los que se abren por una
-dirección `https://`) **ni recuerda la conversación** entre órdenes; solo
-lleva un resumen de lo último que hablasteis. No tiene buscador de internet.
+dirección `https://`) y no tiene buscador de internet.
+
+Recuerda la conversación entre órdenes igual que con Claude: se guarda en
+`~/.local/state/torvis/conversaciones/` (solo las 30 últimas) y empieza una
+nueva tras una pausa larga o cuando se acerca al límite del modelo; con uno
+local, antes que con Claude, porque cabe mucho menos. Si una orden no cabe,
+salen primero los resultados viejos y luego las órdenes más antiguas, nunca
+las reglas. Las tareas en segundo plano parten de una copia de la
+conversación y tienen sus propios conectores mientras duran, así que la
+pantalla se sigue usando por turnos.
 
 **Permisos.** El motor abierto no tiene el clasificador del modo auto de
 Claude, así que funciona como `--manual`: las lecturas simples pasan solas y

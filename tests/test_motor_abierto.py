@@ -354,9 +354,7 @@ class EngineTests(EngineBase):
         self.assertIn("JSON válido", results[1])
         self.assertEqual(self.asked, [])
 
-    def test_its_own_short_prompt_and_no_claude_session(self):
-        (self.root / "estado").mkdir()
-        (self.root / "estado" / "session.json").write_text(json.dumps({"session_id": "claude-1"}))
+    def test_its_own_short_prompt(self):
         run, agent = self.agent(FakeClient(Reply("Hola.")))
         run("hola")
         system = self.client.sent[0][0]["content"]
@@ -364,7 +362,6 @@ class EngineTests(EngineBase):
         self.assertIn("No tienes buscador", system)
         self.assertNotIn("WebSearch", system)
         self.assertIn("[Ahora:", self.client.sent[0][1]["content"])
-        self.assertEqual(json.loads((self.root / "estado" / "session.json").read_text())["session_id"], "claude-1")
 
     def test_bash_processes_cannot_approve_until_the_order_ends(self):
         seen = []
@@ -403,6 +400,103 @@ class EngineTests(EngineBase):
         with self.assertRaises(RuntimeError) as caught:
             run("hola " * 3000)
         self.assertIn("motor.contexto", str(caught.exception))
+
+
+class SessionTests(EngineBase):
+    """La conversación del motor abierto: se guarda, se continúa y se copia."""
+
+    def sessions(self):
+        return sorted((self.root / "estado" / "conversaciones").glob("*.json"))
+
+    def test_the_next_order_continues_the_conversation(self):
+        run, agent = self.agent(FakeClient(Reply("Hola, Ana."), Reply("Te llamas Ana.")))
+        run("hola, soy Ana")
+        first = agent.session()
+        run("¿cómo me llamo?")
+        sent = self.client.sent[1]
+        self.assertEqual([m["role"] for m in sent], ["system", "user", "assistant", "user"])
+        self.assertIn("soy Ana", sent[1]["content"])
+        self.assertEqual(agent.session(), first)
+        self.assertEqual(len(self.sessions()), 1)
+        self.assertEqual(self.sessions()[0].stat().st_mode & 0o777, 0o600)
+
+    def test_a_background_task_works_on_a_copy(self):
+        run, agent = self.agent(FakeClient(Reply("Hola."), Reply("Tarea hecha.")))
+        run("hola")
+        main = agent.session()
+        agent.run("ordena mis descargas", lambda *a: True, progress=lambda *a: None, background=True)
+        self.assertIn("hola", self.client.sent[1][1]["content"])     # sabe de qué se hablaba
+        self.assertEqual(agent.session(), main)                       # la principal sigue siendo la del usuario
+        self.assertEqual(len(self.sessions()), 2)
+        saved = json.loads(agent.engine.session_path(main).read_text())["messages"]
+        self.assertEqual(len(saved), 2)
+
+    def test_an_interrupted_order_stays_in_the_conversation(self):
+        cancel = threading.Event()
+
+        def stop(messages):
+            cancel.set()
+            return call("Bash", command="pwd")
+        client = FakeClient(Reply("Hola."), stop, Reply("Seguimos."))
+        run, agent = self.agent(client)
+        run("hola")
+        with self.assertRaises(Interrupted):
+            agent.run("haz algo largo", lambda *a: True, progress=lambda *a: None, cancel=cancel)
+        run("¿qué pasó?")
+        roles = [m["role"] for m in client.sent[-1]]
+        self.assertEqual(roles, ["system", "user", "assistant", "user", "assistant", "tool", "user"])
+
+    def test_an_interrupted_call_gets_a_result(self):
+        from torvis.motores.abierto import INTERRUPTED, complete
+        messages = [{"role": "user", "content": "x"},
+                    {"role": "assistant", "content": "", "tool_calls": [{"id": "a", "name": "Bash"},
+                                                                        {"id": "b", "name": "Read"}]},
+                    {"role": "tool", "tool_call_id": "a", "name": "Bash", "content": "ok"}]
+        fixed = complete(messages)
+        self.assertEqual(fixed[-1], {"role": "tool", "tool_call_id": "b", "name": "Read", "content": INTERRUPTED})
+
+    def test_a_claude_session_is_not_continued(self):
+        (self.root / "estado").mkdir()
+        claude = "11111111-2222-3333-4444-555555555555"
+        run, agent = self.agent(FakeClient(Reply("Hola.")))
+        agent.remember(claude)
+        run("hola")
+        self.assertEqual([m["role"] for m in self.client.sent[0]], ["system", "user"])
+        self.assertNotEqual(agent.session(), claude)
+
+    def test_old_orders_leave_the_context_before_the_rules(self):
+        run, agent = self.agent(FakeClient(*[Reply("respuesta " * 300) for _ in range(6)], context=4096))
+        for n in range(6):
+            run(f"orden {n} " + "x" * 800)
+        sent = self.client.sent[-1]
+        self.assertEqual(sent[0]["role"], "system")
+        self.assertIn("orden 5", sent[-1]["content"])
+        self.assertNotIn("orden 0", json.dumps(sent))
+
+    def test_images_are_not_saved(self):
+        run, agent = self.agent(FakeClient(Reply("ok")))
+        engine = agent.engine
+        session = "11111111-2222-3333-4444-555555555555"
+        engine.save(session, [{"role": "system", "content": "s"},
+                              {"role": "tool", "tool_call_id": "a", "name": "x", "content": "captura",
+                               "images": [("image/png", "QUJD")]}])
+        self.assertNotIn("QUJD", engine.session_path(session).read_text())
+
+    def test_a_long_conversation_is_renewed_sooner_than_with_claude(self):
+        run, agent = self.agent(FakeClient(Reply("ok")))
+        agent.remember("11111111-2222-3333-4444-555555555555", context=int(16384 * 0.7))
+        self.assertIsNone(agent.session())
+        agent.remember("11111111-2222-3333-4444-555555555555", context=2000)
+        self.assertIsNotNone(agent.session())
+
+    def test_only_the_latest_conversations_are_kept(self):
+        from torvis.motores import abierto
+        run, agent = self.agent(FakeClient(Reply("ok")))
+        with patch.object(abierto, "SESSIONS_KEPT", 3):
+            for _ in range(5):
+                agent.engine.save(str(__import__("uuid").uuid4()), [{"role": "system", "content": "s"}])
+                time.sleep(0.01)
+        self.assertEqual(len(self.sessions()), 3)
 
 
 FAKE = str(Path(__file__).parent / "fixtures" / "mcp" / "conector_falso.py")
@@ -496,6 +590,23 @@ class ConnectorTests(EngineBase):
         self.assertLessEqual(pids, agent.running)
         agent.engine.stop()
         self.assertFalse(pids & agent.running)
+
+    def test_two_orders_at_once_never_share_the_screen_connector(self):
+        # La pantalla se usa por turnos entre procesos (pantalla_mcp.Turn).
+        run, agent, _ = self.started(Reply("ok"))
+        engine = agent.engine
+        shared, own = engine.lease()
+        self.assertFalse(own)
+        second, own2 = engine.lease()
+        self.assertTrue(own2)
+        first_pid = shared.servers["torvis-pantalla"].process.pid
+        second_pid = second.servers["torvis-pantalla"].process.pid
+        self.assertNotEqual(first_pid, second_pid)
+        self.assertIn(second_pid, agent.running)
+        engine.release(second, own2)
+        self.assertNotIn(second_pid, agent.running)
+        engine.release(shared, own)
+        self.assertIs(engine.lease()[0], shared)
 
     def test_a_dead_connector_is_restarted(self):
         run, agent, _ = self.started(
