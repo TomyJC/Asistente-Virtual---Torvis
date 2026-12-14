@@ -87,7 +87,7 @@ class Client:
         else:
             path, body = "/chat/completions", {
                 "model": self.model, "stream": True, "stream_options": {"include_usage": True},
-                "messages": [openai_message(m) for m in messages], "tools": tools}
+                "messages": [o for m in messages for o in openai_messages(m)], "tools": tools}
         reply, partial = Reply(), {}
         for line in self.stream(path, body, cancel, deadline):
             if self.protocol == "ollama":
@@ -247,8 +247,21 @@ def ollama_message(message):
                                  for c in message["tool_calls"]]
         return out
     if message["role"] == "tool":
-        return {"role": "tool", "content": message["content"], "tool_name": message["name"]}
+        out = {"role": "tool", "content": message["content"], "tool_name": message["name"]}
+        if message.get("images"):
+            out["images"] = [data for _, data in message["images"]]
+        return out
     return {"role": message["role"], "content": message["content"]}
+
+
+def openai_messages(message):
+    """Uno o dos mensajes: el resultado de una herramienta solo admite texto,
+    así que sus imágenes van detrás, en un mensaje del usuario."""
+    yield openai_message(message)
+    if message["role"] == "tool" and message.get("images"):
+        yield {"role": "user", "content": [{"type": "text", "text": f"Imagen que devolvió {message['name']}:"}]
+               + [{"type": "image_url", "image_url": {"url": f"data:{kind};base64,{data}"}}
+                  for kind, data in message["images"]]}
 
 
 def openai_message(message):

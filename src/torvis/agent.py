@@ -351,6 +351,11 @@ class Agent:
             + "No tienes un plugin de navegador."
         prompt = SYSTEM.format(name=self.name, system=self.system, browser=browser, visual=visual,
                                admin=ADMIN if self.admin else ADMIN_UNAVAILABLE)
+        return prompt + self.connector_prompt()
+
+    def connector_prompt(self):
+        """Cómo usar los conectores activos: lo comparten todos los motores."""
+        prompt = ""
         if self.media:
             prompt += MEDIA
         if self.screen:

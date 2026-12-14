@@ -324,10 +324,13 @@ la pide sin mostrarla y va al llavero. Con «compatible», pon también
 equipo, así que la clave nunca viaja sin cifrar.
 
 Qué sabe hacer hoy: ejecutar órdenes (Bash), leer, buscar, crear y cambiar
-archivos, y leer una página web concreta. **Todavía no usa los conectores**
-(música, pantalla, Moodle, correo…) **ni recuerda la conversación** entre
-órdenes; solo lleva un resumen de lo último que hablasteis. No tiene buscador
-de internet.
+archivos, leer una página web concreta y usar los conectores de Torvis
+(música, pantalla, agenda, historial, Moodle, administrador), los del
+catálogo y tus MCP locales. La música y la pantalla van siempre cargadas; el
+resto lo busca cuando lo necesita, para no llenar el contexto de un modelo
+pequeño. **Todavía no usa conectores remotos** (los que se abren por una
+dirección `https://`) **ni recuerda la conversación** entre órdenes; solo
+lleva un resumen de lo último que hablasteis. No tiene buscador de internet.
 
 **Permisos.** El motor abierto no tiene el clasificador del modo auto de
 Claude, así que funciona como `--manual`: las lecturas simples pasan solas y
@@ -1269,6 +1272,7 @@ claro y oscuro.
 | `motores/abierto.py` | El motor abierto: el bucle con la IA, cada herramienta por el portero. |
 | `motores/proveedores.py` | Habla con Ollama (`/api/chat`) o con un servicio compatible con OpenAI. |
 | `motores/herramientas.py` | Bash, Read, Write, Edit, Glob, Grep y WebFetch del motor abierto. |
+| `motores/conectores.py` | Cliente MCP propio (stdio) del motor abierto: arranca los conectores y los busca. |
 | `policy.py` | Activación, confirmaciones y política de modo manual. |
 | `memory.py` | Memoria personal duradera e inyección en el prompt. |
 | `hook.py` | El portero: `decide()` juzga cada herramienta para cualquier motor; `main()` es el puente de Claude Code (`python -m torvis.hook`). |

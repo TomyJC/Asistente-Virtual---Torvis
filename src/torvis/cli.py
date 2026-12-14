@@ -485,12 +485,15 @@ def build_engine(args):
 
 
 def engine_warnings(agent):
+    """Avisos del motor al arrancar. El abierto enciende aquí sus conectores,
+    para que la primera orden no espere."""
     from .motores.proveedores import local
 
     client = getattr(agent.engine, "client", None)
     if client is not None and not local(client.address):
         yield (f"Aviso: el motor abierto usa {client.label}, en la nube: tus órdenes y lo que lean "
                "las herramientas salen del equipo.")
+    yield from getattr(agent.engine, "warnings", lambda: ())()
 
 
 def data_dir():
@@ -1066,6 +1069,8 @@ def run(argv=None):
                   engine=engine)
     if args.verbose:
         echo("Motor: " + agent.engine.name)
+    if hasattr(agent.engine, "stop"):
+        atexit.register(agent.engine.stop)
     for warning in engine_warnings(agent):
         echo(warning)
     for warning in connector_warnings(agent.connectors):

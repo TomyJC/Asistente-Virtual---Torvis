@@ -1,6 +1,7 @@
 """Motor abierto: proveedor (con un servidor falso), herramientas, portero y arranque."""
 import json
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -147,6 +148,18 @@ class ProviderTests(unittest.TestCase):
             Client("ollama", "m", server.address).chat([], [], cancel=cancel)
         self.assertLess(time.monotonic() - start, 2)
 
+    def test_images_travel_as_each_provider_accepts_them(self):
+        from torvis.motores.proveedores import ollama_message, openai_messages
+        tool = {"role": "tool", "tool_call_id": "c", "name": "capturar_pantalla", "content": "captura",
+                "images": [("image/png", "QUJD")]}
+        self.assertEqual(ollama_message(tool)["images"], ["QUJD"])
+        # En la API de OpenAI un resultado solo lleva texto: la imagen va detrás.
+        first, second = openai_messages(tool)
+        self.assertEqual(first, {"role": "tool", "tool_call_id": "c", "content": "captura"})
+        self.assertEqual(second["role"], "user")
+        self.assertEqual(second["content"][1]["image_url"]["url"], "data:image/png;base64,QUJD")
+        self.assertEqual(len(list(openai_messages({**tool, "images": []}))), 1)
+
     def test_the_address_is_https_or_this_machine(self):
         for good in ("http://127.0.0.1:11434", "http://localhost:1234/v1", "https://openrouter.ai/api/v1"):
             Client("compatible", "m", good)
@@ -250,10 +263,11 @@ class FakeClient:
     def __init__(self, *replies, context=16384):
         self.replies = list(replies)
         self.context = context
-        self.sent = []
+        self.sent, self.tools = [], []
 
     def chat(self, messages, tools, on_text=None, cancel=None, deadline=None):
         self.sent.append(json.loads(json.dumps(messages)))
+        self.tools.append(tools)
         reply = self.replies.pop(0)
         reply = reply(messages) if callable(reply) else reply
         if on_text and reply.text:
@@ -265,7 +279,7 @@ def call(name, **arguments):
     return Reply(calls=[{"id": "c" + name, "name": name, "arguments": arguments}])
 
 
-class EngineTests(unittest.TestCase):
+class EngineBase(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -274,17 +288,25 @@ class EngineTests(unittest.TestCase):
 
     def agent(self, client, answer=True):
         self.client = client
-        agent = Agent("", self.root, self.root / "estado", name="Ana", recall=False,
-                      engine=lambda a: OpenEngine(a, client))
+        with patch("torvis.agent.media_available", return_value=False):
+            agent = Agent("", self.root, self.root / "estado", name="Ana", recall=False, screen=False,
+                          admin=False, engine=lambda a: OpenEngine(a, client))
+        agent.servers = self.servers
+        self.addCleanup(agent.engine.stop)
 
         def approve(tool, data):
             self.asked.append(tool)
             return answer
         return lambda prompt: agent.run(prompt, approve, progress=lambda *a: None), agent
 
+    def servers(self):
+        return {}
+
     def last_result(self):
         return self.client.sent[-1][-1]["content"]
 
+
+class EngineTests(EngineBase):
     def test_a_simple_read_runs_without_asking(self):
         (self.root / "nota.txt").write_text("examen el lunes")
         run, _ = self.agent(FakeClient(call("Read", file_path=str(self.root / "nota.txt")), Reply("El lunes.")))
@@ -328,6 +350,7 @@ class EngineTests(unittest.TestCase):
         run("busca")
         results = [m["content"] for m in self.client.sent[-1] if m["role"] == "tool"]
         self.assertIn("no existe la herramienta WebSearch", results[0])
+        self.assertNotIn("ToolSearch", [t["function"]["name"] for t in self.client.tools[0]])
         self.assertIn("JSON válido", results[1])
         self.assertEqual(self.asked, [])
 
@@ -382,6 +405,108 @@ class EngineTests(unittest.TestCase):
         self.assertIn("motor.contexto", str(caught.exception))
 
 
+FAKE = str(Path(__file__).parent / "fixtures" / "mcp" / "conector_falso.py")
+
+
+def fake(*extra):
+    return {"command": sys.executable, "args": [FAKE, *extra]}
+
+
+class ConnectorTests(EngineBase):
+    """Los conectores MCP en el motor abierto, con un conector falso de verdad."""
+
+    def servers(self):
+        return {"torvis-multimedia": fake(), "torvis-moodle": fake(), "torvis-pantalla": fake(), "ext-notas": fake(),
+                "ext-remoto": {"type": "http", "url": "https://mcp.example.com"}, "torvis-roto": fake("--fallar")}
+
+    def started(self, *replies, answer=False):
+        run, agent = self.agent(FakeClient(*replies), answer=answer)
+        agent.connectors = {"notas": {"propio": {"desactivadas": ["romper"]}}}
+        warnings = list(agent.engine.warnings())
+        return run, agent, warnings
+
+    def test_short_names_for_the_model_and_full_names_for_the_gatekeeper(self):
+        run, agent, warnings = self.started(Reply("ok"))
+        tools = agent.engine.connectors
+        self.assertEqual(tools.full_name("torvis-multimedia__que_suena"), "mcp__torvis-multimedia__que_suena")
+        # Un nombre que choca con una herramienta de Torvis nunca la suplanta.
+        self.assertNotIn("Bash", tools.tools)
+        self.assertIn("torvis-multimedia__Bash", tools.tools)
+        # Lo que el usuario desactivó en un MCP propio no existe para el modelo.
+        self.assertNotIn("ext-notas__romper", tools.tools)
+        self.assertIn("ext-notas__que_suena", tools.deferred())
+        self.assertTrue(any("remoto" in w for w in warnings))
+        self.assertTrue(any("torvis-roto" in w and "Falta la clave" in w for w in warnings))
+
+    def test_reads_of_torvis_connectors_run_without_asking(self):
+        run, agent, _ = self.started(Reply(calls=[{"id": "1", "name": "torvis-multimedia__que_suena",
+                                                   "arguments": {}}]), Reply("Suena The Cure."))
+        self.assertEqual(run("¿qué suena?"), "Suena The Cure.")
+        self.assertEqual(self.asked, [])
+        self.assertEqual(self.last_result(), "Suena Pictures of You, de The Cure")
+
+    def test_external_tools_are_asked_with_their_full_name(self):
+        run, agent, _ = self.started(
+            Reply(calls=[{"id": "s", "name": "ToolSearch", "arguments": {"query": "entregas aula"}}]),
+            lambda messages: Reply(calls=[{"id": "1", "name": "ext-notas__proximas_entregas",
+                                           "arguments": {"dias": 3}}]),
+            Reply("No pude."))
+        run("¿qué entregas tengo?")
+        self.assertEqual(self.asked, ["mcp__ext-notas__proximas_entregas"])
+        self.assertIn("No se hizo", self.last_result())
+
+    def test_search_loads_deferred_tools_for_the_rest_of_the_order(self):
+        run, agent, _ = self.started(
+            Reply(calls=[{"id": "s", "name": "ToolSearch", "arguments": {"query": "próximas entregas"}}]),
+            Reply(calls=[{"id": "1", "name": "torvis-moodle__proximas_entregas", "arguments": {}}]),
+            Reply("El jueves."))
+        names = lambda i: {t["function"]["name"] for t in self.client.tools[i]}  # noqa: E731
+        run("¿qué entregas tengo?")
+        self.assertNotIn("torvis-moodle__proximas_entregas", names(0))
+        self.assertIn("ToolSearch", names(0))
+        self.assertIn("torvis-moodle__proximas_entregas", names(1))
+        self.assertIn("torvis-multimedia__que_suena", names(0))   # los de siempre
+        # proximas_entregas es una lectura de Moodle: va sin pregunta.
+        self.assertEqual(self.asked, [])
+        self.assertIn("Informe de redes", self.last_result())
+
+    def test_images_reach_the_model(self):
+        captured = []
+
+        def look(messages):
+            captured.append(messages[-1])
+            return Reply("Se ve un punto.")
+        run, agent, _ = self.started(
+            Reply(calls=[{"id": "1", "name": "torvis-pantalla__capturar_pantalla", "arguments": {}}]), look)
+        run("mira")
+        self.assertEqual(captured[0]["content"], "captura hecha")
+        self.assertEqual(captured[0]["images"][0][0], "image/png")
+
+    def test_the_gatekeeper_judges_the_real_connector_not_the_short_name(self):
+        # capturar_pantalla solo se permite del conector de pantalla de Torvis.
+        run, agent, _ = self.started(
+            Reply(calls=[{"id": "1", "name": "torvis-multimedia__capturar_pantalla", "arguments": {}}]), Reply("No."))
+        run("mira")
+        self.assertEqual(self.last_result(), "Denegado: Herramienta no habilitada por Torvis.")
+
+    def test_connector_processes_cannot_approve_and_stop_with_torvis(self):
+        run, agent, _ = self.started(Reply("ok"))
+        pids = {s.process.pid for s in agent.engine.connectors.servers.values() if s.alive()}
+        self.assertEqual(len(pids), 4)
+        self.assertLessEqual(pids, agent.running)
+        agent.engine.stop()
+        self.assertFalse(pids & agent.running)
+
+    def test_a_dead_connector_is_restarted(self):
+        run, agent, _ = self.started(
+            Reply(calls=[{"id": "1", "name": "torvis-multimedia__que_suena", "arguments": {}}]), Reply("ok"))
+        server = agent.engine.connectors.servers["torvis-multimedia"]
+        server.process.kill()
+        server.process.wait()
+        run("¿qué suena?")
+        self.assertIn("Pictures of You", self.last_result())
+
+
 class StartupTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -405,6 +530,7 @@ class StartupTests(unittest.TestCase):
             cli.build_engine(self.args('[motor]\ntipo = "abierto"\nmodelo = "q"\ncontexto = 100\n'))
         factory = cli.build_engine(self.args('[motor]\ntipo = "abierto"\nmodelo = "qwen3.5:4b"\n'))
         agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=factory)
+        agent.servers = dict
         self.assertEqual(agent.engine.name, "Ollama (qwen3.5:4b)")
         self.assertEqual(list(cli.engine_warnings(agent)), [])
 
@@ -413,6 +539,7 @@ class StartupTests(unittest.TestCase):
             args = self.args('[motor]\ntipo = "abierto"\nproveedor = "openrouter"\nmodelo = "x/y"\n'
                              'clave = "@keyring"\n')
         agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=cli.build_engine(args))
+        agent.servers = dict
         self.assertIn("salen del equipo", next(cli.engine_warnings(agent)))
 
     def test_settings_are_checked(self):

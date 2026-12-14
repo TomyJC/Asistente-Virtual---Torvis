@@ -101,8 +101,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   OpenAI…), con la clave en el llavero. Sabe ejecutar órdenes, leer y
   escribir archivos y leer una página; cada acción pasa por el mismo portero
   de Torvis y, sin el clasificador de Claude, lo que no es una lectura simple
-  se pregunta. Aún sin conectores ni memoria de la conversación. Claude Code
-  sigue siendo el motor por defecto.
+  se pregunta. Usa los conectores de Torvis, los del catálogo y los MCP
+  locales: la música y la pantalla siempre cargadas, el resto lo busca cuando
+  hace falta. Aún sin conectores remotos ni memoria de la conversación.
+  Claude Code sigue siendo el motor por defecto.
 - **Voces de pago junto a las gratuitas: Azure y ElevenLabs.** Ajustes → Voz
   tiene un solo desplegable con todas las voces que puedes usar: las
   gratuitas de Piper y, cuando guardas su clave, las de Azure y las de tu
