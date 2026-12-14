@@ -154,6 +154,15 @@ handle({ action = "elevenlabs_voices" })
 jobs[#jobs].callback({ exitCode = 1, stdout = "" })
 assert(not state["torvis.result"].ok and state["torvis.result"].data.error)
 
+-- Modelos del motor abierto: igual, una orden fija y sin nada del panel.
+handle({ action = "engine_models", key = "no debe pasar", model = "--set" })
+assert(jobs[#jobs].args[4] == "--modelos-motor" and jobs[#jobs].args[5] == nil)
+jobs[#jobs].callback({ exitCode = 0, stdout = "ok" })
+assert(state["torvis.result"].action == "engine_models" and state["torvis.result"].ok)
+handle({ action = "engine_models" })
+jobs[#jobs].callback({ exitCode = 1, stdout = "" })
+assert(not state["torvis.result"].ok and state["torvis.result"].data.error)
+
 -- Descargar una voz: solo un nombre del catálogo llega como argumento.
 handle({ action = "voice_download", id = "es_AR-daniela-high" })
 assert(jobs[#jobs].args[4] == "--voz-descargar" and jobs[#jobs].args[5] == "es_AR-daniela-high"

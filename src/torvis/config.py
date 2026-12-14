@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import credentials, policy
-from .motores.proveedores import ADDRESS
+from .motores.proveedores import ADDRESS, MODEL
 
 FILENAME = "config.toml"
 APP_NAME = policy.APP_NAME
@@ -138,7 +138,7 @@ SETTINGS = [
     Setting("engine", "motor.tipo", str, "claude", choices=("claude", "abierto")),
     Setting("engine_provider", "motor.proveedor", str, "ollama",
             choices=("ollama", "openrouter", "groq", "openai", "compatible")),
-    Setting("engine_model", "motor.modelo", str, None, pattern=r"[A-Za-z0-9._:/@-]{1,120}",
+    Setting("engine_model", "motor.modelo", str, None, pattern=MODEL.pattern,
             example="qwen3.5:4b"),
     # Solo para «ollama» (otra máquina o puerto) y «compatible».
     Setting("engine_address", "motor.direccion", str, None, pattern=ADDRESS.pattern,

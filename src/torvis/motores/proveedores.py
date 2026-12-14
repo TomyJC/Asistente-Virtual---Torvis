@@ -37,6 +37,9 @@ PROVIDERS = {
     "openai": ("openai", "https://api.openai.com/v1", "OpenAI"),
     "compatible": ("openai", None, "el proveedor"),
 }
+# Lo que puede ser el nombre de un modelo (config.SETTINGS lo comprueba igual).
+MODEL = re.compile(r"[A-Za-z0-9._:/@-]{1,120}")
+MODELS_LIMIT = 300
 # Los que siempre necesitan clave.
 NEEDS_KEY = {"openrouter", "groq", "openai"}
 ERROR_CHARS = 200
@@ -154,6 +157,45 @@ class Client:
             lines.put(("error", exc if isinstance(exc, ProviderError) else self.broken(exc)))
         finally:
             connection.close()
+
+    # --- Modelos disponibles ----------------------------------------------------------
+
+    def models(self, timeout=8):
+        """Los modelos que ofrece el proveedor, para elegir en el panel:
+        [{"value", "label"}]. Con OpenRouter, los gratuitos primero."""
+        url = urlsplit(self.address)
+        kind = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+        connection = kind(url.hostname, url.port, timeout=timeout)
+        path = "/api/tags" if self.protocol == "ollama" else "/models"
+        headers = {"Authorization": "Bearer " + self.key} if self.key else {}
+        try:
+            try:
+                connection.request("GET", url.path + path, headers=headers)
+                response = connection.getresponse()
+                raw = response.read(4 * 1024 * 1024)
+            except OSError as exc:
+                raise self.unreachable() from exc
+            if response.status != 200:
+                raise self.refusal(response.status, raw)
+        finally:
+            connection.close()
+        data = decode(raw) or {}
+        found = []
+        if self.protocol == "ollama":
+            for item in data.get("models") or []:
+                name = str(item.get("name") or "") if isinstance(item, dict) else ""
+                size = item.get("size") if isinstance(item, dict) else None
+                if MODEL.fullmatch(name):
+                    gigas = f" · {size / 1e9:.1f} GB".replace(".", ",") if isinstance(size, int | float) else ""
+                    found.append({"value": name, "label": name + gigas})
+        else:
+            for item in data.get("data") or []:
+                name = str(item.get("id") or "") if isinstance(item, dict) else ""
+                if MODEL.fullmatch(name):
+                    free = name.endswith(":free")
+                    found.append({"value": name, "label": name + (" · gratis" if free else ""), "free": free})
+        found.sort(key=lambda m: (not m.pop("free", False), m["value"]))
+        return found[:MODELS_LIMIT]
 
     # --- Mensajes de error -------------------------------------------------------
 

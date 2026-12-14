@@ -15,6 +15,7 @@ local detected = {
   } },
   piper = { { value = "/tmp/voz.onnx", label = "voz" } },
   azure_voices = { { value = "es-MX-DaliaNeural", label = "Dalia", locale = "es-MX" } },
+  modelos_locales = { status = "ok", items = { { value = "qwen3.5:4b", label = "qwen3.5:4b · 3,3 GB" } } },
 }
 local state = { ["torvis.config"] = cfg, ["torvis.options"] = detected }
 local inputText = {}
@@ -307,6 +308,16 @@ for i = 0, 5 do
     click("action.discard")
     paidVoices(false)
   end
+  if i == 3 then
+    -- Los ajustes del motor abierto aparecen al elegirlo.
+    choose("engine", "5")
+    if text("settings.advanced") then click("settings.advanced") end
+    collect(tree)
+    choose("engine", "1")
+    if text("settings.advanced") then click("settings.advanced") end
+    collect(tree)
+    click("action.discard")
+  end
   if i == 4 then
     -- Moodle guarda sus ajustes en su tarjeta: se abre su diálogo.
     click(text("integ.configure") and "integ.configure" or "integ.manage")
@@ -326,8 +337,8 @@ for key in pairs(cfg) do
       -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
       and key ~= "panel.bienvenida"
-      -- El motor tendrá su sección en Ajustes → Asistente (fase 5 del plan del motor abierto).
-      and key:sub(1, 6) ~= "motor." and key ~= "engine_key_set" then
+      -- La IA se elige en un desplegable que fija los dos; la clave, en una terminal.
+      and key ~= "motor.tipo" and key ~= "motor.proveedor" and key ~= "engine_key_set" then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
@@ -401,6 +412,69 @@ assert(text("voice.test_done"))
 click("action.discard")
 assert(hasVoice("es-ES-AlvaroNeural"), "conservar la voz guardada fuera de catálogo")
 paidVoices(false)
+
+-- Ajustes → Asistente: elegir la IA. Claude por defecto; el motor abierto
+-- con un modelo de este equipo o de un servicio en la nube.
+local function pending(key)
+  click("action.save")
+  local found
+  for _, item in ipairs(last().changes) do if item.key == key then found = item.value end end
+  result("save", false)
+  return found
+end
+local function modelNamed(label)
+  for i, option in ipairs(selected("motor.modelo").props.options) do
+    if option == label then return tostring(i - 1) end
+  end
+  error("no hay modelo: " .. label)
+end
+category(3)
+assert(selected("engine").props.selectedIndex == 0, "Claude por defecto")
+assert(find(function(n) return string.find(n.props.key or "", "in-model-", 1, true) == 1 end), "modelo de Claude")
+assert(not find(function(n) return n.props.key == "select-motor.modelo" end))
+choose("engine", "1")
+assert(not find(function(n) return string.find(n.props.key or "", "in-model-", 1, true) == 1 end))
+choose("motor.modelo", modelNamed("qwen3.5:4b · 3,3 GB"))
+assert(text("engine.local_hint") and text("engine.permissions_hint"))
+-- «ollama» ya es el proveedor por defecto: elegirlo solo cambia el tipo.
+assert(pending("motor.tipo") == "abierto" and cfg["motor.proveedor"] == "ollama")
+assert(pending("motor.modelo") == "qwen3.5:4b")
+-- En la nube: aviso de privacidad y la orden de terminal para la clave.
+local before = #requests
+choose("engine", "2")
+assert(pending("motor.proveedor") == "openrouter")
+assert(text("engine.cloud_hint"), "avisar de que los datos salen del equipo")
+assert(find(function(n) return n.props.text == "torvis --set motor.clave -" end), "copiar la orden de la clave")
+click("torvis --set motor.clave -")
+assert(clipboard[#clipboard] == "torvis --set motor.clave -")
+for i = before + 1, #requests do assert(requests[i].action ~= "engine_models", "sin clave no se pide nada") end
+click("action.discard")
+-- Con la clave guardada, los modelos se piden una vez; nunca llega la clave.
+local savedEngine = { cfg["motor.tipo"], cfg["motor.proveedor"], cfg.engine_key_set }
+cfg["motor.tipo"], cfg["motor.proveedor"], cfg.engine_key_set = "abierto", "openrouter", true
+local beforeKey = #requests
+watchers["torvis.config"](cfg)
+category(3)
+local modelRequests = {}
+for i = beforeKey + 1, #requests do
+  if requests[i].action == "engine_models" then table.insert(modelRequests, requests[i]) end
+end
+assert(#modelRequests == 1, "pedir los modelos una vez: " .. #modelRequests)
+assert(modelRequests[1].key == nil and modelRequests[1].provider == nil, "sin datos del panel")
+local asked = #requests
+watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, modelos = {
+  { value = "qwen/qwen3-coder:free", label = "qwen/qwen3-coder:free · gratis" } } } })
+assert(#requests == asked, "no se vuelve a pedir")
+assert(text("voices.connected"), "clave guardada")
+choose("motor.modelo", modelNamed("qwen/qwen3-coder:free · gratis"))
+assert(pending("motor.modelo") == "qwen/qwen3-coder:free")
+click("action.discard")
+watchers["torvis.result"]({ action = "engine_models", ok = false, data = { ok = false, error = "OpenRouter rechazó la clave." } })
+assert(text("OpenRouter rechazó la clave."))
+click("voices.retry")
+assert(last().action == "engine_models")
+cfg["motor.tipo"], cfg["motor.proveedor"], cfg.engine_key_set = savedEngine[1], savedEngine[2], savedEngine[3]
+watchers["torvis.config"](cfg)
 
 -- Se acepta tanto el booleano como el texto que puede enviar Noctalia.
 category(5)

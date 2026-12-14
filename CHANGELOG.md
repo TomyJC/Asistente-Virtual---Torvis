@@ -104,8 +104,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   se pregunta. Usa los conectores de Torvis, los del catálogo y los MCP
   locales: la música y la pantalla siempre cargadas, el resto lo busca cuando
   hace falta. Recuerda la conversación entre órdenes y hace tareas en
-  segundo plano, cada una con sus conectores. Aún sin conectores remotos.
-  Claude Code sigue siendo el motor por defecto.
+  segundo plano, cada una con sus conectores. Se elige en Ajustes →
+  Asistente → IA, con los modelos en un desplegable y la orden de la clave
+  para copiar. Aún sin conectores remotos. Claude Code sigue siendo el motor
+  por defecto.
 - **Voces de pago junto a las gratuitas: Azure y ElevenLabs.** Ajustes → Voz
   tiene un solo desplegable con todas las voces que puedes usar: las
   gratuitas de Piper y, cuando guardas su clave, las de Azure y las de tu

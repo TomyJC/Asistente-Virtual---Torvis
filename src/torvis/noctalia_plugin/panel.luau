@@ -53,6 +53,9 @@ local cancelling = {}     -- tareas cuya cancelación ya se pidió (por número)
 -- Voces gratuitas: pending, las descargas recién pedidas; since, ms desde la
 -- última consulta del progreso. Una tabla para no pasar del límite de locales.
 local voices = { pending = {}, since = 0, default = "es_ES-sharvard-medium" }
+-- Qué IA hace las tareas (motor.*): Claude Code o el motor abierto. cloud
+-- guarda los modelos que devolvió el proveedor en la nube.
+local motor = { cloud = nil, model = "qwen3.5:4b" }
 -- Qué respuestas se dibujan como campo seleccionable: la más reciente y la que
 -- se pida con su botón. Un campo de varias líneas pesa mucho más que una
 -- etiqueta; con uno por respuesta el panel iba lento.
@@ -2229,6 +2232,92 @@ local function voiceSection()
   return moreOptions(rows, extra)
 end
 
+-- Las IA que se pueden elegir: cada una fija motor.tipo y, la abierta, su proveedor.
+motor.CHOICES = { "claude", "ollama", "openrouter", "groq", "openai", "compatible" }
+
+function motor.choice()
+  if textValue(value("motor.tipo")) ~= "abierto" then return "claude" end
+  local provider = textValue(value("motor.proveedor"))
+  return provider ~= "" and provider or "ollama"
+end
+
+function motor.pick(id)
+  if id == "claude" then
+    change("motor.tipo", "claude")
+    return
+  end
+  if textValue(value("motor.tipo")) ~= "abierto" then change("motor.tipo", "abierto") end
+  change("motor.proveedor", id)
+end
+
+-- Los modelos del proveedor en la nube: solo con su clave guardada y si es el
+-- proveedor ya guardado (Torvis lee la configuración guardada, no el borrador).
+function motor.cloudModels(choice)
+  if not cfg or not cfg.engine_key_set or textValue(cfg["motor.proveedor"]) ~= choice then return nil end
+  if motor.cloud == nil then
+    motor.cloud = { loading = true }
+    request({ action = "engine_models" })
+  end
+  return motor.cloud
+end
+
+function motor.rows()
+  local choice = motor.choice()
+  local labels = {}
+  for _, id in ipairs(motor.CHOICES) do table.insert(labels, { id = id, label = tr("engine." .. id) }) end
+  local rows = {
+    voices.picker("engine", tr("engine.title"), labels, function(entry) return entry.id == choice end,
+      function(entry) motor.pick(entry.id) end, tr("engine.hint")),
+  }
+  if choice == "claude" then
+    table.insert(rows, input("model", "settings.model"))
+    table.insert(rows, note(tr("settings.agent_hint")))
+    return rows
+  end
+  local extra = {}
+  if choice == "ollama" then
+    local found = options and options.modelos_locales
+    table.insert(rows, choiceField("motor.modelo", "engine.model", found and found.items, "engine.model_pick"))
+    if options and (not found or found.status ~= "ok") then
+      table.insert(rows, note(tr("engine.no_ollama")))
+    elseif found and #found.items == 0 then
+      table.insert(rows, note(tr("engine.no_models")))
+      table.insert(rows, copyButton("engine-pull", "ollama pull " .. motor.model, "ollama pull " .. motor.model,
+        "voices.copy_command"))
+    end
+    table.insert(rows, note(tr("engine.local_hint")))
+    table.insert(extra, input("motor.contexto", "engine.context"))
+    table.insert(extra, note(tr("engine.context_hint")))
+    table.insert(extra, input("motor.direccion", "engine.address", "http://127.0.0.1:11434"))
+  else
+    local listed = motor.cloudModels(choice)
+    table.insert(rows, choiceField("motor.modelo", "engine.model", listed and listed.ok and listed.modelos,
+      "engine.model_pick"))
+    if listed and listed.loading then
+      table.insert(rows, note(tr("discovery.loading")))
+    elseif listed and not listed.ok then
+      table.insert(rows, ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = tostring(listed.error or tr("notify.failed")), fontSize = 12, color = "error",
+          flexGrow = 1, maxWidth = TEXT_WIDTH - 140 }),
+        ui.button({ text = tr("voices.retry"), variant = "ghost", controlSize = "sm",
+          onClick = function() motor.cloud = nil; render() end }),
+      }))
+    end
+    if choice == "compatible" then
+      table.insert(rows, input("motor.direccion", "engine.address", "https://…/v1"))
+    end
+    table.insert(rows, ui.row({ gap = 8, align = "center", tooltip = tr("engine.key_hint") }, {
+      ui.label({ text = tr("engine.key"), flexGrow = 1 }),
+      cfg and cfg.engine_key_set and ui.label({ text = tr("voices.connected"), fontSize = 12, color = accent() })
+        or copyButton("engine-key", "torvis --set motor.clave -", "torvis --set motor.clave -", "voices.copy_command"),
+    }))
+    table.insert(rows, callout(tr("engine.cloud_hint", { name = tr("engine." .. choice) })))
+  end
+  table.insert(rows, note(tr("engine.permissions_hint")))
+  if #extra > 0 then moreOptions(rows, extra) end
+  return rows
+end
+
 local function settingsFields()
   if section == "personal" then
     return moreFields({
@@ -2250,9 +2339,10 @@ local function settingsFields()
   elseif section == "listen" then
     return listenSection()
   elseif section == "agent" then
-    return {
-      input("model", "settings.model"), input("workdir", "settings.workdir"),
-      input("timeout", "settings.timeout"), note(tr("settings.agent_hint")),
+    local rows = motor.rows()
+    table.insert(rows, separator())
+    for _, row in ipairs({
+      input("workdir", "settings.workdir"), input("timeout", "settings.timeout"),
       ui.label({ text = tr("settings.agenda"), fontWeight = "bold" }),
       input("agenda.folder", "settings.agenda_folder"),
       note(tr("settings.agenda_hint")),
@@ -2288,7 +2378,8 @@ local function settingsFields()
       ui.label({ text = tr("settings.admin"), fontWeight = "bold" }),
       selectField("admin.terminal", "settings.admin_terminal", ADMIN_TERMINALS, adminTerminalLabels()),
       note(tr("settings.admin_hint")),
-    }
+    }) do table.insert(rows, row) end
+    return rows
   elseif section == "connectors" then
     return connectorFields()
   end
@@ -2588,6 +2679,8 @@ noctalia.state.watch("torvis.result", function(result)
     previewResult = result
   elseif result.action == "elevenlabs_voices" then
     voices.eleven = result.data or { ok = false, error = result.error }
+  elseif result.action == "engine_models" then
+    motor.cloud = result.data or { ok = false, error = result.error }
   elseif result.action == "voice_download" then
     if not result.ok then voices.pending = {} end
   elseif result.action == "cancel_task" then
@@ -2595,6 +2688,8 @@ noctalia.state.watch("torvis.result", function(result)
   elseif result.action == "save" then
     saving = false
     saveResult = result
+    -- Otro proveedor u otra clave: su lista de modelos se vuelve a pedir.
+    if result.ok then motor.cloud = nil end
     -- Al terminar la bienvenida con cambios, Torvis se reinicia para usarlos.
     if welcomeFinishing and result.ok then
       request({ action = "systemd", verb = snap.connected and "restart" or "start" })

@@ -340,6 +340,15 @@ local function handle(request)
       noctalia.state.set("torvis.result", { action = action, ok = ok,
         data = ok and reply or { ok = false, error = reply and reply.error or noctalia.tr("notify.failed") } })
     end)
+  elseif action == "engine_models" then
+    -- Igual que las voces de ElevenLabs: sin argumentos del panel. La clave
+    -- del proveedor la lee Torvis del llavero; aquí solo llegan los nombres.
+    run(argv({ "--modelos-motor" }), function(result)
+      local reply = decode(result.stdout)
+      local ok = result.exitCode == 0 and reply ~= nil and reply.ok == true
+      noctalia.state.set("torvis.result", { action = action, ok = ok,
+        data = ok and reply or { ok = false, error = reply and reply.error or noctalia.tr("notify.failed") } })
+    end)
   elseif action == "voice_download" then
     -- Solo un id del catálogo (es_ES-nombre-calidad): es lo único que llega
     -- como argumento; el núcleo lo comprueba otra vez contra su lista.

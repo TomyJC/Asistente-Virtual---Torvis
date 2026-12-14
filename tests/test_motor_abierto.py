@@ -148,6 +148,46 @@ class ProviderTests(unittest.TestCase):
             Client("ollama", "m", server.address).chat([], [], cancel=cancel)
         self.assertLess(time.monotonic() - start, 2)
 
+    def serve_get(self, body, status=200):
+        seen = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.path, dict(self.headers)))
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(json.dumps(body).encode())
+
+            def log_message(self, *args):
+                pass
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}", seen
+
+    def test_ollama_lists_its_downloaded_models(self):
+        address, seen = self.serve_get({"models": [{"name": "qwen3.5:4b", "size": 3_300_000_000},
+                                                   {"name": "mal nombre; rm", "size": 1}]})
+        models = Client("ollama", "-", address).models()
+        self.assertEqual(models, [{"value": "qwen3.5:4b", "label": "qwen3.5:4b · 3,3 GB"}])
+        self.assertEqual(seen[0][0], "/api/tags")
+
+    def test_cloud_models_put_the_free_ones_first(self):
+        address, seen = self.serve_get({"data": [{"id": "openai/gpt-5"}, {"id": "qwen/qwen3:free"}]})
+        models = Client("compatible", "-", address + "/api/v1", key="k").models()
+        self.assertEqual([m["value"] for m in models], ["qwen/qwen3:free", "openai/gpt-5"])
+        self.assertEqual(models[0]["label"], "qwen/qwen3:free · gratis")
+        self.assertEqual(seen[0][0], "/api/v1/models")
+        self.assertEqual(seen[0][1]["Authorization"], "Bearer k")
+
+    def test_a_refused_list_is_a_plain_error(self):
+        address, _ = self.serve_get({"error": "bad key"}, status=401)
+        with self.assertRaises(ProviderError) as caught:
+            Client("compatible", "-", address, key="secreta").models()
+        self.assertIn("torvis --set motor.clave -", str(caught.exception))
+        self.assertNotIn("secreta", str(caught.exception))
+
     def test_images_travel_as_each_provider_accepts_them(self):
         from torvis.motores.proveedores import ollama_message, openai_messages
         tool = {"role": "tool", "tool_call_id": "c", "name": "capturar_pantalla", "content": "captura",
@@ -652,6 +692,29 @@ class StartupTests(unittest.TestCase):
         agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=cli.build_engine(args))
         agent.servers = dict
         self.assertIn("salen del equipo", next(cli.engine_warnings(agent)))
+
+    def test_the_panel_gets_local_models_but_never_calls_the_cloud(self):
+        from torvis import discovery
+        with patch("torvis.config.resolve", return_value=({"engine_provider": "ollama",
+                                                           "engine_address": "https://ollama.example.com"}, [])):
+            self.assertEqual(discovery.local_models(), {"status": "unavailable", "items": []})
+        with patch("torvis.config.resolve", return_value=({}, [])), \
+                patch("torvis.motores.proveedores.Client.models", return_value=[{"value": "q", "label": "q"}]):
+            self.assertEqual(discovery.local_models(), {"status": "ok", "items": [{"value": "q", "label": "q"}]})
+
+    def test_the_models_command_prints_names_and_never_the_key(self):
+        import contextlib
+        import io
+        self.path.write_text('[motor]\nproveedor = "groq"\nclave = "@keyring"\n')
+        self.path.chmod(0o600)
+        out, listed = io.StringIO(), [{"value": "llama", "label": "llama"}]
+        with patch("torvis.credentials.read", return_value="gsk_secreta"), \
+                patch("torvis.motores.proveedores.Client.models", return_value=listed), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(cli.engine_models(self.path), 0)
+        reply = json.loads(out.getvalue())
+        self.assertEqual(reply, {"ok": True, "proveedor": "groq", "modelos": [{"value": "llama", "label": "llama"}]})
+        self.assertNotIn("gsk_secreta", out.getvalue())
 
     def test_settings_are_checked(self):
         for text in ('[motor]\ntipo = "gpt"\n', '[motor]\ndireccion = "http://192.168.1.5:11434"\n',

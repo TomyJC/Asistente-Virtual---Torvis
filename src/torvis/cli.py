@@ -41,6 +41,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
+    pre.add_argument("--modelos-motor", action="store_true",
+                     help="Listar en JSON los modelos del proveedor del motor abierto (lo usa el panel)")
     pre.add_argument("--voces-elevenlabs", action="store_true",
                      help="Listar las voces de tu cuenta de ElevenLabs en JSON (lo usa el panel)")
     pre.add_argument("--voz-descargar", metavar="VOZ",
@@ -210,6 +212,8 @@ def frontend_command(early):
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
+    if early.modelos_motor:
+        raise SystemExit(engine_models(early.config))
     if early.voces_elevenlabs:
         raise SystemExit(elevenlabs_voices(early.config))
     if early.voz_descargar:
@@ -668,6 +672,21 @@ def elevenlabs_voices(path=None):
         print_json({"ok": True, **voces.elevenlabs(key)})
         return 0
     except (config.ConfigError, voces.VoiceError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+        return 1
+
+
+def engine_models(path=None):
+    """Los modelos del proveedor del motor abierto, para el panel. La clave
+    la lee Torvis del llavero y nunca sale: solo llegan los nombres."""
+    from .motores.proveedores import Client, ProviderError
+    try:
+        values = config.resolve(path)[0]
+        client = Client(values.get("engine_provider") or "ollama", "-", values.get("engine_address"),
+                        values.get("engine_key"))
+        print_json({"ok": True, "proveedor": client.provider, "modelos": client.models()})
+        return 0
+    except (config.ConfigError, ProviderError, ValueError) as exc:
         print_json({"ok": False, "error": str(exc)})
         return 1
 
