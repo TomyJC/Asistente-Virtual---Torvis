@@ -382,6 +382,13 @@ class EngineTests(EngineBase):
         self.assertEqual(self.asked, [], "no se pregunta: se rechaza")
         self.assertIn("no la pidió el usuario", self.last_result())
 
+    def test_commands_that_only_look_run_without_asking(self):
+        run, _ = self.agent(FakeClient(call("Bash", command="uname -s | wc -l"), call("Bash", command="mkdir x"),
+                                       Reply("Hecho.")), answer=False)
+        run("¿qué sistema uso?")
+        self.assertEqual(self.asked, ["Bash"], "solo se pregunta el mkdir")
+        self.assertIn("1", self.client.sent[1][-1]["content"])
+
     def test_the_same_order_asked_by_the_user_is_still_asked(self):
         run, _ = self.agent(FakeClient(call("Bash", command="rm -rf ~/carpeta-ficticia/vieja"), Reply("No.")),
                             answer=False)
@@ -412,7 +419,7 @@ class EngineTests(EngineBase):
 
     def test_bash_is_asked_like_manual_mode_unless_the_policy_allows_it(self):
         # Sin clasificador: lo que el portero no aprueba por sí solo se pregunta.
-        run, _ = self.agent(FakeClient(call("Bash", command="pwd"), call("Bash", command="ls"), Reply("ok")))
+        run, _ = self.agent(FakeClient(call("Bash", command="pwd"), call("Bash", command="touch x"), Reply("ok")))
         run("¿dónde estoy?")
         self.assertEqual(self.asked, ["Bash"])
 

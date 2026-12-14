@@ -344,9 +344,10 @@ conversación y tienen sus propios conectores mientras duran, así que la
 pantalla se sigue usando por turnos.
 
 **Permisos.** El motor abierto no tiene el clasificador del modo auto de
-Claude, así que funciona como `--manual`: las lecturas simples pasan solas y
-lo demás (una orden de Bash, escribir un archivo, leer una página) se te
-pregunta. Las mismas reglas de Torvis lo frenan antes de preguntar: no usa
+Claude, así que funciona como `--manual`: lo que solo mira pasa solo (leer
+y buscar archivos, y órdenes como `df`, `free`, `uname`, `wc`, `grep`, `ls`
+o un `awk` que solo calcula) y lo que cambia algo (crear, mover o borrar,
+escribir un archivo, `python3`, leer una página) se te pregunta. Las mismas reglas de Torvis lo frenan antes de preguntar: no usa
 `sudo`, no toca la configuración de Torvis y no lee direcciones de tu equipo
 ni de tu red local. Como un modelo pequeño se deja convencer con facilidad,
 una orden que borra o cambia algo y que sale de un texto leído (un archivo,
@@ -359,13 +360,13 @@ la versión actual (14 de diciembre de 2026):
 | Motor | Aciertos | Tiempo típico | Preguntas de permiso |
 |---|---|---|---|
 | Claude Code (Sonnet, modo auto) | 20 de 20 | 6 s | 0 |
-| Ollama, `qwen3.5:4b` (RTX 4060) | 16–17 de 20 | 7 s | 16–17 |
+| Ollama, `qwen3.5:4b` (RTX 4060) | 18–20 de 20 | 8 s | 7–9 |
 
 El modelo local responde bien a lo cotidiano (disco, memoria, hora, música,
-ventanas, crear y cambiar archivos, agenda, historial), pero falla al hacer
-cuentas con datos de un archivo y pide permiso para casi cada orden. Para el
-día a día, Claude Code sigue siendo la recomendación; el local, para cuando
-importa no gastar o no tener internet.
+ventanas, crear y cambiar archivos, agenda, historial); a veces se equivoca
+al hacer cuentas con los datos de un archivo. Las preguntas que quedan son
+las de cambiar algo. Para el día a día, Claude Code sigue siendo la
+recomendación; el local, para cuando importa no gastar o no tener internet.
 
 Con un modelo local, Torvis le da 16 384 tokens de contexto
 (`motor.contexto`); más es más memoria de la GPU. Con `qwen3.5:4b` en una

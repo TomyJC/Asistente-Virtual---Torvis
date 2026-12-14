@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 
 from .. import hook
-from ..policy import CONNECTOR_OPT_IN, describe
+from ..policy import CONNECTOR_OPT_IN, describe, read_only_bash
 from ..storage import atomic_json
 from . import Interrupted, Resultado, herramientas
 from .conectores import ConnectorError, Connectors
@@ -256,6 +256,10 @@ class OpenEngine:
             return "Denegado: " + reason, []
         if decision in (hook.ASK, hook.ENGINE) and tool == "Bash" and injected(data.get("command"), messages):
             return INJECTED, []
+        if decision == hook.ASK and tool == "Bash" and read_only_bash(data.get("command")) \
+                and not data.get("run_in_background"):
+            # Solo mira (df, free, wc, grep…): pasa sola, como Read y Grep.
+            decision = hook.ALLOW
         if decision in (hook.ASK, hook.ENGINE):
             if agent.decide({"tool": full, "input": data}, turn.approve, granted) is not True:
                 return ("No se hizo: el usuario no autorizó esta acción. Dile en una frase que no lo hiciste "

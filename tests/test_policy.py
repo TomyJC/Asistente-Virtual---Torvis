@@ -1,6 +1,7 @@
 """Activación por palabra clave, confirmaciones y política de modo manual."""
 import unittest
 
+from torvis import policy
 from torvis.policy import TOOLS, automatic, confirmation, describe, extract_command, reset_requested
 
 
@@ -69,3 +70,30 @@ class PolicyTests(unittest.TestCase):
     def test_reset(self):
         self.assertTrue(reset_requested("Nueva conversación."))
         self.assertFalse(reset_requested("borra todos mis archivos"))
+
+
+class ReadOnlyBashTests(unittest.TestCase):
+    def test_commands_that_only_look_pass(self):
+        for command in ("df -h /", "free -h | grep Mem", "uname -r", "command -v htop", "wc -l /tmp/a.csv",
+                        "which htop || echo 'no está'", "tail -n +2 a.csv | cut -d',' -f2 | sort -n | head -1",
+                        "ls ~/Descargas 2>/dev/null", "grep -rn 'examen' ~/notas", "date +%H:%M",
+                        "find ~/notas -name '*.md'", "systemctl --user status ollama", "ps aux | grep -c ollama",
+                        'echo "a|b > c"', "wc -l < /tmp/datos.csv", "ls 2>&1 | head", "cat x 2> /dev/null",
+                        "awk -F',' 'NR>1 {sum+=$2} END {print sum}' a.csv",
+                        "awk -F , -v m=0 '$2>m{m=$2} END{print m}' f", "awk '$1==\"a\" || $2>3' f",
+                        "df -h / | awk 'NR==2 {printf \"%s (%d%%)\\n\", $3, $5}'"):
+            self.assertTrue(policy.read_only_bash(command), command)
+
+    def test_anything_that_writes_runs_or_waits_is_asked(self):
+        for command in ("df -h > /tmp/x", "cat a >> b", "echo hola > ~/x", "ls $(whoami)", "ls `id`",
+                        "mkdir /tmp/x", "find . -delete", "find . -exec cat {} +", "sort -o out in", "sort -uo out in",
+                        "sort --output=out in", "tail -f /var/log/x", "tail -fn 5 x", "date -s 10:00",
+                        "uniq a b", "hostname otro", "command ls", "systemctl stop ollama", "ls & ", "(ls)",
+                        "ls\nrm x", "cat <<EOF", "diff <(ls) <(ls)", "LD_PRELOAD=x ls", "python3 -c 1",
+                        "awk '{print > \"x\"}' a", "awk '{system(\"id\")}'", "awk -f prog.awk a",
+                        "awk '{print |\"sh\"}' a",
+                        "awk '{\"date\" | getline d}'", "gawk '@load \"x\"'", "awk -i inplace 1 f", "awk",
+                        "ls > /dev/null2", "cat < ", "ls >& f", "wc -l <&3",
+                        "sed -i s/a/b/ f", "xargs ls", "ls | tee f", "file -C -m x", "free -s 1", "sensors -s",
+                        "", "cat 'a", "ls; rm x"):
+            self.assertFalse(policy.read_only_bash(command), command)

@@ -1,6 +1,7 @@
 """Política conservadora: lecturas y acciones simples; cambios por confirmación."""
 import json
 import re
+import shlex
 import unicodedata
 
 from . import catalogo
@@ -296,6 +297,121 @@ def automatic(tool, data, apps=DEFAULT_APPS):
     if spawn and spawn.group(1) in apps and APP_NAME.fullmatch(spawn.group(1)):
         return True
     return re.fullmatch(r"niri msg action focus-workspace [1-9][0-9]?", command) is not None
+
+
+# Órdenes de Bash que solo miran: el motor abierto (sin clasificador) las
+# ejecuta sin preguntar (decidido por el dueño el 14 de diciembre de 2026).
+# Leen lo mismo que Read y Grep, que ya pasan solas. Cada programa lleva las
+# opciones que lo harían escribir, ejecutar otra cosa o no terminar.
+READ_ONLY_PROGRAMS = {
+    "basename", "cat", "column", "cut", "df", "dirname", "du", "echo", "free", "grep", "egrep", "fgrep", "head",
+    "id", "locale", "ls", "lsblk", "lscpu", "lspci", "lsusb", "nl", "nproc", "pgrep", "printf", "ps", "pwd",
+    "readlink", "realpath", "sensors", "stat", "tr", "type", "uname", "uptime", "wc", "whereis", "which",
+    "whoami", "date", "file", "find", "hostname", "sort", "tail", "uniq", "command", "systemctl", "awk",
+    "gawk", "mawk",
+}
+# Opciones prohibidas por programa: largas por prefijo, cortas también
+# dentro de un grupo («-fn» lleva «-f»).
+READ_ONLY_FORBIDDEN = {
+    "date": ({"--set"}, "s"),
+    "file": ({"--compile"}, "C"),
+    "free": ({"--seconds", "--count"}, "sc"),
+    "sensors": ({"--set"}, "s"),
+    "find": ({"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}, ""),
+    "sort": ({"--output", "--compress-program"}, "o"),
+    "tail": ({"--follow", "--retry"}, "fF"),
+}
+SYSTEMCTL_READS = {"status", "is-active", "is-enabled", "is-failed", "list-units", "list-timers", "show"}
+# awk solo para calcular: sin escribir (print > …), sin tuberías ni system(),
+# sin getline (lee de una orden) ni @load (extensiones de gawk).
+AWK_UNSAFE = re.compile(r"system|getline|(?<!\|)\|(?!\|)|\|\|\||@|\bprintf?\b[^;{}]*>")
+
+
+def read_only_bash(command):
+    """True si la orden solo mira: programas de la lista unidos por |, &&,
+    || o ;, sin escribir a archivos (salvo /dev/null), sin sustituciones ni
+    subshells. «< archivo» vale: es leerlo."""
+    if not isinstance(command, str) or not command.strip() or len(command) > 2000:
+        return False
+    if any(mark in command for mark in ("$(", "`", "<(", ">(", "<<", "\n", "\r")):
+        return False
+    try:
+        # Con punctuation_chars, un > o un | fuera de comillas es su propio
+        # token; entre comillas es parte del argumento (awk '$2>9').
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return False
+    commands, current, index = [], [], 0
+    while index < len(tokens):
+        token = tokens[index]
+        following = tokens[index + 1] if index + 1 < len(tokens) else None
+        if token in ("|", "||", "&&", ";"):
+            commands.append(current)
+            current = []
+        elif token in (">", ">>", ">&", "<"):
+            if token in (">", ">>") and following != "/dev/null" or token == ">&" and following not in ("1", "2") \
+                    or token == "<" and (following is None or set(following) <= set("();<>&|")):
+                return False
+            if token != "<" and current and current[-1] in ("1", "2"):
+                current.pop()   # el número del descriptor («2>/dev/null»)
+            index += 1
+        elif token and set(token) <= set("();<>&|"):
+            return False
+        else:
+            current.append(token)
+        index += 1
+    commands.append(current)
+    return all(_read_only_command(words) for words in commands)
+
+
+def _read_only_awk(args):
+    index, program = 0, None
+    while index < len(args):
+        arg = args[index]
+        if arg in ("-F", "-v"):
+            index += 1      # su valor: un separador o «variable=valor»
+        elif arg.startswith("-F") or arg.startswith("-v") and "=" in arg:
+            pass
+        elif arg.startswith("-"):
+            return False    # -f (programa de un archivo), -e, -i, -l, -E…
+        elif program is None:
+            program = arg
+        index += 1
+    return program is not None and not AWK_UNSAFE.search(program)
+
+
+def _read_only_command(words):
+    if not words:
+        return False
+    program, args = words[0], words[1:]
+    if program not in READ_ONLY_PROGRAMS or "=" in program:
+        return False
+    if program == "command":
+        return len(args) == 2 and args[0] == "-v"
+    if program in ("awk", "gawk", "mawk"):
+        return _read_only_awk(args)
+    if program == "systemctl":
+        verbs = [a for a in args if not a.startswith("-")]
+        return bool(verbs) and verbs[0] in SYSTEMCTL_READS and all(a in ("--user", "--no-pager") or not
+                                                                    a.startswith("-") for a in args)
+    if program == "hostname":
+        return not args
+    if program == "date" and any(not a.startswith(("-", "+")) for a in args):
+        return False
+    if program == "uniq" and len([a for a in args if not a.startswith("-")]) > 1:
+        return False
+    long_forbidden, short_forbidden = READ_ONLY_FORBIDDEN.get(program, ((), ""))
+    for arg in args:
+        if any(arg == option or arg.startswith(option + "=") for option in long_forbidden):
+            return False
+        if program == "find" and arg.startswith("-fprint"):
+            return False
+        if short_forbidden and arg.startswith("-") and not arg.startswith("--") and program != "find" \
+                and any(letter in arg[1:] for letter in short_forbidden):
+            return False
+    return True
 
 
 # sudo y compañía en Bash: el modelo debe usar ejecutar_como_admin.
