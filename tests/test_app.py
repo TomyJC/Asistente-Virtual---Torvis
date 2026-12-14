@@ -446,11 +446,19 @@ class BackgroundTaskTests(unittest.TestCase):
     def test_the_bar_knows_how_many_tasks_are_running(self):
         published = []
         assistant, ears, agent = self.build([])
-        assistant.bus.set_tasks = published.append
+        assistant.bus.set_tasks = lambda tasks, order=None: published.append(tasks)
         assistant.start_task("descarga el material")
         self.finish(assistant)
         self.assertIn([{"texto": "descarga el material"}], published)
         self.assertEqual(published[-1], [], "al terminar, el círculo desaparece")
+
+    def test_the_bar_counts_the_order_in_progress_too(self):
+        published = []
+        assistant, ears, agent = self.build(["Torvis, qué hora es"])
+        assistant.bus.set_tasks = lambda tasks, order=None: published.append(order)
+        assistant.converse()
+        self.assertIn("qué hora es", published)
+        self.assertIsNone(published[-1], "al terminar ya no cuenta")
 
     def test_cancelling_by_voice(self):
         assistant, ears, agent = self.build(["Torvis, cancela las tareas"])

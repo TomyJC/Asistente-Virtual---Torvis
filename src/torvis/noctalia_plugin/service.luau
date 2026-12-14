@@ -163,6 +163,7 @@ local function onLine(line)
     snap.conversation = event.conversation == true
     snap.wake = event.wake == true
     snap.tasks = type(event.tasks) == "table" and event.tasks or {}
+    snap.order = type(event.order) == "string" and event.order or nil
     snap.microphone = event.microphone
     snap.day = event.day
     refreshHistory()
@@ -179,6 +180,7 @@ local function onLine(line)
     snap.microphone = event.name
   elseif kind == "tasks" then
     snap.tasks = type(event.tasks) == "table" and event.tasks or {}
+    snap.order = type(event.order) == "string" and event.order or nil
   elseif kind == "day" then
     snap.day = { items = event.items or {}, correos = event.correos or {} }
   elseif kind == "conversation" then
@@ -215,6 +217,7 @@ local function onLine(line)
     snap.conversation = false
     snap.wake = false
     snap.tasks = {}
+    snap.order = nil
     snap.state = "offline"
     snap.approval = nil
     snap.reset_pending = false

@@ -213,10 +213,11 @@ assert(#state["torvis.snap"].tasks == 1)
 incoming.jobs = { event = "tasks", tasks = "basura" }
 streamed("jobs")
 assert(#state["torvis.snap"].tasks == 0, "un valor raro no rompe la barra")
-incoming.jobs = { event = "tasks", tasks = { { texto = "descarga" } } }
+incoming.jobs = { event = "tasks", tasks = { { texto = "descarga" } }, order = "pon música" }
 streamed("jobs")
+assert(state["torvis.snap"].order == "pon música")
 streamed("offline")
-assert(#state["torvis.snap"].tasks == 0)
+assert(#state["torvis.snap"].tasks == 0 and state["torvis.snap"].order == nil)
 
 -- Medidor del micrófono: el nivel va aparte, sin republicar el estado; el
 -- nombre del micrófono sí forma parte del estado y se borra al desconectar.

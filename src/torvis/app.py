@@ -96,6 +96,7 @@ class Assistant:
         # None si no está instalado el extra.
         self.voiceprint = voiceprint
         self.notices = list(notices)   # avisos que se dicen al arrancar (el correo caducó…)
+        self.current_order = None      # la orden en marcha, para el círculo de la barra
         # Tareas en segundo plano: corren en sus propios procesos de Claude
         # mientras sigues hablando con Torvis; lo que necesitan de ti espera
         # a que Torvis quede libre (attend_tasks).
@@ -257,7 +258,7 @@ class Assistant:
         return command
 
     def publish_tasks(self):
-        self.bus.set_tasks([{"texto": task.text} for task in self.tasks.running()])
+        self.bus.set_tasks([{"texto": task.text} for task in self.tasks.running()], self.current_order)
 
     def tasks_waiting(self):
         """Una tarea en segundo plano pide una autorización o terminó, y no
@@ -592,6 +593,8 @@ class Assistant:
                 detached.set()
                 return True
 
+        self.current_order = command
+        self.publish_tasks()
         threading.Thread(target=work, daemon=True, name="orden").start()
         try:
             while not finished.wait(0.05):
@@ -612,6 +615,9 @@ class Assistant:
             cancel.set()
             finished.wait(5)
             raise
+        finally:
+            self.current_order = None   # terminó o pasó a ser una tarea: no se cuenta dos veces
+            self.publish_tasks()
         if "error" in outcome:
             raise outcome["error"]
         return outcome["answer"]

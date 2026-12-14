@@ -102,6 +102,9 @@ class BusTests(unittest.TestCase):
         self.bus.set_tasks([{"texto": "descarga el material", "otro": "no sale"}])
         reader.wait_for(lambda e: e["event"] == "tasks" and e["tasks"] == [{"texto": "descarga el material"}])
         self.assertEqual(self.subscriber().events()[0]["tasks"], [{"texto": "descarga el material"}])
+        self.bus.set_tasks([], "pon música")
+        reader.wait_for(lambda e: e["event"] == "tasks" and e["order"] == "pon música")
+        self.assertEqual(self.subscriber().events()[0]["order"], "pon música")
 
     def test_pause_changes_are_published(self):
         reader = self.subscriber()

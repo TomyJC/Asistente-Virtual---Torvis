@@ -181,7 +181,7 @@ class NullBus:
     def set_microphone(self, name):
         pass
 
-    def set_tasks(self, tasks):
+    def set_tasks(self, tasks, order=None):
         pass
 
     def take_interrupt(self):
@@ -220,6 +220,7 @@ class EventBus(NullBus):
         self.conversation = False
         self.wake = False                  # la ventana es la de un «Torvis» a secas
         self.tasks = []                    # tareas en segundo plano en curso
+        self.order = None                  # la orden que se está haciendo ahora
         self.microphone = None             # micrófono real en uso, si se sabe
         self.day = None                    # el resumen del día, para la tarjeta del panel
         self.server = None
@@ -266,7 +267,7 @@ class EventBus(NullBus):
                 "approval": self.approval.public() if self.approval else None,
                 "error": self.last_error, "reset_pending": self.reset_pending(),
                 "conversation": self.conversation, "wake": self.wake, "tasks": self.tasks,
-                "microphone": self.microphone, "day": self.day}
+                "order": self.order, "microphone": self.microphone, "day": self.day}
 
     def publish(self, event):
         line = (json.dumps(event, ensure_ascii=False) + "\n").encode()
@@ -327,13 +328,15 @@ class EventBus(NullBus):
             self.microphone = name
             self.publish({"event": "microphone", "name": name})
 
-    def set_tasks(self, tasks):
-        """Las tareas en segundo plano en curso: [{"texto": …}]. La barra
-        muestra cuántas hay en un círculo sobre el icono."""
+    def set_tasks(self, tasks, order=None):
+        """Las tareas en segundo plano en curso, [{"texto": …}], y la orden
+        que Torvis hace ahora (su texto, o None). La barra cuenta todo en un
+        círculo sobre el icono."""
         tasks = [{"texto": str(task.get("texto", ""))[:200]} for task in tasks]
-        if tasks != self.tasks:
-            self.tasks = tasks
-            self.publish({"event": "tasks", "tasks": tasks})
+        order = str(order)[:200] if order else None
+        if (tasks, order) != (self.tasks, self.order):
+            self.tasks, self.order = tasks, order
+            self.publish({"event": "tasks", "tasks": tasks, "order": order})
 
     def reset_pending(self):
         return self.reset_requested.is_set()

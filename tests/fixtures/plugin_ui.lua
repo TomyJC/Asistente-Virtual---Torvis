@@ -984,6 +984,18 @@ send({ connected = true, state = "listening", tasks = many })
 assert(inBar("label", function(n) return n.props.text == "9+" end))
 send({ connected = true, state = "listening", tasks = {} })
 assert(not inBar("label"))
+-- La orden de ahora también cuenta.
+send({ connected = true, state = "thinking", order = "pon una canción", tasks = {} })
+assert(inBar("label", function(n) return n.props.text == "1" end), "una orden normal sale como 1")
+send({ connected = true, state = "thinking", order = "abre un vídeo", tasks = { { texto = "a" }, { texto = "b" } } })
+assert(inBar("label", function(n) return n.props.text == "3" end))
+local now = false
+for _, row in ipairs(barTooltip) do
+  if row[1] == "tooltip.tasks" and string.find(row[2], "tooltip.now", 1, true) then now = true end
+end
+assert(now, "el tooltip distingue la orden de ahora")
+send({ connected = true, state = "listening", tasks = {} })
+assert(not inBar("label"), "al terminar, el círculo desaparece")
 
 -- Con las imágenes instaladas: el robot, animado por fotogramas según el estado.
 robotFiles = true

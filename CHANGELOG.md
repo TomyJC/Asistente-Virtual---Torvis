@@ -110,9 +110,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   plano»— y atiende la nueva; su resultado se anuncia al terminar. «Torvis,
   para» sigue cortándolo todo. La orden nueva parte de una copia de la
   conversación, para que dos procesos no escriban en la misma sesión.
-- **Cuántas tareas hay, en el icono de la barra.** Mientras haya tareas en
-  segundo plano, un círculo con su número aparece sobre la esquina del icono
-  de Torvis, y el tooltip dice cuáles son.
+- **Cuántas cosas está haciendo, en el icono de la barra.** Un círculo con
+  un número sobre la esquina del icono de Torvis cuenta la orden en curso y
+  las tareas en segundo plano (una orden normal sale como 1), y el tooltip
+  dice cuáles son.
 - **MCP remotos con inicio de sesión (OAuth).** Si un servicio pide entrar
   con tu cuenta, Comprobar lo detecta y el formulario cambia solo a
   «Guardar e iniciar sesión»: Torvis abre el navegador, espera la vuelta en

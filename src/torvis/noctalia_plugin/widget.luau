@@ -84,11 +84,14 @@ local function robotNode(look)
   return ui.row({ padding = 1, radius = SIZE, border = anim.ring, borderWidth = 1 }, { image })
 end
 
--- Las tareas en segundo plano: un círculo con su número sobre la esquina
--- del icono. Noctalia no superpone nodos: el círculo va al lado y se pinta
--- desplazado (translateX/Y solo mueven el dibujo, no el hueco que ocupa).
+-- Lo que Torvis está haciendo (la orden de ahora y las tareas en segundo
+-- plano): un círculo con su número sobre la esquina del icono. Noctalia no
+-- superpone nodos: el círculo va al lado y se pinta desplazado (translateX/Y
+-- solo mueven el dibujo, no el hueco que ocupa).
 local function taskCount()
-  return type(snap.tasks) == "table" and #snap.tasks or 0
+  local count = type(snap.tasks) == "table" and #snap.tasks or 0
+  if type(snap.order) == "string" and snap.order ~= "" then count = count + 1 end
+  return count
 end
 
 local BADGE = 14
@@ -131,7 +134,12 @@ local function render()
   end
   if tasks > 0 then
     local names = {}
-    for _, task in ipairs(snap.tasks) do table.insert(names, "• " .. tostring(task.texto or "")) end
+    if type(snap.order) == "string" and snap.order ~= "" then
+      table.insert(names, "• " .. noctalia.tr("tooltip.now", { text = snap.order }))
+    end
+    for _, task in ipairs(type(snap.tasks) == "table" and snap.tasks or {}) do
+      table.insert(names, "• " .. tostring(task.texto or ""))
+    end
     table.insert(rows, { noctalia.tr("tooltip.tasks", { count = tostring(tasks) }), table.concat(names, "\n") })
   end
   table.insert(rows, { noctalia.tr("tooltip.hint"), noctalia.tr("tooltip.clicks") })
