@@ -583,7 +583,8 @@ class SessionTests(EngineBase):
         self.assertNotEqual(agent.session(), claude)
 
     def test_old_orders_leave_the_context_before_the_rules(self):
-        run, agent = self.agent(FakeClient(*[Reply("respuesta " * 300) for _ in range(6)], context=4096))
+        # Con 4096 iba tan justo que fallaba según lo larga que fuera la hora.
+        run, agent = self.agent(FakeClient(*[Reply("respuesta " * 300) for _ in range(6)], context=4352))
         for n in range(6):
             run(f"orden {n} " + "x" * 800)
         sent = self.client.sent[-1]
@@ -789,7 +790,7 @@ class StartupTests(unittest.TestCase):
 
     def test_the_keys_never_come_from_the_environment(self):
         # El entorno de Torvis llega a las órdenes de Bash del modelo.
-        for provider in set(modelos.CLOUD) - {"codex"}:   # la de Codex la guarda Codex
+        for provider in set(modelos.CLOUD) - set(modelos.PROGRAMS):   # su sesión la guarda su programa
             setting = config.BY_KEY[modelos.key_setting(provider)]
             self.assertIsNone(setting.env)
             self.assertTrue(setting.secret)
@@ -802,10 +803,11 @@ class PickerTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.state = Path(self.temp.name)
-        # Sin mirar si quien pasa las pruebas entró con Codex.
-        signed = patch("torvis.motores.codex.connected", return_value=False)
-        signed.start()
-        self.addCleanup(signed.stop)
+        # Sin mirar si quien pasa las pruebas entró con Codex o con Google.
+        for program in modelos.PROGRAMS.values():
+            signed = patch.object(program, "connected", return_value=False)
+            signed.start()
+            self.addCleanup(signed.stop)
         self.path = (self.state / "config.toml").resolve()
         self.keyring = {}
         for name, double in (("read", lambda path, dest="azure_key": self.keyring[dest]),

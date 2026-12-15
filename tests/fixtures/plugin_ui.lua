@@ -172,32 +172,54 @@ do
   local function hasKey(key) return find(function(n) return n.props.key == key end) ~= nil end
   cfg.engine_programs, cfg.engine_key_codex_set, cfg.engine_key_chatgpt_set, cfg.engine_login = {}, nil, nil, nil
   watchers["torvis.config"](cfg)
-  assert(text("welcome.ia_title") and hasKey("guide-codex") and text("engine.guided_missing"))
+  assert(text("welcome.ia_title") and text("engine.guided_missing"))
   assert(not hasKey("guide-claude"), "sin Claude Code no se puede elegir")
-  press("guide-codex")
-  assert(last().action == "engine_connect" and last().id == "chatgpt", "sin Codex instalado, la de OpenAI")
+  for _, id in ipairs({ "openai-menu", "gemini-menu", "openrouter-menu", "groq", "mistral", "deepseek", "xai", "compatible" }) do
+    assert(hasKey("guide-in-" .. id), "la bienvenida ofrece todos los servicios: " .. id)
+  end
+  -- Cada servicio enseña todas sus formas de entrar.
+  press("guide-in-openai-menu")
+  for _, way in ipairs({ "chatgpt", "codex", "codex-codigo", "openai" }) do assert(hasKey("connect-" .. way), way) end
   press("engine-back")
-  assert(text("welcome.ia_title") and hasKey("guide-codex"), "volver sigue en la bienvenida")
-  cfg.engine_programs = { claude = true, codex = true, ollama = true }
+  assert(hasKey("guide-in-gemini-menu") and text("welcome.ia_title"), "volver sigue en la bienvenida")
+  press("guide-in-openrouter-menu")
+  assert(hasKey("connect-openrouter"))
+  press("connect-openrouter-cuenta")
+  assert(last().action == "engine_connect" and last().id == "openrouter-cuenta" and text("engine.openrouter_connecting"))
+  press("engine-back")
+  assert(last().action == "engine_cancel")
+  press("engine-back")
+  press("guide-in-gemini-menu")
+  assert(hasKey("connect-gemini"))
+  press("connect-antigravity")
+  assert(last().id == "antigravity" and text("engine.google_connecting") and text("engine.google_privacy"))
+  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "antigravity" })
+  cfg.engine_login = { antigravity = { estado = "error", error = "No se pudo." } }
   watchers["torvis.config"](cfg)
-  press("guide-codex")
-  assert(last().action == "engine_connect" and last().id == "codex" and text("engine.codex_connecting"))
-  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "codex" })
-  cfg.engine_login = { codex = { estado = "error", error = "No se pudo." } }
-  watchers["torvis.config"](cfg)
-  assert(text("No se pudo.") and hasKey("guide-other"), "si falla, la otra forma de entrar")
-  press("guide-codex")
-  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "codex" })
-  cfg.engine_login, cfg.engine_key_codex_set = { codex = { estado = "conectado" } }, true
+  assert(text("No se pudo.") and hasKey("connect-antigravity") and hasKey("connect-gemini"), "si falla, las otras formas")
+  press("connect-antigravity")
+  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "antigravity" })
+  cfg.engine_login, cfg.engine_key_antigravity_set = { antigravity = { estado = "conectado" } }, true
   watchers["torvis.config"](cfg)
   assert(last().action == "engine_models" and text("welcome.ia_title") and not text("engine.pick_from"))
   watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, grupos = {
-    { id = "codex", modelos = { { value = "gpt-a", label = "A" }, { value = "gpt-b", label = "B", recomendado = true } } },
+    { id = "antigravity", modelos = { { value = "g-a", label = "A" }, { value = "g-b", label = "B", recomendado = true } } },
   } } })
-  assert(text("gpt-b") and text("engine.guided_chosen") and not hasKey("guide-codex"), "el recomendado")
+  assert(text("g-b") and text("engine.guided_chosen") and not hasKey("guide-gemini-menu"), "el recomendado")
+  -- Con una clave también se elige solo.
+  press("guide-in-groq")
+  assert(last().id == "groq" and text("engine.connecting_body"))
+  cfg.engine_key_groq_set = true
+  watchers["torvis.config"](cfg)
+  assert(last().action == "engine_models")
+  watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, grupos = {
+    { id = "groq", modelos = { { value = "rapido", label = "R" } } } } } })
+  assert(text("rapido") and hasKey("guide-gemini-menu"), "el de antes queda a un toque")
+  cfg.engine_programs = { claude = true, codex = true, ollama = true }
+  watchers["torvis.config"](cfg)
   press("guide-claude")
-  assert(text("Claude Sonnet") and hasKey("guide-codex") and not hasKey("guide-claude"))
-  cfg.engine_login, cfg.engine_key_codex_set, cfg.engine_programs = nil, nil, nil
+  assert(text("Claude Sonnet") and not hasKey("guide-claude"))
+  cfg.engine_login, cfg.engine_key_antigravity_set, cfg.engine_key_groq_set, cfg.engine_programs = nil, nil, nil, nil
   watchers["torvis.config"](cfg)
   click("welcome.back")
   click("welcome.next")
@@ -566,7 +588,7 @@ do
   models()
   press("engine-connect")
   press("connect-openai-menu")
-  assert(text("engine.openai_title") and hasKey("connect-codex") and hasKey("connect-codex-codigo"))
+  assert(text("engine.connect_to") and hasKey("connect-codex") and hasKey("connect-codex-codigo"))
   press("connect-chatgpt")
   assert(last().action == "engine_connect" and last().id == "chatgpt" and text("engine.chatgpt_connecting"))
   -- El estado de un intento anterior no cuenta hasta que este empieza.

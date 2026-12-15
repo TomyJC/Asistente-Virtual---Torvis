@@ -171,8 +171,8 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
 ```
 
 - **Bienvenida**: la primera vez que abres el panel, siete pasos guiados: tu
-  nombre y navegador, con qué cuenta lo usas (ChatGPT, Claude o un modelo en tu
-  equipo), el micrófono (con su medidor), la voz (con una muestra),
+  nombre y navegador, con qué IA lo usas (todos los servicios, con
+  todas sus formas de entrar, o un modelo en tu equipo), el micrófono (con su medidor), la voz (con una muestra),
   la huella de voz, tus cuentas (el catálogo y Moodle) y «Guardar y empezar»,
   que guarda lo elegido y reinicia Torvis para usarlo. «Saltar» descarta lo
   tocado en ese paso y «Ahora no» la cierra sin cambiar nada. Se vuelve a abrir
@@ -377,8 +377,20 @@ herramientas y los permisos son los de Torvis. Codex guarda la sesión en tu
 llavero, aparte de la que uses en la terminal. Con una cuenta de trabajo o de
 estudios, comprueba que tu organización está de acuerdo.
 
-**Buscar en internet.** Claude y ChatGPT (también con Codex) traen su buscador y no
-hay que configurar nada. A las demás IA se lo da Torvis con [Tavily](https://www.tavily.com/pricing): 1000 búsquedas al mes gratis, sin
+**Gemini con tu cuenta de Google**, también la gratuita: **Conectar servicio →
+Google Gemini → Entrar con Google** (`torvis --conectar-ia antigravity`). Hace
+falta [Antigravity](https://antigravity.google/download) para terminal, el
+programa de Google; si ya lo usas, Torvis aprovecha esa sesión. Google solo
+permite usar tu cuenta así: Antigravity lleva la tarea y Torvis le da sus
+herramientas, con sus permisos. Las propias de Antigravity quedan prohibidas,
+salvo su buscador. Desconectarlo en Torvis no cierra tu sesión de Antigravity.
+
+**OpenRouter con tu cuenta:** **Conectar servicio → OpenRouter → Entrar con
+OpenRouter** (`torvis --conectar-ia openrouter-cuenta`). Permites el acceso en el
+navegador y OpenRouter crea una clave solo para Torvis, que va al llavero.
+
+**Buscar en internet.** Claude, ChatGPT (también con Codex) y Gemini con cuenta de
+Google traen su buscador y no hay que configurar nada. A las demás IA se lo da Torvis con [Tavily](https://www.tavily.com/pricing): 1000 búsquedas al mes gratis, sin
 tarjeta (diciembre de 2026). Pulsa **Conectar** en **Ajustes → Asistente →
 Buscar en internet** con una de esas IA elegida, o escribe
 `torvis --conectar-busqueda`: pide la clave en una terminal, la prueba y la

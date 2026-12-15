@@ -92,6 +92,7 @@ def connected(folder=None):
 
 class Server:
     """Un «codex app-server» hablando por su entrada y su salida."""
+    name = "Codex"      # antigravity.Server habla igual, con otro programa
 
     def __init__(self, folder=None, command=None, extra=(), popen=subprocess.Popen):
         program = command or [shutil.which("codex")]
@@ -145,7 +146,7 @@ class Server:
             self.process.stdin.write(json.dumps(message, ensure_ascii=False) + "\n")
             self.process.stdin.flush()
         except (OSError, ValueError) as exc:
-            raise ProviderError("Codex se cerró. Vuelve a intentarlo.") from exc
+            raise ProviderError(f"{self.name} se cerró. Vuelve a intentarlo.") from exc
 
     def read(self, deadline, stop=lambda: False):
         """El siguiente mensaje. ProviderError si Codex se cierra o tarda."""
@@ -156,11 +157,11 @@ class Server:
                 message = self.messages.get(timeout=0.1)
             except queue.Empty:
                 if time.monotonic() > deadline:
-                    raise ProviderError("Codex tardó demasiado en responder.") from None
+                    raise ProviderError(f"{self.name} tardó demasiado en responder.") from None
                 continue
             if message is None:
                 self.messages.put(None)
-                raise ProviderError("Codex se cerró. Vuelve a intentarlo.")
+                raise ProviderError(f"{self.name} se cerró. Vuelve a intentarlo.")
             return message
 
     def request(self, method, params):
@@ -177,15 +178,18 @@ class Server:
                 if message.get("id") != number or "method" in message:
                     later.append(message)
                 elif "error" in message:
-                    raise problem(message["error"])
+                    raise self.problem(message["error"])
                 else:
                     return message.get("result") or {}
         finally:
             for message in later:
                 self.messages.put(message)
 
+    def problem(self, error):
+        return problem(error)
+
     def close(self):
-        """Termina Codex y lo que haya arrancado."""
+        """Termina el programa y lo que haya arrancado."""
         for number in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.killpg(self.process.pid, number)

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .. import admin, config, credentials
 from ..storage import atomic_json
-from . import codex
+from . import antigravity, codex
 from .proveedores import MODEL, NEEDS_KEY, PROVIDERS, Client, ProviderError
 
 CLAUDE = "claude"
@@ -22,14 +22,17 @@ CLAUDE = "claude"
 CLAUDE_MODELS = [{"value": "sonnet", "label": "Claude Sonnet"}, {"value": "opus", "label": "Claude Opus"},
                  {"value": "haiku", "label": "Claude Haiku"}]
 NAMES = {CLAUDE: "Claude", **{key: name for key, (_, _, name) in PROVIDERS.items()},
-         codex.PROVIDER: codex.LABEL, "compatible": "Otro servicio"}
+         codex.PROVIDER: codex.LABEL, antigravity.PROVIDER: antigravity.LABEL, "compatible": "Otro servicio"}
 KEY_PAGES = {"openrouter": "https://openrouter.ai/keys", "groq": "https://console.groq.com/keys",
              "openai": "https://platform.openai.com/api-keys",
              "gemini": "https://aistudio.google.com/apikey", "mistral": "https://console.mistral.ai/api-keys",
              "deepseek": "https://platform.deepseek.com/api_keys", "xai": "https://console.x.ai"}
-CLOUD = ("chatgpt", "codex", "openrouter", "groq", "openai", "gemini", "mistral", "deepseek", "xai", "compatible")
+CLOUD = ("chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "gemini", "mistral", "deepseek", "xai",
+         "compatible")
 # Se entra con la cuenta, en el navegador: no hay clave que escribir.
-ACCOUNT = ("chatgpt", "codex")
+ACCOUNT = ("chatgpt", "codex", "antigravity")
+# Los que van por el programa de su empresa, que guarda la sesión.
+PROGRAMS = {codex.PROVIDER: codex, antigravity.PROVIDER: antigravity}
 RECENT = 5
 FAVORITES = 50
 # «clave de acceso»: pantalla.PASSWORD_TITLE no captura una ventana con ese título.
@@ -50,8 +53,8 @@ def address_of(values, provider):
 def connected(values, provider):
     if provider == "compatible":
         return bool(values.get("engine_address"))
-    if provider == "codex":
-        return codex.connected()
+    if provider in PROGRAMS:
+        return PROGRAMS[provider].connected()
     return provider not in NEEDS_KEY or bool(values.get("engine_key_" + provider))
 
 
@@ -69,8 +72,8 @@ def group(values, provider, path):
     if provider == CLAUDE:
         return {**found, "modelos": CLAUDE_MODELS}
     try:
-        if provider == "codex":
-            return {**found, "modelos": codex.models()}
+        if provider in PROGRAMS:
+            return {**found, "modelos": PROGRAMS[provider].models()}
         client = Client(provider, "-", address_of(values, provider), key_of(values, provider, path))
         found["modelos"] = client.models(timeout=2 if provider == "ollama" else 8)
     except (ProviderError, credentials.CredentialError, ValueError) as exc:
@@ -198,6 +201,6 @@ def disconnect(provider, path=None):
         config.set_value("motor.modelo", "", path)
     if provider == "compatible":
         config.set_value("motor.direccion", "", path)
-    if provider != "codex":   # su sesión la borra Codex (codex.logout)
+    if provider not in PROGRAMS:   # su sesión no es una clave (logout de cada uno)
         config.set_value(key_setting(provider), "", path, from_stdin=True)
     return active

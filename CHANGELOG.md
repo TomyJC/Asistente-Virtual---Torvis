@@ -101,9 +101,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
-- **La bienvenida pregunta con qué cuenta usas Torvis:** ChatGPT, Claude o
-  ninguna (un modelo en tu equipo). Un botón por opción, y el modelo lo elige
-  Torvis. Sin Claude Code instalado, Torvis ya no se queda en un error que solo
+- **Entrar con Google para usar Gemini.** Con la cuenta de Google, también la
+  gratuita, a través de Antigravity, el programa de Google. Antigravity solo
+  recibe las herramientas de Torvis, que siguen pidiendo permiso; las suyas
+  están prohibidas salvo el buscador, y si usara otra se corta la orden.
+- **Entrar con OpenRouter**, en el navegador y sin copiar ninguna clave.
+- **La bienvenida pregunta con qué IA usas Torvis:** todos los servicios, cada
+  uno con todas sus formas de entrar, o un modelo en tu equipo. El modelo lo
+  elige Torvis. Sin Claude Code instalado, Torvis ya no se queda en un error que solo
   habla de Claude: dice cómo entrar con otra cuenta.
 - **OpenAI, de cuatro formas.** Conectar servicio → OpenAI reúne entrar con
   ChatGPT, Codex en el navegador, Codex con un código y una clave de API. Las

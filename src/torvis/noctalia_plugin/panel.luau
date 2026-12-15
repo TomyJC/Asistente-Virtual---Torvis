@@ -2236,10 +2236,19 @@ end
 -- los servicios conectados (favoritos, recientes y un grupo por servicio) y,
 -- aparte, conectar un servicio. motor.view es la pantalla abierta: nil (el
 -- modelo en uso), "models" o "connect".
-motor.CLOUD = { "openai-menu", "gemini", "openrouter", "groq", "mistral", "deepseek", "xai", "compatible" }
--- Las formas de usar OpenAI, como en opencode: la cuenta (tres) o una clave.
-motor.OPENAI = { "chatgpt", "codex", "codex-codigo", "openai" }
-motor.ACCOUNT = { chatgpt = "chatgpt", codex = "codex", ["codex-codigo"] = "codex" }
+motor.CLOUD = { "openai-menu", "gemini-menu", "openrouter-menu", "groq", "mistral", "deepseek", "xai", "compatible" }
+-- Los servicios con varias formas de entrar, como en opencode: con la cuenta o
+-- con una clave. La primera es la recomendada.
+motor.MENUS = {
+  ["openai-menu"] = { "chatgpt", "codex", "codex-codigo", "openai" },
+  ["gemini-menu"] = { "antigravity", "gemini" },
+  ["openrouter-menu"] = { "openrouter-cuenta", "openrouter" },
+}
+-- Se entra en el navegador: forma de entrar → servicio que queda conectado.
+motor.ACCOUNT = { chatgpt = "chatgpt", codex = "codex", ["codex-codigo"] = "codex", antigravity = "antigravity",
+  ["openrouter-cuenta"] = "openrouter" }
+motor.CHATGPT = { chatgpt = true, codex = true }                          -- gastan el plan de ChatGPT
+motor.SEARCHES = { chatgpt = true, codex = true, antigravity = true }     -- traen su buscador
 motor.CLAUDE = { sonnet = "Claude Sonnet", opus = "Claude Opus", haiku = "Claude Haiku" }
 motor.EXAMPLE = "ollama pull qwen3.5:4b"
 motor.PAGE = 5      -- modelos de cada servicio a la vista; el resto, «ver más» o buscando
@@ -2249,7 +2258,8 @@ function motor.name(provider)
   return ({ claude = "Claude", ollama = "Ollama", openrouter = "OpenRouter", groq = "Groq", openai = "OpenAI",
     compatible = tr("engine.compatible"), tavily = "Tavily",
     chatgpt = "ChatGPT", codex = "ChatGPT (Codex)", ["codex-codigo"] = "ChatGPT (Codex)",
-    ["openai-menu"] = "OpenAI", gemini = "Google Gemini", mistral = "Mistral", deepseek = "DeepSeek",
+    ["openai-menu"] = "ChatGPT (OpenAI)", gemini = "Google Gemini", ["gemini-menu"] = "Google Gemini",
+    antigravity = tr("engine.google_account"), ["openrouter-menu"] = "OpenRouter", ["openrouter-cuenta"] = "OpenRouter", mistral = "Mistral", deepseek = "DeepSeek",
     xai = "xAI (Grok)" })[provider] or tostring(provider)
 end
 
@@ -2259,11 +2269,18 @@ function motor.current()
   return provider ~= "" and provider or "ollama", textValue(value("motor.modelo"))
 end
 
+-- El primer servicio conectado de un menú, o nil. La cuenta de OpenRouter crea
+-- una clave: «openrouter» dice si hay una.
+function motor.signed(menu)
+  for _, way in ipairs(motor.MENUS[menu] or { menu }) do
+    local provider = motor.ACCOUNT[way] or way
+    if motor.connected(provider) then return provider end
+  end
+end
+
 function motor.connected(provider)
   if not cfg then return false end
-  if provider == "openai-menu" then
-    return motor.connected("chatgpt") or motor.connected("codex") or motor.connected("openai")
-  end
+  if motor.MENUS[provider] then return motor.signed(provider) ~= nil end
   if provider == "compatible" then return textValue(cfg["motor.direccion"]) ~= "" end
   return cfg["engine_key_" .. provider .. "_set"] == true
 end
@@ -2326,6 +2343,8 @@ function motor.arrived()
     motor.waiting = nil
     if provider == "tavily" then
       motor.view, needsRestart = nil, true
+    elseif motor.guided then
+      motor.choose(provider)
     else
       motor.open(provider)
     end
@@ -2435,7 +2454,7 @@ function motor.modelsView()
     textInput({ key = "engine-search", value = motor.query, placeholder = tr("engine.search"),
       onChange = function(text) motor.query = text; render() end }),
   }
-  if motor.ACCOUNT[motor.only or ""] then table.insert(rows, motor.planRow()) end
+  if motor.CHATGPT[motor.only or ""] then table.insert(rows, motor.planRow()) end
   local data = motor.data or { loading = true }
   if data.loading then
     table.insert(rows, note(tr("discovery.loading")))
@@ -2513,7 +2532,8 @@ end
 
 function motor.way(id)
   return ({ chatgpt = tr("engine.way_chatgpt"), codex = tr("engine.way_codex"),
-    ["codex-codigo"] = tr("engine.way_codex_code"), openai = tr("engine.way_key") })[id]
+    ["codex-codigo"] = tr("engine.way_codex_code"), antigravity = tr("engine.way_google"),
+    ["openrouter-cuenta"] = tr("engine.way_openrouter") })[id] or tr("engine.way_key")
 end
 
 function motor.connectView()
@@ -2543,13 +2563,18 @@ function motor.connectView()
     end
     return {
       motor.header(tr("engine.connecting", { name = name }), back),
-      callout(motor.waiting == "tavily" and tr("engine.search_connecting")
-        or motor.waiting == "chatgpt" and tr("engine.chatgpt_connecting") or tr("engine.connecting_body")),
-      note(motor.waiting == "chatgpt" and tr("engine.chatgpt_privacy") or tr("engine.key_hint")),
+      callout(({ tavily = tr("engine.search_connecting"), chatgpt = tr("engine.chatgpt_connecting"),
+        antigravity = tr("engine.google_connecting"), ["openrouter-cuenta"] = tr("engine.openrouter_connecting"),
+        })[motor.waiting] or tr("engine.connecting_body")),
+      note(({ chatgpt = tr("engine.chatgpt_privacy"), antigravity = tr("engine.google_privacy"),
+        ["openrouter-cuenta"] = tr("engine.openrouter_privacy") })[motor.waiting] or tr("engine.key_hint")),
     }
   end
-  local menu = motor.view == "openai"
-  local rows = menu and { motor.header(tr("engine.openai_title"), function() motor.view = "connect"; render() end) }
+  local menu = motor.view == "ways" and motor.MENUS[motor.menu] or nil
+  local rows = menu and { motor.header(tr("engine.connect_to", { name = motor.name(motor.menu) }), function()
+      motor.view = not motor.guided and "connect" or nil
+      render()
+    end) }
     or { motor.header(tr("engine.connect"), back), note(tr("engine.connect_hint")) }
   local function item(id, hint, status, actions)
     local children = { ui.column({ gap = 2, flexGrow = 1 }, {
@@ -2568,21 +2593,23 @@ function motor.connectView()
   end
   local about = { chatgpt = tr("engine.about_chatgpt"), codex = tr("engine.about_codex"),
     ["codex-codigo"] = tr("engine.about_codex_code"), ["openai-menu"] = tr("engine.about_openai_menu"),
-    openrouter = tr("engine.about_openrouter"), groq = tr("engine.about_groq"),
+    ["gemini-menu"] = tr("engine.about_gemini_menu"), ["openrouter-menu"] = tr("engine.about_openrouter"),
+    antigravity = tr("engine.about_google"), ["openrouter-cuenta"] = tr("engine.about_openrouter_account"),
+    openrouter = menu and tr("engine.about_key") or tr("engine.about_openrouter"), groq = tr("engine.about_groq"),
     gemini = tr("engine.about_gemini"), mistral = tr("engine.about_key"), deepseek = tr("engine.about_key"),
     xai = tr("engine.about_key"),
     openai = tr("engine.about_openai"), compatible = tr("engine.about_compatible") }
-  for _, id in ipairs(menu and motor.OPENAI or motor.CLOUD) do
+  for _, id in ipairs(menu or motor.CLOUD) do
     local account = motor.ACCOUNT[id]
-    -- El código es otra forma de entrar en Codex: su estado sale en «codex».
-    local connected = id ~= "codex-codigo" and motor.connected(id)
+    -- Otra forma de entrar en un servicio que ya tiene su fila: ahí sale su estado.
+    local connected = (not account or account == id) and motor.connected(id)
     local actions = { button({ key = "connect-" .. id, controlSize = "sm", variant = connected and "ghost" or "outline",
-      text = id == "openai-menu" and tr("engine.openai_options")
+      text = motor.MENUS[id] and tr("engine.openai_options")
         or account and (connected and tr("engine.chatgpt_again")
           or id == "chatgpt" and tr("engine.chatgpt_button") or tr("engine.sign_in"))
         or connected and tr("engine.change_key") or tr("integ.connect"), onClick = function()
-        if id == "openai-menu" then
-          motor.view = "openai"
+        if motor.MENUS[id] then
+          motor.view, motor.menu = "ways", id
           render()
           return
         end
@@ -2591,7 +2618,7 @@ function motor.connectView()
         request({ action = "engine_connect", id = id })
         render()
       end }) }
-    if connected and id ~= "openai-menu" then
+    if connected and not motor.MENUS[id] then
       local sure = motor.removing == id
       table.insert(actions, ui.button({ key = "disconnect-" .. id, variant = "ghost", controlSize = "sm",
         text = sure and tr("engine.disconnect_sure") or tr("engine.disconnect"), onClick = function()
@@ -2667,11 +2694,11 @@ function motor.rows()
     moreOptions(rows, { input("motor.contexto", "engine.context"), note(tr("engine.context_hint")),
       input("motor.ollama", "engine.address", "http://127.0.0.1:11434") })
   else
-    if motor.ACCOUNT[provider] then table.insert(rows, motor.planRow()) end
+    if motor.CHATGPT[provider] then table.insert(rows, motor.planRow()) end
     table.insert(rows, callout(tr("engine.cloud_hint", { name = motor.name(provider) })))
     table.insert(rows, note(tr("engine.permissions_hint")))
   end
-  if motor.ACCOUNT[provider] then
+  if motor.SEARCHES[provider] then
     table.insert(rows, note(tr("engine.search_native")))   -- trae buscador: Tavily no hace falta
   else
     table.insert(rows, motor.searchRow())
@@ -2683,6 +2710,7 @@ end
 -- «Usar» (o al terminar de entrar) se piden los modelos y se toma el
 -- recomendado del servicio, o el primero.
 function motor.choose(provider)
+  motor.view = nil
   if provider == "claude" then
     motor.pick("claude", "sonnet")
     render()
@@ -2708,51 +2736,62 @@ function motor.chooseReady()
 end
 
 function motor.guide()
-  if motor.waiting then return motor.connectView() end
+  if motor.waiting or motor.view == "ways" then return motor.connectView() end
   local programs = cfg and type(cfg.engine_programs) == "table" and cfg.engine_programs or {}
   local current, model = motor.current()
   local rows = {}
-  local function item(id, title, hint, label, action)
-    local chosen = action ~= nil and (current == id or id == "codex" and current == "chatgpt")
-    local busy = motor.auto ~= nil and (motor.auto == id or id == "codex" and motor.auto == "chatgpt")
-    local side = chosen and ui.label({ text = tr("engine.guided_chosen"), fontWeight = "bold", color = accent() })
-      or action and button({ key = "guide-" .. id, text = busy and tr("discovery.loading") or label,
-        variant = "outline", enabled = motor.auto == nil, onClick = action })
-      or ui.label({ text = label, fontSize = 12, color = "on_surface_variant", maxWidth = 160 })
-    table.insert(rows, card({ key = "guide-card-" .. id }, { ui.row({ gap = 10, align = "center" }, {
-      ui.column({ gap = 2, flexGrow = 1 }, {
-        ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
-        ui.label({ text = chosen and model ~= "" and (motor.CLAUDE[model] or model) or hint, fontSize = 12,
-          color = "on_surface_variant", maxWidth = TEXT_WIDTH - 220 }),
-      }), side,
-    }) }))
+  local function item(id, hint, missing)
+    -- «ready»: el servicio conectado, para usarlo con un toque.
+    local ready, chosen = nil, false
+    if id == "claude" or id == "ollama" then
+      ready = not missing and id or nil
+    else
+      ready = motor.signed(id)
+    end
+    for _, way in ipairs(motor.MENUS[id] or { id }) do
+      if (motor.ACCOUNT[way] or way) == current and not missing then chosen = true end
+    end
+    local children = { ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({ text = id == "ollama" and tr("engine.guided_local") or motor.name(id), fontSize = 15,
+        fontWeight = "bold" }),
+      ui.label({ text = chosen and model ~= "" and (motor.CLAUDE[model] or model) or hint, fontSize = 12,
+        color = "on_surface_variant", maxWidth = TEXT_WIDTH - 220 }),
+    }) }
+    if chosen then
+      table.insert(children, ui.label({ text = tr("engine.guided_chosen"), fontWeight = "bold", color = accent() }))
+    elseif missing then
+      table.insert(children, ui.label({ text = tr("engine.guided_missing"), fontSize = 12,
+        color = "on_surface_variant" }))
+    elseif ready then
+      table.insert(children, button({ key = "guide-" .. id, variant = "outline", enabled = motor.auto == nil,
+        text = motor.auto == ready and tr("discovery.loading") or tr("engine.guided_use"),
+        onClick = function() motor.choose(ready) end }))
+    end
+    if id ~= "claude" and id ~= "ollama" and (motor.MENUS[id] or not ready) then
+      table.insert(children, button({ key = "guide-in-" .. id, variant = ready and "ghost" or "outline",
+        text = ready and tr("engine.openai_options") or tr("engine.sign_in"), onClick = function()
+          actionError, motor.guided = nil, true
+          if motor.MENUS[id] then
+            motor.view, motor.menu = "ways", id
+          else
+            motor.waiting, motor.since, motor.started = id, 0, nil
+            request({ action = "engine_connect", id = id })
+          end
+          render()
+        end }))
+    end
+    table.insert(rows, card({ key = "guide-card-" .. id }, { ui.row({ gap = 10, align = "center" }, children) }))
   end
-  local function enter(id)
-    motor.guided, motor.waiting, motor.since, motor.started = true, id, 0, nil
-    actionError = nil
-    request({ action = "engine_connect", id = id })
-    render()
+  item("openai-menu", tr("engine.about_openai_menu"))
+  item("claude", programs.claude and tr("engine.guided_claude") or tr("engine.guided_claude_missing"),
+    not programs.claude)
+  item("gemini-menu", tr("engine.about_gemini_menu"))
+  item("openrouter-menu", tr("engine.about_openrouter"))
+  item("ollama", tr("engine.guided_local_hint"), not programs.ollama)
+  for _, id in ipairs({ "groq", "mistral", "deepseek", "xai" }) do
+    item(id, id == "groq" and tr("engine.about_groq") or tr("engine.about_key"))
   end
-  -- Una sola puerta para ChatGPT: la sesión que haya; si no, Codex cuando está
-  -- instalado (sirve también con cuentas de trabajo) y, si no, la de OpenAI.
-  local signed = motor.connected("codex") and "codex" or motor.connected("chatgpt") and "chatgpt" or nil
-  local way = programs.codex and "codex" or "chatgpt"
-  item("codex", "ChatGPT", tr("engine.guided_chatgpt"), signed and tr("engine.guided_use") or tr("engine.sign_in"),
-    function()
-      if signed then motor.choose(signed) else enter(way) end
-    end)
-  item("claude", "Claude", programs.claude and tr("engine.guided_claude") or tr("engine.guided_claude_missing"),
-    programs.claude and tr("engine.guided_use") or tr("engine.guided_missing"),
-    programs.claude and function() motor.choose("claude") end or nil)
-  item("ollama", tr("engine.guided_local"), tr("engine.guided_local_hint"),
-    programs.ollama and tr("engine.guided_use") or tr("engine.guided_missing"),
-    programs.ollama and function() motor.choose("ollama") end or nil)
-  -- El error lo enseña el panel abajo; aquí, la otra puerta de ChatGPT.
-  if actionError and motor.guided and not signed and way == "codex" then
-    table.insert(rows, ui.button({ key = "guide-other", text = tr("engine.guided_other"), variant = "ghost",
-      onClick = function() enter("chatgpt") end }))
-  end
-  table.insert(rows, note(tr("engine.guided_more")))
+  item("compatible", tr("engine.about_compatible"))
   return rows
 end
 
@@ -2778,7 +2817,7 @@ local function settingsFields()
     return listenSection()
   elseif section == "agent" then
     if motor.view == "models" then return motor.modelsView() end
-    if motor.view == "connect" or motor.view == "openai" then return motor.connectView() end
+    if motor.view == "connect" or motor.view == "ways" then return motor.connectView() end
     local rows = motor.rows()
     table.insert(rows, separator())
     for _, row in ipairs({
@@ -2865,6 +2904,7 @@ local function closeWelcome(saveDraft)
   welcomeFinishing = saveDraft and #changes > 1
   welcomeClosed = true
   welcomeForced = false
+  motor.guided, motor.view, motor.waiting, motor.auto = nil, nil, nil, nil
   welcomeStep = 1
   tab = "home"
   saving = true
