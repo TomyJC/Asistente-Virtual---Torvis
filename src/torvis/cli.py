@@ -46,6 +46,11 @@ def parse_args(argv=None, environ=None):
                           "(openrouter, groq, openai o compatible)")
     pre.add_argument("--desconectar-ia", choices=("openrouter", "groq", "openai", "compatible"),
                      metavar="SERVICIO", help="Borrar la clave de una IA en la nube (lo usa el panel)")
+    pre.add_argument("--conectar-busqueda", action="store_true",
+                     help="Conectar el buscador de internet de esas IA (Tavily): pide su clave y la guarda "
+                          "en el llavero")
+    pre.add_argument("--desconectar-busqueda", action="store_true",
+                     help="Borrar la clave del buscador de internet (lo usa el panel)")
     pre.add_argument("--modelos-motor", action="store_true",
                      help="Listar en JSON los modelos de las IA conectadas (lo usa el panel)")
     pre.add_argument("--modelo-favorito", metavar="SERVICIO/MODELO",
@@ -227,6 +232,10 @@ def frontend_command(early):
         raise SystemExit(engine_connect(early.conectar_ia, early.config))
     if early.desconectar_ia:
         raise SystemExit(engine_disconnect(early.desconectar_ia, early.config))
+    if early.conectar_busqueda:
+        raise SystemExit(engine_connect("tavily", early.config))
+    if early.desconectar_busqueda:
+        raise SystemExit(engine_disconnect("tavily", early.config))
     if early.voces_elevenlabs:
         raise SystemExit(elevenlabs_voices(early.config))
     if early.voz_descargar:
@@ -486,13 +495,14 @@ def build_engine(args):
     if args.engine != "abierto":
         return None
     from . import credentials
-    from .motores import modelos
+    from .motores import busqueda, modelos
     from .motores.abierto import OpenEngine
     from .motores.proveedores import NEEDS_KEY, Client
 
     values, provider = vars(args), args.engine_provider
+    path = config.config_path() if args.config is None else args.config
     try:
-        key = modelos.key_of(values, provider, config.config_path() if args.config is None else args.config)
+        key = modelos.key_of(values, provider, path)
     except credentials.CredentialError as exc:
         raise SystemExit(str(exc)) from None
     if not args.engine_model:
@@ -504,7 +514,12 @@ def build_engine(args):
         raise SystemExit("motor.contexto debe estar entre 2048 y 262144 tokens.")
     client = Client(provider, args.engine_model, modelos.address_of(values, provider), key,
                     args.engine_context, timeout=args.timeout)
-    return lambda agent: OpenEngine(agent, client)
+    try:
+        search = busqueda.from_values(values, path)
+    except credentials.CredentialError as exc:
+        echo(f"Aviso: sin buscador de internet. {exc}")   # lo demás funciona igual
+        search = None
+    return lambda agent: OpenEngine(agent, client, search)
 
 
 def engine_warnings(agent):
@@ -717,13 +732,14 @@ def engine_favorite(identifier):
 
 
 def engine_connect(provider, path=None):
-    """Conecta una IA en la nube. En una terminal, pide la clave; desde el
+    """Conecta una IA en la nube o el buscador («tavily»). En una terminal, pide la clave; desde el
     panel, abre esa terminal. Claude no puede hacer ninguna de las dos."""
     from . import mcp_propios
-    from .motores import modelos
+    from .motores import busqueda, modelos
+    search = provider == "tavily"
     if not mcp_propios.from_claude() and sys.stdin.isatty():
         try:
-            done = modelos.ask_key(provider, path, echo=echo)
+            done = busqueda.ask_key(path, echo=echo) if search else modelos.ask_key(provider, path, echo=echo)
         except (config.ConfigError, ValueError) as exc:
             echo(str(exc))
             done = False
@@ -737,11 +753,14 @@ def engine_connect(provider, path=None):
             pass
         return 0 if done else 1
     if not mcp_propios.from_panel():
-        print_json({"ok": False, "error": "Conecta la IA desde el panel de Torvis o en una terminal."})
+        print_json({"ok": False, "error": "Conéctalo desde el panel de Torvis o en una terminal."})
         return 1
     try:
         choice = config.resolve(path, environ={}, load_secrets=False)[0]["admin_terminal"]
-        modelos.open_terminal(provider, path, choice)
+        if search:
+            modelos.in_terminal(["--conectar-busqueda"], busqueda.TITLE, path, choice)
+        else:
+            modelos.open_terminal(provider, path, choice)
     except (config.ConfigError, OSError, ValueError) as exc:
         print_json({"ok": False, "error": str(exc)})
         return 1
@@ -751,12 +770,13 @@ def engine_connect(provider, path=None):
 
 def engine_disconnect(provider, path=None):
     from . import mcp_propios
-    from .motores import modelos
+    from .motores import busqueda, modelos
     if not mcp_propios.from_panel():
-        print_json({"ok": False, "error": "Las IA se desconectan desde el panel de Torvis."})
+        print_json({"ok": False, "error": "Se desconecta desde el panel de Torvis."})
         return 1
     try:
-        print_json({"ok": True, "activo": modelos.disconnect(provider, path)})
+        active = busqueda.disconnect(path) is not None if provider == "tavily" else modelos.disconnect(provider, path)
+        print_json({"ok": True, "activo": active})
         return 0
     except (config.ConfigError, ValueError) as exc:
         print_json({"ok": False, "error": str(exc)})

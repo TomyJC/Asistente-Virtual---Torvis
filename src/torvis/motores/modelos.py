@@ -122,12 +122,16 @@ def open_terminal(provider, path=None, choice="auto", popen=subprocess.Popen, wh
     """Abre una terminal donde el usuario escribe la clave (ask_key)."""
     if provider not in CLOUD:
         raise ValueError("Ese servicio no se conecta con una clave.")
+    in_terminal(["--conectar-ia", provider], TITLE, path, choice, popen, which)
+
+
+def in_terminal(arguments, title, path=None, choice="auto", popen=subprocess.Popen, which=None):
+    """Abre una terminal con una orden de Torvis que pide una clave."""
     terminal = admin.pick_terminal(choice, **({"which": which} if which else {}))
-    command = [sys.executable, "-I", "-m", "torvis", *(["--config", str(path)] if path else []),
-               "--conectar-ia", provider]
+    command = [sys.executable, "-I", "-m", "torvis", *(["--config", str(path)] if path else []), *arguments]
     if terminal is None:
-        raise ValueError(f"No encontré ninguna terminal. Abre una y escribe: torvis --conectar-ia {provider}")
-    popen(admin.TERMINALS[terminal](command, TITLE), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        raise ValueError("No encontré ninguna terminal. Abre una y escribe: torvis " + " ".join(arguments))
+    popen(admin.TERMINALS[terminal](command, title), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
           stderr=subprocess.DEVNULL, start_new_session=True)
 
 

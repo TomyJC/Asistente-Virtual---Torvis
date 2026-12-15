@@ -479,5 +479,9 @@
   "engine.context": "Contexto (tokens)",
   "engine.context_hint": "Cuánto texto cabe en cada orden. Más es más memoria de la GPU.",
   "engine.address": "Dirección de Ollama",
-  "engine.cloud_hint": "Con {name}, tus órdenes y lo que lean las herramientas salen de tu equipo hacia ese servicio."
+  "engine.cloud_hint": "Con {name}, tus órdenes y lo que lean las herramientas salen de tu equipo hacia ese servicio.",
+  "engine.search_title": "Buscar en internet",
+  "engine.search_off": "Con Tavily: 1000 búsquedas gratis al mes, sin tarjeta.",
+  "engine.search_on": "Conectado con Tavily. Lo que busques sale de tu equipo.",
+  "engine.search_connecting": "Crea una cuenta gratis en app.tavily.com y pega la clave en la terminal que se abrió."
 }

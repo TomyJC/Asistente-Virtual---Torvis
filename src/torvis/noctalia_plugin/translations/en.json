@@ -479,5 +479,9 @@
   "engine.context": "Context (tokens)",
   "engine.context_hint": "How much text fits in each request. More uses more GPU memory.",
   "engine.address": "Ollama address",
-  "engine.cloud_hint": "With {name}, your requests and what the tools read leave your computer for that service."
+  "engine.cloud_hint": "With {name}, your requests and what the tools read leave your computer for that service.",
+  "engine.search_title": "Search the internet",
+  "engine.search_off": "With Tavily: 1000 free searches a month, no card.",
+  "engine.search_on": "Connected to Tavily. What you search for leaves your computer.",
+  "engine.search_connecting": "Create a free account at app.tavily.com and paste the key in the terminal that opened."
 }

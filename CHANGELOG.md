@@ -101,6 +101,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Buscar en internet con cualquier IA.** Con Ollama o un servicio en la
+  nube, Torvis puede ahora buscar noticias, resultados o precios con Tavily
+  (1000 búsquedas al mes gratis, sin tarjeta). Se conecta en Ajustes →
+  Asistente o con `torvis --conectar-busqueda`: la clave se escribe en una
+  terminal, se prueba y va al llavero. Claude sigue usando su propio buscador.
+  Cada orden lleva ahora también el año: sin él, un modelo local buscaba
+  noticias de hace dos años.
 - **Motor abierto (en pruebas): Torvis con otra IA.** Con `[motor] tipo =
   "abierto"`, las tareas las hace un modelo en tu equipo con Ollama (gratis y
   sin internet) o un servicio compatible con OpenAI (OpenRouter, Groq,

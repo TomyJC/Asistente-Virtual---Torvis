@@ -357,6 +357,17 @@ ni de tu red local. Como un modelo pequeño se deja convencer con facilidad,
 una orden que borra o cambia algo y que sale de un texto leído (un archivo,
 una página, un correo) y no de lo que tú dijiste se rechaza sin preguntarte.
 
+**Buscar en internet.** Claude trae su buscador; a las demás IA se lo da Torvis
+con [Tavily](https://www.tavily.com/pricing): 1000 búsquedas al mes gratis, sin
+tarjeta (diciembre de 2026). Pulsa **Conectar** en **Ajustes → Asistente →
+Buscar en internet** con una de esas IA elegida, o escribe
+`torvis --conectar-busqueda`: pide la clave en una terminal, la prueba y la
+guarda en el llavero. Desde entonces «¿quién ganó ayer?» se busca solo, sin
+preguntarte; abrir una página concreta sí se pregunta. El modelo puede seguir en
+tu equipo, pero lo que busca llega a Tavily, que según su política puede usar
+las consultas para mejorar su servicio. Un texto que parezca una clave no se
+busca.
+
 **Cómo rinde.** `scripts/medir_motores.py` prueba un motor con 20 órdenes
 reales en una carpeta temporal y las corrige solo (no toca tus archivos). Con
 la versión actual (14 de diciembre de 2026):
@@ -1301,7 +1312,8 @@ claro y oscuro.
 | `motores/claude.py` | El motor Claude Code: lanza `claude -p` aislado y clasifica sus errores. |
 | `motores/abierto.py` | El motor abierto: el bucle con la IA, cada herramienta por el portero. |
 | `motores/proveedores.py` | Habla con Ollama (`/api/chat`) o con un servicio compatible con OpenAI. |
-| `motores/herramientas.py` | Bash, Read, Write, Edit, Glob, Grep y WebFetch del motor abierto. |
+| `motores/herramientas.py` | Bash, Read, Write, Edit, Glob, Grep, WebFetch y WebSearch del motor abierto. |
+| `motores/busqueda.py` | El buscador de internet del motor abierto (Tavily) y cómo se conecta su clave. |
 | `motores/conectores.py` | Cliente MCP propio (stdio) del motor abierto: arranca los conectores y los busca. |
 | `policy.py` | Activación, confirmaciones y política de modo manual. |
 | `memory.py` | Memoria personal duradera e inyección en el prompt. |

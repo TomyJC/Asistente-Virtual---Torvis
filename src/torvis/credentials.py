@@ -14,6 +14,7 @@ SECRETS = {
     "engine_key_groq": ("torvis.motor.groq", "Groq", "motor.clave_groq"),
     "engine_key_openai": ("torvis.motor.openai", "OpenAI", "motor.clave_openai"),
     "engine_key_compatible": ("torvis.motor.compatible", "tu servicio", "motor.clave_compatible"),
+    "engine_key_tavily": ("torvis.busqueda.tavily", "Tavily", "busqueda.clave_tavily"),
 }
 
 

@@ -522,6 +522,26 @@ do
   assert(not hasKey("disconnect-groq"))
   press("engine-close")
   assert(hasKey("engine-change"))
+  -- Buscar en internet: solo con una IA que no sea Claude, que trae el suyo.
+  assert(not hasKey("engine-web"))
+  press("engine-change")
+  models()
+  press("recent-ollama/qwen3.5:4b")
+  press("connect-tavily")
+  assert(last().action == "engine_connect" and last().id == "tavily" and text("engine.search_connecting"))
+  watchers["torvis.result"]({ action = "engine_connect", ok = false, error = "Sin terminal." })
+  assert(hasKey("connect-tavily") and text("Sin terminal."), "un fallo vuelve a los ajustes")
+  press("connect-tavily")
+  cfg.engine_key_tavily_set = true
+  watchers["torvis.config"](cfg)
+  assert(hasKey("disconnect-tavily") and text("engine.search_on") and not hasKey("engine-search"))
+  press("disconnect-tavily")
+  assert(last().action ~= "engine_disconnect")
+  press("disconnect-tavily")
+  assert(last().action == "engine_disconnect" and last().id == "tavily")
+  cfg.engine_key_tavily_set = nil
+  watchers["torvis.config"](cfg)
+  click("action.discard")
 end
 
 -- Se acepta tanto el booleano como el texto que puede enviar Noctalia.

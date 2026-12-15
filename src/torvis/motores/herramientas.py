@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from . import Interrupted
+from . import Interrupted, busqueda
 
 OUTPUT_CHARS = 20_000      # lo que vuelve al modelo de una herramienta
 READ_LINES = 2000
@@ -45,6 +45,7 @@ class Context:
     started: set = field(default_factory=set)   # los de esta orden, que se quitan al terminarla
     cancel: object = None
     deadline: float | None = None
+    search: object = None                       # busqueda.Tavily, si el usuario lo conectó
 
 
 def _schema(name, description, properties, required):
@@ -81,6 +82,12 @@ SCHEMAS = [
             {"url": _TEXT, "prompt": {"type": "string", "description": "Qué buscas en la página"}}, ["url"]),
 ]
 NAMES = {s["function"]["name"] for s in SCHEMAS}
+# Solo se ofrece con un buscador conectado (busqueda.py).
+WEB_SEARCH = "WebSearch"
+WEB_SEARCH_SCHEMA = _schema(WEB_SEARCH, "Busca en internet y devuelve los primeros resultados con su texto.", {
+    "query": {"type": "string", "description": "Qué buscar, con palabras concretas"},
+    "recent": {"type": "string", "enum": list(busqueda.RECENT),
+               "description": "Solo lo publicado en el último día, semana, mes o año"}}, ["query"])
 
 
 def run(tool, data, context):
@@ -302,6 +309,18 @@ def _files(folder):
             yield Path(root) / file
 
 
+# --- WebSearch --------------------------------------------------------------------
+
+def websearch(data, context):
+    query = _text(data, "query")
+    if context.search is None:
+        raise ToolError("no hay un buscador conectado.")
+    try:
+        return busqueda.text(query, context.search.search(query, data.get("recent")))
+    except busqueda.SearchError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 # --- WebFetch ---------------------------------------------------------------------
 
 def webfetch(data, context):
@@ -387,4 +406,4 @@ def page_text(source):
 
 
 RUNNERS = {"Bash": bash, "Read": read, "Write": write, "Edit": edit, "Glob": glob, "Grep": grep,
-           "WebFetch": webfetch}
+           "WebFetch": webfetch, WEB_SEARCH: websearch}

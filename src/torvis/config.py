@@ -150,6 +150,8 @@ SETTINGS = [
     Setting("engine_key_groq", "motor.clave_groq", str, None, secret=True),
     Setting("engine_key_openai", "motor.clave_openai", str, None, secret=True),
     Setting("engine_key_compatible", "motor.clave_compatible", str, None, secret=True),
+    # El buscador de internet de esas IA (Claude Code trae el suyo).
+    Setting("engine_key_tavily", "busqueda.clave_tavily", str, None, secret=True),
     # Tokens de contexto del modelo local (Ollama): caben el prompt, la
     # memoria y los resultados de las herramientas.
     Setting("engine_context", "motor.contexto", int, 16384),
@@ -431,6 +433,12 @@ system = {system}
 # clave_compatible = "@keyring"
 # Tokens de contexto del modelo local. Más es más memoria de la GPU.
 # contexto = 16384
+
+[busqueda]
+# Buscar en internet con el motor abierto (Claude ya trae su buscador).
+# «torvis --conectar-busqueda» pide la clave gratuita de Tavily, la prueba y la
+# guarda en el llavero. Lo que se busca sale del equipo hacia Tavily.
+# clave_tavily = "@keyring"
 
 [catalogo]
 # Paquetes revisados por Torvis, con su versión fijada y sus permisos por

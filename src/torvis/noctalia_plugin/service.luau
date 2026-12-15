@@ -361,12 +361,17 @@ local function handle(request)
   elseif action == "engine_connect" or action == "engine_disconnect" then
     -- Solo un servicio de esta lista. La clave se escribe en la terminal que
     -- abre Torvis: nunca pasa por el panel ni por los argumentos.
-    local services = { openrouter = true, groq = true, openai = true, compatible = true }
+    local services = { openrouter = true, groq = true, openai = true, compatible = true, tavily = true }
     if type(request.id) ~= "string" or not services[request.id] then
       noctalia.state.set("torvis.result", { action = action, ok = false, error = noctalia.tr("notify.failed") })
       return
     end
-    run(argv({ action == "engine_connect" and "--conectar-ia" or "--desconectar-ia", request.id }), function(result)
+    local arguments = { action == "engine_connect" and "--conectar-ia" or "--desconectar-ia", request.id }
+    -- «tavily» no es una IA: es el buscador de internet.
+    if request.id == "tavily" then
+      arguments = { action == "engine_connect" and "--conectar-busqueda" or "--desconectar-busqueda" }
+    end
+    run(argv(arguments), function(result)
       local reply = decode(result.stdout)
       local ok = result.exitCode == 0 and reply ~= nil and reply.ok == true
       noctalia.state.set("torvis.result", { action = action, ok = ok, id = request.id,

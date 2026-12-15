@@ -188,7 +188,7 @@ class NowTests(unittest.TestCase):
     def test_each_order_carries_the_date_and_time(self):
         from torvis.agent import stamp
         self.assertEqual(stamp("¿Tengo examen?", datetime(2026, 11, 18, 18, 30)),
-                         "[Ahora: miércoles 18 de noviembre, 18:30]\n¿Tengo examen?")
+                         "[Ahora: miércoles 18 de noviembre de 2026, 18:30]\n¿Tengo examen?")
 
 
 if __name__ == "__main__":

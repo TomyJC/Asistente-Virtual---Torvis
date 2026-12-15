@@ -2244,7 +2244,7 @@ motor.RESULTS = 15
 
 function motor.name(provider)
   return ({ claude = "Claude", ollama = "Ollama", openrouter = "OpenRouter", groq = "Groq", openai = "OpenAI",
-    compatible = tr("engine.compatible") })[provider] or tostring(provider)
+    compatible = tr("engine.compatible"), tavily = "Tavily" })[provider] or tostring(provider)
 end
 
 function motor.current()
@@ -2292,7 +2292,11 @@ function motor.arrived()
   if motor.waiting and motor.connected(motor.waiting) then
     local provider = motor.waiting
     motor.waiting = nil
-    motor.open(provider)
+    if provider == "tavily" then
+      motor.view, needsRestart = nil, true
+    else
+      motor.open(provider)
+    end
   end
 end
 
@@ -2475,12 +2479,16 @@ function motor.modelsView()
 end
 
 function motor.connectView()
-  local function back() motor.waiting, motor.removing = nil, nil; motor.open() end
+  local function back()
+    local search = motor.waiting == "tavily"
+    motor.waiting, motor.removing = nil, nil
+    if search then motor.close() else motor.open() end
+  end
   if motor.waiting then
     local name = motor.name(motor.waiting)
     return {
       motor.header(tr("engine.connecting", { name = name }), back),
-      callout(tr("engine.connecting_body")),
+      callout(motor.waiting == "tavily" and tr("engine.search_connecting") or tr("engine.connecting_body")),
       note(tr("engine.key_hint")),
     }
   end
@@ -2523,6 +2531,35 @@ function motor.connectView()
   return rows
 end
 
+-- El buscador de internet de las IA que no son Claude, que trae el suyo.
+function motor.searchRow()
+  local connected, sure = motor.connected("tavily"), motor.removing == "tavily"
+  local action
+  if connected then
+    action = ui.button({ key = "disconnect-tavily", variant = "ghost", controlSize = "sm",
+      text = sure and tr("engine.disconnect_sure") or tr("engine.disconnect"), onClick = function()
+        if sure then request({ action = "engine_disconnect", id = "tavily" }) end
+        motor.removing = not sure and "tavily" or nil
+        render()
+      end })
+  else
+    action = button({ key = "connect-tavily", variant = "outline", controlSize = "sm", text = tr("integ.connect"),
+      onClick = function()
+        motor.view, motor.waiting, motor.since = "connect", "tavily", 0
+        request({ action = "engine_connect", id = "tavily" })
+        render()
+      end })
+  end
+  return ui.row({ key = "engine-web", gap = 8, align = "center" }, {
+    ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({ text = tr("engine.search_title"), fontWeight = "bold" }),
+      ui.label({ text = connected and tr("engine.search_on") or tr("engine.search_off"), fontSize = 12,
+        color = "on_surface_variant", maxWidth = TEXT_WIDTH - 150 }),
+    }),
+    action,
+  })
+end
+
 function motor.rows()
   local provider, model = motor.current()
   local label = provider == "claude" and motor.CLAUDE[model] or model
@@ -2550,6 +2587,7 @@ function motor.rows()
     table.insert(rows, callout(tr("engine.cloud_hint", { name = motor.name(provider) })))
     table.insert(rows, note(tr("engine.permissions_hint")))
   end
+  table.insert(rows, motor.searchRow())
   return rows
 end
 
@@ -2920,12 +2958,15 @@ noctalia.state.watch("torvis.result", function(result)
     if result.ok and motor.data and motor.data.ok then motor.data.favoritos = result.data.favoritos end
   elseif result.action == "engine_connect" then
     if not result.ok then
+      if motor.waiting == "tavily" then motor.view = nil end
       motor.waiting = nil
       actionError = result.error or tr("notify.failed")
     end
   elseif result.action == "engine_disconnect" then
     if not result.ok then
       actionError = result.error or tr("notify.failed")
+    elseif result.id == "tavily" then
+      needsRestart = true
     elseif result.active then
       -- Era la IA en uso: Torvis vuelve a Claude.
       for _, key in ipairs({ "motor.tipo", "motor.proveedor", "motor.modelo" }) do draft[key] = nil end

@@ -170,6 +170,10 @@ handle({ action = "engine_connect", id = "groq", key = "no debe pasar" })
 assert(jobs[#jobs].args[4] == "--conectar-ia" and jobs[#jobs].args[5] == "groq" and jobs[#jobs].args[6] == nil)
 handle({ action = "engine_disconnect", id = "groq" })
 assert(jobs[#jobs].args[4] == "--desconectar-ia" and jobs[#jobs].args[5] == "groq")
+handle({ action = "engine_connect", id = "tavily", key = "no debe pasar" })
+assert(jobs[#jobs].args[4] == "--conectar-busqueda" and jobs[#jobs].args[5] == nil)
+handle({ action = "engine_disconnect", id = "tavily" })
+assert(jobs[#jobs].args[4] == "--desconectar-busqueda" and jobs[#jobs].args[5] == nil)
 local beforeEngine = #jobs
 for _, bad in ipairs({ "--set", "groq; ls", "GROQ", "ollama", 3 }) do
   handle({ action = "engine_connect", id = bad })
