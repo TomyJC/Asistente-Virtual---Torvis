@@ -159,7 +159,7 @@ def main():
         check_version(claude)
     agent = Agent(claude, root, state, args.model, 240, name=args.name, system=args.system, browser=args.browser,
                   apps=args.apps, media_player=args.media_player, moodle_url=args.moodle_url,
-                  moodle_folder=args.moodle_folder, agenda_folder=args.agenda_folder, recall=args.history,
+                  moodle_folder=args.moodle_folder, recall=args.history,
                   imported=args.imported, screen=args.screen, screen_control=args.screen_control,
                   catalog=args.catalog, catalog_levels={"google": args.catalog_google_level},
                   engine=engine, verbose=True)

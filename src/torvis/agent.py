@@ -265,7 +265,7 @@ class Agent:
     def __init__(self, cli, workdir, state_dir, model=None, timeout=600, manual=False, verbose=False,
                  name="usuario", system="Linux", browser=None, apps=None,
                  media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False, moodle_unzip=False,
-                 agenda_folder=None, recall=True, imported=None, screen=True, screen_control=True,
+                 recall=True, imported=None, screen=True, screen_control=True,
                  admin=True, admin_terminal="auto",
                  catalog=None, catalog_levels=None, engine=None):
         self.cli = str(cli)
@@ -299,7 +299,6 @@ class Agent:
         self.moodle_folder = str(Path(moodle_folder or "~/Documentos/Universidad").expanduser())
         self.moodle_auto = bool(self.moodle_url and moodle_auto)
         self.moodle_unzip = bool(moodle_unzip)
-        self.agenda_folder = str(Path(agenda_folder).expanduser()) if agenda_folder and moodle_available() else None
         # Ver la pantalla y, aparte, controlarla (pantalla.vision y pantalla.control).
         self.screen = bool(screen) and pantalla.available()
         self.screen_control = self.screen and bool(screen_control)
@@ -360,7 +359,7 @@ class Agent:
             prompt += MEDIA
         if self.screen:
             prompt += SCREEN.format(control=SCREEN_CONTROL_TEXT if self.screen_control else "")
-        if self.agenda_folder or "google" in self.catalog:
+        if self.has_agenda():
             prompt += AGENDA
         if self.connectors:
             prompt += EXTERNAL.format(names=", ".join(sorted(self.connectors)))
@@ -397,10 +396,8 @@ class Agent:
             if self.media_player:
                 args += ["--preferido", self.media_player]
             servers["torvis-multimedia"] = {"command": sys.executable, "args": args}
-        if (self.agenda_folder or "google" in self.catalog) and moodle_available():
-            # Con Google Calendar, la agenda sirve aunque no haya carpeta de .ics.
-            args = ["-m", "torvis.agenda_mcp"] + (["--carpeta", self.agenda_folder] if self.agenda_folder else [])
-            args += ["--estado", str(self.state_dir)]
+        if self.has_agenda():
+            args = ["-m", "torvis.agenda_mcp", "--estado", str(self.state_dir)]
             if self.moodle_url:
                 args += ["--moodle", self.moodle_url]
             servers["torvis-agenda"] = {"command": sys.executable, "args": args}
@@ -490,13 +487,16 @@ class Agent:
                 return moodle.deadlines(moodle.stored_session(self.moodle_url), 14)
         return agenda.cached_deadlines(self.state_dir, refresh)
 
+    def has_agenda(self):
+        """La agenda sale de Google Calendar y de las entregas de Moodle: basta uno."""
+        return bool("google" in self.catalog or self.moodle_url) and moodle_available()
+
     def agenda_section(self):
         """Esta semana, para el prompt de cada orden. Nunca impide trabajar."""
-        google = self.google_events()
-        if not self.agenda_folder and not google:
+        if not self.has_agenda():
             return ""
         try:
-            return agenda.section(self.agenda_folder, self.deadlines(), extra=google, now=datetime.now())
+            return agenda.section(self.deadlines(), calendar=self.google_events(), now=datetime.now())
         except Exception:
             return ""
 
@@ -511,9 +511,9 @@ class Agent:
             return []
 
     def briefing_events(self):
-        """Los eventos para el resumen del día: la agenda, Google y las
+        """Los eventos para el resumen del día: Google Calendar y las
         entregas. Espera unos segundos a Google: al arrancar, la caché es de ayer."""
-        return agenda.combined(self.agenda_folder, self.deadlines(), self.google_events(wait=5))
+        return agenda.combined(self.deadlines(), self.google_events(wait=5))
 
     def briefing_pending(self):
         """Las tareas a medias, si el historial está activado."""

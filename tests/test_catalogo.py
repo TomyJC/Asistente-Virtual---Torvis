@@ -239,8 +239,7 @@ class BudgetTests(unittest.TestCase):
         self.assertTrue(agent.engine.on_demand())
 
     def test_the_prompt_does_not_grow_unnoticed(self):
-        agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "spotify"],
-                      agenda_folder=str(self.root))
+        agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "spotify"])
         agent.moodle_url = "https://moodle.ejemplo.edu"
         agent.media = agent.screen = agent.screen_control = True
         agent.connectors = {"github": {"type": "stdio"}}

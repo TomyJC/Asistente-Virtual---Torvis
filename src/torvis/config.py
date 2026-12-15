@@ -115,7 +115,6 @@ SETTINGS = [
     Setting("moodle_folder", "moodle.folder", str, "~/Documentos/Universidad"),
     Setting("moodle_auto", "moodle.auto", bool, False),
     Setting("moodle_unzip", "moodle.unzip", bool, False),
-    Setting("agenda_folder", "agenda.folder", str, None),
     Setting("screen", "pantalla.vision", bool, True),
     Setting("screen_control", "pantalla.control", bool, True),
     # Resumen del día al arrancar (resumen.py).
@@ -159,6 +158,8 @@ BY_KEY = {s.key: s for s in SETTINGS}
 # Claves de versiones anteriores: se avisan y se ignoran, para que una
 # actualización no impida arrancar.
 OBSOLETE = {
+    "agenda.folder": ("la agenda sale de Google Calendar y de Moodle (tus archivos .ics siguen donde estaban; "
+                      "puedes importarlos en Google Calendar)"),
     "mail.domains": "el correo ahora va con el paquete Google del catálogo (torvis --conectar google), "
                     "que lee toda la bandeja",
     "quick.enabled": "las órdenes rápidas se retiraron; todas las órdenes van a Claude",
@@ -360,13 +361,6 @@ system = {system}
 # Descomprimir cada zip en una carpeta con su nombre y borrar el zip. Si
 # editas algo dentro, la versión nueva del profesor llega aparte.
 # unzip = false
-
-[agenda]
-# Carpeta con los .ics de tu horario (el que exporta el campus virtual, Google
-# Calendar u Outlook): clases, laboratorios y exámenes. Torvis tiene siempre a
-# mano lo de esta semana y responde «¿qué tengo mañana?» o «¿cuándo es mi
-# examen?». Con Moodle conectado, suma sus entregas.
-# folder = "~/Documentos/Universidad/Calendario"
 
 [pantalla]
 # Ver la pantalla cuando se lo pidas («¿qué ves?», «lee esto»): capturas que
@@ -575,6 +569,8 @@ def check_text(text, where):
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"El cambio dejaría el archivo inválido ({exc}).") from None
     for other, other_value in flatten(parsed):
+        if other in OBSOLETE:
+            continue   # un ajuste retirado no impide guardar los demás
         if other not in BY_KEY:
             raise ConfigError(f"{where}: clave desconocida «{other}».")
         check(BY_KEY[other], other_value, where)

@@ -1836,7 +1836,7 @@ local function connectorFields()
     table.insert(rows, includedRow("device-desktop", tr("integ.desktop"), tr("integ.desktop_hint"), true))
     table.insert(rows, includedRow("eye", tr("integ.screen"), tr("integ.screen_hint"), value("pantalla.vision") ~= false))
     table.insert(rows, includedRow("calendar", tr("integ.agenda"), tr("integ.agenda_hint"),
-      textValue(value("agenda.folder")) ~= "" or (catalogItem("google") and sessionOf(catalogItem("google")).connected) or false))
+      moodleConfigured() or (catalogItem("google") and sessionOf(catalogItem("google")).connected) or false))
     table.insert(rows, importedCard())
     table.insert(rows, note(tr("connectors.add_hint")))
   else
@@ -2580,9 +2580,6 @@ local function settingsFields()
     table.insert(rows, separator())
     for _, row in ipairs({
       input("workdir", "settings.workdir"), input("timeout", "settings.timeout"),
-      ui.label({ text = tr("settings.agenda"), fontWeight = "bold" }),
-      input("agenda.folder", "settings.agenda_folder"),
-      note(tr("settings.agenda_hint")),
       ui.label({ text = tr("settings.screen"), fontWeight = "bold" }),
       ui.row({ gap = 8, align = "center" }, {
         ui.label({ text = tr("settings.screen_vision"), flexGrow = 1 }),

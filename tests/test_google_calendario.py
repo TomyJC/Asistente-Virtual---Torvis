@@ -116,20 +116,22 @@ class CacheTests(unittest.TestCase):
 
 
 class MergeTests(unittest.TestCase):
-    def test_an_exam_copied_from_the_ics_is_not_repeated(self):
-        with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "horario.ics").write_text(
-                "BEGIN:VEVENT\nDTSTART:20261204T150000\nSUMMARY:EXAMEN DE PROGRAMACION 3 (2026-2, 1INF30)\n"
-                "LOCATION:V205\nEND:VEVENT\n")
-            google = gcal.to_event({"summary": "Examen de Programación 3",
-                                    "start": {"dateTime": datetime(2026, 12, 4, 15).astimezone().isoformat()}})
-            events = agenda.combined(folder, None, [google])
-        self.assertEqual(len([e for e in events if e["tipo"] == "examen"]), 1)
+    def test_the_same_exam_in_two_calendars_is_not_repeated(self):
+        start = {"dateTime": datetime(2026, 12, 4, 15).astimezone().isoformat()}
+        copies = [gcal.to_event({"summary": title, "start": start}) for title in
+                  ("Examen de Programación 3", "EXAMEN DE PROGRAMACION 3 (2026-2, 1INF30)")]
+        self.assertEqual(len(agenda.combined(None, copies)), 1)
+
+    def test_two_months_are_asked(self):
+        asked = []
+        with tempfile.TemporaryDirectory() as state:
+            gcal.cached(state, lambda: {"token": "t"}, wait=5, fetcher=lambda s, a, b: asked.append((b - a).days) or [])
+        self.assertEqual(asked, [61])
 
     def test_google_reaches_the_prompt_section(self):
         google = gcal.to_event({"summary": "Examen de Redes",
                                 "start": {"dateTime": datetime(2026, 12, 1, 15).astimezone().isoformat()}})
-        text = agenda.section(None, None, today=datetime(2026, 12, 1).date(), extra=[google])
+        text = agenda.section(today=datetime(2026, 12, 1).date(), calendar=[google])
         self.assertIn("EXAMEN de Redes", text)
 
 

@@ -1154,7 +1154,7 @@ def run(argv=None):
                   media_player=args.media_player,
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
                   moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
-                  agenda_folder=args.agenda_folder, recall=args.history, imported=args.imported,
+                  recall=args.history, imported=args.imported,
                   screen=args.screen, screen_control=args.screen_control, admin_terminal=args.admin_terminal,
                   catalog=args.catalog, catalog_levels={"google": args.catalog_google_level},
                   engine=engine)

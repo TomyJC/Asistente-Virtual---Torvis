@@ -77,6 +77,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Eliminado
 
+- **La carpeta de archivos `.ics` (`agenda.folder`).** Un `.ics` es una copia
+  que se queda vieja; la agenda sale ahora de Google Calendar, que se lee hasta
+  60 días por delante (antes, 14), y de las entregas de Moodle, y basta con
+  tener uno de los dos. Un horario en `.ics` se puede importar en Google
+  Calendar. Si el ajuste sigue en `config.toml`, Torvis avisa y lo ignora; los
+  archivos no se tocan.
 - **Las órdenes rápidas** (`rapidas.py`, `quick.enabled`). «Pausa», «sube el
   volumen», «escritorio 3» o «qué hora es» van ahora a Claude como cualquier
   otra orden. Si `[quick]` sigue en `config.toml`, Torvis avisa y lo ignora.
@@ -197,9 +203,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   después, con los datos de Gmail. Tarjeta nueva **Tu día** en Inicio y
   ajustes `resumen.activado` y `resumen.correo`.
 - **Google Calendar en la agenda.** Con el paquete Google, tus calendarios
-  de Google (los próximos 14 días) entran en la agenda de cada orden y en
-  `ver_agenda`, sin repetir lo que ya esté en los `.ics`, y la agenda
-  funciona aunque no tengas carpeta de `.ics`.
+  de Google (los próximos 60 días) entran en la agenda de cada orden y en
+  `ver_agenda`, sin repetir lo que esté en dos calendarios.
 
 - **Tareas de administrador sin copiar comandos.** «Torvis, instala
   Discord»: Torvis abre una terminal con la orden exacta, tú escribes tu

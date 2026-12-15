@@ -1,6 +1,6 @@
 """El resumen del día: lo que viene, en unas frases, al arrancar.
 
-Junta la agenda (los .ics y Google Calendar), las entregas de Moodle y las
+Junta la agenda (Google Calendar), las entregas de Moodle y las
 tareas a medias (pendientes.json), y escribe lo que Torvis dice la primera vez
 que arranca cada día o cuando le preguntas «¿qué tengo hoy?». Sin Claude: es
 instantáneo y no gasta uso.

@@ -22,9 +22,9 @@ from . import agenda
 API = "https://www.googleapis.com/calendar/v3"
 CACHE = "calendario.json"
 CACHE_AGE = 30 * 60
-DAYS = 14                 # cuántos días hacia delante se guardan
+DAYS = 60                 # cuántos días hacia delante se guardan
 MAX_CALENDARS = 20
-MAX_EVENTS = 250          # por calendario
+MAX_EVENTS = 1000         # por calendario
 TIMEOUT = 10
 IMPORTANT = re.compile(r"\b(tarea|entrega|trabajo|proyecto|informe|presentaci[oó]n|vence|deadline)\b", re.I)
 

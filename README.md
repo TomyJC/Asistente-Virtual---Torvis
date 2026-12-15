@@ -706,13 +706,11 @@ actualizar.
 
 ## Agenda (opcional)
 
-Torvis puede saber tu horario: clases, laboratorios y exámenes, con su aula.
-Exporta tu agenda en `.ics` (desde el campus virtual de tu universidad, Google
-Calendar u Outlook), déjala en una carpeta e indícala:
-
-```sh
-.venv/bin/torvis --set agenda.folder ~/Documentos/Universidad/Calendario
-```
+Torvis puede saber tu horario: clases, laboratorios y exámenes, con su aula. Sale
+de tu Google Calendar (conecta Google en **Conectores**) y de las entregas de
+Moodle; con uno de los dos basta. Si tu universidad te da el horario en un
+archivo `.ics`, impórtalo en Google Calendar (Configuración → Importar y
+exportar) y Torvis lo leerá desde ahí.
 
 ```
 «Torvis, ¿qué tengo mañana?»
@@ -730,11 +728,10 @@ Calendar u Outlook), déjala en una carpeta e indícala:
   entregas.
 - **Con Moodle conectado** suma sus entregas. Se guardan en una caché que se
   refresca cada media hora en segundo plano: una orden nunca espera a Moodle.
-- **Con Google conectado** (catálogo) suma tu Google Calendar: todos tus
-  calendarios, con las repeticiones, los próximos 14 días. También en caché,
-  cada media hora. Funciona aunque no tengas carpeta de `.ics`, y un examen
-  que esté en los dos sitios no se repite.
-- Varias exportaciones que se solapan no duplican nada. Un aula `0000` se dice
+- **Con Google conectado** lee todos tus calendarios, con las repeticiones, los
+  próximos 60 días. También en caché, cada media hora. Si preguntas por más
+  adelante, te avisa de que no llega tan lejos.
+- Un examen que esté en dos calendarios no se repite. Un aula `0000` se dice
   «sin aula asignada».
 
 ### Resumen del día
@@ -1314,7 +1311,7 @@ claro y oscuro.
 | `google_cuenta.py` · `spotify_cuenta.py` | Sesión de cada paquete, solo en el llavero. |
 | `instalar.py` | Instala Node y los servidores del catálogo en su carpeta, con versión y SHA-256 fijados. |
 | `moodle.py` | Moodle con la sesión del usuario: inicio de sesión, cursos, material y descargas incrementales. |
-| `agenda.py` | Agenda: lectura de `.ics`, el bloque de la semana para el prompt y la caché de entregas de Moodle. |
+| `agenda.py` | Agenda: Google Calendar y Moodle juntos, el bloque de la semana para el prompt y la caché de entregas de Moodle. |
 | `agenda_mcp.py` | Conector de agenda: servidor MCP con `ver_agenda`. |
 | `notas.py` | Excel de notas: calificaciones de Moodle, sistema de evaluación, simulación y nota necesaria. |
 | `git_moodle.py` | `git moodle pull/log/status`: el pull de Moodle desde la terminal, por curso o completo. |
