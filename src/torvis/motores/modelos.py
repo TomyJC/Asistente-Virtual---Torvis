@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .. import admin, config, credentials
 from ..storage import atomic_json
-from . import antigravity, codex
+from . import acp, antigravity, codex
 from .proveedores import MODEL, NEEDS_KEY, PROVIDERS, Client, ProviderError
 
 CLAUDE = "claude"
@@ -22,18 +22,19 @@ CLAUDE = "claude"
 CLAUDE_MODELS = [{"value": "sonnet", "label": "Claude Sonnet"}, {"value": "opus", "label": "Claude Opus"},
                  {"value": "haiku", "label": "Claude Haiku"}]
 NAMES = {CLAUDE: "Claude", **{key: name for key, (_, _, name) in PROVIDERS.items()},
-         codex.PROVIDER: codex.LABEL, antigravity.PROVIDER: antigravity.LABEL, "compatible": "Otro servicio"}
+         codex.PROVIDER: codex.LABEL, antigravity.PROVIDER: antigravity.LABEL,
+         "copilot": acp.COPILOT.name, "grok": acp.GROK.name, "compatible": "Otro servicio"}
 KEY_PAGES = {"openrouter": "https://openrouter.ai/keys", "groq": "https://console.groq.com/keys",
              "openai": "https://platform.openai.com/api-keys",
              "anthropic": "https://platform.claude.com/settings/keys",
              "gemini": "https://aistudio.google.com/apikey", "mistral": "https://console.mistral.ai/api-keys",
              "deepseek": "https://platform.deepseek.com/api_keys", "xai": "https://console.x.ai"}
-CLOUD = ("chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "anthropic", "gemini", "mistral",
-         "deepseek", "xai", "compatible")
+CLOUD = ("chatgpt", "codex", "antigravity", "copilot", "grok", "openrouter", "groq", "openai", "anthropic",
+         "gemini", "mistral", "deepseek", "xai", "compatible")
 # Se entra con la cuenta, en el navegador: no hay clave que escribir.
-ACCOUNT = ("chatgpt", "codex", "antigravity")
+ACCOUNT = ("chatgpt", "codex", "antigravity", "copilot", "grok")
 # Los que van por el programa de su empresa, que guarda la sesión.
-PROGRAMS = {codex.PROVIDER: codex, antigravity.PROVIDER: antigravity}
+PROGRAMS = {codex.PROVIDER: codex, antigravity.PROVIDER: antigravity, "copilot": acp.COPILOT, "grok": acp.GROK}
 RECENT = 5
 FAVORITES = 50
 # «clave de acceso»: pantalla.PASSWORD_TITLE no captura una ventana con ese título.

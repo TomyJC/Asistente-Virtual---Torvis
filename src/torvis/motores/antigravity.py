@@ -97,13 +97,13 @@ def descends(pid, ancestor):
 class Server(codex.Server):
     """Un «agy acp» hablando por su entrada y su salida, y el conector con el
     que pide las herramientas de Torvis."""
-    name = "Antigravity"
+    name, missing = "Antigravity", MISSING
 
     def __init__(self, folder=None, command=None, instructions="", tools=(), desktop=False, popen=subprocess.Popen):
-        command = command or [program()]
+        command = command or [self.program()]
         if not command[0]:
-            raise ProviderError(MISSING)
-        base = home(folder)
+            raise ProviderError(self.missing)
+        base = self.home = self.base(folder)
         base.mkdir(parents=True, exist_ok=True, mode=0o700)
         for old in base.glob("orden-*"):     # de un Torvis que se cerró a la mitad
             if time.time() - old.stat().st_mtime > 86400:
@@ -119,20 +119,53 @@ class Server(codex.Server):
             names = codex.ENVIRONMENT + (DESKTOP if desktop else ())
             try:
                 self.process = popen(
-                    [*command, "acp", "--gemini-dir", str(self.folder), "--agent", "torvis", "--disable-telemetry"],
+                    [*command, *self.arguments()],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                     encoding="utf-8", errors="replace", cwd=self.work, start_new_session=True,
-                    env={name: os.environ[name] for name in names if name in os.environ})
+                    env={**{name: os.environ[name] for name in names if name in os.environ}, **self.variables()})
             except OSError as exc:
-                raise ProviderError(MISSING) from exc
+                raise ProviderError(self.missing) from exc
             threading.Thread(target=self.listen, daemon=True).start()
-            threading.Thread(target=self.serve, daemon=True).start()
+            if self.socket is not None:
+                threading.Thread(target=self.serve, daemon=True).start()
             from .. import __version__
             self.call("initialize", {"protocolVersion": 1, "clientCapabilities": {},
                                      "clientInfo": {"name": "torvis", "title": "Torvis", "version": __version__}})
         except BaseException:
             self.close()
             raise
+
+    # Lo propio de cada programa (acp.py cambia estas partes).
+    def program(self):
+        return program()
+
+    def base(self, folder):
+        return home(folder)
+
+    def arguments(self):
+        return ["acp", "--gemini-dir", str(self.folder), "--agent", "torvis", "--disable-telemetry"]
+
+    def variables(self):
+        return {}
+
+    def servers(self):
+        return []       # Antigravity lee el conector de mcp_config.json
+
+    def allowed(self, update):
+        """Si lo que anuncia el programa es de Torvis o algo suyo inofensivo."""
+        name = str(update.get("name") or "")
+        return name in OWN_TOOLS or name.startswith(PREFIX)
+
+    def said(self, text):
+        return text
+
+    def bridge(self):
+        """Abre el socket del conector y devuelve cómo se arranca."""
+        address = self.runtime / "herramientas"
+        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.socket.bind(str(address))
+        self.socket.listen(4)
+        return {"command": sys.executable, "args": ["-I", str(Path(__file__).with_name("puente.py")), str(address)]}
 
     def prepare(self, instructions):
         """Los archivos de Antigravity para esta orden."""
@@ -141,12 +174,8 @@ class Server(codex.Server):
             path.mkdir(parents=True, mode=0o700)
         (agents / "torvis.md").write_text(AGENT + instructions + "\n", encoding="utf-8")
         (settings / "settings.json").write_text(json.dumps(RULES), encoding="utf-8")
-        address = self.runtime / "herramientas"
-        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.socket.bind(str(address))
-        self.socket.listen(4)
         servers = {SERVER: {
-            "command": sys.executable, "args": ["-I", str(Path(__file__).with_name("puente.py")), str(address)],
+            **self.bridge(),
             "timeoutSeconds": 3600,      # el usuario puede tardar en decidir un permiso
             "tools": {t["function"]["name"]: {"eager": True} for t in self.tools}}} if self.tools else {}
         (self.folder / "config" / "mcp_config.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
@@ -236,7 +265,7 @@ def problem(error):
 # --- Entrar y salir ------------------------------------------------------------------
 
 def session(agy, stop=lambda: False):
-    return agy.call("session/new", {"cwd": agy.work, "mcpServers": []}, stop)
+    return agy.call("session/new", {"cwd": agy.work, "mcpServers": agy.servers()}, stop)
 
 
 def login(folder=None, still_current=lambda: True, timeout=LOGIN_TIMEOUT, server=Server):
@@ -292,7 +321,7 @@ def models(folder=None, server=Server):
 class AntigravityClient:
     """Lo que el motor abierto espera de un proveedor (proveedores.Client)."""
     protocol, label, provider, context = PROVIDER, LABEL, PROVIDER, CONTEXT
-    native_search = True
+    native_search, brand = True, "Gemini"
     address = "https://antigravity.google"    # solo para avisar de que sale del equipo
 
     def __init__(self, model, folder=None, server=Server):
@@ -329,7 +358,7 @@ class Order:
             try:
                 self.waiting[0]({"content": output(last)})
             except OSError as exc:
-                raise ProviderError("Antigravity se cerró. Vuelve a intentarlo.") from exc
+                raise ProviderError(f"{self.agy.name} se cerró. Vuelve a intentarlo.") from exc
             self.waiting = None
         else:
             self.begin(messages, tools, stop)
@@ -350,7 +379,7 @@ class Order:
             if stop():
                 raise Interrupted()
             if time.monotonic() > limit:
-                raise ProviderError("Antigravity no cargó las herramientas de Torvis. Vuelve a intentarlo.")
+                raise ProviderError(f"{self.agy.name} no cargó las herramientas de Torvis. Vuelve a intentarlo.")
         talk = [m for m in messages if m["role"] != "system"]
         self.turn = self.agy.request("session/prompt", {"sessionId": number, "prompt": prompt(talk)})
 
@@ -372,12 +401,12 @@ class Order:
                 if message.get("id") != self.turn:
                     continue
                 if "error" in message:
-                    raise problem(message["error"])
+                    raise self.agy.problem(message["error"])
                 reason = (message.get("result") or {}).get("stopReason")
                 if reason == "refusal":
-                    raise ProviderError("Gemini no quiso responder a eso.")
+                    raise ProviderError(f"{self.client.brand} no quiso responder a eso.")
                 if reason == "cancelled":
-                    raise ProviderError("Antigravity no terminó la respuesta.")
+                    raise ProviderError(f"{self.agy.name} no terminó la respuesta.")
                 return reply
             if "id" in message:
                 # Permisos y preguntas de Antigravity: siempre no. Los de
@@ -390,7 +419,7 @@ class Order:
             update = (message.get("params") or {}).get("update") or {}
             kind = update.get("sessionUpdate")
             if kind == "agent_message_chunk":
-                text = str((update.get("content") or {}).get("text") or "")
+                text = self.agy.said(str((update.get("content") or {}).get("text") or ""))
                 if heard not in (None, update.get("messageId")) and reply.text:
                     text = "\n" + text
                 heard = update.get("messageId")
@@ -398,12 +427,12 @@ class Order:
                 if on_text and text:
                     on_text(text)
             elif kind in ("tool_call", "tool_call_update"):
-                name = str(update.get("name") or "")
-                if name not in OWN_TOOLS and not name.startswith(PREFIX):
+                if not self.agy.allowed(update):
+                    name = self.agy.name
                     self.close()
-                    raise ProviderError("Antigravity intentó usar una herramienta suya, sin los permisos de Torvis. "
+                    raise ProviderError(f"{name} intentó usar una herramienta suya, sin los permisos de Torvis. "
                                         "Paré la orden.")
-                if name == "search_web":
+                if update.get("name") == "search_web":
                     reply.unseen = True      # no dice qué leyó
             elif kind == "usage_update":
                 reply.tokens = int(update.get("used") or 0)

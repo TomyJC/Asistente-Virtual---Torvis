@@ -42,18 +42,18 @@ def parse_args(argv=None, environ=None):
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
     pre.add_argument("--conectar-ia", metavar="SERVICIO",
-                     choices=("claude", "claude-consola", "chatgpt", "codex", "codex-codigo", "antigravity",
-                              "openrouter-cuenta", "openrouter", "groq", "openai", "anthropic", "gemini",
+                     choices=("claude", "claude-consola", "chatgpt", "codex", "codex-codigo", "antigravity", "copilot",
+                              "grok", "openrouter-cuenta", "openrouter", "groq", "openai", "anthropic", "gemini",
                               "mistral", "deepseek", "xai", "compatible"),
                      help="Conectar una IA en la nube: claude (con tu plan), claude-consola (cuenta de la API), "
-                          "chatgpt, codex, antigravity (Google) y openrouter-cuenta "
+                          "chatgpt, codex, antigravity (Google), copilot (GitHub), grok y openrouter-cuenta "
                           "abren el navegador para entrar con tu cuenta (codex-codigo, con un código); "
                           "los demás piden su clave y la guardan en el llavero")
     pre.add_argument("--cancelar-ia", action="store_true",
                      help="Dejar de esperar al navegador al entrar con una cuenta (lo usa el panel)")
     pre.add_argument("--desconectar-ia",
-                     choices=("chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "anthropic",
-                              "gemini", "mistral", "deepseek", "xai", "compatible"),
+                     choices=("chatgpt", "codex", "antigravity", "copilot", "grok", "openrouter", "groq", "openai",
+                              "anthropic", "gemini", "mistral", "deepseek", "xai", "compatible"),
                      metavar="SERVICIO", help="Borrar la clave de una IA en la nube (lo usa el panel)")
     pre.add_argument("--conectar-busqueda", action="store_true",
                      help="Conectar el buscador de internet de esas IA (Tavily): pide su clave y la guarda "
@@ -508,7 +508,7 @@ def build_engine(args):
     if args.engine != "abierto":
         return None
     from . import credentials
-    from .motores import antigravity, busqueda, codex, modelos
+    from .motores import acp, antigravity, busqueda, codex, modelos
     from .motores.abierto import OpenEngine
     from .motores.proveedores import NEEDS_KEY, Client
 
@@ -520,7 +520,8 @@ def build_engine(args):
         raise SystemExit(str(exc)) from None
     if not args.engine_model:
         raise SystemExit("Elige el modelo del motor abierto, por ejemplo: torvis --set motor.modelo qwen3.5:4b")
-    programs = {"codex": codex.CodexClient, "antigravity": antigravity.AntigravityClient}
+    programs = {"codex": codex.CodexClient, "antigravity": antigravity.AntigravityClient,
+                "copilot": acp.COPILOT.client, "grok": acp.GROK.client}
     if provider in programs and not modelos.PROGRAMS[provider].connected() or provider in NEEDS_KEY and not key \
             or provider == "compatible" and not args.engine_address:
         raise SystemExit(f"{modelos.NAMES[provider]} no está conectado. Hazlo en el panel o con "
@@ -756,7 +757,7 @@ def engine_connect(provider, path=None):
         return chatgpt_connect(path)
     if provider in ("codex", "codex-codigo"):
         return codex_connect(provider)
-    if provider in ("antigravity", "openrouter-cuenta"):
+    if provider in ("antigravity", "copilot", "grok", "openrouter-cuenta"):
         return account_connect(provider, path)
     search = provider == "tavily"
     account = provider in ("claude", "claude-consola")
@@ -877,14 +878,20 @@ def codex_connect(way):
 
 
 def account_connect(way, path=None):
-    """Entrar con la cuenta de Google (Antigravity) o de OpenRouter."""
+    """Entrar con la cuenta de Google (Antigravity), GitHub, Grok u OpenRouter."""
     from . import catalogo_estado, mcp_oauth, mcp_propios
-    from .motores import antigravity, openrouter
+    from .motores import acp, antigravity, openrouter
     if way == "antigravity":
         key, name = antigravity.LOGIN, "Google"
 
         def login(current):
             antigravity.login(still_current=current)
+    elif way in ("copilot", "grok"):
+        account = {"copilot": acp.COPILOT, "grok": acp.GROK}[way]
+        key, name = account.LOGIN, account.name
+
+        def login(current):     # baja antes el programa, si falta
+            account.login(still_current=current)
     else:
         key, name = openrouter.LOGIN, "OpenRouter"
 
@@ -914,13 +921,14 @@ def account_connect(way, path=None):
 
 def account_cancel():
     from . import catalogo_estado, mcp_propios
-    from .motores import antigravity, chatgpt, codex, openrouter
+    from .motores import acp, antigravity, chatgpt, codex, openrouter
     if not mcp_propios.from_panel():
         print_json({"ok": False, "error": "Se cancela desde el panel de Torvis."})
         return 1
     states = catalogo_estado.read_login()
     for key, names in ((chatgpt.LOGIN, ("chatgpt",)), (codex.LOGIN, ("codex", "codex-codigo")),
-                       (antigravity.LOGIN, ("antigravity",)), (openrouter.LOGIN, ("openrouter-cuenta",))):
+                       (antigravity.LOGIN, ("antigravity",)), (acp.COPILOT.LOGIN, ("copilot",)),
+                       (acp.GROK.LOGIN, ("grok",)), (openrouter.LOGIN, ("openrouter-cuenta",))):
         if (states.get(key) or {}).get("estado") == "en curso":
             login_cancel(key, b"--conectar-ia", names)
     print_json({"ok": True})
@@ -948,6 +956,11 @@ def engine_disconnect(provider, path=None):
             from .motores import antigravity
             antigravity.logout()
             notice = "Torvis ya no usa tu cuenta de Google. En Antigravity sigue abierta."
+        elif provider in ("copilot", "grok"):
+            modelos.PROGRAMS[provider].logout()
+            if provider == "copilot":
+                notice = ("Torvis ya no usa tu cuenta de GitHub. Para cerrar también el permiso: GitHub, Settings → "
+                          "Applications.")
         active = busqueda.disconnect(path) is not None if provider == "tavily" else modelos.disconnect(provider, path)
         print_json({"ok": True, "activo": active, "aviso": notice})
         return 0

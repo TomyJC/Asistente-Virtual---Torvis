@@ -2236,18 +2236,19 @@ end
 -- los servicios conectados (favoritos, recientes y un grupo por servicio) y,
 -- aparte, conectar un servicio. motor.view es la pantalla abierta: nil (el
 -- modelo en uso), "models" o "connect".
-motor.CLOUD = { "claude-menu", "openai-menu", "gemini-menu", "openrouter-menu", "groq", "mistral", "deepseek", "xai", "compatible" }
+motor.CLOUD = { "claude-menu", "openai-menu", "gemini-menu", "copilot", "grok-menu", "openrouter-menu", "groq", "mistral", "deepseek", "compatible" }
 -- Los servicios con varias formas de entrar, como en opencode: con la cuenta o
 -- con una clave. La primera es la recomendada.
 motor.MENUS = {
   ["claude-menu"] = { "claude", "claude-consola", "anthropic" },
   ["openai-menu"] = { "chatgpt", "codex", "codex-codigo", "openai" },
   ["gemini-menu"] = { "antigravity", "gemini" },
+  ["grok-menu"] = { "grok", "xai" },
   ["openrouter-menu"] = { "openrouter-cuenta", "openrouter" },
 }
 -- Se entra en el navegador: forma de entrar → servicio que queda conectado.
 motor.ACCOUNT = { chatgpt = "chatgpt", codex = "codex", ["codex-codigo"] = "codex", antigravity = "antigravity",
-  ["openrouter-cuenta"] = "openrouter" }
+  copilot = "copilot", grok = "grok", ["openrouter-cuenta"] = "openrouter" }
 motor.CHATGPT = { chatgpt = true, codex = true }                          -- gastan el plan de ChatGPT
 motor.SEARCHES = { chatgpt = true, codex = true, antigravity = true, anthropic = true }   -- traen su buscador
 motor.CLAUDE = { sonnet = "Claude Sonnet", opus = "Claude Opus", haiku = "Claude Haiku" }
@@ -2261,7 +2262,7 @@ function motor.name(provider)
     chatgpt = "ChatGPT", codex = "ChatGPT (Codex)", ["codex-codigo"] = "ChatGPT (Codex)",
     ["openai-menu"] = "ChatGPT (OpenAI)", gemini = "Google Gemini", ["gemini-menu"] = "Google Gemini",
     antigravity = tr("engine.google_account"), ["openrouter-menu"] = "OpenRouter", ["openrouter-cuenta"] = "OpenRouter", mistral = "Mistral", deepseek = "DeepSeek",
-    xai = "xAI (Grok)" })[provider] or tostring(provider)
+    xai = "xAI (Grok)", copilot = "GitHub Copilot", grok = "Grok", ["grok-menu"] = "Grok (xAI)" })[provider] or tostring(provider)
 end
 
 function motor.current()
@@ -2540,6 +2541,7 @@ function motor.way(id)
   return ({ claude = tr("engine.way_claude"), ["claude-consola"] = tr("engine.way_claude_console"),
     chatgpt = tr("engine.way_chatgpt"), codex = tr("engine.way_codex"),
     ["codex-codigo"] = tr("engine.way_codex_code"), antigravity = tr("engine.way_google"),
+    grok = tr("engine.way_grok"),
     ["openrouter-cuenta"] = tr("engine.way_openrouter") })[id] or tr("engine.way_key")
 end
 
@@ -2571,9 +2573,11 @@ function motor.connectView()
     return {
       motor.header(tr("engine.connecting", { name = name }), back),
       callout(({ tavily = tr("engine.search_connecting"), chatgpt = tr("engine.chatgpt_connecting"),
-        antigravity = tr("engine.google_connecting"), ["openrouter-cuenta"] = tr("engine.openrouter_connecting"),
+        antigravity = tr("engine.google_connecting"),
+        copilot = tr("engine.program_connecting", { name = name }), grok = tr("engine.program_connecting", { name = name }), ["openrouter-cuenta"] = tr("engine.openrouter_connecting"),
         })[motor.waiting] or tr("engine.connecting_body")),
       note(({ chatgpt = tr("engine.chatgpt_privacy"), antigravity = tr("engine.google_privacy"),
+        copilot = tr("engine.program_privacy", { name = name }), grok = tr("engine.program_privacy", { name = name }),
         ["openrouter-cuenta"] = tr("engine.openrouter_privacy") })[motor.waiting] or tr("engine.key_hint")),
     }
   end
@@ -2604,6 +2608,7 @@ function motor.connectView()
     chatgpt = tr("engine.about_chatgpt"), codex = tr("engine.about_codex"),
     ["codex-codigo"] = tr("engine.about_codex_code"), ["openai-menu"] = tr("engine.about_openai_menu"),
     ["gemini-menu"] = tr("engine.about_gemini_menu"), ["openrouter-menu"] = tr("engine.about_openrouter"),
+    copilot = tr("engine.about_copilot"), grok = tr("engine.about_grok"), ["grok-menu"] = tr("engine.about_grok_menu"),
     antigravity = tr("engine.about_google"), ["openrouter-cuenta"] = tr("engine.about_openrouter_account"),
     openrouter = menu and tr("engine.about_key") or tr("engine.about_openrouter"), groq = tr("engine.about_groq"),
     gemini = tr("engine.about_gemini"), mistral = tr("engine.about_key"), deepseek = tr("engine.about_key"),
@@ -2798,9 +2803,11 @@ function motor.guide()
   item("openai-menu", tr("engine.about_openai_menu"))
   item("claude-menu", tr("engine.about_claude_menu"))
   item("gemini-menu", tr("engine.about_gemini_menu"))
+  item("copilot", tr("engine.about_copilot"))
+  item("grok-menu", tr("engine.about_grok_menu"))
   item("openrouter-menu", tr("engine.about_openrouter"))
   item("ollama", tr("engine.guided_local_hint"), not programs.ollama)
-  for _, id in ipairs({ "groq", "mistral", "deepseek", "xai" }) do
+  for _, id in ipairs({ "groq", "mistral", "deepseek" }) do
     item(id, id == "groq" and tr("engine.about_groq") or tr("engine.about_key"))
   end
   item("compatible", tr("engine.about_compatible"))

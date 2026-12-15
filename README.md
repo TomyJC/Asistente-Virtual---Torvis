@@ -405,6 +405,14 @@ permite usar tu cuenta así: Antigravity lleva la tarea y Torvis le da sus
 herramientas, con sus permisos. Las propias de Antigravity quedan prohibidas,
 salvo su buscador. Desconectarlo en Torvis no cierra tu sesión de Antigravity.
 
+**GitHub Copilot y Grok, con tu cuenta** (`torvis --conectar-ia copilot` o
+`grok`). Hace falta una cuenta con acceso a Copilot (hay plan gratuito) o a
+Grok. No instalas nada: la primera vez, Torvis descarga el programa oficial de
+cada empresa a su propia carpeta, con la versión y la huella fijadas, y él abre
+el navegador y guarda tu sesión. Torvis solo le da sus herramientas; las suyas
+(ejecutar, leer y escribir archivos, abrir páginas) no se le ofrecen al modelo.
+Para buscar en internet usan Tavily, si lo conectas.
+
 **OpenRouter con tu cuenta:** **Conectar servicio → OpenRouter → Entrar con
 OpenRouter** (`torvis --conectar-ia openrouter-cuenta`). Permites el acceso en el
 navegador y OpenRouter crea una clave solo para Torvis, que va al llavero.
@@ -1363,6 +1371,8 @@ claro y oscuro.
 | `agent.py` | Prepara cada orden (prompt, memoria, conectores) y recuerda la sesión. |
 | `motores/claude.py` | El motor Claude Code: lanza `claude -p` aislado y clasifica sus errores. |
 | `cotidiano.py` | Lo que el motor abierto hace sin preguntar. |
+| `motores/acp.py` | GitHub Copilot y Grok con la cuenta del usuario, por sus programas (ACP). |
+| `motores/programas.py` | Descarga esos programas, con versión y huella fijas. |
 | `motores/abierto.py` | El motor abierto: el bucle con la IA, cada herramienta por el portero. |
 | `motores/proveedores.py` | Habla con Ollama (`/api/chat`) o con un servicio compatible con OpenAI. |
 | `motores/herramientas.py` | Bash, Read, Write, Edit, Glob, Grep, WebFetch y WebSearch del motor abierto. |

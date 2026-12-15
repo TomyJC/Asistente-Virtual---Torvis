@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido
+
+- **Motor abierto: GitHub Copilot y Grok con tu cuenta.** Se entra en el
+  navegador, sin claves ni nada que instalar: Torvis descarga el programa
+  oficial de cada empresa la primera vez. Están en «Conectar servicio» y en la
+  bienvenida.
+
 ### Cambiado
 
 - **Motor abierto, con más libertad.** Con Gemini, ChatGPT y las demás IA,

@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from torvis import catalogo_estado, cli, config
 from torvis.mcp_oauth import LoginError
-from torvis.motores import Interrupted, antigravity, modelos, openrouter
+from torvis.motores import Interrupted, acp, antigravity, modelos, openrouter
 from torvis.motores.proveedores import ProviderError
 
 FAKE = [sys.executable, str(Path(__file__).parent / "fixtures" / "agy_falso.py")]
@@ -244,19 +244,22 @@ class OpenRouterTests(unittest.TestCase):
 
 class WiringTests(unittest.TestCase):
     def test_only_the_panel_or_a_person_can_sign_in(self):
-        for way in ("antigravity", "openrouter-cuenta"):
+        for way in ("antigravity", "copilot", "grok", "openrouter-cuenta"):
             with self.subTest(way), mock.patch("torvis.mcp_propios.from_claude", return_value=True), \
                     mock.patch("torvis.mcp_propios.from_panel", return_value=False), \
                     mock.patch.object(cli, "print_json") as out, \
                     mock.patch.object(cli, "login_in_background") as start, \
-                    mock.patch.object(antigravity, "login") as google, mock.patch.object(openrouter, "login") as other:
+                    mock.patch.object(antigravity, "login") as google, \
+                    mock.patch.object(openrouter, "login") as other, \
+                    mock.patch.object(acp, "login") as program:
                 self.assertEqual(cli.engine_connect(way), 1)
                 self.assertFalse(out.call_args[0][0]["ok"])
-                for done in (start, google, other):
+                for done in (start, google, other, program):
                     done.assert_not_called()
 
     def test_cancelling_stops_the_one_that_is_waiting(self):
-        for key, name in ((antigravity.LOGIN, "antigravity"), (openrouter.LOGIN, "openrouter-cuenta")):
+        for key, name in ((antigravity.LOGIN, "antigravity"), (openrouter.LOGIN, "openrouter-cuenta"),
+                          (acp.COPILOT.LOGIN, "copilot"), (acp.GROK.LOGIN, "grok")):
             with self.subTest(name), mock.patch("torvis.mcp_propios.from_panel", return_value=True), \
                     mock.patch.object(catalogo_estado, "read_login", return_value={key: {"estado": "en curso"}}), \
                     mock.patch.object(cli, "print_json"), mock.patch.object(cli, "login_cancel") as cancel:
@@ -270,7 +273,7 @@ class WiringTests(unittest.TestCase):
         panel, service = ((plugin / f"{name}.luau").read_text() for name in ("panel", "service"))
         menus = panel[panel.index("motor.MENUS = {"):panel.index("motor.ACCOUNT = {")]
         ways = {w for line in re.findall(r"= \{ (.*?) \}", menus) for w in re.findall(r'"([a-z-]+)"', line)}
-        self.assertTrue({"antigravity", "openrouter-cuenta", "codex-codigo"} <= ways)
+        self.assertTrue({"antigravity", "grok", "openrouter-cuenta", "codex-codigo"} <= ways)
         known = service[service.index("local services = { chatgpt"):]
         known = known[:known.index("}")]
         for way in sorted(ways | set(modelos.CLOUD)):

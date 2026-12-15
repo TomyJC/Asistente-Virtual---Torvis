@@ -367,7 +367,7 @@ local function handle(request)
     -- Solo un servicio de esta lista. La clave se escribe en la terminal que
     -- abre Torvis: nunca pasa por el panel ni por los argumentos.
     local services = { chatgpt = true, codex = true, ["codex-codigo"] = action == "engine_connect", openrouter = true,
-      antigravity = true, ["openrouter-cuenta"] = action == "engine_connect",
+      antigravity = true, copilot = true, grok = true, ["openrouter-cuenta"] = action == "engine_connect",
       claude = action == "engine_connect", ["claude-consola"] = action == "engine_connect",
       groq = true, openai = true, anthropic = true, gemini = true, mistral = true, deepseek = true, xai = true, compatible = true,
       tavily = true }

@@ -174,7 +174,7 @@ do
   watchers["torvis.config"](cfg)
   assert(text("welcome.ia_title") and text("engine.guided_missing"))
   assert(not hasKey("guide-claude-menu"), "sin Claude Code no se puede elegir")
-  for _, id in ipairs({ "claude-menu", "openai-menu", "gemini-menu", "openrouter-menu", "groq", "mistral", "deepseek", "xai", "compatible" }) do
+  for _, id in ipairs({ "claude-menu", "openai-menu", "gemini-menu", "copilot", "grok-menu", "openrouter-menu", "groq", "mistral", "deepseek", "compatible" }) do
     assert(hasKey("guide-in-" .. id), "la bienvenida ofrece todos los servicios: " .. id)
   end
   -- Claude: sin Claude Code queda la clave; con él, también sus dos cuentas.
@@ -199,6 +199,15 @@ do
   assert(last().action == "engine_connect" and last().id == "openrouter-cuenta" and text("engine.openrouter_connecting"))
   press("engine-back")
   assert(last().action == "engine_cancel")
+  press("engine-back")
+  press("guide-in-grok-menu")
+  assert(hasKey("connect-grok") and hasKey("connect-xai"), "con la cuenta o con clave")
+  press("connect-grok")
+  assert(last().action == "engine_connect" and last().id == "grok" and text("engine.program_connecting"))
+  press("engine-back")
+  press("engine-back")
+  press("guide-in-copilot")
+  assert(last().id == "copilot" and text("engine.program_privacy"))
   press("engine-back")
   press("guide-in-gemini-menu")
   assert(hasKey("connect-gemini"))

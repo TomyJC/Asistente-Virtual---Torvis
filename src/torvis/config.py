@@ -137,9 +137,8 @@ SETTINGS = [
     # Qué IA hace las tareas: Claude Code o el motor abierto (motores/abierto.py).
     Setting("engine", "motor.tipo", str, "claude", choices=("claude", "abierto")),
     Setting("engine_provider", "motor.proveedor", str, "ollama",
-            choices=("ollama", "chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "anthropic",
-                     "gemini", "mistral",
-                     "deepseek", "xai", "compatible")),
+            choices=("ollama", "chatgpt", "codex", "antigravity", "copilot", "grok", "openrouter", "groq",
+                     "openai", "anthropic", "gemini", "mistral", "deepseek", "xai", "compatible")),
     Setting("engine_model", "motor.modelo", str, None, pattern=MODEL.pattern,
             example="qwen3.5:4b"),
     # La del servicio «compatible» y, aparte, la de Ollama si no es la de siempre.
@@ -429,7 +428,8 @@ system = {system}
 # lo demás (borrar, instalar, enviar) se pregunta; con --manual, todo.
 # tipo = "claude"
 # ollama, chatgpt o codex (con tu plan de ChatGPT), antigravity (Gemini con tu
-# cuenta de Google), anthropic (Claude con clave), openrouter, groq, openai o compatible
+# cuenta de Google), copilot (GitHub), grok (con tu cuenta), anthropic
+# (Claude con clave), openrouter, groq, openai o compatible
 # (cualquier servicio con la API de OpenAI: pon su dirección abajo). Con uno en la nube, tus órdenes y
 # lo que lean las herramientas salen del equipo.
 # proveedor = "ollama"
@@ -441,8 +441,8 @@ system = {system}
 # Cada servicio en la nube tiene su clave: «torvis --conectar-ia groq» (u
 # openrouter, openai, compatible) la pide sin mostrarla, la prueba y la guarda
 # en el llavero. Aquí solo queda la referencia.
-# Con ChatGPT y Google no hay clave: «torvis --conectar-ia chatgpt» (o
-# antigravity, u openrouter-cuenta) abre el navegador.
+# Con ChatGPT, Google, GitHub y Grok no hay clave: «torvis --conectar-ia chatgpt»
+# (antigravity, copilot, grok u openrouter-cuenta) abre el navegador.
 # clave_chatgpt = "@keyring"
 # clave_openrouter = "@keyring"
 # clave_groq = "@keyring"
@@ -698,11 +698,13 @@ def public_values(path=None):
     from . import catalogo_estado, fuentes
     out["importables"] = fuentes.status(values["imported"])
     out["catalogo"] = catalogo_estado.rows(set(values["catalog"]), {"google": values["catalog_google_level"]})
-    from .motores import antigravity, chatgpt, codex, openrouter
+    from .motores import acp, antigravity, chatgpt, codex, openrouter
     out["engine_login"] = {"chatgpt": chatgpt.login_state(), "codex": codex.login_state(),
-                           "antigravity": antigravity.login_state(), "openrouter": openrouter.login_state()}
+                           "antigravity": antigravity.login_state(), "openrouter": openrouter.login_state(),
+                           "copilot": acp.COPILOT.login_state(), "grok": acp.GROK.login_state()}
     out["engine_key_codex_set"] = codex.connected()
     out["engine_key_antigravity_set"] = antigravity.connected()
+    out["engine_key_copilot_set"], out["engine_key_grok_set"] = acp.COPILOT.connected(), acp.GROK.connected()
     # Para que la bienvenida ofrezca solo lo que ya puede funcionar.
     out["engine_programs"] = {name: (Path.home() / ".local/bin" / name).exists() or bool(shutil.which(name))
                               for name in ("claude", "codex", "ollama", "agy")}
