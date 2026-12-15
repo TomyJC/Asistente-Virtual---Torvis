@@ -113,6 +113,28 @@ def spoken_day(day):
     return f"{WEEKDAYS[day.weekday()]} {day.day} de {MONTHS[day.month - 1]}"
 
 
+_HOURS = ("doce", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once")
+_UNITS = ("", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce",
+          "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte",
+          "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco", "veintiséis", "veintisiete",
+          "veintiocho", "veintinueve")
+
+
+def spoken_time(moment):
+    """La hora como se dice: «Son las dos y catorce de la tarde». Se le da hecha al
+    modelo, porque uno pequeño se equivoca al convertirla."""
+    hour, minute = moment.hour, moment.minute
+    if minute in (0, 15, 30):
+        rest = {0: " en punto", 15: " y cuarto", 30: " y media"}[minute]
+    elif minute < 30:
+        rest = " y " + _UNITS[minute]
+    else:
+        tens, unit = divmod(minute, 10)
+        rest = " y " + {3: "treinta", 4: "cuarenta", 5: "cincuenta"}[tens] + (f" y {_UNITS[unit]}" if unit else "")
+    part = ("noche" if hour == 0 or hour >= 20 else "madrugada" if hour < 6 else "mañana" if hour < 12 else "tarde")
+    return f"{'Es la' if hour % 12 == 1 else 'Son las'} {_HOURS[hour % 12]}{rest} de la {part}"
+
+
 def hour(event):
     moment = event["inicio"]
     if event.get("todo_el_dia"):

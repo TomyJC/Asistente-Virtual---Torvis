@@ -48,6 +48,13 @@ NOT_CHAT = re.compile(r"whisper|tts|embed|dall-e|image|moderation|guard|transcri
                       r"babbage|davinci", re.IGNORECASE)
 
 
+# Un asistente copia datos (horas, rutas, cifras): no se castiga repetir lo que
+# ya salió. qwen3.5:4b viene con presence_penalty 1.5 y, con «14:14» delante,
+# decía «las 14:14 y cuarto». Medido el 15 de diciembre de 2026: la hora bien 22
+# de 24 veces en vez de 16; bajar además temperature no mejoró nada.
+PRECISE = {"presence_penalty": 0}
+
+
 class ProviderError(RuntimeError):
     """Un fallo del proveedor que se puede decir al usuario tal cual."""
 
@@ -98,7 +105,7 @@ class Client:
         if self.protocol == "ollama":
             path, body = "/api/chat", {
                 "model": self.model, "stream": True, "think": False,
-                "options": {"num_ctx": self.context},
+                "options": {"num_ctx": self.context, **PRECISE},
                 "messages": [ollama_message(m) for m in messages], "tools": tools}
         else:
             path, body = "/chat/completions", {

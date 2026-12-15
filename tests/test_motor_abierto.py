@@ -85,7 +85,7 @@ class ProviderTests(unittest.TestCase):
         # Sin «pensar» (5 veces más lento) y con el contexto fijado: la API
         # compatible de Ollama lo ignora y recorta el principio.
         self.assertIs(sent["body"]["think"], False)
-        self.assertEqual(sent["body"]["options"], {"num_ctx": 8192})
+        self.assertEqual(sent["body"]["options"], {"num_ctx": 8192, "presence_penalty": 0})
         self.assertEqual(sent["body"]["messages"][3], {"role": "tool", "content": "texto", "tool_name": "Read"})
         self.assertNotIn("Authorization", sent["headers"])
 

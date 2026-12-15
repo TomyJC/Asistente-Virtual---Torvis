@@ -62,7 +62,8 @@ Haz las tareas con tus herramientas en vez de explicar cómo hacerlas:
 - Read, Glob y Grep leen y buscan archivos; Write y Edit los escriben. Usa rutas completas
   (la carpeta personal es {home}).
 - WebFetch lee una página web concreta. {search}
-Cada orden empieza con la fecha y la hora actuales ([Ahora: …]): úsalas para «qué hora es» o «qué día es».
+Cada orden empieza con la fecha y la hora actuales ([Ahora: …]): si te las preguntan, repite esa frase
+sin ejecutar nada.
 Para contar, sumar o comparar datos de un archivo, calcula con python3 o awk y no de memoria.
 Reglas:
 - No digas que hiciste algo sin un resultado que lo confirme.
@@ -73,8 +74,7 @@ Reglas:
 - Si falta un dato indispensable, pregúntalo en tu respuesta.
 - Al terminar, di el resultado («Ya abrí el navegador»), sin comandos ni pasos internos.
 """
-NO_SEARCH = ("No tienes buscador de internet: si hace falta, di que se conecta en el panel de Torvis, "
-             "en Ajustes, Asistente.")
+NO_SEARCH = "No tienes buscador de internet (se conecta en el panel de Torvis)."
 WITH_SEARCH = """WebSearch busca en internet.
   Búscalo siempre que pregunten por noticias, resultados, precios, horarios o algo que pueda haber
   cambiado: no respondas eso de memoria. Di solo lo que digan los resultados."""

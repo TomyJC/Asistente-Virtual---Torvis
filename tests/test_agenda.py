@@ -188,7 +188,18 @@ class NowTests(unittest.TestCase):
     def test_each_order_carries_the_date_and_time(self):
         from torvis.agent import stamp
         self.assertEqual(stamp("¿Tengo examen?", datetime(2026, 11, 18, 18, 30)),
-                         "[Ahora: miércoles 18 de noviembre de 2026, 18:30]\n¿Tengo examen?")
+                         "[Ahora: miércoles 18 de noviembre de 2026, 18:30. Son las seis y media de la tarde.]\n"
+                         "¿Tengo examen?")
+
+    def test_the_time_as_it_is_said(self):
+        for clock, said in (("00:00", "Son las doce en punto de la noche"),
+                            ("01:01", "Es la una y uno de la madrugada"),
+                            ("09:15", "Son las nueve y cuarto de la mañana"),
+                            ("12:40", "Son las doce y cuarenta de la tarde"),
+                            ("13:59", "Es la una y cincuenta y nueve de la tarde"),
+                            ("14:14", "Son las dos y catorce de la tarde"),
+                            ("21:30", "Son las nueve y media de la noche")):
+            self.assertEqual(agenda.spoken_time(datetime.strptime(clock, "%H:%M")), said)
 
 
 if __name__ == "__main__":

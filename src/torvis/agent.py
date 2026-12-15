@@ -249,7 +249,8 @@ def stamp(prompt, now=None):
     conversación puede retomarse horas después, tras suspender el equipo, y
     el modelo tiene que saber que el examen de las 15:00 ya pasó."""
     now = now or datetime.now()
-    return f"[Ahora: {agenda.spoken_day(now.date())} de {now.year}, {now:%H:%M}]\n{prompt}"
+    return (f"[Ahora: {agenda.spoken_day(now.date())} de {now.year}, {now:%H:%M}. "
+            f"{agenda.spoken_time(now)}.]\n{prompt}")
 
 
 def external_server(spec):

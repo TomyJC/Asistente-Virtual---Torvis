@@ -351,6 +351,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- **Un modelo local ya no se inventa la hora.** `qwen3.5:4b` convertía «14:14»
+  en «las 14:14 y cuarto». Torvis le da ahora la hora ya dicha («Son las dos y
+  catorce de la tarde») y le quita un ajuste de fábrica que castiga repetir
+  palabras.
 - **Decir «Torvis» a secas ya no parece el modo conversación.** Tras un
   «Torvis» sin orden, Torvis espera unos segundos tu orden; el panel y la
   barra lo mostraban como «Conversación activa» aunque el modo conversación
