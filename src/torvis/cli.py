@@ -42,16 +42,18 @@ def parse_args(argv=None, environ=None):
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
     pre.add_argument("--conectar-ia", metavar="SERVICIO",
-                     choices=("chatgpt", "codex", "codex-codigo", "antigravity", "openrouter-cuenta", "openrouter",
-                              "groq", "openai", "gemini", "mistral", "deepseek", "xai", "compatible"),
-                     help="Conectar una IA en la nube: chatgpt, codex, antigravity (Google) y openrouter-cuenta "
+                     choices=("claude", "claude-consola", "chatgpt", "codex", "codex-codigo", "antigravity",
+                              "openrouter-cuenta", "openrouter", "groq", "openai", "anthropic", "gemini",
+                              "mistral", "deepseek", "xai", "compatible"),
+                     help="Conectar una IA en la nube: claude (con tu plan), claude-consola (cuenta de la API), "
+                          "chatgpt, codex, antigravity (Google) y openrouter-cuenta "
                           "abren el navegador para entrar con tu cuenta (codex-codigo, con un código); "
                           "los demás piden su clave y la guardan en el llavero")
     pre.add_argument("--cancelar-ia", action="store_true",
                      help="Dejar de esperar al navegador al entrar con una cuenta (lo usa el panel)")
     pre.add_argument("--desconectar-ia",
-                     choices=("chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "gemini", "mistral",
-                              "deepseek", "xai", "compatible"),
+                     choices=("chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "anthropic",
+                              "gemini", "mistral", "deepseek", "xai", "compatible"),
                      metavar="SERVICIO", help="Borrar la clave de una IA en la nube (lo usa el panel)")
     pre.add_argument("--conectar-busqueda", action="store_true",
                      help="Conectar el buscador de internet de esas IA (Tavily): pide su clave y la guarda "
@@ -757,9 +759,14 @@ def engine_connect(provider, path=None):
     if provider in ("antigravity", "openrouter-cuenta"):
         return account_connect(provider, path)
     search = provider == "tavily"
+    account = provider in ("claude", "claude-consola")
+    if account and not engine_program("claude"):
+        print_json({"ok": False, "error": "Falta el programa Claude Code. Instálalo desde claude.com/claude-code."})
+        return 1
     if not mcp_propios.from_claude() and sys.stdin.isatty():
         try:
-            done = busqueda.ask_key(path, echo=echo) if search else modelos.ask_key(provider, path, echo=echo)
+            done = claude_login(provider) if account else busqueda.ask_key(path, echo=echo) if search \
+                else modelos.ask_key(provider, path, echo=echo)
         except (config.ConfigError, ValueError) as exc:
             echo(str(exc))
             done = False
@@ -779,6 +786,8 @@ def engine_connect(provider, path=None):
         choice = config.resolve(path, environ={}, load_secrets=False)[0]["admin_terminal"]
         if search:
             modelos.in_terminal(["--conectar-busqueda"], busqueda.TITLE, path, choice)
+        elif account:
+            modelos.in_terminal(["--conectar-ia", provider], modelos.TITLE, path, choice)
         else:
             modelos.open_terminal(provider, path, choice)
     except (config.ConfigError, OSError, ValueError) as exc:
@@ -786,6 +795,27 @@ def engine_connect(provider, path=None):
         return 1
     print_json({"ok": True})
     return 0
+
+
+def engine_program(name):
+    local = Path.home() / ".local/bin" / name
+    return str(local) if local.exists() else shutil.which(name)
+
+
+def claude_login(way):
+    """Entrar en Claude con el propio Claude Code: él abre el navegador y
+    guarda la sesión; Torvis no la ve. Es la única forma que Anthropic permite
+    de usar el plan de claude.ai."""
+    import subprocess
+    console = way == "claude-consola"
+    echo("Claude Code abrirá tu navegador. " + (
+        "Entra con tu cuenta de la API (platform.claude.com): se paga por uso.\n"
+        "Cambia también la cuenta de tu Claude Code." if console else "Entra con tu cuenta de Claude."))
+    done = subprocess.run([engine_program("claude"), "auth", "login", "--console" if console else "--claudeai"],
+                          check=False).returncode == 0
+    echo("\nListo: ya puedes elegir un modelo de Claude en el panel de Torvis." if done
+         else "\nClaude Code no terminó de entrar. No cambié nada.")
+    return done
 
 
 def chatgpt_connect(path=None):

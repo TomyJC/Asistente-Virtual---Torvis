@@ -137,7 +137,8 @@ SETTINGS = [
     # Qué IA hace las tareas: Claude Code o el motor abierto (motores/abierto.py).
     Setting("engine", "motor.tipo", str, "claude", choices=("claude", "abierto")),
     Setting("engine_provider", "motor.proveedor", str, "ollama",
-            choices=("ollama", "chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "gemini", "mistral",
+            choices=("ollama", "chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "anthropic",
+                     "gemini", "mistral",
                      "deepseek", "xai", "compatible")),
     Setting("engine_model", "motor.modelo", str, None, pattern=MODEL.pattern,
             example="qwen3.5:4b"),
@@ -153,6 +154,7 @@ SETTINGS = [
     Setting("engine_key_openrouter", "motor.clave_openrouter", str, None, secret=True),
     Setting("engine_key_groq", "motor.clave_groq", str, None, secret=True),
     Setting("engine_key_openai", "motor.clave_openai", str, None, secret=True),
+    Setting("engine_key_anthropic", "motor.clave_anthropic", str, None, secret=True),
     Setting("engine_key_gemini", "motor.clave_gemini", str, None, secret=True),
     Setting("engine_key_mistral", "motor.clave_mistral", str, None, secret=True),
     Setting("engine_key_deepseek", "motor.clave_deepseek", str, None, secret=True),
@@ -426,7 +428,7 @@ system = {system}
 # que no sea una lectura simple se te pregunta antes, también sin --manual.
 # tipo = "claude"
 # ollama, chatgpt o codex (con tu plan de ChatGPT), antigravity (Gemini con tu
-# cuenta de Google), openrouter, groq, openai o compatible
+# cuenta de Google), anthropic (Claude con clave), openrouter, groq, openai o compatible
 # (cualquier servicio con la API de OpenAI: pon su dirección abajo). Con uno en la nube, tus órdenes y
 # lo que lean las herramientas salen del equipo.
 # proveedor = "ollama"
@@ -443,6 +445,7 @@ system = {system}
 # clave_chatgpt = "@keyring"
 # clave_openrouter = "@keyring"
 # clave_groq = "@keyring"
+# clave_anthropic = "@keyring"
 # clave_gemini = "@keyring"
 # clave_mistral = "@keyring"
 # clave_deepseek = "@keyring"

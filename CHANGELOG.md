@@ -101,6 +101,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Claude, de tres formas.** Conectar servicio → Claude: con tu cuenta (tu plan,
+  por Claude Code), con una cuenta de la API en el navegador (pago por uso,
+  también por Claude Code) o con una clave de la API, que no necesita Claude
+  Code. Con la clave, Claude usa las herramientas y los permisos de Torvis y su
+  propio buscador.
 - **Entrar con Google para usar Gemini.** Con la cuenta de Google, también la
   gratuita, a través de Antigravity, el programa de Google. Antigravity solo
   recibe las herramientas de Torvis, que siguen pidiendo permiso; las suyas

@@ -173,10 +173,21 @@ do
   cfg.engine_programs, cfg.engine_key_codex_set, cfg.engine_key_chatgpt_set, cfg.engine_login = {}, nil, nil, nil
   watchers["torvis.config"](cfg)
   assert(text("welcome.ia_title") and text("engine.guided_missing"))
-  assert(not hasKey("guide-claude"), "sin Claude Code no se puede elegir")
-  for _, id in ipairs({ "openai-menu", "gemini-menu", "openrouter-menu", "groq", "mistral", "deepseek", "xai", "compatible" }) do
+  assert(not hasKey("guide-claude-menu"), "sin Claude Code no se puede elegir")
+  for _, id in ipairs({ "claude-menu", "openai-menu", "gemini-menu", "openrouter-menu", "groq", "mistral", "deepseek", "xai", "compatible" }) do
     assert(hasKey("guide-in-" .. id), "la bienvenida ofrece todos los servicios: " .. id)
   end
+  -- Claude: sin Claude Code queda la clave; con él, también sus dos cuentas.
+  press("guide-in-claude-menu")
+  assert(hasKey("connect-anthropic") and not hasKey("connect-claude") and text("engine.guided_claude_missing"))
+  cfg.engine_programs = { claude = true }
+  watchers["torvis.config"](cfg)
+  press("connect-claude-consola")
+  assert(last().action == "engine_connect" and last().id == "claude-consola")
+  assert(hasKey("connect-claude") and not hasKey("disconnect-claude"), "entra Claude Code, en su terminal")
+  press("engine-back")
+  cfg.engine_programs = {}
+  watchers["torvis.config"](cfg)
   -- Cada servicio enseña todas sus formas de entrar.
   press("guide-in-openai-menu")
   for _, way in ipairs({ "chatgpt", "codex", "codex-codigo", "openai" }) do assert(hasKey("connect-" .. way), way) end
@@ -217,8 +228,8 @@ do
   assert(text("rapido") and hasKey("guide-gemini-menu"), "el de antes queda a un toque")
   cfg.engine_programs = { claude = true, codex = true, ollama = true }
   watchers["torvis.config"](cfg)
-  press("guide-claude")
-  assert(text("Claude Sonnet") and not hasKey("guide-claude"))
+  press("guide-claude-menu")
+  assert(text("Claude Sonnet") and not hasKey("guide-claude-menu"))
   cfg.engine_login, cfg.engine_key_antigravity_set, cfg.engine_key_groq_set, cfg.engine_programs = nil, nil, nil, nil
   watchers["torvis.config"](cfg)
   click("welcome.back")

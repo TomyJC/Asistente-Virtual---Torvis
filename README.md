@@ -327,7 +327,7 @@ modelo = "qwen3.5:4b"       # «ollama pull qwen3.5:4b» para descargarlo
 Para añadir un servicio en la nube, pulsa **Conectar servicio** en esa lista:
 se abre una terminal que pide su clave sin mostrarla, la prueba y la guarda en
 el llavero; al terminar, el panel enseña sus modelos. Es lo mismo que
-`torvis --conectar-ia groq` (o `gemini`, `openrouter`, `openai`, `mistral`,
+`torvis --conectar-ia groq` (o `anthropic`, `gemini`, `openrouter`, `openai`, `mistral`,
 `deepseek`, `xai`, `compatible`). Puedes
 tener varios conectados: cada uno tiene su clave, que solo se envía a él. Con
 «compatible» te pide también la dirección; una `http://` solo vale para este
@@ -360,7 +360,19 @@ ni de tu red local. Como un modelo pequeño se deja convencer con facilidad,
 una orden que borra o cambia algo y que sale de un texto leído (un archivo,
 una página, un correo) y no de lo que tú dijiste se rechaza sin preguntarte.
 
-**Con tu cuenta, sin clave.** Claude ya usa tu cuenta de Claude Code. Para usar
+**Claude, de tres formas** (**Conectar servicio → Claude**):
+
+- **Tu cuenta de Claude** (`torvis --conectar-ia claude`): gasta tu plan. Va por
+  Claude Code, la única vía que Anthropic permite para usar el plan.
+- **Cuenta de la API, en el navegador** (`claude-consola`): pago por uso, también
+  por Claude Code. Cambia la cuenta de todo tu Claude Code, no solo la de Torvis.
+- **Clave de la API** (`anthropic`): pago por uso, sin Claude Code. Se crea en
+  [platform.claude.com](https://platform.claude.com/settings/keys) y va al
+  llavero. Anthropic cobra aparte las búsquedas en internet (10 USD cada 1000 en
+  diciembre de 2026). Si un filtro de seguridad de Claude rechaza una orden por
+  error, la contesta otro modelo de Claude.
+
+**Con tu cuenta, sin clave.** Para usar
 tu plan de ChatGPT (Go, Plus, Pro o Business), pulsa **Conectar servicio →
 OpenAI → Continuar con ChatGPT**, o escribe `torvis --conectar-ia chatgpt`: entras en tu
 navegador, dejas activado «Usar tu plan de ChatGPT» y eliges un modelo. Torvis no

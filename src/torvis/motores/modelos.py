@@ -25,10 +25,11 @@ NAMES = {CLAUDE: "Claude", **{key: name for key, (_, _, name) in PROVIDERS.items
          codex.PROVIDER: codex.LABEL, antigravity.PROVIDER: antigravity.LABEL, "compatible": "Otro servicio"}
 KEY_PAGES = {"openrouter": "https://openrouter.ai/keys", "groq": "https://console.groq.com/keys",
              "openai": "https://platform.openai.com/api-keys",
+             "anthropic": "https://platform.claude.com/settings/keys",
              "gemini": "https://aistudio.google.com/apikey", "mistral": "https://console.mistral.ai/api-keys",
              "deepseek": "https://platform.deepseek.com/api_keys", "xai": "https://console.x.ai"}
-CLOUD = ("chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "gemini", "mistral", "deepseek", "xai",
-         "compatible")
+CLOUD = ("chatgpt", "codex", "antigravity", "openrouter", "groq", "openai", "anthropic", "gemini", "mistral",
+         "deepseek", "xai", "compatible")
 # Se entra con la cuenta, en el navegador: no hay clave que escribir.
 ACCOUNT = ("chatgpt", "codex", "antigravity")
 # Los que van por el programa de su empresa, que guarda la sesión.

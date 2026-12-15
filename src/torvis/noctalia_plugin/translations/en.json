@@ -463,7 +463,7 @@
   "engine.connecting": "Connecting {name}",
   "engine.connecting_body": "Type the key in the terminal that opened. When you finish, its models will appear here.",
   "engine.key_hint": "It is hidden as you type and goes to the keyring. It never passes through the panel.",
-  "engine.about_claude": "With your Claude Code account. Recommended.",
+  "engine.about_claude": "With your plan, through Claude Code. Recommended.",
   "engine.about_ollama": "On your computer, free and offline.",
   "engine.about_openrouter": "Hundreds of models, some free.",
   "engine.about_groq": "Very fast.",
@@ -508,7 +508,6 @@
   "engine.search_native": "It searches the web with its own search.",
   "welcome.ia_title": "Which account do you use?",
   "welcome.ia_text": "Pick one. I choose the model; you can change it any time.",
-  "engine.guided_claude": "With your Claude Code account.",
   "engine.guided_claude_missing": "With your Claude account. Needs the Claude Code program.",
   "engine.guided_local": "No account, on this computer",
   "engine.guided_local_hint": "Free and offline, though less capable. Needs Ollama.",
@@ -526,5 +525,10 @@
   "engine.google_connecting": "If needed, sign in with your Google account in the browser that opens. If you already use Antigravity, there is nothing to do.",
   "engine.google_privacy": "Antigravity, Google's program, keeps the session. Torvis never sees it.",
   "engine.openrouter_connecting": "Sign in to OpenRouter in the browser that opened and allow access.",
-  "engine.openrouter_privacy": "OpenRouter creates an access just for Torvis, kept in your keyring. Remove it or set a limit at openrouter.ai."
+  "engine.openrouter_privacy": "OpenRouter creates an access just for Torvis, kept in your keyring. Remove it or set a limit at openrouter.ai.",
+  "engine.about_claude_menu": "With your Claude account, an API one or a key. Recommended.",
+  "engine.about_anthropic": "Pay as you go, apart from your Claude plan. Doesn't need Claude Code.",
+  "engine.way_claude": "Your Claude account",
+  "engine.way_claude_console": "API account, in the browser",
+  "engine.about_claude_console": "Pay as you go, through Claude Code. It also changes your Claude Code account."
 }

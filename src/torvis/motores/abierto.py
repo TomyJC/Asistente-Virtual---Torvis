@@ -200,11 +200,12 @@ class OpenEngine:
 
     def save(self, session, messages):
         """Guarda la conversación sin el prompt de sistema (se rehace en cada
-        orden) ni las imágenes (pesan; el modelo ya las vio)."""
+        orden), las imágenes (pesan; el modelo ya las vio) ni la respuesta
+        tal cual («blocks»), que solo vale durante su orden."""
         self.folder.mkdir(mode=0o700, exist_ok=True)
         kept = []
         for message in complete(messages[1:]):
-            message = {k: v for k, v in message.items() if k != "images"}
+            message = {k: v for k, v in message.items() if k not in ("images", "blocks")}
             if message["role"] == "tool" and message.get("content") and len(message["content"]) > 4000:
                 message["content"] = herramientas.clip(message["content"], 4000)
             if message.get("read"):
@@ -244,7 +245,8 @@ class OpenEngine:
                 tokens = reply.tokens or tokens
                 messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.calls,
                                  **({"read": reply.read} if reply.read else {}),
-                                 **({"unseen": True} if reply.unseen else {})})
+                                 **({"unseen": True} if reply.unseen else {}),
+                                 **({"blocks": reply.blocks} if reply.blocks else {})})
                 if not reply.calls:
                     answer = reply.text.strip()
                     if not answer:

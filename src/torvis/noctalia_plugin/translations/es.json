@@ -463,7 +463,7 @@
   "engine.connecting": "Conectando {name}",
   "engine.connecting_body": "Escribe la clave en la terminal que se abrió. Al terminar, aquí aparecerán sus modelos.",
   "engine.key_hint": "No se muestra al escribirla y va al llavero. Nunca pasa por el panel.",
-  "engine.about_claude": "Con tu cuenta de Claude Code. La recomendada.",
+  "engine.about_claude": "Con tu plan, por Claude Code. La recomendada.",
   "engine.about_ollama": "En tu equipo, gratis y sin internet.",
   "engine.about_openrouter": "Cientos de modelos, algunos gratis.",
   "engine.about_groq": "Muy rápido.",
@@ -508,7 +508,6 @@
   "engine.search_native": "Busca en internet con su propio buscador.",
   "welcome.ia_title": "¿Con qué cuenta me usas?",
   "welcome.ia_text": "Elige una. Yo escojo el modelo; podrás cambiarlo cuando quieras.",
-  "engine.guided_claude": "Con tu cuenta de Claude Code.",
   "engine.guided_claude_missing": "Con tu cuenta de Claude. Necesita el programa Claude Code.",
   "engine.guided_local": "Sin cuenta, en este equipo",
   "engine.guided_local_hint": "Gratis y sin internet, aunque menos capaz. Necesita Ollama.",
@@ -526,5 +525,10 @@
   "engine.google_connecting": "Si hace falta, entra con tu cuenta de Google en el navegador que se abre. Si ya usas Antigravity, no tienes que hacer nada.",
   "engine.google_privacy": "La sesión la guarda Antigravity, el programa de Google. Torvis no la ve.",
   "engine.openrouter_connecting": "Entra con tu cuenta de OpenRouter en el navegador que se abrió y permite el acceso.",
-  "engine.openrouter_privacy": "OpenRouter crea un acceso solo para Torvis, que va a tu llavero. Puedes quitarlo o ponerle un límite en openrouter.ai."
+  "engine.openrouter_privacy": "OpenRouter crea un acceso solo para Torvis, que va a tu llavero. Puedes quitarlo o ponerle un límite en openrouter.ai.",
+  "engine.about_claude_menu": "Con tu cuenta de Claude, una de la API o una clave. La recomendada.",
+  "engine.about_anthropic": "Pago por uso, aparte de tu plan de Claude. No necesita Claude Code.",
+  "engine.way_claude": "Tu cuenta de Claude",
+  "engine.way_claude_console": "Cuenta de la API, en el navegador",
+  "engine.about_claude_console": "Pago por uso, por Claude Code. Cambia también la cuenta de tu Claude Code."
 }

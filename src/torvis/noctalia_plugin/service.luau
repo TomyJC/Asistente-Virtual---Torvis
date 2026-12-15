@@ -368,7 +368,8 @@ local function handle(request)
     -- abre Torvis: nunca pasa por el panel ni por los argumentos.
     local services = { chatgpt = true, codex = true, ["codex-codigo"] = action == "engine_connect", openrouter = true,
       antigravity = true, ["openrouter-cuenta"] = action == "engine_connect",
-      groq = true, openai = true, gemini = true, mistral = true, deepseek = true, xai = true, compatible = true,
+      claude = action == "engine_connect", ["claude-consola"] = action == "engine_connect",
+      groq = true, openai = true, anthropic = true, gemini = true, mistral = true, deepseek = true, xai = true, compatible = true,
       tavily = true }
     if type(request.id) ~= "string" or not services[request.id] then
       noctalia.state.set("torvis.result", { action = action, ok = false, error = noctalia.tr("notify.failed") })

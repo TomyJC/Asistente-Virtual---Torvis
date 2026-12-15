@@ -40,6 +40,8 @@ PROVIDERS = {
     "mistral": ("openai", "https://api.mistral.ai/v1", "Mistral"),
     "deepseek": ("openai", "https://api.deepseek.com", "DeepSeek"),
     "xai": ("openai", "https://api.x.ai/v1", "xAI (Grok)"),
+    # Claude con clave, de pago por uso (claude_api.py). Con el plan, por Claude Code.
+    "anthropic": ("anthropic", "https://api.anthropic.com/v1", "Claude (API)"),
     # Con el plan del usuario en vez de una clave (chatgpt.py).
     "chatgpt": ("responses", "https://api.openai.com/v1", "ChatGPT"),
     "compatible": ("openai", None, "el proveedor"),
@@ -48,7 +50,7 @@ PROVIDERS = {
 MODEL = re.compile(r"[A-Za-z0-9._:/@-]{1,120}")
 MODELS_LIMIT = 1000
 # Los que siempre necesitan clave.
-NEEDS_KEY = {"chatgpt", "openrouter", "groq", "openai", "gemini", "mistral", "deepseek", "xai"}
+NEEDS_KEY = {"chatgpt", "openrouter", "groq", "openai", "gemini", "mistral", "deepseek", "xai", "anthropic"}
 ERROR_CHARS = 200
 # Modelos que no conversan: voz, imagen, vectores, filtros y los de completar.
 NOT_CHAT = re.compile(r"whisper|tts|embed|dall-e|image|moderation|guard|transcri|realtime|audio|sora|"
@@ -73,6 +75,7 @@ class Reply:
     tokens: int = 0                             # contexto usado en esta llamada
     read: list = field(default_factory=list)    # lo que encontró el buscador propio de la IA
     unseen: bool = False                        # buscó, pero no dice qué leyó
+    blocks: list = field(default_factory=list)  # la respuesta tal cual, para devolvérsela (claude_api.py)
 
 
 def free(name, pricing):
@@ -103,13 +106,18 @@ class Client:
             raise ValueError("Falta el modelo del motor abierto.")
         self.model = model
         self.key = key
-        self.native_search = self.protocol == "responses"   # ChatGPT trae buscador: no hace falta Tavily
+        # ChatGPT y Claude traen buscador: no hace falta Tavily.
+        self.native_search = self.protocol in ("responses", "anthropic")
+        self.able = None   # qué admite el modelo (claude_api.py)
         self.context = int(context)
         self.timeout = timeout
 
     def authorization(self):
         """La cabecera con la clave, o con el token vigente de una sesión."""
         key = self.key.token() if hasattr(self.key, "token") else self.key
+        if self.protocol == "anthropic":
+            from . import claude_api
+            return claude_api.headers(key, "" if self.model == "-" else self.model)
         return {"Authorization": "Bearer " + key} if key else {}
 
     # --- Petición --------------------------------------------------------------
@@ -125,11 +133,14 @@ class Client:
         elif self.protocol == "responses":
             from . import chatgpt
             path, body = "/responses", chatgpt.body(self.model, messages, tools, self.native_search)
-        else:
+        elif self.protocol != "anthropic":
             path, body = "/chat/completions", {
                 "model": self.model, "stream": True, "stream_options": {"include_usage": True},
                 "messages": [o for m in messages for o in openai_messages(m)], "tools": tools}
         try:
+            if self.protocol == "anthropic":
+                from . import claude_api
+                return claude_api.talk(self, messages, tools, on_text, cancel, deadline)
             return self.receive(self.stream(path, body, cancel, deadline), on_text)
         except ProviderError as exc:
             if not (self.native_search and getattr(exc, "unsupported", False)):
@@ -238,10 +249,14 @@ class Client:
         """Los modelos del proveedor, para elegir en el panel: [{"value",
         "label", "detalle"?, "gratis"?}]. Solo los que sirven a Torvis: los
         gratuitos primero y, de cada clase, los más nuevos."""
-        status, raw = self.get("/api/tags" if self.protocol == "ollama" else "/models", timeout)
+        path = {"ollama": "/api/tags", "anthropic": "/models?limit=1000"}.get(self.protocol, "/models")
+        status, raw = self.get(path, timeout)
         if status != 200:
             raise self.refusal(status, raw)
         data = decode(raw) or {}
+        if self.protocol == "anthropic":
+            from . import claude_api
+            return [m for m in claude_api.models(data) if MODEL.fullmatch(m["value"])][:MODELS_LIMIT]
         if self.protocol == "responses":
             # Los de esta cuenta, en el orden de ChatGPT.
             return [{"value": m["slug"], "label": str(m.get("display_name") or m["slug"])[:80]}
@@ -290,6 +305,9 @@ class Client:
                 return ProviderError(chatgpt.AGAIN)   # su mensaje repite parte del token
             return chatgpt.problem((decode(raw) or {}).get("error"),
                                    f"ChatGPT respondió con un error ({status}). Prueba en un rato.")
+        if self.protocol == "anthropic":
+            from . import claude_api
+            return claude_api.problem(status, raw)
         detail = service_message(raw)
         # Gemini y xAI responden 400, no 401, a una clave que no vale.
         if status in (401, 403) or status == 400 and "api key" in detail.lower():

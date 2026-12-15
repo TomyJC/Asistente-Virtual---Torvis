@@ -2236,10 +2236,11 @@ end
 -- los servicios conectados (favoritos, recientes y un grupo por servicio) y,
 -- aparte, conectar un servicio. motor.view es la pantalla abierta: nil (el
 -- modelo en uso), "models" o "connect".
-motor.CLOUD = { "openai-menu", "gemini-menu", "openrouter-menu", "groq", "mistral", "deepseek", "xai", "compatible" }
+motor.CLOUD = { "claude-menu", "openai-menu", "gemini-menu", "openrouter-menu", "groq", "mistral", "deepseek", "xai", "compatible" }
 -- Los servicios con varias formas de entrar, como en opencode: con la cuenta o
 -- con una clave. La primera es la recomendada.
 motor.MENUS = {
+  ["claude-menu"] = { "claude", "claude-consola", "anthropic" },
   ["openai-menu"] = { "chatgpt", "codex", "codex-codigo", "openai" },
   ["gemini-menu"] = { "antigravity", "gemini" },
   ["openrouter-menu"] = { "openrouter-cuenta", "openrouter" },
@@ -2248,14 +2249,14 @@ motor.MENUS = {
 motor.ACCOUNT = { chatgpt = "chatgpt", codex = "codex", ["codex-codigo"] = "codex", antigravity = "antigravity",
   ["openrouter-cuenta"] = "openrouter" }
 motor.CHATGPT = { chatgpt = true, codex = true }                          -- gastan el plan de ChatGPT
-motor.SEARCHES = { chatgpt = true, codex = true, antigravity = true }     -- traen su buscador
+motor.SEARCHES = { chatgpt = true, codex = true, antigravity = true, anthropic = true }   -- traen su buscador
 motor.CLAUDE = { sonnet = "Claude Sonnet", opus = "Claude Opus", haiku = "Claude Haiku" }
 motor.EXAMPLE = "ollama pull qwen3.5:4b"
 motor.PAGE = 5      -- modelos de cada servicio a la vista; el resto, «ver más» o buscando
 motor.RESULTS = 15
 
 function motor.name(provider)
-  return ({ claude = "Claude", ollama = "Ollama", openrouter = "OpenRouter", groq = "Groq", openai = "OpenAI",
+  return ({ claude = "Claude", ["claude-menu"] = "Claude", anthropic = "Claude (API)", ollama = "Ollama", openrouter = "OpenRouter", groq = "Groq", openai = "OpenAI",
     compatible = tr("engine.compatible"), tavily = "Tavily",
     chatgpt = "ChatGPT", codex = "ChatGPT (Codex)", ["codex-codigo"] = "ChatGPT (Codex)",
     ["openai-menu"] = "ChatGPT (OpenAI)", gemini = "Google Gemini", ["gemini-menu"] = "Google Gemini",
@@ -2267,6 +2268,10 @@ function motor.current()
   if textValue(value("motor.tipo")) ~= "abierto" then return "claude", textValue(value("model")) end
   local provider = textValue(value("motor.proveedor"))
   return provider ~= "" and provider or "ollama", textValue(value("motor.modelo"))
+end
+
+function motor.programs()
+  return cfg and type(cfg.engine_programs) == "table" and cfg.engine_programs or {}
 end
 
 -- El primer servicio conectado de un menú, o nil. La cuenta de OpenRouter crea
@@ -2282,6 +2287,7 @@ function motor.connected(provider)
   if not cfg then return false end
   if motor.MENUS[provider] then return motor.signed(provider) ~= nil end
   if provider == "compatible" then return textValue(cfg["motor.direccion"]) ~= "" end
+  if provider == "claude" then return motor.programs().claude == true end
   return cfg["engine_key_" .. provider .. "_set"] == true
 end
 
@@ -2531,7 +2537,8 @@ function motor.modelsView()
 end
 
 function motor.way(id)
-  return ({ chatgpt = tr("engine.way_chatgpt"), codex = tr("engine.way_codex"),
+  return ({ claude = tr("engine.way_claude"), ["claude-consola"] = tr("engine.way_claude_console"),
+    chatgpt = tr("engine.way_chatgpt"), codex = tr("engine.way_codex"),
     ["codex-codigo"] = tr("engine.way_codex_code"), antigravity = tr("engine.way_google"),
     ["openrouter-cuenta"] = tr("engine.way_openrouter") })[id] or tr("engine.way_key")
 end
@@ -2587,11 +2594,14 @@ function motor.connectView()
   end
   local ollama = motor.group("ollama")
   if not menu then
-    item("claude", tr("engine.about_claude"), tr("voices.connected"))
     item("ollama", ollama and ollama.error and tr("engine.no_ollama") or tr("engine.about_ollama"),
       ollama and not ollama.error and tr("voices.connected") or nil)
   end
-  local about = { chatgpt = tr("engine.about_chatgpt"), codex = tr("engine.about_codex"),
+  local noClaude = not motor.connected("claude")
+  local about = { ["claude-menu"] = tr("engine.about_claude_menu"), anthropic = tr("engine.about_anthropic"),
+    claude = noClaude and tr("engine.guided_claude_missing") or tr("engine.about_claude"),
+    ["claude-consola"] = noClaude and tr("engine.guided_claude_missing") or tr("engine.about_claude_console"),
+    chatgpt = tr("engine.about_chatgpt"), codex = tr("engine.about_codex"),
     ["codex-codigo"] = tr("engine.about_codex_code"), ["openai-menu"] = tr("engine.about_openai_menu"),
     ["gemini-menu"] = tr("engine.about_gemini_menu"), ["openrouter-menu"] = tr("engine.about_openrouter"),
     antigravity = tr("engine.about_google"), ["openrouter-cuenta"] = tr("engine.about_openrouter_account"),
@@ -2603,8 +2613,10 @@ function motor.connectView()
     local account = motor.ACCOUNT[id]
     -- Otra forma de entrar en un servicio que ya tiene su fila: ahí sale su estado.
     local connected = (not account or account == id) and motor.connected(id)
+    local ownLogin = id == "claude" or id == "claude-consola"   -- entra Claude Code, en su terminal
     local actions = { button({ key = "connect-" .. id, controlSize = "sm", variant = connected and "ghost" or "outline",
       text = motor.MENUS[id] and tr("engine.openai_options")
+        or ownLogin and (connected and tr("engine.chatgpt_again") or tr("engine.sign_in"))
         or account and (connected and tr("engine.chatgpt_again")
           or id == "chatgpt" and tr("engine.chatgpt_button") or tr("engine.sign_in"))
         or connected and tr("engine.change_key") or tr("integ.connect"), onClick = function()
@@ -2614,11 +2626,12 @@ function motor.connectView()
           return
         end
         -- Con clave guardada no hay cambio que esperar: se recarga a mano.
-        if not connected or account then motor.waiting, motor.since, motor.started = id, 0, nil end
+        if not ownLogin and (not connected or account) then motor.waiting, motor.since, motor.started = id, 0, nil end
         request({ action = "engine_connect", id = id })
         render()
       end }) }
-    if connected and not motor.MENUS[id] then
+    if ownLogin and noClaude then actions = {} end
+    if connected and not ownLogin and not motor.MENUS[id] then
       local sure = motor.removing == id
       table.insert(actions, ui.button({ key = "disconnect-" .. id, variant = "ghost", controlSize = "sm",
         text = sure and tr("engine.disconnect_sure") or tr("engine.disconnect"), onClick = function()
@@ -2737,13 +2750,13 @@ end
 
 function motor.guide()
   if motor.waiting or motor.view == "ways" then return motor.connectView() end
-  local programs = cfg and type(cfg.engine_programs) == "table" and cfg.engine_programs or {}
+  local programs = motor.programs()
   local current, model = motor.current()
   local rows = {}
   local function item(id, hint, missing)
     -- «ready»: el servicio conectado, para usarlo con un toque.
     local ready, chosen = nil, false
-    if id == "claude" or id == "ollama" then
+    if id == "ollama" then
       ready = not missing and id or nil
     else
       ready = motor.signed(id)
@@ -2767,7 +2780,7 @@ function motor.guide()
         text = motor.auto == ready and tr("discovery.loading") or tr("engine.guided_use"),
         onClick = function() motor.choose(ready) end }))
     end
-    if id ~= "claude" and id ~= "ollama" and (motor.MENUS[id] or not ready) then
+    if id ~= "ollama" and (motor.MENUS[id] or not ready) then
       table.insert(children, button({ key = "guide-in-" .. id, variant = ready and "ghost" or "outline",
         text = ready and tr("engine.openai_options") or tr("engine.sign_in"), onClick = function()
           actionError, motor.guided = nil, true
@@ -2783,8 +2796,7 @@ function motor.guide()
     table.insert(rows, card({ key = "guide-card-" .. id }, { ui.row({ gap = 10, align = "center" }, children) }))
   end
   item("openai-menu", tr("engine.about_openai_menu"))
-  item("claude", programs.claude and tr("engine.guided_claude") or tr("engine.guided_claude_missing"),
-    not programs.claude)
+  item("claude-menu", tr("engine.about_claude_menu"))
   item("gemini-menu", tr("engine.about_gemini_menu"))
   item("openrouter-menu", tr("engine.about_openrouter"))
   item("ollama", tr("engine.guided_local_hint"), not programs.ollama)
