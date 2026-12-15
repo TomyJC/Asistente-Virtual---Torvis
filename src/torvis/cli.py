@@ -495,7 +495,9 @@ def find_claude():
         return cli
     found = shutil.which("claude")
     if not found:
-        raise SystemExit("Instala Claude Code e inicia sesión antes de abrir Torvis.")
+        raise SystemExit("Falta elegir qué IA usa Torvis. Abre su panel y entra con tu cuenta en Ajustes → "
+                         "Asistente → Cambiar modelo, o escribe «torvis --conectar-ia chatgpt». "
+                         "Para usar Claude, instala Claude Code.")
     return Path(found)
 
 

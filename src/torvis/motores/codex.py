@@ -284,7 +284,8 @@ def models(folder=None, server=Server):
             cursor = page.get("nextCursor")
             if not cursor:
                 break
-    return [{"value": m["id"], "label": str(m.get("displayName") or m["id"])[:80]} for m in found
+    return [{"value": m["id"], "label": str(m.get("displayName") or m["id"])[:80],
+             **({"recomendado": True} if m.get("isDefault") else {})} for m in found
             if isinstance(m, dict) and not m.get("hidden") and isinstance(m.get("id"), str)
             and MODEL.fullmatch(m["id"])][:MODELS_LIMIT]
 

@@ -2275,6 +2275,7 @@ function motor.load()
 end
 
 function motor.open(only)
+  motor.guided = nil
   motor.view, motor.only, motor.query, motor.shown = "models", only, "", {}
   motor.load()
 end
@@ -2311,7 +2312,9 @@ function motor.arrived()
     local login = motor.login(account)
     if not motor.started or login.estado == "en curso" then return end
     motor.waiting, motor.started = nil, nil
-    if login.estado == "conectado" then
+    if login.estado == "conectado" and motor.guided then
+      motor.choose(account)
+    elseif login.estado == "conectado" then
       motor.open(account)
     elseif login.estado ~= "cancelado" then
       actionError = textValue(login.error) ~= "" and login.error or tr("notify.failed")
@@ -2518,7 +2521,9 @@ function motor.connectView()
     local search = motor.waiting == "tavily"
     if motor.ACCOUNT[motor.waiting or ""] then request({ action = "engine_cancel" }) end
     motor.waiting, motor.removing = nil, nil
-    if search then motor.close() else motor.open() end
+    if motor.guided then
+      render()
+    elseif search then motor.close() else motor.open() end
   end
   if motor.waiting then
     local name = motor.name(motor.waiting)
@@ -2674,6 +2679,83 @@ function motor.rows()
   return rows
 end
 
+-- La bienvenida: una cuenta por botón y el modelo lo elige Torvis. Al pulsar
+-- «Usar» (o al terminar de entrar) se piden los modelos y se toma el
+-- recomendado del servicio, o el primero.
+function motor.choose(provider)
+  if provider == "claude" then
+    motor.pick("claude", "sonnet")
+    render()
+    return
+  end
+  motor.auto = provider
+  motor.load()
+end
+
+function motor.chooseReady()
+  local provider = motor.auto
+  motor.auto = nil
+  local group = motor.group(provider)
+  local best = group and group.modelos and group.modelos[1]
+  for _, item in ipairs(group and group.modelos or {}) do
+    if item.recomendado then best = item break end
+  end
+  if best then
+    motor.pick(provider, best.value)
+  else
+    actionError = group and group.error or motor.data and motor.data.error or tr("engine.guided_empty")
+  end
+end
+
+function motor.guide()
+  if motor.waiting then return motor.connectView() end
+  local programs = cfg and type(cfg.engine_programs) == "table" and cfg.engine_programs or {}
+  local current, model = motor.current()
+  local rows = {}
+  local function item(id, title, hint, label, action)
+    local chosen = action ~= nil and (current == id or id == "codex" and current == "chatgpt")
+    local busy = motor.auto ~= nil and (motor.auto == id or id == "codex" and motor.auto == "chatgpt")
+    local side = chosen and ui.label({ text = tr("engine.guided_chosen"), fontWeight = "bold", color = accent() })
+      or action and button({ key = "guide-" .. id, text = busy and tr("discovery.loading") or label,
+        variant = "outline", enabled = motor.auto == nil, onClick = action })
+      or ui.label({ text = label, fontSize = 12, color = "on_surface_variant", maxWidth = 160 })
+    table.insert(rows, card({ key = "guide-card-" .. id }, { ui.row({ gap = 10, align = "center" }, {
+      ui.column({ gap = 2, flexGrow = 1 }, {
+        ui.label({ text = title, fontSize = 15, fontWeight = "bold" }),
+        ui.label({ text = chosen and model ~= "" and (motor.CLAUDE[model] or model) or hint, fontSize = 12,
+          color = "on_surface_variant", maxWidth = TEXT_WIDTH - 220 }),
+      }), side,
+    }) }))
+  end
+  local function enter(id)
+    motor.guided, motor.waiting, motor.since, motor.started = true, id, 0, nil
+    actionError = nil
+    request({ action = "engine_connect", id = id })
+    render()
+  end
+  -- Una sola puerta para ChatGPT: la sesión que haya; si no, Codex cuando está
+  -- instalado (sirve también con cuentas de trabajo) y, si no, la de OpenAI.
+  local signed = motor.connected("codex") and "codex" or motor.connected("chatgpt") and "chatgpt" or nil
+  local way = programs.codex and "codex" or "chatgpt"
+  item("codex", "ChatGPT", tr("engine.guided_chatgpt"), signed and tr("engine.guided_use") or tr("engine.sign_in"),
+    function()
+      if signed then motor.choose(signed) else enter(way) end
+    end)
+  item("claude", "Claude", programs.claude and tr("engine.guided_claude") or tr("engine.guided_claude_missing"),
+    programs.claude and tr("engine.guided_use") or tr("engine.guided_missing"),
+    programs.claude and function() motor.choose("claude") end or nil)
+  item("ollama", tr("engine.guided_local"), tr("engine.guided_local_hint"),
+    programs.ollama and tr("engine.guided_use") or tr("engine.guided_missing"),
+    programs.ollama and function() motor.choose("ollama") end or nil)
+  -- El error lo enseña el panel abajo; aquí, la otra puerta de ChatGPT.
+  if actionError and motor.guided and not signed and way == "codex" then
+    table.insert(rows, ui.button({ key = "guide-other", text = tr("engine.guided_other"), variant = "ghost",
+      onClick = function() enter("chatgpt") end }))
+  end
+  table.insert(rows, note(tr("engine.guided_more")))
+  return rows
+end
+
 local function settingsFields()
   if section == "personal" then
     return moreFields({
@@ -2756,6 +2838,7 @@ end
 -- «Ahora no» solo marca que ya se vio (panel.bienvenida).
 local WELCOME = {
   { id = "hello", keys = { "name", "desktop.browser" } },
+  { id = "ia", keys = { "motor.tipo", "motor.proveedor", "motor.modelo", "model" } },
   { id = "mic", keys = { "audio.device" } },
   { id = "voice", keys = { "voice.engine", "voice.piper_model", "azure.voice", "azure.rate", "azure.pitch" } },
   { id = "voiceprint", keys = { "audio.voiceprint", "audio.voiceprint_strictness" } },
@@ -2800,6 +2883,8 @@ local function welcomeFields(id)
     table.insert(rows, choiceField("desktop.browser", "settings.browser",
       options and options.browsers and options.browsers.items, "choice.system"))
     table.insert(rows, detectionNote("browsers"))
+  elseif id == "ia" then
+    for _, row in ipairs(motor.guide()) do table.insert(rows, row) end
   elseif id == "mic" then
     table.insert(rows, choiceField("audio.device", "settings.microphone",
       options and options.microphones and options.microphones.items, "choice.system"))
@@ -3037,6 +3122,7 @@ noctalia.state.watch("torvis.result", function(result)
     voices.eleven = result.data or { ok = false, error = result.error }
   elseif result.action == "engine_models" then
     motor.data = result.data or { ok = false, error = result.error }
+    if motor.auto then motor.chooseReady() end
   elseif result.action == "engine_favorite" then
     if result.ok and motor.data and motor.data.ok then motor.data.favoritos = result.data.favoritos end
   elseif result.action == "engine_connect" then

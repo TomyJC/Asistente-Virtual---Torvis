@@ -167,6 +167,42 @@ assert(last().action == "refresh")
 assert(text("welcome.hello_title") and text("welcome.step") and not text("tab.home"))
 edit("name", "Ana")
 click("welcome.next")
+do
+  -- Con qué cuenta: un botón y el modelo lo elige Torvis.
+  local function hasKey(key) return find(function(n) return n.props.key == key end) ~= nil end
+  cfg.engine_programs, cfg.engine_key_codex_set, cfg.engine_key_chatgpt_set, cfg.engine_login = {}, nil, nil, nil
+  watchers["torvis.config"](cfg)
+  assert(text("welcome.ia_title") and hasKey("guide-codex") and text("engine.guided_missing"))
+  assert(not hasKey("guide-claude"), "sin Claude Code no se puede elegir")
+  press("guide-codex")
+  assert(last().action == "engine_connect" and last().id == "chatgpt", "sin Codex instalado, la de OpenAI")
+  press("engine-back")
+  assert(text("welcome.ia_title") and hasKey("guide-codex"), "volver sigue en la bienvenida")
+  cfg.engine_programs = { claude = true, codex = true, ollama = true }
+  watchers["torvis.config"](cfg)
+  press("guide-codex")
+  assert(last().action == "engine_connect" and last().id == "codex" and text("engine.codex_connecting"))
+  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "codex" })
+  cfg.engine_login = { codex = { estado = "error", error = "No se pudo." } }
+  watchers["torvis.config"](cfg)
+  assert(text("No se pudo.") and hasKey("guide-other"), "si falla, la otra forma de entrar")
+  press("guide-codex")
+  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "codex" })
+  cfg.engine_login, cfg.engine_key_codex_set = { codex = { estado = "conectado" } }, true
+  watchers["torvis.config"](cfg)
+  assert(last().action == "engine_models" and text("welcome.ia_title") and not text("engine.pick_from"))
+  watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, grupos = {
+    { id = "codex", modelos = { { value = "gpt-a", label = "A" }, { value = "gpt-b", label = "B", recomendado = true } } },
+  } } })
+  assert(text("gpt-b") and text("engine.guided_chosen") and not hasKey("guide-codex"), "el recomendado")
+  press("guide-claude")
+  assert(text("Claude Sonnet") and hasKey("guide-codex") and not hasKey("guide-claude"))
+  cfg.engine_login, cfg.engine_key_codex_set, cfg.engine_programs = nil, nil, nil
+  watchers["torvis.config"](cfg)
+  click("welcome.back")
+  click("welcome.next")
+  click("welcome.skip")   -- saltar descarta lo elegido
+end
 assert(text("welcome.mic_title") and text("welcome.mic_offline"), "sin servicio no hay medidor")
 choose("audio.device", 1)
 click("welcome.skip")
@@ -184,6 +220,7 @@ click("welcome.finish")
 local saved = {}
 for _, change in ipairs(last().changes) do saved[change.key] = change.value end
 assert(last().action == "save" and saved["panel.bienvenida"] == "true" and saved["name"] == "Ana")
+assert(saved["motor.tipo"] == nil and saved["model"] == nil)
 assert(saved["audio.device"] == nil, "«Saltar» descarta lo tocado en ese paso")
 result("save", true)
 assert(last().action == "systemd" and last().verb == "start", "arranca Torvis para usar lo elegido")
@@ -1221,6 +1258,25 @@ category(0)
 if not text("welcome.reopen") then click("settings.advanced") end
 click("welcome.reopen")
 assert(text("welcome.hello_title"))
+-- Lo elegido en «¿Con qué cuenta me usas?» se guarda al terminar.
+cfg.engine_programs = { ollama = true }
+watchers["torvis.config"](cfg)
+click("welcome.next")
+press("guide-ollama")
+watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, grupos = {
+  { id = "ollama", modelos = { { value = "qwen-x", label = "Qwen" } } } } } })
+for _ = 1, 5 do click("welcome.next") end
+click("welcome.finish")
+do
+  local kept = {}
+  for _, change in ipairs(last().changes) do kept[change.key] = change.value end
+  assert(kept["motor.tipo"] == "abierto" and kept["motor.modelo"] == "qwen-x")
+end
+result("save", false)
+category(0)
+click("action.discard")
+if not text("welcome.reopen") then click("settings.advanced") end
+click("welcome.reopen")
 click("welcome.later")
 assert(last().action == "save" and #last().changes == 1 and last().changes[1].key == "panel.bienvenida")
 result("save", true)

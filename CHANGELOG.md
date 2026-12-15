@@ -101,6 +101,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **La bienvenida pregunta con qué cuenta usas Torvis:** ChatGPT, Claude o
+  ninguna (un modelo en tu equipo). Un botón por opción, y el modelo lo elige
+  Torvis. Sin Claude Code instalado, Torvis ya no se queda en un error que solo
+  habla de Claude: dice cómo entrar con otra cuenta.
 - **OpenAI, de cuatro formas.** Conectar servicio → OpenAI reúne entrar con
   ChatGPT, Codex en el navegador, Codex con un código y una clave de API. Las
   de Codex usan el programa de OpenAI instalado en el equipo y sirven cuando la

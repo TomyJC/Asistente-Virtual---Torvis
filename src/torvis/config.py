@@ -12,6 +12,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import tempfile
 import tomllib
 from dataclasses import dataclass
@@ -694,4 +695,7 @@ def public_values(path=None):
     from .motores import chatgpt, codex
     out["engine_login"] = {"chatgpt": chatgpt.login_state(), "codex": codex.login_state()}
     out["engine_key_codex_set"] = codex.connected()
+    # Para que la bienvenida ofrezca solo lo que ya puede funcionar.
+    out["engine_programs"] = {name: (Path.home() / ".local/bin" / name).exists() or bool(shutil.which(name))
+                              for name in ("claude", "codex", "ollama")}
     return out

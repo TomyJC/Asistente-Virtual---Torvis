@@ -170,8 +170,9 @@ noctalia msg config-set widget.torvis.type "'tomyjc/torvis:status'"
 noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu lista, con 'torvis' donde lo quieras
 ```
 
-- **Bienvenida**: la primera vez que abres el panel, seis pasos guiados: tu
-  nombre y navegador, el micrófono (con su medidor), la voz (con una muestra),
+- **Bienvenida**: la primera vez que abres el panel, siete pasos guiados: tu
+  nombre y navegador, con qué cuenta lo usas (ChatGPT, Claude o un modelo en tu
+  equipo), el micrófono (con su medidor), la voz (con una muestra),
   la huella de voz, tus cuentas (el catálogo y Moodle) y «Guardar y empezar»,
   que guarda lo elegido y reinicia Torvis para usarlo. «Saltar» descarta lo
   tocado en ese paso y «Ahora no» la cierra sin cambiar nada. Se vuelve a abrir

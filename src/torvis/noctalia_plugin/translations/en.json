@@ -506,5 +506,18 @@
   "engine.codex_privacy": "Codex keeps the session in your keyring. Torvis never sees it, and the one in your terminal doesn't change.",
   "engine.about_gemini": "Google's models, with an AI Studio key.",
   "engine.about_key": "With a key from their site.",
-  "engine.search_native": "It searches the web with its own search."
+  "engine.search_native": "It searches the web with its own search.",
+  "welcome.ia_title": "Which account do you use?",
+  "welcome.ia_text": "Pick one. I choose the model; you can change it any time.",
+  "engine.guided_chatgpt": "With your Go, Plus, Pro or Business plan.",
+  "engine.guided_claude": "With your Claude Code account.",
+  "engine.guided_claude_missing": "With your Claude account. Needs the Claude Code program.",
+  "engine.guided_local": "No account, on this computer",
+  "engine.guided_local_hint": "Free and offline, though less capable. Needs Ollama.",
+  "engine.guided_use": "Use",
+  "engine.guided_chosen": "Chosen",
+  "engine.guided_missing": "Not installed",
+  "engine.guided_other": "Try another way to sign in",
+  "engine.guided_empty": "I found no model to use.",
+  "engine.guided_more": "There are more (Gemini, OpenRouter, Groq…) in Settings → Assistant."
 }

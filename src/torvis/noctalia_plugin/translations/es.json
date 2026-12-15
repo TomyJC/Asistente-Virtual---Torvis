@@ -506,5 +506,18 @@
   "engine.codex_privacy": "Codex guarda la sesión en tu llavero. Torvis no la ve, y la de tu terminal no cambia.",
   "engine.about_gemini": "Los modelos de Google, con una clave de AI Studio.",
   "engine.about_key": "Con una clave de su página.",
-  "engine.search_native": "Busca en internet con su propio buscador."
+  "engine.search_native": "Busca en internet con su propio buscador.",
+  "welcome.ia_title": "¿Con qué cuenta me usas?",
+  "welcome.ia_text": "Elige una. Yo escojo el modelo; podrás cambiarlo cuando quieras.",
+  "engine.guided_chatgpt": "Con tu plan Go, Plus, Pro o Business.",
+  "engine.guided_claude": "Con tu cuenta de Claude Code.",
+  "engine.guided_claude_missing": "Con tu cuenta de Claude. Necesita el programa Claude Code.",
+  "engine.guided_local": "Sin cuenta, en este equipo",
+  "engine.guided_local_hint": "Gratis y sin internet, aunque menos capaz. Necesita Ollama.",
+  "engine.guided_use": "Usar",
+  "engine.guided_chosen": "Elegida",
+  "engine.guided_missing": "No instalado",
+  "engine.guided_other": "Probar otra forma de entrar",
+  "engine.guided_empty": "No encontré ningún modelo para usar.",
+  "engine.guided_more": "Hay más (Gemini, OpenRouter, Groq…) en Ajustes → Asistente."
 }

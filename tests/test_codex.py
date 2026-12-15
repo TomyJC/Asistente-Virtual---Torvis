@@ -182,8 +182,10 @@ class AccountTests(Base):
 
     def test_models_of_this_account(self):
         self.plan(**{"model/list": {"result": {"data": [
-            {"id": "gpt-b", "displayName": "GPT B"}, {"id": "oculto", "hidden": True}, {"id": "con espacio"}]}}})
-        self.assertEqual(codex.models(self.folder, self.server), [{"value": "gpt-b", "label": "GPT B"}])
+            {"id": "gpt-b", "displayName": "GPT B", "isDefault": True},
+            {"id": "oculto", "hidden": True}, {"id": "con espacio"}]}}})
+        self.assertEqual(codex.models(self.folder, self.server), [
+            {"value": "gpt-b", "label": "GPT B", "recomendado": True}])
         self.plan(**{"account/read": {"result": {"account": None}}})
         with self.assertRaisesRegex(ProviderError, "Vuelve a conectarla"):
             codex.models(self.folder, self.server)
