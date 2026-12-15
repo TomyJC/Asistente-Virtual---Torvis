@@ -41,13 +41,17 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
-    pre.add_argument("--conectar-ia", choices=("chatgpt", "openrouter", "groq", "openai", "compatible"),
-                     metavar="SERVICIO",
-                     help="Conectar una IA en la nube: chatgpt abre el navegador para entrar con tu cuenta; "
-                          "openrouter, groq, openai o compatible piden su clave y la guardan en el llavero")
-    pre.add_argument("--cancelar-chatgpt", action="store_true",
-                     help="Dejar de esperar al navegador al entrar con ChatGPT (lo usa el panel)")
-    pre.add_argument("--desconectar-ia", choices=("chatgpt", "openrouter", "groq", "openai", "compatible"),
+    pre.add_argument("--conectar-ia", metavar="SERVICIO",
+                     choices=("chatgpt", "codex", "codex-codigo", "openrouter", "groq", "openai", "gemini", "mistral",
+                              "deepseek", "xai", "compatible"),
+                     help="Conectar una IA en la nube: chatgpt y codex abren el navegador para entrar con tu "
+                          "cuenta (codex-codigo, con un código); "
+                          "los demás piden su clave y la guardan en el llavero")
+    pre.add_argument("--cancelar-ia", action="store_true",
+                     help="Dejar de esperar al navegador al entrar con ChatGPT o Codex (lo usa el panel)")
+    pre.add_argument("--desconectar-ia",
+                     choices=("chatgpt", "codex", "openrouter", "groq", "openai", "gemini", "mistral",
+                              "deepseek", "xai", "compatible"),
                      metavar="SERVICIO", help="Borrar la clave de una IA en la nube (lo usa el panel)")
     pre.add_argument("--conectar-busqueda", action="store_true",
                      help="Conectar el buscador de internet de esas IA (Tavily): pide su clave y la guarda "
@@ -233,8 +237,8 @@ def frontend_command(early):
         raise SystemExit(engine_favorite(early.modelo_favorito))
     if early.conectar_ia:
         raise SystemExit(engine_connect(early.conectar_ia, early.config))
-    if early.cancelar_chatgpt:
-        raise SystemExit(chatgpt_cancel())
+    if early.cancelar_ia:
+        raise SystemExit(account_cancel())
     if early.desconectar_ia:
         raise SystemExit(engine_disconnect(early.desconectar_ia, early.config))
     if early.conectar_busqueda:
@@ -500,7 +504,7 @@ def build_engine(args):
     if args.engine != "abierto":
         return None
     from . import credentials
-    from .motores import busqueda, modelos
+    from .motores import busqueda, codex, modelos
     from .motores.abierto import OpenEngine
     from .motores.proveedores import NEEDS_KEY, Client
 
@@ -512,13 +516,15 @@ def build_engine(args):
         raise SystemExit(str(exc)) from None
     if not args.engine_model:
         raise SystemExit("Elige el modelo del motor abierto, por ejemplo: torvis --set motor.modelo qwen3.5:4b")
-    if provider in NEEDS_KEY and not key or provider == "compatible" and not args.engine_address:
+    if provider == "codex" and not codex.connected() or provider in NEEDS_KEY and not key \
+            or provider == "compatible" and not args.engine_address:
         raise SystemExit(f"{modelos.NAMES[provider]} no está conectado. Hazlo en el panel o con "
                          f"«torvis --conectar-ia {provider}».")
     if not 2048 <= args.engine_context <= 262144:
         raise SystemExit("motor.contexto debe estar entre 2048 y 262144 tokens.")
-    client = Client(provider, args.engine_model, modelos.address_of(values, provider), key,
-                    args.engine_context, timeout=args.timeout)
+    client = codex.CodexClient(args.engine_model) if provider == "codex" else Client(
+        provider, args.engine_model, modelos.address_of(values, provider), key, args.engine_context,
+        timeout=args.timeout)
     try:
         search = busqueda.from_values(values, path)
     except credentials.CredentialError as exc:
@@ -743,6 +749,8 @@ def engine_connect(provider, path=None):
     from .motores import busqueda, modelos
     if provider == "chatgpt":
         return chatgpt_connect(path)
+    if provider in ("codex", "codex-codigo"):
+        return codex_connect(provider)
     search = provider == "tavily"
     if not mcp_propios.from_claude() and sys.stdin.isatty():
         try:
@@ -798,13 +806,51 @@ def chatgpt_connect(path=None):
     return login_in_background(chatgpt.LOGIN, lambda current: chatgpt.login(path, still_current=current) or {})
 
 
-def chatgpt_cancel():
-    from . import mcp_propios
-    from .motores import chatgpt
+def codex_connect(way):
+    """Entrar con Codex, en el navegador o con un código de un solo uso."""
+    from . import catalogo_estado, mcp_oauth, mcp_propios
+    from .motores import codex
+    method = "chatgptDeviceCode" if way == "codex-codigo" else "chatgpt"
+    if not mcp_propios.from_claude() and sys.stdin.isatty():
+        echo("Se abrirá tu navegador. Entra con tu cuenta de ChatGPT para usar Codex desde Torvis.")
+        try:
+            codex.login(method, show=lambda page, code: echo(f"Escribe el código {code} en {page}"))
+        except mcp_oauth.LoginError as exc:
+            echo(str(exc))
+            return 1
+        except KeyboardInterrupt:
+            echo("\nNo cambié nada.")
+            return 1
+        catalogo_estado.save_login(codex.LOGIN, {"estado": "conectado"})
+        echo("Listo: ya puedes elegir un modelo de ChatGPT (Codex) en el panel de Torvis.")
+        return 0
+    if not mcp_propios.from_panel():
+        print_json({"ok": False, "error": "Conéctalo desde el panel de Torvis o en una terminal."})
+        return 1
+    if not shutil.which("codex"):
+        print_json({"ok": False, "error": codex.MISSING})
+        return 1
+
+    def login(current):
+        def show(page, code):
+            if current():   # el panel lo enseña mientras se espera
+                state = catalogo_estado.read_login().get(codex.LOGIN) or {}
+                catalogo_estado.save_login(codex.LOGIN, {**state, "codigo": code, "direccion": page})
+        codex.login(method, show=show, still_current=current)
+        return {}
+    return login_in_background(codex.LOGIN, login)
+
+
+def account_cancel():
+    from . import catalogo_estado, mcp_propios
+    from .motores import chatgpt, codex
     if not mcp_propios.from_panel():
         print_json({"ok": False, "error": "Se cancela desde el panel de Torvis."})
         return 1
-    login_cancel(chatgpt.LOGIN, b"--conectar-ia", "chatgpt")
+    states = catalogo_estado.read_login()
+    for key, names in ((chatgpt.LOGIN, ("chatgpt",)), (codex.LOGIN, ("codex", "codex-codigo"))):
+        if (states.get(key) or {}).get("estado") == "en curso":
+            login_cancel(key, b"--conectar-ia", names)
     print_json({"ok": True})
     return 0
 
@@ -812,6 +858,7 @@ def chatgpt_cancel():
 def engine_disconnect(provider, path=None):
     from . import mcp_propios
     from .motores import busqueda, modelos
+    from .motores.proveedores import ProviderError
     if not mcp_propios.from_panel():
         print_json({"ok": False, "error": "Se desconecta desde el panel de Torvis."})
         return 1
@@ -822,10 +869,13 @@ def engine_disconnect(provider, path=None):
             if not chatgpt.revoke(path):
                 notice = ("Torvis ya no tiene tu sesión, pero OpenAI no confirmó que la cerró. Quítala en ChatGPT, "
                           "Ajustes → Seguridad e inicio de sesión.")
+        elif provider == "codex":
+            from .motores import codex
+            codex.logout()
         active = busqueda.disconnect(path) is not None if provider == "tavily" else modelos.disconnect(provider, path)
         print_json({"ok": True, "activo": active, "aviso": notice})
         return 0
-    except (config.ConfigError, ValueError) as exc:
+    except (config.ConfigError, ProviderError, ValueError) as exc:
         print_json({"ok": False, "error": str(exc)})
         return 1
 
@@ -908,10 +958,10 @@ def login_in_background(key, login):
 
 
 def mcp_login_cancel(identifier, kill=os.kill):
-    login_cancel(mcp_login_key(identifier), b"--mcp-login", identifier, kill)
+    login_cancel(mcp_login_key(identifier), b"--mcp-login", (identifier,), kill)
 
 
-def login_cancel(key, option, identifier, kill=os.kill):
+def login_cancel(key, option, identifiers, kill=os.kill):
     """Cancela el inicio de sesión en curso: el proceso que espera al
     navegador termina y su intento deja de valer."""
     from . import catalogo_estado
@@ -923,7 +973,7 @@ def login_cancel(key, option, identifier, kill=os.kill):
         except OSError:
             cmdline = []
         # Solo si sigue siendo ese inicio de sesión (el pid pudo reutilizarse).
-        if option in cmdline and identifier.encode() in cmdline:
+        if option in cmdline and any(i.encode() in cmdline for i in identifiers):
             try:
                 kill(pid, signal.SIGTERM)
             except OSError:

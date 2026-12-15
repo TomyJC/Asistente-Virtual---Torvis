@@ -507,10 +507,12 @@ do
   assert(text("Groq rechazó la clave.") and not hasKey("model-claude/sonnet"), "solo los de ese servicio")
   -- Sin terminal que abrir: se dice y no se queda esperando.
   press("engine-connect")
+  press("connect-openai-menu")
   press("connect-openai")
   watchers["torvis.result"]({ action = "engine_connect", ok = false, error = "Sin terminal." })
   assert(text("Sin terminal.") and not text("engine.connecting_body"))
   -- Desconectar pide confirmarlo.
+  press("engine-back")
   local before = #requests
   press("disconnect-groq")
   assert(#requests == before and text("engine.disconnect_sure"))
@@ -526,14 +528,16 @@ do
   press("engine-change")
   models()
   press("engine-connect")
+  press("connect-openai-menu")
+  assert(text("engine.openai_title") and hasKey("connect-codex") and hasKey("connect-codex-codigo"))
   press("connect-chatgpt")
   assert(last().action == "engine_connect" and last().id == "chatgpt" and text("engine.chatgpt_connecting"))
   -- El estado de un intento anterior no cuenta hasta que este empieza.
-  cfg.engine_login = { estado = "denegado", error = "Intento viejo." }
+  cfg.engine_login = { chatgpt = { estado = "denegado", error = "Intento viejo." } }
   watchers["torvis.config"](cfg)
   assert(text("engine.chatgpt_connecting") and not text("Intento viejo."))
   watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "chatgpt" })
-  cfg.engine_login = { estado = "en curso" }
+  cfg.engine_login = { chatgpt = { estado = "en curso" } }
   watchers["torvis.config"](cfg)
   assert(text("engine.chatgpt_connecting"))
   press("engine-back")
@@ -542,14 +546,15 @@ do
   assert(cancelled, "volver deja de esperar al navegador")
   models()
   press("engine-connect")
+  press("connect-openai-menu")
   press("connect-chatgpt")
   watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "chatgpt" })
-  cfg.engine_login = { estado = "denegado", error = "No concediste el acceso." }
+  cfg.engine_login = { chatgpt = { estado = "denegado", error = "No concediste el acceso." } }
   watchers["torvis.config"](cfg)
   assert(text("No concediste el acceso.") and hasKey("connect-chatgpt"))
   press("connect-chatgpt")
   watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "chatgpt" })
-  cfg.engine_login, cfg.engine_key_chatgpt_set = { estado = "conectado" }, true
+  cfg.engine_login, cfg.engine_key_chatgpt_set = { chatgpt = { estado = "conectado" } }, true
   watchers["torvis.config"](cfg)
   assert(last().action == "engine_models" and text("engine.pick_from") and text("engine.plan"))
   watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, grupos = {
@@ -564,6 +569,27 @@ do
     notice = "OpenAI no confirmó el cierre." })
   assert(text("OpenAI no confirmó el cierre."))
   cfg.engine_login, cfg.engine_key_chatgpt_set = nil, nil
+  watchers["torvis.config"](cfg)
+  -- Codex con un código: se enseña mientras se espera y lleva a sus modelos.
+  press("engine-change")
+  models()
+  press("engine-connect")
+  press("connect-openai-menu")
+  press("connect-codex-codigo")
+  assert(last().action == "engine_connect" and last().id == "codex-codigo" and text("engine.codex_code"))
+  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "codex-codigo" })
+  cfg.engine_login = { codex = { estado = "en curso", codigo = "ABCD-1234", direccion = "https://auth.openai.com/codex/device" } }
+  watchers["torvis.config"](cfg)
+  assert(text("ABCD-1234"))
+  cfg.engine_login, cfg.engine_key_codex_set = { codex = { estado = "conectado" } }, true
+  watchers["torvis.config"](cfg)
+  assert(last().action == "engine_models" and not text("ABCD-1234") and text("engine.plan"))
+  watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, grupos = {
+    { id = "codex", modelos = { { value = "gpt-x", label = "GPT X" } } } } } })
+  press("model-codex/gpt-x")
+  assert(pending("motor.proveedor") == "codex" and hasKey("engine-plan"))
+  click("action.discard")
+  cfg.engine_login, cfg.engine_key_codex_set = nil, nil
   watchers["torvis.config"](cfg)
   -- Buscar en internet: solo con una IA que no sea Claude, que trae el suyo.
   assert(not hasKey("engine-web"))

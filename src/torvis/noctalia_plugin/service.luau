@@ -359,14 +359,16 @@ local function handle(request)
         data = ok and reply or { ok = false, error = reply and reply.error or noctalia.tr("notify.failed") } })
     end)
   elseif action == "engine_cancel" then
-    run(argv({ "--cancelar-chatgpt" }), function() refreshConfig() end)
+    run(argv({ "--cancelar-ia" }), function() refreshConfig() end)
   elseif action == "engine_usage" then
     -- Siempre esta página: el panel no elige qué se abre.
     run({ "xdg-open", "https://chatgpt.com/settings/usage" }, function() end)
   elseif action == "engine_connect" or action == "engine_disconnect" then
     -- Solo un servicio de esta lista. La clave se escribe en la terminal que
     -- abre Torvis: nunca pasa por el panel ni por los argumentos.
-    local services = { chatgpt = true, openrouter = true, groq = true, openai = true, compatible = true, tavily = true }
+    local services = { chatgpt = true, codex = true, ["codex-codigo"] = action == "engine_connect", openrouter = true,
+      groq = true, openai = true, gemini = true, mistral = true, deepseek = true, xai = true, compatible = true,
+      tavily = true }
     if type(request.id) ~= "string" or not services[request.id] then
       noctalia.state.set("torvis.result", { action = action, ok = false, error = noctalia.tr("notify.failed") })
       return

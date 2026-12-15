@@ -2236,7 +2236,10 @@ end
 -- los servicios conectados (favoritos, recientes y un grupo por servicio) y,
 -- aparte, conectar un servicio. motor.view es la pantalla abierta: nil (el
 -- modelo en uso), "models" o "connect".
-motor.CLOUD = { "chatgpt", "openrouter", "groq", "openai", "compatible" }
+motor.CLOUD = { "openai-menu", "gemini", "openrouter", "groq", "mistral", "deepseek", "xai", "compatible" }
+-- Las formas de usar OpenAI, como en opencode: la cuenta (tres) o una clave.
+motor.OPENAI = { "chatgpt", "codex", "codex-codigo", "openai" }
+motor.ACCOUNT = { chatgpt = "chatgpt", codex = "codex", ["codex-codigo"] = "codex" }
 motor.CLAUDE = { sonnet = "Claude Sonnet", opus = "Claude Opus", haiku = "Claude Haiku" }
 motor.EXAMPLE = "ollama pull qwen3.5:4b"
 motor.PAGE = 5      -- modelos de cada servicio a la vista; el resto, «ver más» o buscando
@@ -2245,7 +2248,9 @@ motor.RESULTS = 15
 function motor.name(provider)
   return ({ claude = "Claude", ollama = "Ollama", openrouter = "OpenRouter", groq = "Groq", openai = "OpenAI",
     compatible = tr("engine.compatible"), tavily = "Tavily",
-    chatgpt = "ChatGPT" })[provider] or tostring(provider)
+    chatgpt = "ChatGPT", codex = "ChatGPT (Codex)", ["codex-codigo"] = "ChatGPT (Codex)",
+    ["openai-menu"] = "OpenAI", gemini = "Google Gemini", mistral = "Mistral", deepseek = "DeepSeek",
+    xai = "xAI (Grok)" })[provider] or tostring(provider)
 end
 
 function motor.current()
@@ -2256,6 +2261,9 @@ end
 
 function motor.connected(provider)
   if not cfg then return false end
+  if provider == "openai-menu" then
+    return motor.connected("chatgpt") or motor.connected("codex") or motor.connected("openai")
+  end
   if provider == "compatible" then return textValue(cfg["motor.direccion"]) ~= "" end
   return cfg["engine_key_" .. provider .. "_set"] == true
 end
@@ -2288,16 +2296,23 @@ function motor.pick(provider, model)
   end
 end
 
+-- Cómo va el inicio de sesión con una cuenta: {estado, error, codigo, direccion}.
+function motor.login(account)
+  local logins = cfg and type(cfg.engine_login) == "table" and cfg.engine_login or {}
+  return type(logins[account]) == "table" and logins[account] or {}
+end
+
 -- La clave se escribió en la terminal: directo a los modelos de ese servicio.
 function motor.arrived()
-  if motor.waiting == "chatgpt" then
+  local account = motor.ACCOUNT[motor.waiting or ""]
+  if account then
     -- Se entra en el navegador: manda el estado de este intento, no si ya
     -- había una sesión guardada (puede estar caducada).
-    local login = cfg and type(cfg.engine_login) == "table" and cfg.engine_login or {}
+    local login = motor.login(account)
     if not motor.started or login.estado == "en curso" then return end
     motor.waiting, motor.started = nil, nil
     if login.estado == "conectado" then
-      motor.open("chatgpt")
+      motor.open(account)
     elseif login.estado ~= "cancelado" then
       actionError = textValue(login.error) ~= "" and login.error or tr("notify.failed")
     end
@@ -2417,7 +2432,7 @@ function motor.modelsView()
     textInput({ key = "engine-search", value = motor.query, placeholder = tr("engine.search"),
       onChange = function(text) motor.query = text; render() end }),
   }
-  if motor.only == "chatgpt" then table.insert(rows, motor.planRow()) end
+  if motor.ACCOUNT[motor.only or ""] then table.insert(rows, motor.planRow()) end
   local data = motor.data or { loading = true }
   if data.loading then
     table.insert(rows, note(tr("discovery.loading")))
@@ -2493,15 +2508,34 @@ function motor.modelsView()
   return rows
 end
 
+function motor.way(id)
+  return ({ chatgpt = tr("engine.way_chatgpt"), codex = tr("engine.way_codex"),
+    ["codex-codigo"] = tr("engine.way_codex_code"), openai = tr("engine.way_key") })[id]
+end
+
 function motor.connectView()
   local function back()
     local search = motor.waiting == "tavily"
-    if motor.waiting == "chatgpt" then request({ action = "engine_cancel" }) end
+    if motor.ACCOUNT[motor.waiting or ""] then request({ action = "engine_cancel" }) end
     motor.waiting, motor.removing = nil, nil
     if search then motor.close() else motor.open() end
   end
   if motor.waiting then
     local name = motor.name(motor.waiting)
+    local account = motor.ACCOUNT[motor.waiting]
+    if account == "codex" then
+      local login = motor.started and motor.login("codex") or {}
+      local code = login.estado == "en curso" and textValue(login.codigo) or ""
+      local rows = { motor.header(tr("engine.connecting", { name = name }), back),
+        callout(motor.waiting == "codex" and tr("engine.codex_connecting") or tr("engine.codex_code")) }
+      if motor.waiting == "codex-codigo" then
+        table.insert(rows, ui.label({ key = "codex-code", text = code ~= "" and code or tr("discovery.loading"),
+          fontSize = 22, fontWeight = "bold" }))
+        if code ~= "" then table.insert(rows, note(textValue(login.direccion))) end
+      end
+      table.insert(rows, note(tr("engine.codex_privacy")))
+      return rows
+    end
     return {
       motor.header(tr("engine.connecting", { name = name }), back),
       callout(motor.waiting == "tavily" and tr("engine.search_connecting")
@@ -2509,10 +2543,12 @@ function motor.connectView()
       note(motor.waiting == "chatgpt" and tr("engine.chatgpt_privacy") or tr("engine.key_hint")),
     }
   end
-  local rows = { motor.header(tr("engine.connect"), back), note(tr("engine.connect_hint")) }
+  local menu = motor.view == "openai"
+  local rows = menu and { motor.header(tr("engine.openai_title"), function() motor.view = "connect"; render() end) }
+    or { motor.header(tr("engine.connect"), back), note(tr("engine.connect_hint")) }
   local function item(id, hint, status, actions)
     local children = { ui.column({ gap = 2, flexGrow = 1 }, {
-      ui.label({ text = motor.name(id), fontWeight = "bold" }),
+      ui.label({ text = menu and motor.way(id) or motor.name(id), fontWeight = "bold" }),
       ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 220 }),
     }) }
     if status then table.insert(children, ui.label({ text = status, fontSize = 12, color = accent() })) end
@@ -2520,22 +2556,37 @@ function motor.connectView()
     table.insert(rows, ui.row({ key = "provider-" .. id, gap = 8, align = "center" }, children))
   end
   local ollama = motor.group("ollama")
-  item("claude", tr("engine.about_claude"), tr("voices.connected"))
-  item("ollama", ollama and ollama.error and tr("engine.no_ollama") or tr("engine.about_ollama"),
-    ollama and not ollama.error and tr("voices.connected") or nil)
-  local about = { chatgpt = tr("engine.about_chatgpt"), openrouter = tr("engine.about_openrouter"), groq = tr("engine.about_groq"),
+  if not menu then
+    item("claude", tr("engine.about_claude"), tr("voices.connected"))
+    item("ollama", ollama and ollama.error and tr("engine.no_ollama") or tr("engine.about_ollama"),
+      ollama and not ollama.error and tr("voices.connected") or nil)
+  end
+  local about = { chatgpt = tr("engine.about_chatgpt"), codex = tr("engine.about_codex"),
+    ["codex-codigo"] = tr("engine.about_codex_code"), ["openai-menu"] = tr("engine.about_openai_menu"),
+    openrouter = tr("engine.about_openrouter"), groq = tr("engine.about_groq"),
+    gemini = tr("engine.about_gemini"), mistral = tr("engine.about_key"), deepseek = tr("engine.about_key"),
+    xai = tr("engine.about_key"),
     openai = tr("engine.about_openai"), compatible = tr("engine.about_compatible") }
-  for _, id in ipairs(motor.CLOUD) do
-    local connected = motor.connected(id)
+  for _, id in ipairs(menu and motor.OPENAI or motor.CLOUD) do
+    local account = motor.ACCOUNT[id]
+    -- El código es otra forma de entrar en Codex: su estado sale en «codex».
+    local connected = id ~= "codex-codigo" and motor.connected(id)
     local actions = { button({ key = "connect-" .. id, controlSize = "sm", variant = connected and "ghost" or "outline",
-      text = id == "chatgpt" and (connected and tr("engine.chatgpt_again") or tr("engine.chatgpt_button"))
+      text = id == "openai-menu" and tr("engine.openai_options")
+        or account and (connected and tr("engine.chatgpt_again")
+          or id == "chatgpt" and tr("engine.chatgpt_button") or tr("engine.sign_in"))
         or connected and tr("engine.change_key") or tr("integ.connect"), onClick = function()
+        if id == "openai-menu" then
+          motor.view = "openai"
+          render()
+          return
+        end
         -- Con clave guardada no hay cambio que esperar: se recarga a mano.
-        if not connected or id == "chatgpt" then motor.waiting, motor.since, motor.started = id, 0, nil end
+        if not connected or account then motor.waiting, motor.since, motor.started = id, 0, nil end
         request({ action = "engine_connect", id = id })
         render()
       end }) }
-    if connected then
+    if connected and id ~= "openai-menu" then
       local sure = motor.removing == id
       table.insert(actions, ui.button({ key = "disconnect-" .. id, variant = "ghost", controlSize = "sm",
         text = sure and tr("engine.disconnect_sure") or tr("engine.disconnect"), onClick = function()
@@ -2611,7 +2662,7 @@ function motor.rows()
     moreOptions(rows, { input("motor.contexto", "engine.context"), note(tr("engine.context_hint")),
       input("motor.ollama", "engine.address", "http://127.0.0.1:11434") })
   else
-    if provider == "chatgpt" then table.insert(rows, motor.planRow()) end
+    if motor.ACCOUNT[provider] then table.insert(rows, motor.planRow()) end
     table.insert(rows, callout(tr("engine.cloud_hint", { name = motor.name(provider) })))
     table.insert(rows, note(tr("engine.permissions_hint")))
   end
@@ -2641,7 +2692,7 @@ local function settingsFields()
     return listenSection()
   elseif section == "agent" then
     if motor.view == "models" then return motor.modelsView() end
-    if motor.view == "connect" then return motor.connectView() end
+    if motor.view == "connect" or motor.view == "openai" then return motor.connectView() end
     local rows = motor.rows()
     table.insert(rows, separator())
     for _, row in ipairs({

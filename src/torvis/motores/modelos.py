@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .. import admin, config, credentials
 from ..storage import atomic_json
+from . import codex
 from .proveedores import MODEL, NEEDS_KEY, PROVIDERS, Client, ProviderError
 
 CLAUDE = "claude"
@@ -21,10 +22,14 @@ CLAUDE = "claude"
 CLAUDE_MODELS = [{"value": "sonnet", "label": "Claude Sonnet"}, {"value": "opus", "label": "Claude Opus"},
                  {"value": "haiku", "label": "Claude Haiku"}]
 NAMES = {CLAUDE: "Claude", **{key: name for key, (_, _, name) in PROVIDERS.items()},
-         "compatible": "Otro servicio"}
+         codex.PROVIDER: codex.LABEL, "compatible": "Otro servicio"}
 KEY_PAGES = {"openrouter": "https://openrouter.ai/keys", "groq": "https://console.groq.com/keys",
-             "openai": "https://platform.openai.com/api-keys"}
-CLOUD = ("chatgpt", "openrouter", "groq", "openai", "compatible")
+             "openai": "https://platform.openai.com/api-keys",
+             "gemini": "https://aistudio.google.com/apikey", "mistral": "https://console.mistral.ai/api-keys",
+             "deepseek": "https://platform.deepseek.com/api_keys", "xai": "https://console.x.ai"}
+CLOUD = ("chatgpt", "codex", "openrouter", "groq", "openai", "gemini", "mistral", "deepseek", "xai", "compatible")
+# Se entra con la cuenta, en el navegador: no hay clave que escribir.
+ACCOUNT = ("chatgpt", "codex")
 RECENT = 5
 FAVORITES = 50
 # «clave de acceso»: pantalla.PASSWORD_TITLE no captura una ventana con ese título.
@@ -45,6 +50,8 @@ def address_of(values, provider):
 def connected(values, provider):
     if provider == "compatible":
         return bool(values.get("engine_address"))
+    if provider == "codex":
+        return codex.connected()
     return provider not in NEEDS_KEY or bool(values.get("engine_key_" + provider))
 
 
@@ -62,6 +69,8 @@ def group(values, provider, path):
     if provider == CLAUDE:
         return {**found, "modelos": CLAUDE_MODELS}
     try:
+        if provider == "codex":
+            return {**found, "modelos": codex.models()}
         client = Client(provider, "-", address_of(values, provider), key_of(values, provider, path))
         found["modelos"] = client.models(timeout=2 if provider == "ollama" else 8)
     except (ProviderError, credentials.CredentialError, ValueError) as exc:
@@ -123,7 +132,7 @@ def used(provider, model, state):
 
 def open_terminal(provider, path=None, choice="auto", popen=subprocess.Popen, which=None):
     """Abre una terminal donde el usuario escribe la clave (ask_key)."""
-    if provider not in CLOUD or provider == "chatgpt":
+    if provider not in CLOUD or provider in ACCOUNT:
         raise ValueError("Ese servicio no se conecta con una clave.")
     in_terminal(["--conectar-ia", provider], TITLE, path, choice, popen, which)
 
@@ -142,7 +151,7 @@ def ask_key(provider, path=None, echo=print, reader=input, secret_reader=None, a
     """En la terminal: pide la clave sin mostrarla, la prueba y la guarda.
     Devuelve True si el servicio quedó conectado."""
     import getpass
-    if provider not in CLOUD or provider == "chatgpt":
+    if provider not in CLOUD or provider in ACCOUNT:
         raise ValueError("Ese servicio no se conecta con una clave.")
     secret_reader = secret_reader or getpass.getpass
     path = Path(path or config.config_path()).resolve()
@@ -189,5 +198,6 @@ def disconnect(provider, path=None):
         config.set_value("motor.modelo", "", path)
     if provider == "compatible":
         config.set_value("motor.direccion", "", path)
-    config.set_value(key_setting(provider), "", path, from_stdin=True)
+    if provider != "codex":   # su sesión la borra Codex (codex.logout)
+        config.set_value(key_setting(provider), "", path, from_stdin=True)
     return active

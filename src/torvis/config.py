@@ -136,7 +136,8 @@ SETTINGS = [
     # Qué IA hace las tareas: Claude Code o el motor abierto (motores/abierto.py).
     Setting("engine", "motor.tipo", str, "claude", choices=("claude", "abierto")),
     Setting("engine_provider", "motor.proveedor", str, "ollama",
-            choices=("ollama", "chatgpt", "openrouter", "groq", "openai", "compatible")),
+            choices=("ollama", "chatgpt", "codex", "openrouter", "groq", "openai", "gemini", "mistral",
+                     "deepseek", "xai", "compatible")),
     Setting("engine_model", "motor.modelo", str, None, pattern=MODEL.pattern,
             example="qwen3.5:4b"),
     # La del servicio «compatible» y, aparte, la de Ollama si no es la de siempre.
@@ -151,6 +152,10 @@ SETTINGS = [
     Setting("engine_key_openrouter", "motor.clave_openrouter", str, None, secret=True),
     Setting("engine_key_groq", "motor.clave_groq", str, None, secret=True),
     Setting("engine_key_openai", "motor.clave_openai", str, None, secret=True),
+    Setting("engine_key_gemini", "motor.clave_gemini", str, None, secret=True),
+    Setting("engine_key_mistral", "motor.clave_mistral", str, None, secret=True),
+    Setting("engine_key_deepseek", "motor.clave_deepseek", str, None, secret=True),
+    Setting("engine_key_xai", "motor.clave_xai", str, None, secret=True),
     Setting("engine_key_compatible", "motor.clave_compatible", str, None, secret=True),
     # El buscador de internet de esas IA (Claude Code trae el suyo).
     Setting("engine_key_tavily", "busqueda.clave_tavily", str, None, secret=True),
@@ -419,7 +424,7 @@ system = {system}
 # (gratis y sin internet) o un servicio en la nube. Con el abierto, todo lo
 # que no sea una lectura simple se te pregunta antes, también sin --manual.
 # tipo = "claude"
-# ollama, chatgpt (con tu plan), openrouter, groq, openai o compatible
+# ollama, chatgpt o codex (con tu plan de ChatGPT), openrouter, groq, openai o compatible
 # (cualquier servicio con la API de OpenAI: pon su dirección abajo). Con uno en la nube, tus órdenes y
 # lo que lean las herramientas salen del equipo.
 # proveedor = "ollama"
@@ -435,6 +440,10 @@ system = {system}
 # clave_chatgpt = "@keyring"
 # clave_openrouter = "@keyring"
 # clave_groq = "@keyring"
+# clave_gemini = "@keyring"
+# clave_mistral = "@keyring"
+# clave_deepseek = "@keyring"
+# clave_xai = "@keyring"
 # clave_openai = "@keyring"
 # clave_compatible = "@keyring"
 # Tokens de contexto del modelo local. Más es más memoria de la GPU.
@@ -682,6 +691,7 @@ def public_values(path=None):
     from . import catalogo_estado, fuentes
     out["importables"] = fuentes.status(values["imported"])
     out["catalogo"] = catalogo_estado.rows(set(values["catalog"]), {"google": values["catalog_google_level"]})
-    from .motores import chatgpt
-    out["engine_login"] = chatgpt.login_state()
+    from .motores import chatgpt, codex
+    out["engine_login"] = {"chatgpt": chatgpt.login_state(), "codex": codex.login_state()}
+    out["engine_key_codex_set"] = codex.connected()
     return out

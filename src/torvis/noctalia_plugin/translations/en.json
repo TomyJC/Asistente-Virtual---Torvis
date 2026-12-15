@@ -490,5 +490,20 @@
   "engine.chatgpt_connecting": "Sign in with your account in the browser that opened and keep “Use your ChatGPT plan” on.",
   "engine.chatgpt_privacy": "Torvis never sees your password. The session goes to your keyring.",
   "engine.plan": "Using your ChatGPT plan. What Torvis does counts toward your limits.",
-  "engine.usage": "Manage usage"
+  "engine.usage": "Manage usage",
+  "engine.openai_title": "Connect OpenAI",
+  "engine.openai_options": "See options",
+  "engine.about_openai_menu": "With your ChatGPT account or a key.",
+  "engine.way_chatgpt": "Sign in with ChatGPT",
+  "engine.way_codex": "Codex, in the browser",
+  "engine.way_codex_code": "Codex, with a code",
+  "engine.way_key": "API key",
+  "engine.about_codex": "With your plan and the Codex program. Useful if your organization doesn't allow the option above.",
+  "engine.about_codex_code": "Same, typing a code on the page.",
+  "engine.sign_in": "Sign in",
+  "engine.codex_connecting": "Sign in with your ChatGPT account in the browser that opened.",
+  "engine.codex_code": "Type this code on the page that opened. Don't share it with anyone.",
+  "engine.codex_privacy": "Codex keeps the session in your keyring. Torvis never sees it, and the one in your terminal doesn't change.",
+  "engine.about_gemini": "Google's models, with an AI Studio key.",
+  "engine.about_key": "With a key from their site."
 }

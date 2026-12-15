@@ -490,5 +490,20 @@
   "engine.chatgpt_connecting": "Entra con tu cuenta en el navegador que se abrió y deja activado «Usar tu plan de ChatGPT».",
   "engine.chatgpt_privacy": "Torvis no ve tu contraseña. La sesión va a tu llavero.",
   "engine.plan": "Usando tu plan de ChatGPT. Lo que haga Torvis cuenta para tus límites.",
-  "engine.usage": "Gestionar uso"
+  "engine.usage": "Gestionar uso",
+  "engine.openai_title": "Conectar OpenAI",
+  "engine.openai_options": "Ver opciones",
+  "engine.about_openai_menu": "Con tu cuenta de ChatGPT o con una clave.",
+  "engine.way_chatgpt": "Entrar con ChatGPT",
+  "engine.way_codex": "Codex, en el navegador",
+  "engine.way_codex_code": "Codex, con un código",
+  "engine.way_key": "Clave de API",
+  "engine.about_codex": "Con tu plan y el programa Codex. Útil si tu organización no permite la opción anterior.",
+  "engine.about_codex_code": "Igual, escribiendo un código en la página.",
+  "engine.sign_in": "Entrar",
+  "engine.codex_connecting": "Entra con tu cuenta de ChatGPT en el navegador que se abrió.",
+  "engine.codex_code": "Escribe este código en la página que se abrió. No lo compartas con nadie.",
+  "engine.codex_privacy": "Codex guarda la sesión en tu llavero. Torvis no la ve, y la de tu terminal no cambia.",
+  "engine.about_gemini": "Los modelos de Google, con una clave de AI Studio.",
+  "engine.about_key": "Con una clave de su página."
 }

@@ -189,7 +189,7 @@ class SessionTests(Base):
                 patch("torvis.mcp_propios.from_claude", return_value=True), \
                 patch("torvis.cli.print_json") as said, patch("torvis.motores.chatgpt.login") as login:
             self.assertEqual(cli.engine_connect("chatgpt", self.path), 1)
-            self.assertEqual(cli.chatgpt_cancel(), 1)
+            self.assertEqual(cli.account_cancel(), 1)
         login.assert_not_called()
         self.assertFalse(said.call_args[0][0]["ok"])
 

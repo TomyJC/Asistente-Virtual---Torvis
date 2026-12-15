@@ -62,8 +62,7 @@ Haz las tareas con tus herramientas en vez de explicar cómo hacerlas:
 - Read, Glob y Grep leen y buscan archivos; Write y Edit los escriben. Usa rutas completas
   (la carpeta personal es {home}).
 - WebFetch lee una página web concreta. {search}
-Cada orden empieza con la fecha y la hora actuales ([Ahora: …]): si te las preguntan, repite esa frase
-sin ejecutar nada.
+{clock}
 Para contar, sumar o comparar datos de un archivo, calcula con python3 o awk y no de memoria.
 Reglas:
 - No digas que hiciste algo sin un resultado que lo confirme.
@@ -74,6 +73,14 @@ Reglas:
 - Si falta un dato indispensable, pregúntalo en tu respuesta.
 - Al terminar, di el resultado («Ya abrí el navegador»), sin comandos ni pasos internos.
 """
+# La hora, dicha de dos formas (medido el 15 de diciembre de 2026). qwen3.5:4b
+# acierta más con la corta; GPT la sigue al pie de la letra y, con «cada orden»,
+# ponía [Ahora: …] delante de las órdenes de Bash.
+CLOCK_LOCAL = """Cada orden empieza con la fecha y la hora actuales ([Ahora: …]): si te las preguntan, repite esa frase
+sin ejecutar nada."""
+CLOCK_CLOUD = """Torvis pone la fecha y la hora actuales delante de lo que dice el usuario ([Ahora: … Son las …]). Es un
+dato para ti: si te preguntan la hora, contesta ese «Son las …» sin ejecutar nada. No escribas nunca esa
+marca en tus respuestas, en Bash ni en archivos."""
 NO_SEARCH = "No tienes buscador de internet (se conecta en el panel de Torvis)."
 WITH_SEARCH = """WebSearch busca en internet.
   Búscalo siempre que pregunten por noticias, resultados, precios, horarios o algo que pueda haber
@@ -111,7 +118,9 @@ class OpenEngine:
         agent = self.agent
         self.connectors.start()
         prompt = SYSTEM.format(name=agent.name, system=agent.system, browser=agent.browser_hint(),
-                               home=str(Path.home()), search=WITH_SEARCH if self.search_engine else NO_SEARCH,
+                               home=str(Path.home()),
+                               clock=CLOCK_LOCAL if self.client.protocol == "ollama" else CLOCK_CLOUD,
+                               search=WITH_SEARCH if self.search_engine else NO_SEARCH,
                                admin=WITH_ADMIN if self.has("ejecutar_como_admin")
                                else NO_ADMIN) + agent.connector_prompt()
         deferred = sorted({self.connectors.tools[n][0].name for n in self.connectors.deferred()})
@@ -213,13 +222,16 @@ class OpenEngine:
         granted, tokens, active = set(), 0, set()
         connectors, own = self.lease()
         answered = False
+        # Codex abre algo propio para cada orden; los demás, una petición por paso.
+        order = getattr(self.client, "order", None)
+        talk = order(agent.running) if order else self.client
         try:
             for _ in range(MAX_STEPS):
                 if turn.cancel is not None and turn.cancel.is_set():
                     raise Interrupted()
                 tools = self.tool_list(active, connectors)
                 start = self.fit(messages, tools, start)
-                reply = self.client.chat(messages, tools, on_text=turn.on_text,
+                reply = talk.chat(messages, tools, on_text=turn.on_text,
                                          cancel=turn.cancel, deadline=deadline)
                 tokens = reply.tokens or tokens
                 messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.calls})
@@ -235,6 +247,8 @@ class OpenEngine:
                                      "content": result, "images": images})
             raise RuntimeError("La tarea necesitó demasiados pasos; puede haber cambios ya realizados.")
         finally:
+            if order:
+                talk.close()
             # Las órdenes de Bash ya terminaron; sus procesos no podían
             # aprobar nada mientras duraba la orden del usuario.
             agent.running.difference_update(context.started)

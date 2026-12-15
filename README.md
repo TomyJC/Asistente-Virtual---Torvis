@@ -308,7 +308,8 @@ por plataforma. El [plan de interfaz](docs/guia-interfaz-codex.md) detalla esa r
 Por defecto, las tareas las hace Claude Code con tu cuenta. El motor abierto
 usa otra IA: un modelo en tu equipo con [Ollama](https://ollama.com) (gratis y
 sin internet) o un servicio en la nube que hable la API de OpenAI
-(OpenRouter, Groq, OpenAI, LM Studio…). Se elige en el panel, en
+(Google Gemini, OpenRouter, Groq, OpenAI, Mistral, DeepSeek, xAI, LM Studio…),
+o tu plan de ChatGPT. Se elige en el panel, en
 **Ajustes → Asistente → Cambiar modelo**: una sola lista con buscador y los
 modelos de todo lo que tienes conectado (Claude, Ollama y los servicios en la
 nube), con tus favoritos y los recientes arriba. Solo salen los que pueden
@@ -318,14 +319,15 @@ Torvis. También se puede escribir en `config.toml`:
 ```toml
 [motor]
 tipo = "abierto"
-proveedor = "ollama"        # u openrouter, groq, openai, compatible
+proveedor = "ollama"        # o chatgpt, codex, gemini, openrouter, groq, openai, mistral, deepseek, xai, compatible
 modelo = "qwen3.5:4b"       # «ollama pull qwen3.5:4b» para descargarlo
 ```
 
 Para añadir un servicio en la nube, pulsa **Conectar servicio** en esa lista:
 se abre una terminal que pide su clave sin mostrarla, la prueba y la guarda en
 el llavero; al terminar, el panel enseña sus modelos. Es lo mismo que
-`torvis --conectar-ia groq` (u `openrouter`, `openai`, `compatible`). Puedes
+`torvis --conectar-ia groq` (o `gemini`, `openrouter`, `openai`, `mistral`,
+`deepseek`, `xai`, `compatible`). Puedes
 tener varios conectados: cada uno tiene su clave, que solo se envía a él. Con
 «compatible» te pide también la dirección; una `http://` solo vale para este
 equipo, así que la clave nunca viaja sin cifrar.
@@ -359,11 +361,20 @@ una página, un correo) y no de lo que tú dijiste se rechaza sin preguntarte.
 
 **Con tu cuenta, sin clave.** Claude ya usa tu cuenta de Claude Code. Para usar
 tu plan de ChatGPT (Go, Plus, Pro o Business), pulsa **Conectar servicio →
-Continuar con ChatGPT**, o escribe `torvis --conectar-ia chatgpt`: entras en tu
+OpenAI → Continuar con ChatGPT**, o escribe `torvis --conectar-ia chatgpt`: entras en tu
 navegador, dejas activado «Usar tu plan de ChatGPT» y eliges un modelo. Torvis no
 ve tu contraseña y la sesión se guarda en el llavero. Lo que haga cuenta para los
 límites de tu plan; en ChatGPT, **Ajustes → Uso** puedes ponerle un tope a Torvis.
 Es una función de OpenAI en pruebas y necesita el extra `correo`.
+
+Si tu organización no permite esa opción pero sí Codex, en el mismo menú puedes
+entrar con **Codex, en el navegador** o **Codex, con un código**
+(`torvis --conectar-ia codex` o `codex-codigo`). Torvis usa entonces el programa
+[Codex](https://learn.chatgpt.com/docs/app-server) de OpenAI, que tiene que estar
+instalado (`npm install -g @openai/codex`), solo para hablar con el modelo: las
+herramientas y los permisos son los de Torvis. Codex guarda la sesión en tu
+llavero, aparte de la que uses en la terminal. Con una cuenta de trabajo o de
+estudios, comprueba que tu organización está de acuerdo.
 
 **Buscar en internet.** Claude trae su buscador; a las demás IA se lo da Torvis
 con [Tavily](https://www.tavily.com/pricing): 1000 búsquedas al mes gratis, sin
@@ -1322,6 +1333,7 @@ claro y oscuro.
 | `motores/proveedores.py` | Habla con Ollama (`/api/chat`) o con un servicio compatible con OpenAI. |
 | `motores/herramientas.py` | Bash, Read, Write, Edit, Glob, Grep, WebFetch y WebSearch del motor abierto. |
 | `motores/chatgpt.py` | Entrar con ChatGPT: la sesión, su renovación y la API Responses. |
+| `motores/codex.py` | ChatGPT a través del programa Codex: la sesión, los modelos y la conversación. |
 | `motores/busqueda.py` | El buscador de internet del motor abierto (Tavily) y cómo se conecta su clave. |
 | `motores/conectores.py` | Cliente MCP propio (stdio) del motor abierto: arranca los conectores y los busca. |
 | `policy.py` | Activación, confirmaciones y política de modo manual. |

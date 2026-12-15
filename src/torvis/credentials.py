@@ -14,6 +14,10 @@ SECRETS = {
     "engine_key_openrouter": ("torvis.motor.openrouter", "OpenRouter", "motor.clave_openrouter"),
     "engine_key_groq": ("torvis.motor.groq", "Groq", "motor.clave_groq"),
     "engine_key_openai": ("torvis.motor.openai", "OpenAI", "motor.clave_openai"),
+    "engine_key_gemini": ("torvis.motor.gemini", "Google Gemini", "motor.clave_gemini"),
+    "engine_key_mistral": ("torvis.motor.mistral", "Mistral", "motor.clave_mistral"),
+    "engine_key_deepseek": ("torvis.motor.deepseek", "DeepSeek", "motor.clave_deepseek"),
+    "engine_key_xai": ("torvis.motor.xai", "xAI", "motor.clave_xai"),
     "engine_key_compatible": ("torvis.motor.compatible", "tu servicio", "motor.clave_compatible"),
     "engine_key_tavily": ("torvis.busqueda.tavily", "Tavily", "busqueda.clave_tavily"),
 }

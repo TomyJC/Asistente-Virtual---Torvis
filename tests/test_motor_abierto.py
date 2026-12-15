@@ -214,6 +214,10 @@ class ProviderTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 Client("compatible", "m", bad)
         self.assertEqual(Client("groq", "m").address, "https://api.groq.com/openai/v1")
+        # Gemini y xAI dicen «clave mala» con un 400.
+        self.assertIn("rechazó la clave", str(Client("gemini", "m", key="k").refusal(
+            400, b'{"error": {"message": "Please pass a valid API key"}}')))
+        self.assertNotIn("rechazó la clave", str(Client("xai", "m", key="k").refusal(400, b'{"error": "bad"}')))
 
 
 class ToolTests(unittest.TestCase):
@@ -456,6 +460,9 @@ class EngineTests(EngineBase):
         self.assertIn("No tienes buscador", system)
         self.assertNotIn("WebSearch", system)
         self.assertIn("[Ahora:", self.client.sent[0][1]["content"])
+        # A GPT, «cada orden empieza con…» le hacía escribir la hora en Bash.
+        local = getattr(self.client, "protocol", None) == "ollama"
+        self.assertEqual("No escribas nunca esa" in system, not local)
 
     def test_bash_processes_cannot_approve_until_the_order_ends(self):
         seen = []
@@ -765,7 +772,7 @@ class StartupTests(unittest.TestCase):
 
     def test_the_keys_never_come_from_the_environment(self):
         # El entorno de Torvis llega a las órdenes de Bash del modelo.
-        for provider in modelos.CLOUD:
+        for provider in set(modelos.CLOUD) - {"codex"}:   # la de Codex la guarda Codex
             setting = config.BY_KEY[modelos.key_setting(provider)]
             self.assertIsNone(setting.env)
             self.assertTrue(setting.secret)

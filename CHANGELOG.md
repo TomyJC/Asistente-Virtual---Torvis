@@ -101,6 +101,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **OpenAI, de cuatro formas.** Conectar servicio → OpenAI reúne entrar con
+  ChatGPT, Codex en el navegador, Codex con un código y una clave de API. Las
+  de Codex usan el programa de OpenAI instalado en el equipo y sirven cuando la
+  organización no permite «Entrar con ChatGPT». Codex solo pone el modelo: sus
+  herramientas se apagan y las de Torvis siguen pidiendo permiso.
+- **Cuatro servicios más con clave:** Google Gemini, Mistral, DeepSeek y xAI.
 - **Entrar con ChatGPT.** Con un plan Go, Plus, Pro o Business, Torvis puede
   usar los modelos de ChatGPT sin clave: «Continuar con ChatGPT» abre el
   navegador y la sesión va al llavero (`torvis --conectar-ia chatgpt`). Lo que

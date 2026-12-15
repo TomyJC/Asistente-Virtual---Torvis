@@ -35,6 +35,11 @@ PROVIDERS = {
     "openrouter": ("openai", "https://openrouter.ai/api/v1", "OpenRouter"),
     "groq": ("openai", "https://api.groq.com/openai/v1", "Groq"),
     "openai": ("openai", "https://api.openai.com/v1", "OpenAI"),
+    # Sus direcciones compatibles con OpenAI, según la documentación de cada uno.
+    "gemini": ("openai", "https://generativelanguage.googleapis.com/v1beta/openai", "Google Gemini"),
+    "mistral": ("openai", "https://api.mistral.ai/v1", "Mistral"),
+    "deepseek": ("openai", "https://api.deepseek.com", "DeepSeek"),
+    "xai": ("openai", "https://api.x.ai/v1", "xAI (Grok)"),
     # Con el plan del usuario en vez de una clave (chatgpt.py).
     "chatgpt": ("responses", "https://api.openai.com/v1", "ChatGPT"),
     "compatible": ("openai", None, "el proveedor"),
@@ -43,7 +48,7 @@ PROVIDERS = {
 MODEL = re.compile(r"[A-Za-z0-9._:/@-]{1,120}")
 MODELS_LIMIT = 1000
 # Los que siempre necesitan clave.
-NEEDS_KEY = {"chatgpt", "openrouter", "groq", "openai"}
+NEEDS_KEY = {"chatgpt", "openrouter", "groq", "openai", "gemini", "mistral", "deepseek", "xai"}
 ERROR_CHARS = 200
 # Modelos que no conversan: voz, imagen, vectores, filtros y los de completar.
 NOT_CHAT = re.compile(r"whisper|tts|embed|dall-e|image|moderation|guard|transcri|realtime|audio|sora|"
@@ -274,7 +279,8 @@ class Client:
             return chatgpt.problem((decode(raw) or {}).get("error"),
                                    f"ChatGPT respondió con un error ({status}). Prueba en un rato.")
         detail = service_message(raw)
-        if status in (401, 403):
+        # Gemini y xAI responden 400, no 401, a una clave que no vale.
+        if status in (401, 403) or status == 400 and "api key" in detail.lower():
             return ProviderError(f"{self.label} rechazó la clave. Vuelve a conectarlo con "
                                  f"«torvis --conectar-ia {self.provider}».")
         if status == 429:
