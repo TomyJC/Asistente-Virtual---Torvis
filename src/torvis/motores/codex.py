@@ -27,7 +27,7 @@ from pathlib import Path
 
 from .. import catalogo_estado
 from ..mcp_oauth import LoginError
-from . import Interrupted
+from . import Interrupted, programas
 from .proveedores import MODEL, MODELS_LIMIT, ProviderError, Reply
 
 PROVIDER, LABEL = "codex", "ChatGPT (Codex)"
@@ -36,8 +36,7 @@ LOGIN_TIMEOUT = 600
 PAGES = "https://auth.openai.com/"   # lo único que se abre en el navegador
 TIMEOUT = 30
 CONTEXT = 128000                  # solo para renovar la conversación a tiempo
-MISSING = ("Falta Codex, el programa de OpenAI. Instálalo con «npm install -g @openai/codex» "
-           "(o con tu gestor de paquetes) y vuelve a intentarlo.")
+MISSING = "Falta Codex, el programa de OpenAI. Vuelve a conectarlo en el panel de Torvis y se descarga solo."
 AGAIN = "Tu sesión de Codex caducó o la cerraste. Vuelve a conectarla en el panel de Torvis."
 # Sin esa primera línea, el programita se da por vencido a los 30 s aunque el
 # usuario aún esté decidiendo si permite una acción.
@@ -84,6 +83,11 @@ def home(folder=None):
     return Path(folder or catalogo_estado.state_dir()) / "codex"
 
 
+def program(_=None):
+    """La ruta de Codex, o None: la copia que bajó Torvis o la del usuario."""
+    return programas.installed(programas.CODEX) or shutil.which("codex")
+
+
 def connected(folder=None):
     """True si se entró con Codex desde Torvis. Es solo una marca: la sesión
     está en el llavero y la comprueba Codex al usarla."""
@@ -95,8 +99,8 @@ class Server:
     name = "Codex"      # antigravity.Server habla igual, con otro programa
 
     def __init__(self, folder=None, command=None, extra=(), popen=subprocess.Popen):
-        program = command or [shutil.which("codex")]
-        if not program[0]:
+        base = command or [program()]
+        if not base[0]:
             raise ProviderError(MISSING)
         path = home(folder)
         work = path / "vacio"      # sin nada del usuario: Codex no trabaja con archivos
@@ -105,7 +109,7 @@ class Server:
         env = {name: os.environ[name] for name in ENVIRONMENT if name in os.environ}
         options = [part for setting in (*SETTINGS, *extra) for part in ("-c", setting)]
         try:
-            self.process = popen([*program, "app-server", *options], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self.process = popen([*base, "app-server", *options], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
                                  cwd=self.work, env={**env, "CODEX_HOME": str(path)}, start_new_session=True)
         except OSError as exc:
@@ -224,7 +228,7 @@ def problem(error):
 # --- Entrar y salir ------------------------------------------------------------------
 
 def login(method="chatgpt", folder=None, show=None, open_browser=None, still_current=lambda: True,
-          timeout=LOGIN_TIMEOUT, server=Server):
+          timeout=LOGIN_TIMEOUT, server=Server, install=programas.install):
     """Entra con Codex: en el navegador («chatgpt») o con un código
     («chatgptDeviceCode»), que recibe show(dirección, código). La sesión la
     guarda Codex en el llavero."""
@@ -232,6 +236,8 @@ def login(method="chatgpt", folder=None, show=None, open_browser=None, still_cur
         import webbrowser
         open_browser = webbrowser.open
     mark = home(folder) / "torvis-conectado"
+    if server is Server:
+        programas.ensure(programas.CODEX, "Codex", program, install)
     try:
         with server(folder) as codex:
             started = codex.call("account/login/start", {"type": method})

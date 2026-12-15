@@ -526,6 +526,7 @@
   "engine.about_grok_menu": "xAI's models, with your account or a key.",
   "engine.program_connecting": "Sign in with your account in the browser that opens. The first time, Torvis downloads {name}'s official program first: it may take a few minutes.",
   "engine.program_privacy": "{name}'s official program keeps the session. Torvis does not see it.",
+  "engine.downloads_first": "First, Torvis downloads {name}, the official program: it may take a few minutes. This only happens once.",
   "engine.about_google": "With your account and Google's Antigravity program. Free accounts have a limit.",
   "engine.about_openrouter_account": "In the browser, with no key to copy.",
   "engine.google_connecting": "If needed, sign in with your Google account in the browser that opens. If you already use Antigravity, there is nothing to do.",

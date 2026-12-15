@@ -10,6 +10,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   navegador, sin claves ni nada que instalar: Torvis descarga el programa
   oficial de cada empresa la primera vez. Están en «Conectar servicio» y en la
   bienvenida.
+- **Torvis descarga también Codex y Antigravity.** Entrar con ChatGPT (Codex) o
+  con Google ya no pide instalar nada: si falta el programa, lo baja al
+  conectar, a su carpeta y sin `sudo`, con la versión y la huella fijadas. Si ya
+  lo tienes, usa el tuyo.
 
 ### Cambiado
 

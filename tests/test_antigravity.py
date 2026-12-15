@@ -145,6 +145,13 @@ class OrderTests(Base):
             with self.subTest(text), self.assertRaisesRegex(ProviderError, text):
                 self.order().chat(ASK, [])
 
+    def test_its_failures_are_not_read_as_an_answer(self):
+        for failure, text in (("blocked by content safety filters: x", "filtro de Google"),
+                              ("RESOURCE_EXHAUSTED", "límite")):
+            self.plan([say(f"\n⚠ agent executor error: {failure}")])
+            with self.subTest(text), self.assertRaisesRegex(ProviderError, text):
+                self.order().chat(ASK, [])
+
     def test_stop_cuts_it(self):
         self.plan([tool("search_web"), {"usa": "Bash", "con": {}}])
         cancel = threading.Event()
@@ -194,9 +201,9 @@ class AccountTests(Base):
         self.assertEqual(antigravity.models(self.folder, self.server), [
             {"value": "g-high", "label": "G (High)"}, {"value": "g-low", "label": "G (Low)", "recomendado": True}])
 
-    def test_without_antigravity_it_says_how_to_install_it(self):
+    def test_without_antigravity_it_says_what_to_do(self):
         with mock.patch.object(antigravity, "program", return_value=None), \
-                self.assertRaisesRegex(ProviderError, "antigravity.google/download"):
+                self.assertRaisesRegex(ProviderError, "se descarga solo"):
             antigravity.Server(self.folder)
 
 

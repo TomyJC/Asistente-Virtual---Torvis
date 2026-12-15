@@ -2567,6 +2567,7 @@ function motor.connectView()
           fontSize = 22, fontWeight = "bold" }))
         if code ~= "" then table.insert(rows, note(textValue(login.direccion))) end
       end
+      if motor.programs().codex == false then table.insert(rows, note(tr("engine.downloads_first", { name = "Codex" }))) end
       table.insert(rows, note(tr("engine.codex_privacy")))
       return rows
     end
@@ -2576,6 +2577,8 @@ function motor.connectView()
         antigravity = tr("engine.google_connecting"),
         copilot = tr("engine.program_connecting", { name = name }), grok = tr("engine.program_connecting", { name = name }), ["openrouter-cuenta"] = tr("engine.openrouter_connecting"),
         })[motor.waiting] or tr("engine.connecting_body")),
+      motor.waiting == "antigravity" and motor.programs().agy == false
+        and note(tr("engine.downloads_first", { name = "Antigravity" })) or ui.column({}, {}),
       note(({ chatgpt = tr("engine.chatgpt_privacy"), antigravity = tr("engine.google_privacy"),
         copilot = tr("engine.program_privacy", { name = name }), grok = tr("engine.program_privacy", { name = name }),
         ["openrouter-cuenta"] = tr("engine.openrouter_privacy") })[motor.waiting] or tr("engine.key_hint")),

@@ -391,16 +391,17 @@ Es una función de OpenAI en pruebas y necesita el extra `correo`.
 Si tu organización no permite esa opción pero sí Codex, en el mismo menú puedes
 entrar con **Codex, en el navegador** o **Codex, con un código**
 (`torvis --conectar-ia codex` o `codex-codigo`). Torvis usa entonces el programa
-[Codex](https://learn.chatgpt.com/docs/app-server) de OpenAI, que tiene que estar
-instalado (`npm install -g @openai/codex`), solo para hablar con el modelo: las
+[Codex](https://learn.chatgpt.com/docs/app-server) de OpenAI (si no lo tienes, lo
+descarga él, unos 350 MB), solo para hablar con el modelo: las
 herramientas y los permisos son los de Torvis. Codex guarda la sesión en tu
 llavero, aparte de la que uses en la terminal. Con una cuenta de trabajo o de
 estudios, comprueba que tu organización está de acuerdo.
 
 **Gemini con tu cuenta de Google**, también la gratuita: **Conectar servicio →
-Google Gemini → Entrar con Google** (`torvis --conectar-ia antigravity`). Hace
-falta [Antigravity](https://antigravity.google/download) para terminal, el
-programa de Google; si ya lo usas, Torvis aprovecha esa sesión. Google solo
+Google Gemini → Entrar con Google** (`torvis --conectar-ia antigravity`). Usa
+[Antigravity](https://antigravity.google/download), el programa de Google para
+terminal: si no lo tienes, Torvis lo descarga (unos 340 MB); si ya lo usas,
+aprovecha el tuyo y tu sesión. Google solo
 permite usar tu cuenta así: Antigravity lleva la tarea y Torvis le da sus
 herramientas, con sus permisos. Las propias de Antigravity quedan prohibidas,
 salvo su buscador. Desconectarlo en Torvis no cierra tu sesión de Antigravity.

@@ -32,7 +32,7 @@ from pathlib import Path
 from .. import catalogo_estado
 from ..events import parent_of
 from ..mcp_oauth import LoginError
-from . import Interrupted, codex
+from . import Interrupted, codex, programas
 from .proveedores import MODEL, MODELS_LIMIT, ProviderError, Reply
 
 PROVIDER, LABEL = "antigravity", "Gemini (cuenta de Google)"
@@ -41,11 +41,11 @@ LOGIN_TIMEOUT = 600
 CONTEXT = 128000
 NEEDS_LOGIN = -32000
 CONNECT_TIMEOUT = 20
-MISSING = ("Falta Antigravity, el programa de Google. Descárgalo en https://antigravity.google/download "
-           "(la versión para terminal) y vuelve a intentarlo.")
+MISSING = "Falta Antigravity, el programa de Google. Vuelve a conectarlo en el panel de Torvis y se descarga solo."
 AGAIN = "Tu sesión de Google en Antigravity caducó o la cerraste. Vuelve a conectarla en el panel de Torvis."
 SERVER = "torvis"
 PREFIX = f"mcp_{SERVER}_"
+FAILED = "⚠ agent executor error:"
 # Las suyas que pueden aparecer: buscar, y mirar los recursos de un conector
 # (el de Torvis no tiene) o sus tareas (no puede crear ninguna).
 OWN_TOOLS = {"search_web", "list_resources", "read_resource", "manage_task"}
@@ -72,8 +72,12 @@ def home(folder=None):
     return Path(folder or catalogo_estado.state_dir()) / "antigravity"
 
 
-def program():
-    """La ruta de «agy», o None. Su instalador lo deja en ~/.local/bin."""
+def program(_=None):
+    """La ruta de «agy», o None: la copia que bajó Torvis o la del usuario (su
+    instalador la deja en ~/.local/bin)."""
+    ready = programas.installed(programas.ANTIGRAVITY)
+    if ready:
+        return ready
     own = Path.home() / ".local/bin/agy"
     return str(own) if own.exists() else shutil.which("agy")
 
@@ -146,7 +150,8 @@ class Server(codex.Server):
         return ["acp", "--gemini-dir", str(self.folder), "--agent", "torvis", "--disable-telemetry"]
 
     def variables(self):
-        return {}
+        # La copia de Torvis no se actualiza sola: está fijada y comprobada.
+        return {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"} if programas.installed(programas.ANTIGRAVITY) else {}
 
     def servers(self):
         return []       # Antigravity lee el conector de mcp_config.json
@@ -157,6 +162,11 @@ class Server(codex.Server):
         return name in OWN_TOOLS or name.startswith(PREFIX)
 
     def said(self, text):
+        # Antigravity manda sus fallos como si los dijera Gemini: no se leen.
+        if text.lstrip().startswith(FAILED):
+            if "safety filter" in text:
+                raise ProviderError("El filtro de Google bloqueó esa orden. Prueba a decirla de otra forma.")
+            raise self.problem({"message": text.split(FAILED, 1)[1]})
         return text
 
     def bridge(self):
@@ -268,11 +278,14 @@ def session(agy, stop=lambda: False):
     return agy.call("session/new", {"cwd": agy.work, "mcpServers": agy.servers()}, stop)
 
 
-def login(folder=None, still_current=lambda: True, timeout=LOGIN_TIMEOUT, server=Server):
+def login(folder=None, still_current=lambda: True, timeout=LOGIN_TIMEOUT, server=Server,
+          install=programas.install):
     """Entra con Google. Si Antigravity ya tiene la sesión del usuario, usa
     esa; si no, abre él mismo la página de Google y guarda lo que salga."""
     def cancelled():
         return not still_current()
+    if server is Server:
+        programas.ensure(programas.ANTIGRAVITY, "Google", program, install)
     try:
         with server(folder, desktop=True) as agy:
             try:

@@ -707,5 +707,7 @@ def public_values(path=None):
     out["engine_key_copilot_set"], out["engine_key_grok_set"] = acp.COPILOT.connected(), acp.GROK.connected()
     # Para que la bienvenida ofrezca solo lo que ya puede funcionar.
     out["engine_programs"] = {name: (Path.home() / ".local/bin" / name).exists() or bool(shutil.which(name))
-                              for name in ("claude", "codex", "ollama", "agy")}
+                              for name in ("claude", "ollama")}
+    # Si faltan, Torvis los descarga al conectar: el panel lo avisa.
+    out["engine_programs"].update(codex=bool(codex.program()), agy=bool(antigravity.program()))
     return out

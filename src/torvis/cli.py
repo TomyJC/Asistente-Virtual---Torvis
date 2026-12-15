@@ -848,6 +848,8 @@ def codex_connect(way):
     from .motores import codex
     method = "chatgptDeviceCode" if way == "codex-codigo" else "chatgpt"
     if not mcp_propios.from_claude() and sys.stdin.isatty():
+        if not codex.program():
+            echo("Primero descargo Codex, el programa de OpenAI: puede tardar unos minutos.")
         echo("Se abrirá tu navegador. Entra con tu cuenta de ChatGPT para usar Codex desde Torvis.")
         try:
             codex.login(method, show=lambda page, code: echo(f"Escribe el código {code} en {page}"))
@@ -862,9 +864,6 @@ def codex_connect(way):
         return 0
     if not mcp_propios.from_panel():
         print_json({"ok": False, "error": "Conéctalo desde el panel de Torvis o en una terminal."})
-        return 1
-    if not shutil.which("codex"):
-        print_json({"ok": False, "error": codex.MISSING})
         return 1
 
     def login(current):
@@ -898,6 +897,8 @@ def account_connect(way, path=None):
         def login(current):
             openrouter.login(path, still_current=current)
     if not mcp_propios.from_claude() and sys.stdin.isatty():
+        if way != "openrouter-cuenta":
+            echo("Si falta su programa oficial, lo descargo antes: puede tardar unos minutos.")
         echo(f"Si hace falta, se abrirá tu navegador. Entra con tu cuenta de {name}.")
         try:
             login(lambda: True)
@@ -912,9 +913,6 @@ def account_connect(way, path=None):
         return 0
     if not mcp_propios.from_panel():
         print_json({"ok": False, "error": "Conéctalo desde el panel de Torvis o en una terminal."})
-        return 1
-    if way == "antigravity" and not antigravity.program():
-        print_json({"ok": False, "error": antigravity.MISSING})
         return 1
     return login_in_background(key, lambda current: login(current) or {})
 

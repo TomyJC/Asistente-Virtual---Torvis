@@ -213,6 +213,12 @@ do
   assert(hasKey("connect-gemini"))
   press("connect-antigravity")
   assert(last().id == "antigravity" and text("engine.google_connecting") and text("engine.google_privacy"))
+  assert(not text("engine.downloads_first"))
+  cfg.engine_programs = { agy = false }
+  watchers["torvis.config"](cfg)
+  assert(text("engine.downloads_first"), "si falta el programa, avisa de la descarga")
+  cfg.engine_programs = {}
+  watchers["torvis.config"](cfg)
   watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "antigravity" })
   cfg.engine_login = { antigravity = { estado = "error", error = "No se pudo." } }
   watchers["torvis.config"](cfg)

@@ -191,8 +191,8 @@ class AccountTests(Base):
             codex.models(self.folder, self.server)
 
     def test_without_codex_it_says_how_to_install_it(self):
-        with patch("torvis.motores.codex.shutil.which", return_value=None), \
-                self.assertRaisesRegex(ProviderError, "npm install"):
+        with patch("torvis.motores.codex.program", return_value=None), \
+                self.assertRaisesRegex(ProviderError, "se descarga solo"):
             codex.Server(self.folder)
 
     def test_only_the_panel_or_a_person_can_sign_in(self):

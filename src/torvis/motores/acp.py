@@ -196,11 +196,7 @@ def login(server, folder=None, still_current=lambda: True, timeout=LOGIN_TIMEOUT
           install=programas.install):
     """Baja el programa si falta y le pide entrar: él abre el navegador y
     guarda la sesión. Torvis no ve ningún token."""
-    try:
-        program = install(server.package)
-    except (OSError, programas.InstallError, subprocess.SubprocessError) as exc:
-        reason = str(exc) if isinstance(exc, programas.InstallError) else "Revisa tu conexión y vuelve a intentarlo."
-        raise LoginError(f"No pude descargar el programa de {server.name}. {reason}") from None
+    program = programas.ensure(server.package, server.name, get=install)
     base = home(server.account, folder)
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
     names = codex.ENVIRONMENT + antigravity.DESKTOP

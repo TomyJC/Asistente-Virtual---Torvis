@@ -15,7 +15,7 @@ from unittest import mock
 
 from torvis.instalar import InstallError
 from torvis.mcp_oauth import LoginError
-from torvis.motores import acp, modelos, programas
+from torvis.motores import acp, antigravity, codex, modelos, programas
 from torvis.motores.proveedores import ProviderError
 
 FAKE = [sys.executable, str(Path(__file__).parent / "fixtures" / "acp_falso.py")]
@@ -184,7 +184,8 @@ class DownloadTests(Base):
             tar.addfile(info, io.BytesIO(content))
         self.data = packed.getvalue()
         digest = base64.b64encode(hashlib.sha512(self.data).digest()).decode()
-        return programas.Program("copilot", "@github/copilot-linux", "1.0.0", {"x64": digest}, "package/copilot")
+        return programas.Program("copilot", programas.COPILOT.url, "1.0.0", {"x64": digest},
+                                 {"package/copilot": "copilot"})
 
     def fetch(self, url, target):
         self.urls = [*getattr(self, "urls", []), url]
@@ -214,9 +215,50 @@ class DownloadTests(Base):
             self.install(program, "riscv64")
         self.assertIsNone(programas.installed(program, {"XDG_DATA_HOME": str(self.folder)}))
 
+    def test_a_program_with_several_files(self):
+        self.program(member="package/x86_64/bin/codex")
+        digest = base64.b64encode(hashlib.sha512(self.data).digest()).decode()
+        program = programas.Program("codex", programas.CODEX.url, "1.0.0", {"x64": digest},
+                                    {"package/{cpu}/bin/codex": "bin/codex"}, {"x64": {"cpu": "x86_64"}})
+        self.assertTrue(self.install(program).endswith("/codex-1.0.0/bin/codex"))
+        self.assertEqual(self.urls, ["https://registry.npmjs.org/@openai/codex/-/codex-1.0.0-linux-x64.tgz"])
+
+    def test_what_a_cancelled_download_left_goes(self):
+        left = self.folder / "torvis/programas/.bajando-viejo"
+        recent = left.with_name(".bajando-ahora")
+        left.mkdir(parents=True)
+        recent.mkdir()
+        os.utime(left, (0, 0))
+        self.install(self.program())
+        self.assertFalse(left.exists())
+        self.assertTrue(recent.exists(), "puede ser otra descarga en marcha")
+
+    def test_codex_and_antigravity_are_only_downloaded_if_missing(self):
+        for module, program, name in ((codex, programas.CODEX, "Codex"),
+                                      (antigravity, programas.ANTIGRAVITY, "Google")):
+            get = mock.Mock(side_effect=InstallError("No coincide su huella."))
+            with self.subTest(name), mock.patch.object(module, "program", return_value="/usr/bin/x") as found:
+                self.assertEqual(programas.ensure(program, name, module.program, get), "/usr/bin/x")
+                get.assert_not_called()
+                found.return_value = None
+                with self.assertRaisesRegex(LoginError, f"programa de {name}. No coincide su huella"):
+                    module.login(folder=self.folder, install=get)
+                get.assert_called_once_with(program)
+
+    def test_the_copy_of_torvis_goes_first_and_stays_fixed(self):
+        with mock.patch.object(programas, "installed", return_value="/torvis/x"):
+            self.assertEqual((codex.program(), antigravity.program()), ("/torvis/x", "/torvis/x"))
+            self.assertEqual(antigravity.Server.variables(None), {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"})
+        with mock.patch.object(programas, "installed", return_value=None):
+            self.assertEqual(antigravity.Server.variables(None), {}, "la del usuario se actualiza como siempre")
+
     def test_the_versions_are_pinned(self):
-        for program in (programas.COPILOT, programas.GROK):
+        for program in (programas.COPILOT, programas.GROK, programas.CODEX, programas.ANTIGRAVITY):
             self.assertRegex(program.version, r"^\d+\.\d+\.\d+$")
+            for arch in ("x64", "arm64"):
+                words = {"arch": arch, "version": program.version, **program.words.get(arch, {})}
+                self.assertRegex(program.url.format(**words), r"^https://(registry\.npmjs\.org|storage\.googleapis\.com)/")
+                self.assertTrue(all(name.format(**words) for name in program.members))
             self.assertEqual({len(base64.b64decode(d)) for d in program.digests.values()}, {64})
 
 
