@@ -15,7 +15,6 @@ local detected = {
   } },
   piper = { { value = "/tmp/voz.onnx", label = "voz" } },
   azure_voices = { { value = "es-MX-DaliaNeural", label = "Dalia", locale = "es-MX" } },
-  modelos_locales = { status = "ok", items = { { value = "qwen3.5:4b", label = "qwen3.5:4b · 3,3 GB" } } },
 }
 local state = { ["torvis.config"] = cfg, ["torvis.options"] = detected }
 local inputText = {}
@@ -313,13 +312,11 @@ for i = 0, 5 do
     paidVoices(false)
   end
   if i == 3 then
-    -- Los ajustes del motor abierto aparecen al elegirlo.
-    press("engine-cloud")
-    watchers["torvis.result"]({ action = "engine_models", ok = false, data = { ok = false, error = "Sin red." } })
-    choose("engine-service", "3")
-    watchers["torvis.result"]({ action = "engine_models", ok = false, data = { ok = false, error = "Sin red." } })
-    collect(tree)
-    press("engine-local")
+    -- Los ajustes de Ollama aparecen al usar uno de sus modelos.
+    press("engine-change")
+    watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, grupos = {
+      { id = "ollama", modelos = { { value = "qwen3.5:4b", label = "qwen3.5:4b" } } } } } })
+    press("model-ollama/qwen3.5:4b")
     if text("settings.advanced") then click("settings.advanced") end
     collect(tree)
     click("action.discard")
@@ -343,8 +340,10 @@ for key in pairs(cfg) do
       -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
       and key ~= "panel.bienvenida"
-      -- La IA se elige en un desplegable que fija los dos; la clave, en una terminal.
-      and key ~= "motor.tipo" and key ~= "motor.proveedor" and key ~= "motor.modelo" and key ~= "engine_key_set" then
+      -- La IA se elige en su selector, que fija las cuatro; la clave y la
+      -- dirección de un servicio se escriben en una terminal.
+      and key ~= "motor.tipo" and key ~= "motor.proveedor" and key ~= "motor.modelo" and key ~= "model"
+      and key ~= "motor.direccion" and not string.match(key, "^engine_key_%l+_set$") then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
@@ -358,10 +357,10 @@ edit("name", cfg.name)
 assert(not text("action.save").props.enabled)
 edit("name", "Nombre de prueba")
 category(3)
-edit("model", "modelo de prueba")
+edit("workdir", "/tmp/prueba")
 click("action.discard")
 assert(not text("action.save").props.enabled)
-assert(find(function(n) return n.kind == "input" and n.props.value == cfg.model end),
+assert(find(function(n) return n.kind == "input" and n.props.value == cfg.workdir end),
   "descartar debe restaurar también el texto visible")
 
 -- La detección no modifica el borrador ni elimina los valores personalizados.
@@ -419,93 +418,111 @@ click("action.discard")
 assert(hasVoice("es-ES-AlvaroNeural"), "conservar la voz guardada fuera de catálogo")
 paidVoices(false)
 
--- Ajustes → Asistente: elegir la IA con tres botones. Claude por defecto;
--- en tu equipo, los modelos de Ollama; en la nube, servicio, clave y una
--- lista de modelos con buscador.
-local function pending(key)
-  click("action.save")
-  local found
-  for _, item in ipairs(last().changes) do if item.key == key then found = item.value end end
-  result("save", false)
-  return found
-end
-local function hasKey(key) return find(function(n) return n.props.key == key end) ~= nil end
-local function searchModel(text)
-  local node = assert(find(function(n) return n.kind == "input" and n.props.key == "engine-search-openrouter" end))
-  node.props.onChange(text)
-end
-local function modelRequests(from)
-  local found = {}
-  for i = from + 1, #requests do
-    if requests[i].action == "engine_models" then table.insert(found, requests[i]) end
+-- Ajustes → Asistente: un solo selector con los modelos de todos los
+-- servicios conectados, y otra pantalla para conectar uno.
+do
+  local function pending(key)
+    click("action.save")
+    local found
+    for _, item in ipairs(last().changes) do if item.key == key then found = item.value end end
+    result("save", false)
+    return found
   end
-  return found
+  local function hasKey(key) return find(function(n) return n.props.key == key end) ~= nil end
+  local function count(prefix, root)
+    local total = string.sub(tostring((root or tree).props.key or ""), 1, #prefix) == prefix and 1 or 0
+    for _, child in ipairs((root or tree).children) do total = total + count(prefix, child) end
+    return total
+  end
+  local function searchModel(query)
+    assert(find(function(n) return n.kind == "input" and n.props.key == "engine-search" end)).props.onChange(query)
+  end
+  local openrouter = { { value = "qwen/coder:free", label = "Qwen Coder", gratis = true } }
+  for i = 1, 30 do table.insert(openrouter, { value = "vendor/modelo-" .. i, label = "Modelo " .. i }) end
+  local function models()
+    watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true,
+      favoritos = { "openrouter/vendor/modelo-30", "groq/ya-no-esta" }, recientes = { "ollama/qwen3.5:4b" },
+      grupos = {
+        { id = "claude", modelos = { { value = "sonnet", label = "Claude Sonnet" },
+          { value = "opus", label = "Claude Opus" } } },
+        { id = "ollama", modelos = { { value = "qwen3.5:4b", label = "qwen3.5:4b", detalle = "3,3 GB" } } },
+        { id = "openrouter", modelos = openrouter },
+        { id = "groq", modelos = {}, error = "Groq rechazó la clave." },
+      } } })
+  end
+  category(3)
+  assert(text("Claude") and hasKey("engine-change") and not hasKey("engine-search"), "el modelo en uso y un botón")
+  press("engine-change")
+  assert(last().action == "engine_models" and last().id == nil and text("discovery.loading"))
+  models()
+  -- Favoritos, recientes y los grupos; lo ya mostrado arriba no se repite.
+  assert(text("engine.favorites") and hasKey("fav-openrouter/vendor/modelo-30"))
+  assert(text("engine.recent") and hasKey("recent-ollama/qwen3.5:4b") and not hasKey("model-ollama/qwen3.5:4b"))
+  assert(hasKey("model-claude/opus") and text("engine.free") and text("Groq rechazó la clave."))
+  assert(count("model-openrouter/") == 5, "unos pocos de cada servicio")
+  press("engine-more-openrouter")
+  assert(count("model-openrouter/") == 20)
+  -- Buscar mezcla servicios: por nombre, por servicio y por «gratis».
+  searchModel("modelo 29")
+  assert(hasKey("found-openrouter/vendor/modelo-29") and count("found-") == 1 and not text("engine.favorites"))
+  searchModel("openrouter engine.free")
+  assert(hasKey("found-openrouter/qwen/coder:free") and count("found-") == 1)
+  searchModel("modelo")
+  assert(count("found-") == 15 and text("engine.more_results"))
+  searchModel("claude-nuevo-9")
+  assert(text("engine.no_match"))
+  press("engine-use-claude")
+  assert(pending("model") == "claude-nuevo-9" and not hasKey("engine-search"), "un nombre a mano, con Claude")
+  click("action.discard")
+  -- La estrella no cambia el modelo ni cierra la lista.
+  press("engine-change")
+  models()
+  press("star-model-claude/opus")
+  assert(last().action == "engine_favorite" and last().id == "claude/opus" and hasKey("engine-search"))
+  watchers["torvis.result"]({ action = "engine_favorite", ok = true, data = { ok = true,
+    favoritos = { "claude/opus" }, recientes = {} } })
+  assert(hasKey("fav-claude/opus") and not hasKey("model-claude/opus"))
+  -- Elegir vuelve a Ajustes con el cambio sin guardar.
+  press("model-openrouter/qwen/coder:free")
+  assert(not hasKey("engine-search") and text("engine.cloud_hint"), "avisar de que los datos salen del equipo")
+  assert(pending("motor.tipo") == "abierto" and pending("motor.proveedor") == "openrouter"
+    and pending("motor.modelo") == "qwen/coder:free")
+  click("action.discard")
+  -- Conectar: se abre una terminal, el panel espera y enseña sus modelos.
+  press("engine-change")
+  models()
+  press("engine-connect")
+  assert(hasKey("connect-groq") and not hasKey("disconnect-groq"))
+  press("connect-groq")
+  assert(last().action == "engine_connect" and last().id == "groq" and text("engine.connecting_body"))
+  onFrameTick(1000)
+  onFrameTick(1000)
+  assert(last().action == "config", "mirar si la clave ya está")
+  watchers["torvis.config"](cfg)
+  assert(text("engine.connecting_body"), "todavía no")
+  cfg.engine_key_groq_set = true
+  watchers["torvis.config"](cfg)
+  assert(last().action == "engine_models" and text("engine.pick_from"))
+  models()
+  assert(text("Groq rechazó la clave.") and not hasKey("model-claude/sonnet"), "solo los de ese servicio")
+  -- Sin terminal que abrir: se dice y no se queda esperando.
+  press("engine-connect")
+  press("connect-openai")
+  watchers["torvis.result"]({ action = "engine_connect", ok = false, error = "Sin terminal." })
+  assert(text("Sin terminal.") and not text("engine.connecting_body"))
+  -- Desconectar pide confirmarlo.
+  local before = #requests
+  press("disconnect-groq")
+  assert(#requests == before and text("engine.disconnect_sure"))
+  press("disconnect-groq")
+  assert(last().action == "engine_disconnect" and last().id == "groq")
+  cfg.engine_key_groq_set = nil
+  watchers["torvis.config"](cfg)
+  watchers["torvis.result"]({ action = "engine_disconnect", ok = true, id = "groq", active = false })
+  assert(not hasKey("disconnect-groq"))
+  press("engine-close")
+  assert(hasKey("engine-change"))
 end
-category(3)
-assert(hasKey("engine-claude") and hasKey("engine-local") and hasKey("engine-cloud"))
-assert(find(function(n) return string.find(n.props.key or "", "in-model-", 1, true) == 1 end), "modelo de Claude")
-assert(not hasKey("model-qwen3.5:4b"))
--- En tu equipo: los modelos de Ollama, uno con un clic.
-press("engine-local")
-assert(not find(function(n) return string.find(n.props.key or "", "in-model-", 1, true) == 1 end))
-assert(text("engine.none"), "aún sin modelo")
-press("model-qwen3.5:4b")
-assert(text("qwen3.5:4b"), "el elegido, a la vista")
-assert(text("engine.local_hint"))
-assert(not hasKey("engine-search-ollama"), "con pocos modelos, sin buscador")
--- «ollama» ya es el proveedor por defecto: elegirlo solo cambia el tipo.
-assert(pending("motor.tipo") == "abierto" and cfg["motor.proveedor"] == "ollama")
-assert(pending("motor.modelo") == "qwen3.5:4b")
--- En la nube: OpenRouter por defecto, y sus modelos se piden sin guardar.
-local before = #requests
-press("engine-cloud")
-assert(pending("motor.proveedor") == "openrouter")
-assert(pending("motor.modelo") == nil, "el modelo de Ollama no vale en la nube")
--- La lista ya se pidió antes (falló sin red): se reintenta con un clic.
-assert(#modelRequests(before) == 0 and text("Sin red."), "la lista se recuerda")
-click("voices.retry")
-local asked = modelRequests(before)
-assert(#asked == 1 and asked[1].provider == "openrouter" and asked[1].key == nil, "una vez y sin la clave")
-assert(text("discovery.loading"))
-local many = {}
-for i = 1, 30 do table.insert(many, { value = "vendor/modelo-" .. i, label = "vendor/modelo-" .. i }) end
-table.insert(many, 1, { value = "qwen/qwen3-coder:free", label = "qwen/qwen3-coder:free · gratis" })
-watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, proveedor = "openrouter",
-  modelos = many } })
-assert(#modelRequests(before) == 1, "no se vuelve a pedir")
-assert(hasKey("model-qwen/qwen3-coder:free") and not hasKey("model-vendor/modelo-30"), "los primeros a la vista")
-assert(text("engine.more"), "el resto, buscando")
-searchModel("modelo-30")
-assert(hasKey("model-vendor/modelo-30") and not hasKey("model-qwen/qwen3-coder:free"))
-searchModel("nada-de-esto")
-assert(text("engine.no_match"))
-searchModel("")
-press("model-qwen/qwen3-coder:free")
-assert(pending("motor.modelo") == "qwen/qwen3-coder:free")
-assert(text("engine.cloud_hint"), "avisar de que los datos salen del equipo")
-click("torvis --set motor.clave -")
-assert(clipboard[#clipboard] == "torvis --set motor.clave -")
--- Otro servicio: su propia lista, y un error se puede reintentar.
-choose("engine-service", "1")
-assert(pending("motor.proveedor") == "groq")
-asked = modelRequests(before)
-assert(#asked == 2 and asked[2].provider == "groq")
-watchers["torvis.result"]({ action = "engine_models", ok = false, data = { ok = false, error = "Guarda la clave." } })
-assert(text("Guarda la clave."))
-click("voices.retry")
-assert(#modelRequests(before) == 3)
-click("action.discard")
--- Con la clave guardada para ese servicio, se ve como guardada.
-local savedEngine = { cfg["motor.tipo"], cfg["motor.proveedor"], cfg.engine_key_set }
-cfg["motor.tipo"], cfg["motor.proveedor"], cfg.engine_key_set = "abierto", "openrouter", true
-watchers["torvis.config"](cfg)
-category(3)
-assert(text("voices.connected"), "clave guardada")
-choose("engine-service", "1")
-assert(not text("voices.connected"), "la clave guardada es de otro servicio")
-click("action.discard")
-cfg["motor.tipo"], cfg["motor.proveedor"], cfg.engine_key_set = savedEngine[1], savedEngine[2], savedEngine[3]
-watchers["torvis.config"](cfg)
 
 -- Se acepta tanto el booleano como el texto que puede enviar Noctalia.
 category(5)

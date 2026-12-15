@@ -130,10 +130,8 @@ class VoiceDiscoveryTests(unittest.TestCase):
     def test_options_contract_has_no_credentials(self):
         with patch.object(discovery, "browsers", return_value={"items": []}), \
                 patch.object(discovery, "microphones", return_value={"items": []}), \
-                patch.object(discovery, "piper_models", return_value=[]), \
-                patch.object(discovery, "local_models", return_value={"status": "ok", "items": []}):
+                patch.object(discovery, "piper_models", return_value=[]):
             result = discovery.options()
-        self.assertEqual(set(result), {"browsers", "microphones", "piper", "azure_voices", "voiceprint", "voces",
-                                       "modelos_locales"})
+        self.assertEqual(set(result), {"browsers", "microphones", "piper", "azure_voices", "voiceprint", "voces"})
         self.assertIn("es-ES-AlvaroNeural", json.dumps(result))
         self.assertNotIn("key", json.dumps(result))

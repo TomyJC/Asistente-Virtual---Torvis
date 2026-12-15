@@ -41,8 +41,15 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
-    pre.add_argument("--modelos-motor", nargs="?", const="", metavar="PROVEEDOR",
-                     help="Listar en JSON los modelos del proveedor del motor abierto, o de otro (lo usa el panel)")
+    pre.add_argument("--conectar-ia", choices=("openrouter", "groq", "openai", "compatible"), metavar="SERVICIO",
+                     help="Conectar una IA en la nube: pide su clave sin mostrarla y la guarda en el llavero "
+                          "(openrouter, groq, openai o compatible)")
+    pre.add_argument("--desconectar-ia", choices=("openrouter", "groq", "openai", "compatible"),
+                     metavar="SERVICIO", help="Borrar la clave de una IA en la nube (lo usa el panel)")
+    pre.add_argument("--modelos-motor", action="store_true",
+                     help="Listar en JSON los modelos de las IA conectadas (lo usa el panel)")
+    pre.add_argument("--modelo-favorito", metavar="SERVICIO/MODELO",
+                     help="Poner o quitar un modelo de los favoritos del panel")
     pre.add_argument("--voces-elevenlabs", action="store_true",
                      help="Listar las voces de tu cuenta de ElevenLabs en JSON (lo usa el panel)")
     pre.add_argument("--voz-descargar", metavar="VOZ",
@@ -212,8 +219,14 @@ def frontend_command(early):
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
-    if early.modelos_motor is not None:
-        raise SystemExit(engine_models(early.config, early.modelos_motor))
+    if early.modelos_motor:
+        raise SystemExit(engine_models(early.config))
+    if early.modelo_favorito:
+        raise SystemExit(engine_favorite(early.modelo_favorito))
+    if early.conectar_ia:
+        raise SystemExit(engine_connect(early.conectar_ia, early.config))
+    if early.desconectar_ia:
+        raise SystemExit(engine_disconnect(early.desconectar_ia, early.config))
     if early.voces_elevenlabs:
         raise SystemExit(elevenlabs_voices(early.config))
     if early.voz_descargar:
@@ -472,18 +485,24 @@ def build_engine(args):
     """El motor de motor.tipo, para Agent(engine=…): None es Claude Code."""
     if args.engine != "abierto":
         return None
+    from . import credentials
+    from .motores import modelos
     from .motores.abierto import OpenEngine
     from .motores.proveedores import NEEDS_KEY, Client
 
+    values, provider = vars(args), args.engine_provider
+    try:
+        key = modelos.key_of(values, provider, config.config_path() if args.config is None else args.config)
+    except credentials.CredentialError as exc:
+        raise SystemExit(str(exc)) from None
     if not args.engine_model:
         raise SystemExit("Elige el modelo del motor abierto, por ejemplo: torvis --set motor.modelo qwen3.5:4b")
-    if args.engine_provider in NEEDS_KEY and not args.engine_key:
-        raise SystemExit("Falta la clave del proveedor. Guárdala con «torvis --set motor.clave -».")
-    if args.engine_provider == "compatible" and not args.engine_address:
-        raise SystemExit("Falta la dirección del servicio: torvis --set motor.direccion https://…/v1")
+    if provider in NEEDS_KEY and not key or provider == "compatible" and not args.engine_address:
+        raise SystemExit(f"{modelos.NAMES[provider]} no está conectado. Hazlo en el panel o con "
+                         f"«torvis --conectar-ia {provider}».")
     if not 2048 <= args.engine_context <= 262144:
         raise SystemExit("motor.contexto debe estar entre 2048 y 262144 tokens.")
-    client = Client(args.engine_provider, args.engine_model, args.engine_address, args.engine_key,
+    client = Client(provider, args.engine_model, modelos.address_of(values, provider), key,
                     args.engine_context, timeout=args.timeout)
     return lambda agent: OpenEngine(agent, client)
 
@@ -676,29 +695,70 @@ def elevenlabs_voices(path=None):
         return 1
 
 
-def engine_models(path=None, provider=""):
-    """Los modelos de un proveedor del motor abierto, para el panel: el
-    guardado o el que se está eligiendo. La clave la lee Torvis del llavero y
-    solo va al proveedor guardado (es la suya); a otro se pregunta sin clave
-    (OpenRouter lista sus modelos sin ella). Al panel solo llegan nombres."""
-    from .motores.proveedores import NEEDS_KEY, PROVIDERS, Client, ProviderError
+def engine_models(path=None):
+    """Los modelos de todas las IA conectadas, para el selector del panel."""
+    from .motores import modelos
     try:
-        values = config.resolve(path)[0]
-        saved = values.get("engine_provider") or "ollama"
-        provider = provider or saved
-        if provider not in PROVIDERS:
-            raise ValueError("Proveedor desconocido.")
-        own = provider == saved
-        key = values.get("engine_key") if own else None
-        if provider == "compatible" and not own:
-            raise ValueError("Guarda primero la dirección del servicio para ver sus modelos.")
-        if provider in NEEDS_KEY - {"openrouter"} and not key:
-            raise ValueError(f"Para ver los modelos de {PROVIDERS[provider][2]}, guarda este servicio y su clave "
-                             "(la orden de abajo).")
-        client = Client(provider, "-", values.get("engine_address") if own else None, key)
-        print_json({"ok": True, "proveedor": client.provider, "modelos": client.models()})
+        print_json(modelos.listing(path, state_dir()))
         return 0
-    except (config.ConfigError, ProviderError, ValueError) as exc:
+    except (config.ConfigError, ValueError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+        return 1
+
+
+def engine_favorite(identifier):
+    from .motores import modelos
+    try:
+        print_json({"ok": True, **modelos.toggle_favorite(identifier, state_dir())})
+        return 0
+    except (OSError, ValueError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+        return 1
+
+
+def engine_connect(provider, path=None):
+    """Conecta una IA en la nube. En una terminal, pide la clave; desde el
+    panel, abre esa terminal. Claude no puede hacer ninguna de las dos."""
+    from . import mcp_propios
+    from .motores import modelos
+    if not mcp_propios.from_claude() and sys.stdin.isatty():
+        try:
+            done = modelos.ask_key(provider, path, echo=echo)
+        except (config.ConfigError, ValueError) as exc:
+            echo(str(exc))
+            done = False
+        except (KeyboardInterrupt, EOFError):
+            echo("\nNo cambié nada.")
+            return 1
+        # La terminal que abre el panel se cierra al terminar: dar tiempo a leer.
+        try:
+            input("\nPulsa Intro para cerrar.")
+        except (KeyboardInterrupt, EOFError):
+            pass
+        return 0 if done else 1
+    if not mcp_propios.from_panel():
+        print_json({"ok": False, "error": "Conecta la IA desde el panel de Torvis o en una terminal."})
+        return 1
+    try:
+        choice = config.resolve(path, environ={}, load_secrets=False)[0]["admin_terminal"]
+        modelos.open_terminal(provider, path, choice)
+    except (config.ConfigError, OSError, ValueError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+        return 1
+    print_json({"ok": True})
+    return 0
+
+
+def engine_disconnect(provider, path=None):
+    from . import mcp_propios
+    from .motores import modelos
+    if not mcp_propios.from_panel():
+        print_json({"ok": False, "error": "Las IA se desconectan desde el panel de Torvis."})
+        return 1
+    try:
+        print_json({"ok": True, "activo": modelos.disconnect(provider, path)})
+        return 0
+    except (config.ConfigError, ValueError) as exc:
         print_json({"ok": False, "error": str(exc)})
         return 1
 
@@ -1098,6 +1158,9 @@ def run(argv=None):
                   screen=args.screen, screen_control=args.screen_control, admin_terminal=args.admin_terminal,
                   catalog=args.catalog, catalog_levels={"google": args.catalog_google_level},
                   engine=engine)
+    from .motores import modelos
+    modelos.used(*(("claude", args.model) if engine is None else (args.engine_provider, args.engine_model)),
+                 state_dir())
     if args.verbose:
         echo("Motor: " + agent.engine.name)
     if hasattr(agent.engine, "stop"):

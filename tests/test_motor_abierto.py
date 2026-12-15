@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from torvis import cli, config, policy
 from torvis.agent import Agent
-from torvis.motores import Interrupted, herramientas
+from torvis.motores import Interrupted, herramientas, modelos
 from torvis.motores.abierto import TRIMMED, OpenEngine, injected
 from torvis.motores.proveedores import Client, ProviderError, Reply
 
@@ -112,7 +112,7 @@ class ProviderTests(unittest.TestCase):
         self.assertIsNone(reply.calls[0]["arguments"])
 
     def test_errors_are_plain_and_never_show_the_key(self):
-        cases = [(404, "ollama", "ollama pull qwen"), (401, "compatible", "torvis --set motor.clave -"),
+        cases = [(404, "ollama", "ollama pull qwen"), (401, "compatible", "torvis --conectar-ia compatible"),
                  (429, "compatible", "limitando"), (500, "compatible", "(500): se rompió")]
         for status, provider, expected in cases:
             server = self.serve(lambda body, status=status: (status, [b'{"error": "se rompi\\u00f3"}']))
@@ -170,14 +170,20 @@ class ProviderTests(unittest.TestCase):
         address, seen = self.serve_get({"models": [{"name": "qwen3.5:4b", "size": 3_300_000_000},
                                                    {"name": "mal nombre; rm", "size": 1}]})
         models = Client("ollama", "-", address).models()
-        self.assertEqual(models, [{"value": "qwen3.5:4b", "label": "qwen3.5:4b · 3,3 GB"}])
+        self.assertEqual(models, [{"value": "qwen3.5:4b", "label": "qwen3.5:4b", "detalle": "3,3 GB"}])
         self.assertEqual(seen[0][0], "/api/tags")
 
-    def test_cloud_models_put_the_free_ones_first(self):
-        address, seen = self.serve_get({"data": [{"id": "openai/gpt-5"}, {"id": "qwen/qwen3:free"}]})
+    def test_cloud_models_put_the_free_ones_first_and_skip_the_useless(self):
+        address, seen = self.serve_get({"data": [
+            {"id": "openai/viejo", "created": 1}, {"id": "openai/nuevo", "created": 9, "name": "OpenAI: Nuevo"},
+            {"id": "qwen/qwen3:free", "name": "Qwen3 (free)", "supported_parameters": ["tools"]},
+            {"id": "x/cero", "pricing": {"prompt": "0", "completion": "0"}, "created": 5},
+            {"id": "x/sin-herramientas", "supported_parameters": ["seed"]}, {"id": "whisper-large-v3"},
+            {"id": "text-embedding-3"}, "roto"]})
         models = Client("compatible", "-", address + "/api/v1", key="k").models()
-        self.assertEqual([m["value"] for m in models], ["qwen/qwen3:free", "openai/gpt-5"])
-        self.assertEqual(models[0]["label"], "qwen/qwen3:free · gratis")
+        self.assertEqual([m["value"] for m in models], ["x/cero", "qwen/qwen3:free", "openai/nuevo", "openai/viejo"])
+        self.assertEqual(models[1], {"value": "qwen/qwen3:free", "label": "Qwen3", "gratis": True})
+        self.assertEqual(models[2]["label"], "OpenAI: Nuevo")
         self.assertEqual(seen[0][0], "/api/v1/models")
         self.assertEqual(seen[0][1]["Authorization"], "Bearer k")
 
@@ -185,7 +191,7 @@ class ProviderTests(unittest.TestCase):
         address, _ = self.serve_get({"error": "bad key"}, status=401)
         with self.assertRaises(ProviderError) as caught:
             Client("compatible", "-", address, key="secreta").models()
-        self.assertIn("torvis --set motor.clave -", str(caught.exception))
+        self.assertIn("torvis --conectar-ia compatible", str(caught.exception))
         self.assertNotIn("secreta", str(caught.exception))
 
     def test_images_travel_as_each_provider_accepts_them(self):
@@ -736,58 +742,18 @@ class StartupTests(unittest.TestCase):
     def test_a_cloud_provider_is_announced(self):
         with patch("torvis.credentials.read", return_value="k"):
             args = self.args('[motor]\ntipo = "abierto"\nproveedor = "openrouter"\nmodelo = "x/y"\n'
-                             'clave = "@keyring"\n')
+                             'clave_openrouter = "@keyring"\n')
         agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=cli.build_engine(args))
         agent.servers = dict
         self.assertIn("salen del equipo", next(cli.engine_warnings(agent)))
 
-    def test_the_panel_gets_local_models_but_never_calls_the_cloud(self):
-        from torvis import discovery
-        with patch("torvis.config.resolve", return_value=({"engine_provider": "ollama",
-                                                           "engine_address": "https://ollama.example.com"}, [])):
-            self.assertEqual(discovery.local_models(), {"status": "unavailable", "items": []})
-        with patch("torvis.config.resolve", return_value=({}, [])), \
-                patch("torvis.motores.proveedores.Client.models", return_value=[{"value": "q", "label": "q"}]):
-            self.assertEqual(discovery.local_models(), {"status": "ok", "items": [{"value": "q", "label": "q"}]})
-
-    def test_the_models_command_prints_names_and_never_the_key(self):
-        import contextlib
-        import io
-        self.path.write_text('[motor]\nproveedor = "groq"\nclave = "@keyring"\n')
-        self.path.chmod(0o600)
-        out, listed = io.StringIO(), [{"value": "llama", "label": "llama"}]
-        with patch("torvis.credentials.read", return_value="gsk_secreta"), \
-                patch("torvis.motores.proveedores.Client.models", return_value=listed), \
-                contextlib.redirect_stdout(out):
-            self.assertEqual(cli.engine_models(self.path), 0)
-        reply = json.loads(out.getvalue())
-        self.assertEqual(reply, {"ok": True, "proveedor": "groq", "modelos": [{"value": "llama", "label": "llama"}]})
-        self.assertNotIn("gsk_secreta", out.getvalue())
-
-    def test_listing_another_provider_never_sends_the_saved_key(self):
-        import contextlib
-        import io
-        self.path.write_text('[motor]\nproveedor = "groq"\nclave = "@keyring"\n')
-        self.path.chmod(0o600)
-        keys = []
-
-        def models(client, timeout=8):
-            keys.append((client.provider, client.key, client.address))
-            return []
-        replies = {}
-        with patch("torvis.credentials.read", return_value="gsk_secreta"), \
-                patch("torvis.motores.proveedores.Client.models", models):
-            for provider in ("openrouter", "openai", "compatible", "nada", "groq"):
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    cli.engine_models(self.path, provider)
-                replies[provider] = json.loads(out.getvalue())
-        # OpenRouter lista sin clave; OpenAI y «compatible» piden guardar antes.
-        self.assertEqual(keys, [("openrouter", None, "https://openrouter.ai/api/v1"),
-                                ("groq", "gsk_secreta", "https://api.groq.com/openai/v1")])
-        self.assertFalse(replies["openai"]["ok"])
-        self.assertIn("guarda", replies["openai"]["error"])
-        self.assertFalse(replies["compatible"]["ok"] or replies["nada"]["ok"])
+    def test_the_key_of_an_unused_service_never_stops_torvis(self):
+        from torvis import credentials
+        with patch("torvis.credentials.read", side_effect=credentials.CredentialError("llavero")):
+            self.args('[motor]\nclave_groq = "@keyring"\n')
+            self.args('[motor]\ntipo = "abierto"\nmodelo = "q"\nclave_groq = "@keyring"\n')
+            with self.assertRaises(SystemExit):
+                self.args('[motor]\ntipo = "abierto"\nproveedor = "groq"\nmodelo = "q"\nclave_groq = "@keyring"\n')
 
     def test_settings_are_checked(self):
         for text in ('[motor]\ntipo = "gpt"\n', '[motor]\ndireccion = "http://192.168.1.5:11434"\n',
@@ -797,10 +763,142 @@ class StartupTests(unittest.TestCase):
             with self.assertRaises(config.ConfigError, msg=text):
                 config.resolve(self.path, {})
 
-    def test_the_key_never_comes_from_the_environment(self):
+    def test_the_keys_never_come_from_the_environment(self):
         # El entorno de Torvis llega a las órdenes de Bash del modelo.
-        self.assertIsNone(config.BY_KEY["motor.clave"].env)
-        self.assertTrue(config.BY_KEY["motor.clave"].secret)
+        for provider in modelos.CLOUD:
+            setting = config.BY_KEY[modelos.key_setting(provider)]
+            self.assertIsNone(setting.env)
+            self.assertTrue(setting.secret)
+
+
+class PickerTests(unittest.TestCase):
+    """El selector del panel (motores/modelos.py): lista, favoritos y claves."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.state = Path(self.temp.name)
+        self.path = (self.state / "config.toml").resolve()
+        self.keyring = {}
+        for name, double in (("read", lambda path, dest="azure_key": self.keyring[dest]),
+                             ("save", lambda path, value, dest="azure_key": self.keyring.update({dest: value})),
+                             ("delete", lambda path, dest="azure_key": self.keyring.pop(dest, None))):
+            patcher = patch(f"torvis.credentials.{name}", double)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def write(self, text):
+        self.path.write_text(text)
+        self.path.chmod(0o600)
+
+    def test_each_key_only_goes_to_its_own_service(self):
+        self.write('[motor]\nproveedor = "groq"\ndireccion = "https://otro.example.com/v1"\n'
+                   'clave_groq = "@keyring"\nclave_openrouter = "@keyring"\n')
+        self.keyring = {"engine_key_groq": "k-groq", "engine_key_openrouter": "k-router"}
+        asked = []
+
+        def listed(client, timeout=8):
+            asked.append((client.provider, client.address, client.key))
+            if client.provider == "groq":
+                raise ProviderError("Groq no responde.")
+            return [{"value": "m", "label": "m"}]
+        with patch("torvis.motores.proveedores.Client.models", listed):
+            reply = modelos.listing(self.path, self.state)
+        self.assertEqual(sorted(asked, key=str), sorted([
+            ("ollama", "http://127.0.0.1:11434", None), ("openrouter", "https://openrouter.ai/api/v1", "k-router"),
+            ("groq", "https://api.groq.com/openai/v1", "k-groq"), ("compatible", "https://otro.example.com/v1", None),
+        ], key=str))
+        groups = {g["id"]: g for g in reply["grupos"]}
+        self.assertEqual(list(groups), ["claude", "ollama", "openrouter", "groq", "compatible"], "OpenAI no: sin clave")
+        # El fallo de uno no tapa a los demás, y ninguna clave llega al panel.
+        self.assertEqual(groups["groq"]["error"], "Groq no responde.")
+        self.assertNotIn("k-", json.dumps([g["modelos"] for g in reply["grupos"]]))
+        self.assertNotIn("k-router", json.dumps(reply))
+
+    def test_favorites_and_recents(self):
+        modelos.toggle_favorite("claude/opus", self.state)
+        data = modelos.toggle_favorite("openrouter/qwen/coder:free", self.state)
+        self.assertEqual(data["favoritos"], ["openrouter/qwen/coder:free", "claude/opus"])
+        data = modelos.toggle_favorite("claude/opus", self.state)
+        self.assertEqual(data["favoritos"], ["openrouter/qwen/coder:free"])
+        for bad in ("nada/x", "claude", "claude/a b", "", "../x/y"):
+            with self.assertRaises(ValueError, msg=bad):
+                modelos.toggle_favorite(bad, self.state)
+        for model in ("a", "b", "a", "c", "d", "e", "f"):
+            modelos.used("ollama", model, self.state)
+        data = modelos.preferences(self.state)
+        self.assertEqual(data["recientes"], [f"ollama/{m}" for m in "fedca"])
+        self.assertEqual(data["favoritos"], ["openrouter/qwen/coder:free"])
+        (self.state / "modelos.json").write_text("roto")
+        self.assertEqual(modelos.preferences(self.state), {"favoritos": [], "recientes": []})
+
+    def ask(self, provider, keys, models=None, check=None, address=""):
+        said, keys = [], iter(keys)
+        with patch("torvis.motores.proveedores.Client.models", models or (lambda c, timeout=8: [{"value": "m"}])), \
+                patch("torvis.motores.proveedores.Client.check_key", check or (lambda c, timeout=8: None)):
+            done = modelos.ask_key(provider, self.path, echo=said.append, reader=lambda _: address,
+                                   secret_reader=lambda _: next(keys))
+        return done, "\n".join(said)
+
+    def test_a_key_is_tried_before_saving_it(self):
+        self.write('name = "Ana"\n')
+
+        def check(client, timeout=8):
+            if client.key != "buena":
+                raise ProviderError("Groq rechazó la clave.")
+        done, said = self.ask("groq", ["mala", "buena"], check=check)
+        self.assertTrue(done)
+        self.assertEqual(self.keyring, {"engine_key_groq": "buena"})
+        self.assertNotIn("buena", self.path.read_text() + said)
+        self.assertIn('clave_groq = "@keyring"', self.path.read_text())
+        self.assertIn("rechazó", said)
+        self.keyring.clear()
+        self.assertFalse(self.ask("groq", ["mala"] * 3, check=check)[0])
+        self.assertFalse(self.ask("openai", [""])[0], "sin escribir nada")
+        self.assertEqual(self.keyring, {})
+
+    def test_another_service_needs_an_address_and_maybe_a_key(self):
+        done, _ = self.ask("compatible", [""], address="http://127.0.0.1:1234/v1")
+        self.assertTrue(done)
+        self.assertIn('direccion = "http://127.0.0.1:1234/v1"', self.path.read_text())
+        self.assertEqual(self.keyring, {})
+        self.assertFalse(self.ask("compatible", ["k"] * 3, address="http://192.168.1.5/v1")[0])
+
+    def test_disconnecting_the_one_in_use_goes_back_to_claude(self):
+        self.keyring = {"engine_key_groq": "k", "engine_key_openai": "o"}
+        self.write('[motor]\ntipo = "abierto"\nproveedor = "groq"\nmodelo = "m"\n'
+                   'clave_groq = "@keyring"\nclave_openai = "@keyring"\n')
+        self.assertFalse(modelos.disconnect("openai", self.path))
+        self.assertEqual(config.resolve(self.path, {})[0]["engine"], "abierto")
+        self.assertTrue(modelos.disconnect("groq", self.path))
+        self.assertEqual(config.resolve(self.path, {})[0]["engine"], "claude")
+        self.assertEqual(self.keyring, {})
+
+    def test_the_terminal_gets_the_service_and_no_key(self):
+        opened = []
+        modelos.open_terminal("groq", choice="kitty", which=lambda name: name,
+                              popen=lambda command, **kwargs: opened.append((command, kwargs)))
+        command, kwargs = opened[0]
+        self.assertEqual(command[-5:], ["-I", "-m", "torvis", "--conectar-ia", "groq"])
+        self.assertTrue(kwargs["start_new_session"])
+        from torvis.pantalla import PASSWORD_TITLE
+        self.assertRegex(command[2], PASSWORD_TITLE, "la pantalla no captura esa ventana")
+        with self.assertRaisesRegex(ValueError, "--conectar-ia groq"):
+            modelos.open_terminal("groq", which=lambda name: None)
+        with self.assertRaises(ValueError):
+            modelos.open_terminal("ollama")
+
+    def test_only_the_panel_or_a_person_can_connect(self):
+        import contextlib
+        import io
+        for action in (cli.engine_connect, cli.engine_disconnect):
+            out = io.StringIO()
+            with patch("torvis.mcp_propios.from_panel", return_value=False), \
+                    patch("torvis.mcp_propios.from_claude", return_value=True), \
+                    patch("torvis.motores.modelos.open_terminal") as opened, contextlib.redirect_stdout(out):
+                self.assertEqual(action("groq", self.path), 1)
+            opened.assert_not_called()
+            self.assertFalse(json.loads(out.getvalue())["ok"])
 
 
 if __name__ == "__main__":

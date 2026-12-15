@@ -55,7 +55,7 @@ local cancelling = {}     -- tareas cuya cancelación ya se pidió (por número)
 local voices = { pending = {}, since = 0, default = "es_ES-sharvard-medium" }
 -- Qué IA hace las tareas (motor.*): Claude Code o el motor abierto. cloud
 -- guarda los modelos que devolvió el proveedor en la nube.
-local motor = { lists = {}, asking = nil, query = "", model = "qwen3.5:4b" }
+local motor = { view = nil, data = nil, query = "", only = nil, shown = {}, waiting = nil, since = 0 }
 -- Qué respuestas se dibujan como campo seleccionable: la más reciente y la que
 -- se pida con su botón. Un campo de varias líneas pesa mucho más que una
 -- etiqueta; con uno por respuesta el panel iba lento.
@@ -2232,171 +2232,324 @@ local function voiceSection()
   return moreOptions(rows, extra)
 end
 
--- Elegir la IA: tres botones (Claude, en tu equipo, en la nube) y, en la
--- nube, el servicio. Cada elección fija motor.tipo y motor.proveedor.
+-- Elegir la IA, como en opencode: un solo buscador con los modelos de todos
+-- los servicios conectados (favoritos, recientes y un grupo por servicio) y,
+-- aparte, conectar un servicio. motor.view es la pantalla abierta: nil (el
+-- modelo en uso), "models" o "connect".
 motor.CLOUD = { "openrouter", "groq", "openai", "compatible" }
-motor.SHOWN = 8   -- modelos a la vista; el resto, buscando
+motor.CLAUDE = { sonnet = "Claude Sonnet", opus = "Claude Opus", haiku = "Claude Haiku" }
+motor.EXAMPLE = "ollama pull qwen3.5:4b"
+motor.PAGE = 5      -- modelos de cada servicio a la vista; el resto, «ver más» o buscando
+motor.RESULTS = 15
 
-function motor.provider()
+function motor.name(provider)
+  return ({ claude = "Claude", ollama = "Ollama", openrouter = "OpenRouter", groq = "Groq", openai = "OpenAI",
+    compatible = tr("engine.compatible") })[provider] or tostring(provider)
+end
+
+function motor.current()
+  if textValue(value("motor.tipo")) ~= "abierto" then return "claude", textValue(value("model")) end
   local provider = textValue(value("motor.proveedor"))
-  return provider ~= "" and provider or "ollama"
+  return provider ~= "" and provider or "ollama", textValue(value("motor.modelo"))
 end
 
-function motor.kind()
-  if textValue(value("motor.tipo")) ~= "abierto" then return "claude" end
-  return motor.provider() == "ollama" and "local" or "cloud"
+function motor.connected(provider)
+  if not cfg then return false end
+  if provider == "compatible" then return textValue(cfg["motor.direccion"]) ~= "" end
+  return cfg["engine_key_" .. provider .. "_set"] == true
 end
 
--- Cambiar de proveedor vacía el modelo (el de otro servicio no sirve), salvo
--- al volver al guardado, que recupera el suyo.
-function motor.useProvider(provider)
-  if textValue(value("motor.tipo")) ~= "abierto" then change("motor.tipo", "abierto") end
-  if motor.provider() == provider then return end
-  change("motor.proveedor", provider)
-  local saved = cfg and textValue(cfg["motor.proveedor"]) or ""
-  change("motor.modelo", (saved ~= "" and saved or "ollama") == provider and textValue(cfg and cfg["motor.modelo"]) or "")
-  motor.query = ""
+function motor.load()
+  motor.data = { loading = true }
+  request({ action = "engine_models" })
+  render()
 end
 
-function motor.pick(kind)
-  if kind == "claude" then
+function motor.open(only)
+  motor.view, motor.only, motor.query, motor.shown = "models", only, "", {}
+  motor.load()
+end
+
+function motor.close()
+  motor.view, motor.waiting, motor.removing = nil, nil, nil
+  render()
+end
+
+function motor.pick(provider, model)
+  motor.view = nil
+  if provider == "claude" then
     change("motor.tipo", "claude")
-  elseif kind == "local" then
-    motor.useProvider("ollama")
-  elseif motor.kind() ~= "cloud" then
-    local saved = cfg and textValue(cfg["motor.proveedor"]) or ""
-    motor.useProvider(saved ~= "" and saved ~= "ollama" and saved or "openrouter")
+    change("model", model)
+  else
+    change("motor.tipo", "abierto")
+    change("motor.proveedor", provider)
+    change("motor.modelo", model)
   end
 end
 
-function motor.kinds()
-  local current = motor.kind()
-  local children = {}
-  local names = { claude = tr("engine.kind_claude"), ["local"] = tr("engine.kind_local"),
-    cloud = tr("engine.kind_cloud") }
-  for _, kind in ipairs({ "claude", "local", "cloud" }) do
-    local props = { key = "engine-" .. kind, text = names[kind], controlSize = "sm", flexGrow = 1,
-      onClick = function() motor.pick(kind) end }
-    if kind == current then
-      props.variant = "primary"
-      table.insert(children, button(props))
-    else
-      props.variant = "ghost"
-      table.insert(children, ui.button(props))
+-- La clave se escribió en la terminal: directo a los modelos de ese servicio.
+function motor.arrived()
+  if motor.waiting and motor.connected(motor.waiting) then
+    local provider = motor.waiting
+    motor.waiting = nil
+    motor.open(provider)
+  end
+end
+
+function motor.group(provider)
+  for _, group in ipairs(motor.data and motor.data.grupos or {}) do
+    if group.id == provider then return group end
+  end
+end
+
+function motor.favorite(id)
+  for _, item in ipairs(motor.data and motor.data.favoritos or {}) do if item == id then return true end end
+  return false
+end
+
+-- Un modelo: su nombre, a la derecha su servicio (si no está en su grupo) y
+-- «Gratis» o lo que ocupa, y la estrella de favorito.
+function motor.row(provider, item, where, showProvider)
+  local id = provider .. "/" .. item.value
+  local used, model = motor.current()
+  local detail = item.gratis and tr("engine.free") or item.detalle
+  if showProvider then detail = motor.name(provider) .. (detail and " · " .. detail or "") end
+  local children = {
+    ui.button({ key = where .. "-" .. id, text = item.label or item.value, variant = "ghost", controlSize = "sm",
+      glyph = used == provider and model == item.value and "check" or nil, contentAlign = "start", flexGrow = 1,
+      tooltip = item.value, onClick = function() motor.pick(provider, item.value) end }),
+  }
+  if detail then
+    table.insert(children, ui.label({ text = detail, fontSize = 12,
+      color = item.gratis and accent() or "on_surface_variant" }))
+  end
+  local starred = motor.favorite(id)
+  -- Claude admite nombres fuera de lo que Torvis guarda como favorito.
+  if string.match(item.value, "^[%w._:/@-]+$") then
+    table.insert(children, ui.button({ key = "star-" .. where .. "-" .. id, variant = "ghost", controlSize = "sm",
+      glyph = starred and "star-filled" or "star",
+      tooltip = starred and tr("engine.unfavorite") or tr("engine.favorite"),
+      onClick = function() request({ action = "engine_favorite", id = id }) end }))
+  end
+  return ui.row({ key = "row-" .. where .. "-" .. id, gap = 6, align = "center" }, children)
+end
+
+function motor.heading(text)
+  return ui.label({ text = text, fontSize = 12, fontWeight = "bold", color = accent() })
+end
+
+-- Los elegidos (favoritos o recientes) que siguen existiendo.
+function motor.chosen(ids, skip)
+  local found = {}
+  for _, id in ipairs(ids or {}) do
+    local provider, model = string.match(id, "^(%l+)/(.+)$")
+    local group = provider and motor.group(provider)
+    if group and not skip[id] then
+      for _, item in ipairs(group.modelos or {}) do
+        if item.value == model then
+          table.insert(found, { provider = provider, item = item })
+          skip[id] = true
+          break
+        end
+      end
     end
   end
-  return ui.column({ gap = 5, tooltip = tr("engine.hint") }, {
-    ui.label({ text = tr("engine.title"), fontSize = 12, fontWeight = "medium", color = "on_surface_variant" }),
-    ui.row({ gap = 2, padding = 2, radius = 12, border = "outline_variant", borderWidth = 1, align = "center" },
-      children),
-  })
+  return found
 end
 
--- Los modelos de un servicio: se piden al elegirlo, sin guardar antes.
--- Torvis solo usa la clave con el proveedor guardado, que es el suyo.
-function motor.cloudModels(provider)
-  if motor.lists[provider] == nil and motor.asking == nil then
-    motor.lists[provider] = { loading = true }
-    motor.asking = provider
-    request({ action = "engine_models", provider = provider })
+-- Todas las palabras, en cualquier orden, en el nombre o en el servicio.
+function motor.search(query)
+  local words, found = {}, {}
+  for word in string.gmatch(string.lower(query), "%S+") do table.insert(words, word) end
+  for _, group in ipairs(motor.data.grupos or {}) do
+    if not motor.only or motor.only == group.id then
+      for _, item in ipairs(group.modelos or {}) do
+        local text = string.lower(motor.name(group.id) .. " " .. (item.label or "") .. " " .. item.value .. " "
+          .. (item.gratis and tr("engine.free") or ""))
+        local all = true
+        for _, word in ipairs(words) do all = all and string.find(text, word, 1, true) ~= nil end
+        if all then table.insert(found, { provider = group.id, item = item }) end
+      end
+    end
   end
-  return motor.lists[provider] or { loading = true }
+  return found
 end
 
--- La lista de modelos con su buscador: los primeros a la vista y el resto
--- al escribir. El modelo guardado se conserva aunque ya no esté en la lista.
-function motor.modelField(items, provider)
-  local current = textValue(value("motor.modelo"))
-  local query = string.lower(motor.query or "")
-  local children = {
-    ui.label({ text = current ~= "" and current or tr("engine.none"), fontSize = 13,
-      color = current ~= "" and accent() or "error" }),
+function motor.header(title, onBack, actions)
+  local children = {}
+  if onBack then
+    table.insert(children, ui.button({ key = "engine-back", glyph = "arrow-left", variant = "ghost",
+      controlSize = "sm", tooltip = tr("integ.back"), onClick = onBack }))
+  end
+  table.insert(children, ui.label({ text = title, fontSize = 16, fontWeight = "bold", flexGrow = 1 }))
+  for _, action in ipairs(actions or {}) do table.insert(children, action) end
+  table.insert(children, ui.button({ key = "engine-close", glyph = "x", variant = "ghost", controlSize = "sm",
+    tooltip = tr("integ.close"), onClick = motor.close }))
+  return ui.row({ gap = 6, align = "center" }, children)
+end
+
+function motor.modelsView()
+  local rows = {
+    motor.header(motor.only and tr("engine.pick_from", { name = motor.name(motor.only) }) or tr("engine.pick"), nil, {
+      ui.button({ key = "engine-reload", glyph = "refresh", variant = "ghost", controlSize = "sm",
+        tooltip = tr("engine.reload"), onClick = motor.load }),
+      button({ key = "engine-connect", text = tr("engine.connect"), glyph = "plus", variant = "outline",
+        controlSize = "sm", onClick = function() motor.view = "connect"; render() end }),
+    }),
+    textInput({ key = "engine-search", value = motor.query, placeholder = tr("engine.search"),
+      onChange = function(text) motor.query = text; render() end }),
   }
-  if #items > motor.SHOWN then
-    table.insert(children, textInput({ key = "engine-search-" .. provider, value = motor.query,
-      placeholder = tr("engine.search"), onChange = function(text) motor.query = text; render() end }))
+  local data = motor.data or { loading = true }
+  if data.loading then
+    table.insert(rows, note(tr("discovery.loading")))
+    return rows
+  elseif not data.ok then
+    table.insert(rows, ui.label({ text = tostring(data.error or tr("notify.failed")), fontSize = 12, color = "error",
+      maxWidth = TEXT_WIDTH }))
+    return rows
   end
-  local found = {}
-  for _, item in ipairs(items) do
-    local text = string.lower(item.value .. " " .. (item.label or ""))
-    if query == "" or string.find(text, query, 1, true) then table.insert(found, item) end
+  local query = noctalia.string.trim(motor.query or "")
+  if query ~= "" then
+    local found = motor.search(query)
+    for i = 1, math.min(#found, motor.RESULTS) do
+      table.insert(rows, motor.row(found[i].provider, found[i].item, "found", true))
+    end
+    if #found > motor.RESULTS then
+      table.insert(rows, note(tr("engine.more_results", { count = tostring(#found - motor.RESULTS) })))
+    elseif #found == 0 then
+      table.insert(rows, note(tr("engine.no_match")))
+      -- Claude Code y un servicio propio aceptan modelos que no están en la lista.
+      for _, provider in ipairs({ "claude", "compatible" }) do
+        local allowed = provider == "claude" and "^[%w._:/@%[%]-]+$" or "^[%w._:/@-]+$"
+        if motor.group(provider) and (not motor.only or motor.only == provider) and string.match(query, allowed) then
+          table.insert(rows, ui.button({ key = "engine-use-" .. provider, variant = "ghost", controlSize = "sm",
+            text = tr("engine.use_anyway", { model = query, name = motor.name(provider) }), contentAlign = "start",
+            onClick = function() motor.pick(provider, query) end }))
+        end
+      end
+    end
+    return rows
   end
-  for i = 1, math.min(#found, motor.SHOWN) do
-    local item = found[i]
-    table.insert(children, ui.button({ key = "model-" .. item.value, text = item.label or item.value,
-      glyph = item.value == current and "check" or nil, variant = "ghost", controlSize = "sm",
-      contentAlign = "start", onClick = function() change("motor.modelo", item.value) end }))
+  local skip = {}
+  if not motor.only then
+    for _, section in ipairs({
+      { where = "fav", title = tr("engine.favorites"), items = motor.chosen(data.favoritos, skip) },
+      { where = "recent", title = tr("engine.recent"), items = motor.chosen(data.recientes, skip) },
+    }) do
+      if #section.items > 0 then
+        table.insert(rows, motor.heading(section.title))
+        for _, entry in ipairs(section.items) do
+          table.insert(rows, motor.row(entry.provider, entry.item, section.where, true))
+        end
+      end
+    end
   end
-  if #found > motor.SHOWN then
-    table.insert(children, note(tr("engine.more", { count = tostring(#found - motor.SHOWN) })))
-  elseif #found == 0 and #items > 0 then
-    table.insert(children, note(tr("engine.no_match")))
+  local used = motor.current()
+  for _, group in ipairs(data.grupos or {}) do
+    local rest = {}
+    for _, item in ipairs(group.modelos or {}) do
+      if not skip[group.id .. "/" .. item.value] then table.insert(rest, item) end
+    end
+    -- Ollama apagado o sin instalar no estorba, salvo que sea la IA en uso.
+    local quiet = group.id == "ollama" and used ~= "ollama" and group.error
+    if (not motor.only or motor.only == group.id) and (#rest > 0 or group.error or group.id == "ollama")
+        and not quiet then
+      table.insert(rows, motor.heading(motor.name(group.id)))
+      if group.error then
+        table.insert(rows, ui.label({ text = tostring(group.error), fontSize = 12, color = "error",
+          maxWidth = TEXT_WIDTH }))
+      elseif group.id == "ollama" and #(group.modelos or {}) == 0 then
+        table.insert(rows, note(tr("engine.no_models")))
+        table.insert(rows, copyButton("engine-pull", motor.EXAMPLE, motor.EXAMPLE, "voices.copy_command"))
+      end
+      local shown = motor.shown[group.id] or (motor.only and motor.RESULTS or motor.PAGE)
+      for i = 1, math.min(#rest, shown) do table.insert(rows, motor.row(group.id, rest[i], "model", false)) end
+      if #rest > shown then
+        table.insert(rows, ui.button({ key = "engine-more-" .. group.id, glyph = "chevron-down", variant = "ghost",
+          controlSize = "sm", contentAlign = "start", text = tr("engine.more", { count = tostring(#rest - shown) }),
+          onClick = function() motor.shown[group.id] = shown + motor.RESULTS; render() end }))
+      end
+    end
   end
-  return field("motor.modelo", "engine.model", ui.column({ gap = 2 }, children))
+  return rows
+end
+
+function motor.connectView()
+  local function back() motor.waiting, motor.removing = nil, nil; motor.open() end
+  if motor.waiting then
+    local name = motor.name(motor.waiting)
+    return {
+      motor.header(tr("engine.connecting", { name = name }), back),
+      callout(tr("engine.connecting_body")),
+      note(tr("engine.key_hint")),
+    }
+  end
+  local rows = { motor.header(tr("engine.connect"), back), note(tr("engine.connect_hint")) }
+  local function item(id, hint, status, actions)
+    local children = { ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({ text = motor.name(id), fontWeight = "bold" }),
+      ui.label({ text = hint, fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 220 }),
+    }) }
+    if status then table.insert(children, ui.label({ text = status, fontSize = 12, color = accent() })) end
+    for _, action in ipairs(actions or {}) do table.insert(children, action) end
+    table.insert(rows, ui.row({ key = "provider-" .. id, gap = 8, align = "center" }, children))
+  end
+  local ollama = motor.group("ollama")
+  item("claude", tr("engine.about_claude"), tr("voices.connected"))
+  item("ollama", ollama and ollama.error and tr("engine.no_ollama") or tr("engine.about_ollama"),
+    ollama and not ollama.error and tr("voices.connected") or nil)
+  local about = { openrouter = tr("engine.about_openrouter"), groq = tr("engine.about_groq"),
+    openai = tr("engine.about_openai"), compatible = tr("engine.about_compatible") }
+  for _, id in ipairs(motor.CLOUD) do
+    local connected = motor.connected(id)
+    local actions = { button({ key = "connect-" .. id, controlSize = "sm", variant = connected and "ghost" or "outline",
+      text = connected and tr("engine.change_key") or tr("integ.connect"), onClick = function()
+        -- Con clave guardada no hay cambio que esperar: se recarga a mano.
+        if not connected then motor.waiting, motor.since = id, 0 end
+        request({ action = "engine_connect", id = id })
+        render()
+      end }) }
+    if connected then
+      local sure = motor.removing == id
+      table.insert(actions, ui.button({ key = "disconnect-" .. id, variant = "ghost", controlSize = "sm",
+        text = sure and tr("engine.disconnect_sure") or tr("engine.disconnect"), onClick = function()
+          if sure then request({ action = "engine_disconnect", id = id }) end
+          motor.removing = not sure and id or nil
+          render()
+        end }))
+    end
+    item(id, about[id], connected and tr("voices.connected") or nil, actions)
+  end
+  return rows
 end
 
 function motor.rows()
-  local kind = motor.kind()
-  local rows = { motor.kinds() }
-  if kind == "claude" then
-    table.insert(rows, input("model", "settings.model"))
-    table.insert(rows, note(tr("settings.agent_hint")))
-    return rows
-  end
-  local extra = {}
-  if kind == "local" then
-    local found = options and options.modelos_locales
-    if options and (not found or found.status ~= "ok") then
-      table.insert(rows, note(tr("engine.no_ollama")))
-    elseif found and #found.items == 0 then
-      table.insert(rows, note(tr("engine.no_models")))
-      table.insert(rows, copyButton("engine-pull", "ollama pull " .. motor.model, "ollama pull " .. motor.model,
-        "voices.copy_command"))
-    else
-      table.insert(rows, motor.modelField(found and found.items or {}, "ollama"))
-    end
-    table.insert(rows, note(tr("engine.local_hint")))
-    table.insert(extra, input("motor.contexto", "engine.context"))
-    table.insert(extra, note(tr("engine.context_hint")))
-    table.insert(extra, input("motor.direccion", "engine.address", "http://127.0.0.1:11434"))
+  local provider, model = motor.current()
+  local label = provider == "claude" and motor.CLAUDE[model] or model
+  local changed = draft["motor.tipo"] ~= nil or draft["motor.proveedor"] ~= nil or draft["motor.modelo"] ~= nil
+    or draft.model ~= nil
+  local rows = {
+    ui.label({ text = tr("engine.title") .. (changed and tr("settings.modified") or ""), fontSize = 12,
+      fontWeight = "medium", color = "on_surface_variant" }),
+    ui.row({ gap = 10, align = "center", tooltip = tr("engine.hint") }, {
+      ui.column({ gap = 2, flexGrow = 1 }, {
+        ui.label({ text = label ~= "" and label or tr("engine.none"), fontSize = 15, fontWeight = "bold",
+          maxWidth = TEXT_WIDTH - 150 }),
+        ui.label({ text = motor.name(provider), fontSize = 12, color = "on_surface_variant" }),
+      }),
+      button({ key = "engine-change", text = tr("engine.change"), variant = "outline", controlSize = "sm",
+        onClick = function() motor.open() end }),
+    }),
+  }
+  if provider == "claude" then return rows end
+  if provider == "ollama" then
+    table.insert(rows, note(tr("engine.local_hint") .. " " .. tr("engine.permissions_hint")))
+    moreOptions(rows, { input("motor.contexto", "engine.context"), note(tr("engine.context_hint")),
+      input("motor.ollama", "engine.address", "http://127.0.0.1:11434") })
   else
-    local provider = motor.provider()
-    local labels, at = {}, 0
-    for i, id in ipairs(motor.CLOUD) do
-      table.insert(labels, tr("engine." .. id))
-      if id == provider then at = i - 1 end
-    end
-    table.insert(rows, field("motor.proveedor", "engine.service", ui.select({ key = "select-engine-service",
-      options = labels, selectedIndex = at, onChange = function(index)
-        local id = motor.CLOUD[(tonumber(index) or 0) + 1]
-        if id then motor.useProvider(id) end
-      end })))
-    if provider == "compatible" then
-      table.insert(rows, input("motor.direccion", "engine.address", "https://…/v1"))
-    end
-    local own = cfg and cfg.engine_key_set and textValue(cfg["motor.proveedor"]) == provider
-    table.insert(rows, ui.row({ gap = 8, align = "center", tooltip = tr("engine.key_hint") }, {
-      ui.label({ text = tr("engine.key"), fontSize = 13, flexGrow = 1 }),
-      own and ui.label({ text = tr("voices.connected"), fontSize = 12, color = accent() })
-        or copyButton("engine-key", "torvis --set motor.clave -", "torvis --set motor.clave -", "voices.copy_command"),
-    }))
-    local listed = motor.cloudModels(provider)
-    if listed.loading then
-      table.insert(rows, note(tr("discovery.loading")))
-    elseif not listed.ok then
-      table.insert(rows, ui.row({ gap = 8, align = "center" }, {
-        ui.label({ text = tostring(listed.error or tr("notify.failed")), fontSize = 12, color = "error",
-          flexGrow = 1, maxWidth = TEXT_WIDTH - 140 }),
-        ui.button({ text = tr("voices.retry"), variant = "ghost", controlSize = "sm",
-          onClick = function() motor.lists[provider] = nil; render() end }),
-      }))
-    else
-      table.insert(rows, motor.modelField(listed.modelos or {}, provider))
-    end
-    table.insert(rows, callout(tr("engine.cloud_hint", { name = tr("engine." .. provider) })))
+    table.insert(rows, callout(tr("engine.cloud_hint", { name = motor.name(provider) })))
+    table.insert(rows, note(tr("engine.permissions_hint")))
   end
-  rows[1].props.tooltip = tr("engine.hint") .. " " .. tr("engine.permissions_hint")
-  if #extra > 0 then moreOptions(rows, extra) end
   return rows
 end
 
@@ -2421,6 +2574,8 @@ local function settingsFields()
   elseif section == "listen" then
     return listenSection()
   elseif section == "agent" then
+    if motor.view == "models" then return motor.modelsView() end
+    if motor.view == "connect" then return motor.connectView() end
     local rows = motor.rows()
     table.insert(rows, separator())
     for _, row in ipairs({
@@ -2739,6 +2894,7 @@ noctalia.state.watch("torvis.config", function(next)
   if type(next) == "table" then
     cfg = next
     inputRevision = inputRevision + 1
+    motor.arrived()
     render()
   end
 end)
@@ -2762,10 +2918,22 @@ noctalia.state.watch("torvis.result", function(result)
   elseif result.action == "elevenlabs_voices" then
     voices.eleven = result.data or { ok = false, error = result.error }
   elseif result.action == "engine_models" then
-    local data = result.data or { ok = false, error = result.error }
-    local provider = data.proveedor or motor.asking
-    motor.asking = nil
-    if provider then motor.lists[provider] = data end
+    motor.data = result.data or { ok = false, error = result.error }
+  elseif result.action == "engine_favorite" then
+    if result.ok and motor.data and motor.data.ok then motor.data.favoritos = result.data.favoritos end
+  elseif result.action == "engine_connect" then
+    if not result.ok then
+      motor.waiting = nil
+      actionError = result.error or tr("notify.failed")
+    end
+  elseif result.action == "engine_disconnect" then
+    if not result.ok then
+      actionError = result.error or tr("notify.failed")
+    elseif result.active then
+      -- Era la IA en uso: Torvis vuelve a Claude.
+      for _, key in ipairs({ "motor.tipo", "motor.proveedor", "motor.modelo" }) do draft[key] = nil end
+      needsRestart = true
+    end
   elseif result.action == "voice_download" then
     if not result.ok then voices.pending = {} end
   elseif result.action == "cancel_task" then
@@ -2773,8 +2941,6 @@ noctalia.state.watch("torvis.result", function(result)
   elseif result.action == "save" then
     saving = false
     saveResult = result
-    -- Otro proveedor u otra clave: su lista de modelos se vuelve a pedir.
-    if result.ok then motor.lists = {} end   -- la clave o el proveedor guardado pudieron cambiar
     -- Al terminar la bienvenida con cambios, Torvis se reinicia para usarlos.
     if welcomeFinishing and result.ok then
       request({ action = "systemd", verb = snap.connected and "restart" or "start" })
@@ -2862,6 +3028,14 @@ function onFrameTick(deltaMs)
     if voices.since >= 2000 then
       voices.since = 0
       request({ action = "options" })
+    end
+  end
+  -- Mientras se escribe la clave de una IA en la terminal, igual.
+  if motor.waiting then
+    motor.since = motor.since + delta
+    if motor.since >= 2000 then
+      motor.since = 0
+      request({ action = "config" })
     end
   end
   -- Mientras se espera al navegador, el estado del inicio de sesión llega

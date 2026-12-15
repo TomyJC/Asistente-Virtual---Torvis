@@ -43,6 +43,9 @@ MODELS_LIMIT = 1000
 # Los que siempre necesitan clave.
 NEEDS_KEY = {"openrouter", "groq", "openai"}
 ERROR_CHARS = 200
+# Modelos que no conversan: voz, imagen, vectores, filtros y los de completar.
+NOT_CHAT = re.compile(r"whisper|tts|embed|dall-e|image|moderation|guard|transcri|realtime|audio|sora|"
+                      r"babbage|davinci", re.IGNORECASE)
 
 
 class ProviderError(RuntimeError):
@@ -54,6 +57,16 @@ class Reply:
     text: str = ""
     calls: list = field(default_factory=list)   # [{"id", "name", "arguments"}]
     tokens: int = 0                             # contexto usado en esta llamada
+
+
+def free(name, pricing):
+    """Gratis si lo dice el nombre («…:free») o si sus dos precios son cero."""
+    if name.endswith(":free"):
+        return True
+    try:
+        return float(pricing["prompt"]) == 0 and float(pricing["completion"]) == 0
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def local(url):
@@ -160,42 +173,61 @@ class Client:
 
     # --- Modelos disponibles ----------------------------------------------------------
 
-    def models(self, timeout=8):
-        """Los modelos que ofrece el proveedor, para elegir en el panel:
-        [{"value", "label"}]. Con OpenRouter, los gratuitos primero."""
+    def get(self, path, timeout):
+        """(estado, cuerpo) de una consulta, sin seguir redirecciones."""
         url = urlsplit(self.address)
         kind = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
         connection = kind(url.hostname, url.port, timeout=timeout)
-        path = "/api/tags" if self.protocol == "ollama" else "/models"
         headers = {"Authorization": "Bearer " + self.key} if self.key else {}
         try:
-            try:
-                connection.request("GET", url.path + path, headers=headers)
-                response = connection.getresponse()
-                raw = response.read(4 * 1024 * 1024)
-            except OSError as exc:
-                raise self.unreachable() from exc
-            if response.status != 200:
-                raise self.refusal(response.status, raw)
+            connection.request("GET", url.path + path, headers=headers)
+            response = connection.getresponse()
+            return response.status, response.read(8 * 1024 * 1024)
+        except (OSError, http.client.HTTPException) as exc:
+            raise self.unreachable() from exc
         finally:
             connection.close()
+
+    def check_key(self, timeout=8):
+        """Falla si el servicio rechaza la clave. OpenRouter lista sus modelos
+        sin ella, así que su clave se prueba aparte."""
+        if self.provider == "openrouter":
+            status, raw = self.get("/key", timeout)
+            if status in (401, 403):
+                raise self.refusal(status, raw)
+
+    def models(self, timeout=8):
+        """Los modelos del proveedor, para elegir en el panel: [{"value",
+        "label", "detalle"?, "gratis"?}]. Solo los que sirven a Torvis: los
+        gratuitos primero y, de cada clase, los más nuevos."""
+        status, raw = self.get("/api/tags" if self.protocol == "ollama" else "/models", timeout)
+        if status != 200:
+            raise self.refusal(status, raw)
         data = decode(raw) or {}
         found = []
-        if self.protocol == "ollama":
-            for item in data.get("models") or []:
-                name = str(item.get("name") or "") if isinstance(item, dict) else ""
-                size = item.get("size") if isinstance(item, dict) else None
-                if MODEL.fullmatch(name):
-                    gigas = f" · {size / 1e9:.1f} GB".replace(".", ",") if isinstance(size, int | float) else ""
-                    found.append({"value": name, "label": name + gigas})
-        else:
-            for item in data.get("data") or []:
-                name = str(item.get("id") or "") if isinstance(item, dict) else ""
-                if MODEL.fullmatch(name):
-                    free = name.endswith(":free")
-                    found.append({"value": name, "label": name + (" · gratis" if free else ""), "free": free})
-        found.sort(key=lambda m: (not m.pop("free", False), m["value"]))
-        return found[:MODELS_LIMIT]
+        for item in data.get("models" if self.protocol == "ollama" else "data") or []:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name" if self.protocol == "ollama" else "id") or "")
+            if not MODEL.fullmatch(name):
+                continue
+            entry = {"value": name, "label": name}
+            if self.protocol == "ollama":
+                size = item.get("size")
+                if isinstance(size, int | float):
+                    entry["detalle"] = f"{size / 1e9:.1f} GB".replace(".", ",")
+            else:
+                abilities = item.get("supported_parameters")
+                if NOT_CHAT.search(name) or isinstance(abilities, list) and "tools" not in abilities:
+                    continue   # sin herramientas, Torvis no puede hacer nada con él
+                if isinstance(item.get("name"), str) and item["name"].strip():
+                    entry["label"] = re.sub(r"\s*\(free\)$", "", item["name"].strip()[:80])
+                if free(name, item.get("pricing")):
+                    entry["gratis"] = True
+            created = item.get("created")
+            found.append((not entry.get("gratis", False), -created if isinstance(created, int | float) else 0,
+                          entry["label"].lower(), entry))
+        return [entry for *_, entry in sorted(found, key=lambda f: f[:3])][:MODELS_LIMIT]
 
     # --- Mensajes de error -------------------------------------------------------
 
@@ -211,7 +243,8 @@ class Client:
     def refusal(self, status, raw):
         detail = service_message(raw)
         if status in (401, 403):
-            return ProviderError(f"{self.label} rechazó la clave. Guárdala de nuevo con «torvis --set motor.clave -».")
+            return ProviderError(f"{self.label} rechazó la clave. Vuelve a conectarlo con "
+                                 f"«torvis --conectar-ia {self.provider}».")
         if status == 429:
             return ProviderError(f"{self.label} está limitando las peticiones (cuota o demasiadas seguidas). "
                                  "Prueba en un rato.")

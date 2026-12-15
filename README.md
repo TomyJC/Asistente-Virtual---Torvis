@@ -309,11 +309,10 @@ Por defecto, las tareas las hace Claude Code con tu cuenta. El motor abierto
 usa otra IA: un modelo en tu equipo con [Ollama](https://ollama.com) (gratis y
 sin internet) o un servicio en la nube que hable la API de OpenAI
 (OpenRouter, Groq, OpenAI, LM Studio…). Se elige en el panel, en
-**Ajustes → Asistente → IA**, con tres botones: **Claude**, **En tu equipo**
-(Ollama) o **En la nube** (y ahí, el servicio). El modelo se elige de una
-lista con buscador: los que tienes en Ollama o los del servicio (en
-OpenRouter, los gratuitos primero, y se ven antes de guardar la clave; Groq
-y OpenAI los muestran con su clave guardada). Cambiarla pide reiniciar
+**Ajustes → Asistente → Cambiar modelo**: una sola lista con buscador y los
+modelos de todo lo que tienes conectado (Claude, Ollama y los servicios en la
+nube), con tus favoritos y los recientes arriba. Solo salen los que pueden
+usar herramientas, los gratuitos primero. Cambiar de modelo pide reiniciar
 Torvis. También se puede escribir en `config.toml`:
 
 ```toml
@@ -323,9 +322,12 @@ proveedor = "ollama"        # u openrouter, groq, openai, compatible
 modelo = "qwen3.5:4b"       # «ollama pull qwen3.5:4b» para descargarlo
 ```
 
-Para un servicio en la nube, guarda su clave con `torvis --set motor.clave -`:
-la pide sin mostrarla y va al llavero. Con «compatible», pon también
-`direccion = "https://…/v1"`. Una dirección `http://` solo vale para este
+Para añadir un servicio en la nube, pulsa **Conectar servicio** en esa lista:
+se abre una terminal que pide su clave sin mostrarla, la prueba y la guarda en
+el llavero; al terminar, el panel enseña sus modelos. Es lo mismo que
+`torvis --conectar-ia groq` (u `openrouter`, `openai`, `compatible`). Puedes
+tener varios conectados: cada uno tiene su clave, que solo se envía a él. Con
+«compatible» te pide también la dirección; una `http://` solo vale para este
 equipo, así que la clave nunca viaja sin cifrar.
 
 Qué sabe hacer hoy: ejecutar órdenes (Bash), leer, buscar, crear y cambiar

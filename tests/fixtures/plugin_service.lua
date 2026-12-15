@@ -159,16 +159,24 @@ handle({ action = "engine_models", key = "no debe pasar", model = "--set" })
 assert(jobs[#jobs].args[4] == "--modelos-motor" and jobs[#jobs].args[5] == nil)
 jobs[#jobs].callback({ exitCode = 0, stdout = "ok" })
 assert(state["torvis.result"].action == "engine_models" and state["torvis.result"].ok)
--- Un proveedor de la lista cerrada pasa como argumento; nada más.
-handle({ action = "engine_models", provider = "groq" })
-assert(jobs[#jobs].args[5] == "groq" and jobs[#jobs].args[6] == nil)
-for _, bad in ipairs({ "--set", "groq; ls", "GROQ", 3 }) do
-  handle({ action = "engine_models", provider = bad })
-  assert(jobs[#jobs].args[4] == "--modelos-motor" and jobs[#jobs].args[5] == nil, tostring(bad))
-end
 handle({ action = "engine_models" })
 jobs[#jobs].callback({ exitCode = 1, stdout = "" })
 assert(not state["torvis.result"].ok and state["torvis.result"].data.error)
+
+-- Favoritos, conectar y desconectar: solo un modelo o un servicio conocidos.
+handle({ action = "engine_favorite", id = "openrouter/qwen/coder:free" })
+assert(jobs[#jobs].args[4] == "--modelo-favorito" and jobs[#jobs].args[5] == "openrouter/qwen/coder:free")
+handle({ action = "engine_connect", id = "groq", key = "no debe pasar" })
+assert(jobs[#jobs].args[4] == "--conectar-ia" and jobs[#jobs].args[5] == "groq" and jobs[#jobs].args[6] == nil)
+handle({ action = "engine_disconnect", id = "groq" })
+assert(jobs[#jobs].args[4] == "--desconectar-ia" and jobs[#jobs].args[5] == "groq")
+local beforeEngine = #jobs
+for _, bad in ipairs({ "--set", "groq; ls", "GROQ", "ollama", 3 }) do
+  handle({ action = "engine_connect", id = bad })
+  handle({ action = "engine_disconnect", id = bad })
+  handle({ action = "engine_favorite", id = bad })
+end
+assert(#jobs == beforeEngine, "nada fuera de la lista llega a una orden")
 
 -- Descargar una voz: solo un nombre del catálogo llega como argumento.
 handle({ action = "voice_download", id = "es_AR-daniela-high" })

@@ -1,4 +1,4 @@
-"""Claves de los servicios de voz (Azure, ElevenLabs) en Secret Service, nunca
+"""Claves de los servicios de voz y de las IA en la nube en Secret Service, nunca
 en un backend de archivos."""
 from pathlib import Path
 
@@ -9,7 +9,11 @@ REFERENCE = "@keyring"
 SECRETS = {
     "azure_key": (SERVICE, "Azure", "azure.key"),
     "elevenlabs_key": ("torvis.elevenlabs", "ElevenLabs", "elevenlabs.key"),
-    "engine_key": ("torvis.motor", "Motor abierto", "motor.clave"),
+    # Una por servicio: la clave de uno nunca va a otro.
+    "engine_key_openrouter": ("torvis.motor.openrouter", "OpenRouter", "motor.clave_openrouter"),
+    "engine_key_groq": ("torvis.motor.groq", "Groq", "motor.clave_groq"),
+    "engine_key_openai": ("torvis.motor.openai", "OpenAI", "motor.clave_openai"),
+    "engine_key_compatible": ("torvis.motor.compatible", "tu servicio", "motor.clave_compatible"),
 }
 
 

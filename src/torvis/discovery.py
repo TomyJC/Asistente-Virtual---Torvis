@@ -147,28 +147,7 @@ def options():
         "voces": voice_catalog(),
         "azure_voices": [{"value": value, "label": name, "locale": locale} for value, name, locale in AZURE_VOICES],
         "voiceprint": voiceprint_status(),
-        "modelos_locales": local_models(),
     }
-
-
-def local_models():
-    """Los modelos de Ollama en este equipo, para el motor abierto. Solo una
-    dirección de este equipo: aquí nunca se llama a un servicio en la nube."""
-    from . import config
-    from .motores.proveedores import PROVIDERS, Client, ProviderError, local
-    address = PROVIDERS["ollama"][1]
-    try:
-        values = config.resolve(environ={}, load_secrets=False)[0]
-        if values.get("engine_provider") == "ollama" and values.get("engine_address"):
-            address = values["engine_address"]
-    except config.ConfigError:
-        pass
-    if not local(address):
-        return {"status": "unavailable", "items": []}
-    try:
-        return {"status": "ok", "items": Client("ollama", "-", address).models(timeout=1.5)}
-    except (ProviderError, ValueError):
-        return {"status": "unavailable", "items": []}
 
 
 def voiceprint_status():

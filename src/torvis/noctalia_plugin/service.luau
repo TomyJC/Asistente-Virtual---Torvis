@@ -340,19 +340,39 @@ local function handle(request)
       noctalia.state.set("torvis.result", { action = action, ok = ok,
         data = ok and reply or { ok = false, error = reply and reply.error or noctalia.tr("notify.failed") } })
     end)
-  elseif action == "engine_models" then
-    -- Del panel solo llega qué proveedor, de una lista cerrada. La clave la
-    -- lee Torvis del llavero (y solo va al proveedor guardado); aquí solo
-    -- llegan los nombres de los modelos.
-    local providers = { ollama = true, openrouter = true, groq = true, openai = true, compatible = true }
-    local provider = type(request.provider) == "string" and providers[request.provider] and request.provider or ""
+  elseif action == "engine_models" or action == "engine_favorite" then
+    -- La lista de modelos no lleva nada del panel: las claves las lee Torvis
+    -- del llavero y aquí solo llegan nombres. Un favorito es «servicio/modelo».
     local args = { "--modelos-motor" }
-    if provider ~= "" then table.insert(args, provider) end
+    if action == "engine_favorite" then
+      local id = request.id
+      if type(id) ~= "string" or #id > 140 or not string.match(id, "^%l+/[%w._:/@-]+$") then
+        noctalia.state.set("torvis.result", { action = action, ok = false, error = noctalia.tr("notify.failed") })
+        return
+      end
+      args = { "--modelo-favorito", id }
+    end
     run(argv(args), function(result)
       local reply = decode(result.stdout)
       local ok = result.exitCode == 0 and reply ~= nil and reply.ok == true
       noctalia.state.set("torvis.result", { action = action, ok = ok,
         data = ok and reply or { ok = false, error = reply and reply.error or noctalia.tr("notify.failed") } })
+    end)
+  elseif action == "engine_connect" or action == "engine_disconnect" then
+    -- Solo un servicio de esta lista. La clave se escribe en la terminal que
+    -- abre Torvis: nunca pasa por el panel ni por los argumentos.
+    local services = { openrouter = true, groq = true, openai = true, compatible = true }
+    if type(request.id) ~= "string" or not services[request.id] then
+      noctalia.state.set("torvis.result", { action = action, ok = false, error = noctalia.tr("notify.failed") })
+      return
+    end
+    run(argv({ action == "engine_connect" and "--conectar-ia" or "--desconectar-ia", request.id }), function(result)
+      local reply = decode(result.stdout)
+      local ok = result.exitCode == 0 and reply ~= nil and reply.ok == true
+      noctalia.state.set("torvis.result", { action = action, ok = ok, id = request.id,
+        active = ok and reply.activo == true, error = not ok and (reply and reply.error or noctalia.tr("notify.failed"))
+          or nil })
+      if action == "engine_disconnect" then refreshConfig() end
     end)
   elseif action == "voice_download" then
     -- Solo un id del catálogo (es_ES-nombre-calidad): es lo único que llega

@@ -140,11 +140,17 @@ SETTINGS = [
             choices=("ollama", "openrouter", "groq", "openai", "compatible")),
     Setting("engine_model", "motor.modelo", str, None, pattern=MODEL.pattern,
             example="qwen3.5:4b"),
-    # Solo para «ollama» (otra máquina o puerto) y «compatible».
+    # La del servicio «compatible» y, aparte, la de Ollama si no es la de siempre.
     Setting("engine_address", "motor.direccion", str, None, pattern=ADDRESS.pattern,
             example="http://127.0.0.1:1234/v1"),
-    # Sin variable de entorno: el entorno de Torvis llega a las órdenes de Bash.
-    Setting("engine_key", "motor.clave", str, None, secret=True),
+    Setting("engine_ollama", "motor.ollama", str, None, pattern=ADDRESS.pattern,
+            example="http://127.0.0.1:11434"),
+    # Una clave por servicio. Sin variable de entorno: el entorno de Torvis
+    # llega a las órdenes de Bash.
+    Setting("engine_key_openrouter", "motor.clave_openrouter", str, None, secret=True),
+    Setting("engine_key_groq", "motor.clave_groq", str, None, secret=True),
+    Setting("engine_key_openai", "motor.clave_openai", str, None, secret=True),
+    Setting("engine_key_compatible", "motor.clave_compatible", str, None, secret=True),
     # Tokens de contexto del modelo local (Ollama): caben el prompt, la
     # memoria y los resultados de las herramientas.
     Setting("engine_context", "motor.contexto", int, 16384),
@@ -241,6 +247,9 @@ def resolve(path=None, environ=None, *, load_secrets=True):
             default = setting.default
             values[setting.dest] = default() if callable(default) else default
     for dest in credentials.SECRETS:
+        if dest.startswith("engine_key_") and (values.get("engine") != "abierto"
+                                               or dest != f"engine_key_{values.get('engine_provider')}"):
+            continue   # la de una IA que no se usa no puede impedir el arranque
         if load_secrets and values.get(dest) == credentials.REFERENCE:
             try:
                 values[dest] = credentials.read(path, dest)
@@ -416,10 +425,16 @@ system = {system}
 # proveedor = "ollama"
 # El modelo, tal como lo llama el proveedor («ollama list» para los locales).
 # modelo = "qwen3.5:4b"
-# direccion = "http://127.0.0.1:11434"
-# La clave de un proveedor en la nube: «torvis --set motor.clave -» la pide
-# sin mostrarla y la guarda en el llavero.
-# clave = "@keyring"
+# La dirección del servicio «compatible» y, si no es la de siempre, la de Ollama.
+# direccion = "http://127.0.0.1:1234/v1"
+# ollama = "http://127.0.0.1:11434"
+# Cada servicio en la nube tiene su clave: «torvis --conectar-ia groq» (u
+# openrouter, openai, compatible) la pide sin mostrarla, la prueba y la guarda
+# en el llavero. Aquí solo queda la referencia.
+# clave_openrouter = "@keyring"
+# clave_groq = "@keyring"
+# clave_openai = "@keyring"
+# clave_compatible = "@keyring"
 # Tokens de contexto del modelo local. Más es más memoria de la GPU.
 # contexto = 16384
 

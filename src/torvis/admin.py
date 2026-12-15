@@ -31,14 +31,14 @@ JOB_ID = re.compile(r"[0-9a-f]{32}")
 # Terminales conocidas y cómo ejecutar una orden en ellas, con argumentos
 # separados (nunca un texto para una shell). Por orden de preferencia.
 TERMINALS = {
-    "alacritty": lambda cmd: ["alacritty", "--title", TITLE, "-e", *cmd],
-    "kitty": lambda cmd: ["kitty", "--title", TITLE, *cmd],
-    "foot": lambda cmd: ["foot", "--title", TITLE, *cmd],
-    "ghostty": lambda cmd: ["ghostty", f"--title={TITLE}", "-e", *cmd],
-    "wezterm": lambda cmd: ["wezterm", "start", "--", *cmd],
-    "konsole": lambda cmd: ["konsole", "-e", *cmd],
-    "gnome-terminal": lambda cmd: ["gnome-terminal", f"--title={TITLE}", "--", *cmd],
-    "xterm": lambda cmd: ["xterm", "-T", TITLE, "-e", *cmd],
+    "alacritty": lambda cmd, title=TITLE: ["alacritty", "--title", title, "-e", *cmd],
+    "kitty": lambda cmd, title=TITLE: ["kitty", "--title", title, *cmd],
+    "foot": lambda cmd, title=TITLE: ["foot", "--title", title, *cmd],
+    "ghostty": lambda cmd, title=TITLE: ["ghostty", f"--title={title}", "-e", *cmd],
+    "wezterm": lambda cmd, title=TITLE: ["wezterm", "start", "--", *cmd],
+    "konsole": lambda cmd, title=TITLE: ["konsole", "-e", *cmd],
+    "gnome-terminal": lambda cmd, title=TITLE: ["gnome-terminal", f"--title={title}", "--", *cmd],
+    "xterm": lambda cmd, title=TITLE: ["xterm", "-T", title, "-e", *cmd],
 }
 
 
