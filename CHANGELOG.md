@@ -6,6 +6,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- **Motor abierto, con más libertad.** Con Gemini, ChatGPT y las demás IA,
+  abrir una página o una aplicación, mover ventanas, crear, copiar o mover
+  archivos, mandar a la papelera o calcular ya no pide permiso. Se pregunta lo
+  que borra, pisa, instala, envía o ejecuta algo desconocido, y las direcciones
+  que pudo dictar un texto leído. Al cambiar un archivo se guarda una copia del
+  anterior 30 días. Con `--manual` se pregunta como antes.
+- **Corregido**: una orden como `ls a#;touch b` pasaba por una lectura, porque
+  Torvis tomaba la `#` por un comentario y no miraba el resto.
 - **El motor, aparte (primer paso para usar otras IA).** Lo que hace Claude
   Code vive ahora en `motores/claude.py`, y el portero de permisos es una
   función (`hook.decide`) que podrá usar cualquier motor. Para el usuario no

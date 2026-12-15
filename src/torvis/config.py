@@ -424,8 +424,9 @@ system = {system}
 [motor]
 # Qué IA hace las tareas. «claude» (por defecto) usa Claude Code con tu
 # cuenta. «abierto» usa otra IA: un modelo en este equipo con Ollama
-# (gratis y sin internet) o un servicio en la nube. Con el abierto, todo lo
-# que no sea una lectura simple se te pregunta antes, también sin --manual.
+# (gratis y sin internet) o un servicio en la nube. Con el abierto, lo
+# cotidiano (abrir aplicaciones y páginas, crear archivos) va sin preguntar y
+# lo demás (borrar, instalar, enviar) se pregunta; con --manual, todo.
 # tipo = "claude"
 # ollama, chatgpt o codex (con tu plan de ChatGPT), antigravity (Gemini con tu
 # cuenta de Google), anthropic (Claude con clave), openrouter, groq, openai o compatible

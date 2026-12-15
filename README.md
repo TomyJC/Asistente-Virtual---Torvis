@@ -351,10 +351,18 @@ conversación y tienen sus propios conectores mientras duran, así que la
 pantalla se sigue usando por turnos.
 
 **Permisos.** El motor abierto no tiene el clasificador del modo auto de
-Claude, así que funciona como `--manual`: lo que solo mira pasa solo (leer
-y buscar archivos, y órdenes como `df`, `free`, `uname`, `wc`, `grep`, `ls`
-o un `awk` que solo calcula) y lo que cambia algo (crear, mover o borrar,
-escribir un archivo, `python3`, leer una página) se te pregunta. Las mismas reglas de Torvis lo frenan antes de preguntar: no usa
+Claude, así que Torvis lleva su propia lista de lo cotidiano (`cotidiano.py`):
+
+- **Sin preguntar**: leer y buscar, abrir aplicaciones, páginas y archivos,
+  mover ventanas, el volumen, crear carpetas, crear o cambiar archivos (del
+  anterior queda una copia 30 días en `~/.local/state/torvis/copias/`), copiar y
+  mover sin pisar nada, mandar a la papelera y calcular con Python.
+- **Te pregunta**: borrar del todo, pisar un archivo desde Bash, tocar archivos
+  ocultos (donde viven configuraciones y claves), instalar, enviar, ejecutar un
+  programa que no reconoce, y abrir una dirección que pudo salir de un texto
+  leído y no de ti.
+
+Con `--manual` pregunta todo salvo lo que solo mira. Las mismas reglas de Torvis lo frenan antes de preguntar: no usa
 `sudo`, no toca la configuración de Torvis y no lee direcciones de tu equipo
 ni de tu red local. Como un modelo pequeño se deja convencer con facilidad,
 una orden que borra o cambia algo y que sale de un texto leído (un archivo,
@@ -1354,6 +1362,7 @@ claro y oscuro.
 | `tts.py` | Motores de voz: Piper, Azure por REST (solo biblioteca estándar) y el respaldo entre ambos. |
 | `agent.py` | Prepara cada orden (prompt, memoria, conectores) y recuerda la sesión. |
 | `motores/claude.py` | El motor Claude Code: lanza `claude -p` aislado y clasifica sus errores. |
+| `cotidiano.py` | Lo que el motor abierto hace sin preguntar. |
 | `motores/abierto.py` | El motor abierto: el bucle con la IA, cada herramienta por el portero. |
 | `motores/proveedores.py` | Habla con Ollama (`/api/chat`) o con un servicio compatible con OpenAI. |
 | `motores/herramientas.py` | Bash, Read, Write, Edit, Glob, Grep, WebFetch y WebSearch del motor abierto. |

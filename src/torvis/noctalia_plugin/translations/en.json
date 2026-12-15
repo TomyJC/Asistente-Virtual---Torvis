@@ -473,7 +473,7 @@
   "engine.disconnect": "Disconnect",
   "engine.disconnect_sure": "Delete the key?",
   "engine.local_hint": "Free and offline, though it makes more mistakes.",
-  "engine.permissions_hint": "It will ask you before changing anything.",
+  "engine.permissions_hint": "Everyday actions (open, create, move) run without asking; it asks before deleting, installing or sending.",
   "engine.no_ollama": "It is not running on this computer. Install it from ollama.com.",
   "engine.no_models": "It has no models downloaded. Download one with this command in a terminal:",
   "engine.context": "Context (tokens)",

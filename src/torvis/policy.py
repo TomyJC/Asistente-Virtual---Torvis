@@ -327,21 +327,32 @@ SYSTEMCTL_READS = {"status", "is-active", "is-enabled", "is-failed", "list-units
 AWK_UNSAFE = re.compile(r"system|getline|(?<!\|)\|(?!\|)|\|\|\||@|\bprintf?\b[^;{}]*>")
 
 
+def shell_tokens(command):
+    """Las piezas de una orden de Bash, o None si no se puede juzgar:
+    sustituciones, documentos incrustados o varias líneas. Con
+    punctuation_chars, un > o un | fuera de comillas es su propia pieza; entre
+    comillas es parte del argumento (awk '$2>9')."""
+    if not isinstance(command, str) or not command.strip() or len(command) > 2000:
+        return None
+    if any(mark in command for mark in ("$(", "`", "<(", ">(", "<<", "\n", "\r")):
+        return None
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        # Para shlex, «ls a#;rm b» acaba en la #; para bash, no: ahí la # es
+        # una letra más. Sin comentarios, se juzga siempre la orden entera.
+        lexer.commenters = ""
+        return list(lexer)
+    except ValueError:
+        return None
+
+
 def read_only_bash(command):
     """True si la orden solo mira: programas de la lista unidos por |, &&,
     || o ;, sin escribir a archivos (salvo /dev/null), sin sustituciones ni
     subshells. «< archivo» vale: es leerlo."""
-    if not isinstance(command, str) or not command.strip() or len(command) > 2000:
-        return False
-    if any(mark in command for mark in ("$(", "`", "<(", ">(", "<<", "\n", "\r")):
-        return False
-    try:
-        # Con punctuation_chars, un > o un | fuera de comillas es su propio
-        # token; entre comillas es parte del argumento (awk '$2>9').
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        tokens = list(lexer)
-    except ValueError:
+    tokens = shell_tokens(command)
+    if tokens is None:
         return False
     commands, current, index = [], [], 0
     while index < len(tokens):
@@ -363,7 +374,7 @@ def read_only_bash(command):
             current.append(token)
         index += 1
     commands.append(current)
-    return all(_read_only_command(words) for words in commands)
+    return all(read_only_command(words) for words in commands)
 
 
 def _read_only_awk(args):
@@ -382,7 +393,7 @@ def _read_only_awk(args):
     return program is not None and not AWK_UNSAFE.search(program)
 
 
-def _read_only_command(words):
+def read_only_command(words):
     if not words:
         return False
     program, args = words[0], words[1:]

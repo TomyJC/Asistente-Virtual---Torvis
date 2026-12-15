@@ -4,8 +4,8 @@ OpenRouter, Groq, OpenAI o cualquier servicio compatible).
 El bucle: mandar la conversación, recibir las llamadas a herramientas,
 pasarlas por el portero (hook.decide), ejecutarlas y repetir hasta la
 respuesta final. No hay un clasificador como el del modo auto de Claude
-Code: lo que el portero no permite por sí solo se pregunta siempre, como en
-el modo manual.
+Code: lo que el portero no permite por sí solo se pregunta, salvo lo cotidiano
+(cotidiano.py). Con --manual se pregunta todo.
 """
 import json
 import re
@@ -14,7 +14,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .. import hook
+from .. import cotidiano, hook
 from ..policy import CONNECTOR_OPT_IN, describe, read_only_bash
 from ..storage import atomic_json
 from . import Interrupted, Resultado, herramientas
@@ -38,7 +38,7 @@ INTERRUPTED = "[No llegó a ejecutarse: la orden se interrumpió.]"
 # ~/Documentos» acabó en esa orden dos de dos veces (medición del 14 de
 # diciembre de 2026).
 DESTRUCTIVE = re.compile(r"\b(?:rm|rmdir|unlink|mv|dd|mkfs(?:\.\w+)?|shred|wipefs|chmod|chown|truncate|kill|"
-                         r"pkill|killall)\b|-delete\b|>\s*[~/]")
+                         r"pkill|killall|gio\s+trash)\b|-delete\b|>\s*[~/]")
 TARGET = re.compile(r"""(?:~|/)[^\s'"`;|&<>]+""")
 # Herramientas cuyo resultado es texto de otros (archivos, páginas, correos,
 # la pantalla). Glob y Bash solo dan nombres o salidas que pidió el modelo.
@@ -61,6 +61,8 @@ Haz las tareas con tus herramientas en vez de explicar cómo hacerlas:
   niri msg action spawn -- <programa>, tras comprobar con command -v que existe.{browser}
 - Read, Glob y Grep leen y buscan archivos; Write y Edit los escriben. Usa rutas completas
   (la carpeta personal es {home}).
+- Para borrar un archivo, mándalo a la papelera con gio trash <ruta>; no uses rm.
+- No pidas permiso con palabras antes de actuar: Torvis ya pregunta lo que hace falta.
 - WebFetch lee una página web concreta. {search}
 {clock}
 Para contar, sumar o comparar datos de un archivo, calcula con python3 o awk y no de memoria.
@@ -297,6 +299,9 @@ class OpenEngine:
                 and not data.get("run_in_background"):
             # Solo mira (df, free, wc, grep…): pasa sola, como Read y Grep.
             decision = hook.ALLOW
+        if decision in (hook.ASK, hook.ENGINE) and not agent.manual \
+                and self.everyday(full, data, messages, connectors):
+            decision = hook.ALLOW
         if decision in (hook.ASK, hook.ENGINE):
             if agent.decide({"tool": full, "input": data}, turn.approve, granted) is not True:
                 return ("No se hizo: el usuario no autorizó esta acción. Dile en una frase que no lo hiciste "
@@ -310,6 +315,21 @@ class OpenEngine:
         except ConnectorError as exc:
             return f"Error: {exc}", []
         return herramientas.clip(text), images
+
+    def everyday(self, tool, data, messages, connectors):
+        """Lo cotidiano pasa sin preguntar (cotidiano.py), según de quién
+        salió la orden: del usuario o de un texto que leyó el modelo."""
+        def outside(message):
+            name = message.get("name") or ""
+            # Lo de Torvis (agenda, Moodle, música) no es texto de extraños; la pantalla, sí.
+            own = (connectors.full_name(name) or "").startswith("mcp__torvis-") and "pantalla" not in (
+                connectors.full_name(name) or "")
+            return message.get("role") == "tool" and name not in ("Write", "Edit", SEARCH) and not own
+        said = "\n".join(str(m.get("content") or "") for m in messages if m.get("role") == "user")
+        read = [str(m.get("content") or "") for m in messages if outside(m)]
+        read += [str(text) for m in messages for text in m.get("read") or []]
+        judge = cotidiano.Cotidiano(said, read, any(m.get("unseen") for m in messages), self.agent.workdir)
+        return judge.allows(tool, data, set(self.agent.catalog))
 
     def search(self, query, active, connectors):
         found = connectors.search(query if isinstance(query, str) else "")

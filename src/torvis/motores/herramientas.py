@@ -20,6 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+from ..catalogo_estado import state_dir
+from ..cotidiano import COPY_LIMIT
 from . import Interrupted, busqueda
 
 OUTPUT_CHARS = 20_000      # lo que vuelve al modelo de una herramienta
@@ -28,6 +30,7 @@ LINE_CHARS = 2000
 FILE_BYTES = 2 * 1024 * 1024
 LIST_LIMIT = 200
 SEARCH_SECONDS = 10
+COPY_DAYS = 30             # lo que dura la copia de un archivo cambiado
 PAGE_BYTES = 2 * 1024 * 1024
 REDIRECTS = 5
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", ".cache"}
@@ -211,13 +214,36 @@ def read(data, context):
     return body + more
 
 
+def keep_copy(path):
+    """Guarda lo que había antes de cambiar un archivo: Torvis lo hace sin
+    preguntar (cotidiano.py) y así se puede volver atrás. Devuelve la copia, o
+    None si el archivo es nuevo o demasiado grande (eso sí se preguntó)."""
+    if not path.is_file() or path.stat().st_size > COPY_LIMIT:
+        return None
+    folder = state_dir() / "copias"
+    folder.mkdir(parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    for old in folder.iterdir():
+        if time.time() - old.lstat().st_mtime > COPY_DAYS * 86400:
+            old.unlink()
+    handle, name = tempfile.mkstemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), suffix="-" + path.name[-80:], dir=folder)
+    with os.fdopen(handle, "wb") as out:    # mkstemp: solo la lee el usuario
+        out.write(path.read_bytes())
+    return Path(name)
+
+
+def _kept(copy):
+    return f" La versión anterior está en {copy}." if copy else ""
+
+
 def write(data, context):
     path = path_of(data)
     content = _text(data, "content", required=False) or ""
     path.parent.mkdir(parents=True, exist_ok=True)
     existed = path.exists()
+    copy = keep_copy(path)
     path.write_text(content, encoding="utf-8")
-    return f"{'Reemplacé' if existed else 'Creé'} {path} ({len(content)} caracteres)."
+    return f"{'Reemplacé' if existed else 'Creé'} {path} ({len(content)} caracteres)." + _kept(copy)
 
 
 def edit(data, context):
@@ -231,8 +257,9 @@ def edit(data, context):
         raise ToolError("no encontré old_string en el archivo; léelo de nuevo y copia el texto exacto.")
     if count > 1 and data.get("replace_all") is not True:
         raise ToolError(f"old_string aparece {count} veces; da más contexto o usa replace_all.")
+    copy = keep_copy(path)
     path.write_text(text.replace(old, new), encoding="utf-8")
-    return f"Cambié {count} {'vez' if count == 1 else 'veces'} el texto en {path}."
+    return f"Cambié {count} {'vez' if count == 1 else 'veces'} el texto en {path}." + _kept(copy)
 
 
 def _folder(data, context):

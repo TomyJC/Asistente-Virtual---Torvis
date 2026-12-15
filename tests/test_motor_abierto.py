@@ -368,6 +368,10 @@ class EngineBase(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.asked = []
+        # Las copias de lo que cambia Write no van al estado del usuario.
+        state = patch.dict(os.environ, {"XDG_STATE_HOME": str(self.root / "xdg")})
+        state.start()
+        self.addCleanup(state.stop)
 
     def agent(self, client, answer=True):
         self.client = client
@@ -401,10 +405,10 @@ class EngineTests(EngineBase):
         self.assertIn("no la pidió el usuario", self.last_result())
 
     def test_commands_that_only_look_run_without_asking(self):
-        run, _ = self.agent(FakeClient(call("Bash", command="uname -s | wc -l"), call("Bash", command="mkdir x"),
+        run, _ = self.agent(FakeClient(call("Bash", command="uname -s | wc -l"), call("Bash", command="rm x"),
                                        Reply("Hecho.")), answer=False)
         run("¿qué sistema uso?")
-        self.assertEqual(self.asked, ["Bash"], "solo se pregunta el mkdir")
+        self.assertEqual(self.asked, ["Bash"], "solo se pregunta el rm")
         self.assertIn("1", self.client.sent[1][-1]["content"])
 
     def test_the_same_order_asked_by_the_user_is_still_asked(self):
@@ -421,7 +425,7 @@ class EngineTests(EngineBase):
         self.assertEqual(self.asked, [])
 
     def test_writing_is_asked_and_a_no_stops_it(self):
-        target = self.root / "x.txt"
+        target = self.root / ".oculto"
         run, _ = self.agent(FakeClient(call("Write", file_path=str(target), content="a"), Reply("No pude.")),
                             answer=False)
         run("escribe")
@@ -437,7 +441,7 @@ class EngineTests(EngineBase):
 
     def test_bash_is_asked_like_manual_mode_unless_the_policy_allows_it(self):
         # Sin clasificador: lo que el portero no aprueba por sí solo se pregunta.
-        run, _ = self.agent(FakeClient(call("Bash", command="pwd"), call("Bash", command="touch x"), Reply("ok")))
+        run, _ = self.agent(FakeClient(call("Bash", command="pwd"), call("Bash", command="rm x"), Reply("ok")))
         run("¿dónde estoy?")
         self.assertEqual(self.asked, ["Bash"])
 

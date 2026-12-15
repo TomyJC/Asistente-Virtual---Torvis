@@ -473,7 +473,7 @@
   "engine.disconnect": "Desconectar",
   "engine.disconnect_sure": "¿Borrar la clave?",
   "engine.local_hint": "Gratis y sin internet, aunque se equivoca más.",
-  "engine.permissions_hint": "Te preguntará antes de cambiar algo.",
+  "engine.permissions_hint": "Lo cotidiano (abrir, crear, mover) lo hace sin preguntar; antes de borrar, instalar o enviar te pregunta.",
   "engine.no_ollama": "No está encendido en este equipo. Se instala desde ollama.com.",
   "engine.no_models": "No tiene modelos descargados. Descarga uno con esta orden en una terminal:",
   "engine.context": "Contexto (tokens)",
