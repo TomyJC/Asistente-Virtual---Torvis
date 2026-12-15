@@ -483,5 +483,12 @@
   "engine.search_title": "Buscar en internet",
   "engine.search_off": "Con Tavily: 1000 búsquedas gratis al mes, sin tarjeta.",
   "engine.search_on": "Conectado con Tavily. Lo que busques sale de tu equipo.",
-  "engine.search_connecting": "Crea una cuenta gratis en app.tavily.com y pega la clave en la terminal que se abrió."
+  "engine.search_connecting": "Crea una cuenta gratis en app.tavily.com y pega la clave en la terminal que se abrió.",
+  "engine.about_chatgpt": "Con tu plan Go, Plus, Pro o Business. Sin clave.",
+  "engine.chatgpt_button": "Continuar con ChatGPT",
+  "engine.chatgpt_again": "Volver a entrar",
+  "engine.chatgpt_connecting": "Entra con tu cuenta en el navegador que se abrió y deja activado «Usar tu plan de ChatGPT».",
+  "engine.chatgpt_privacy": "Torvis no ve tu contraseña. La sesión va a tu llavero.",
+  "engine.plan": "Usando tu plan de ChatGPT. Lo que haga Torvis cuenta para tus límites.",
+  "engine.usage": "Gestionar uso"
 }

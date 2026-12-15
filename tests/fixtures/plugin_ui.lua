@@ -343,7 +343,7 @@ for key in pairs(cfg) do
       -- La IA se elige en su selector, que fija las cuatro; la clave y la
       -- dirección de un servicio se escriben en una terminal.
       and key ~= "motor.tipo" and key ~= "motor.proveedor" and key ~= "motor.modelo" and key ~= "model"
-      and key ~= "motor.direccion" and not string.match(key, "^engine_key_%l+_set$") then
+      and key ~= "engine_login" and key ~= "motor.direccion" and not string.match(key, "^engine_key_%l+_set$") then
     assert(inputs[key], "preferencia ausente: " .. key)
   end
 end
@@ -522,6 +522,49 @@ do
   assert(not hasKey("disconnect-groq"))
   press("engine-close")
   assert(hasKey("engine-change"))
+  -- Entrar con ChatGPT: en el navegador, sin terminal ni clave.
+  press("engine-change")
+  models()
+  press("engine-connect")
+  press("connect-chatgpt")
+  assert(last().action == "engine_connect" and last().id == "chatgpt" and text("engine.chatgpt_connecting"))
+  -- El estado de un intento anterior no cuenta hasta que este empieza.
+  cfg.engine_login = { estado = "denegado", error = "Intento viejo." }
+  watchers["torvis.config"](cfg)
+  assert(text("engine.chatgpt_connecting") and not text("Intento viejo."))
+  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "chatgpt" })
+  cfg.engine_login = { estado = "en curso" }
+  watchers["torvis.config"](cfg)
+  assert(text("engine.chatgpt_connecting"))
+  press("engine-back")
+  local cancelled = false
+  for _, sent in ipairs(requests) do cancelled = cancelled or sent.action == "engine_cancel" end
+  assert(cancelled, "volver deja de esperar al navegador")
+  models()
+  press("engine-connect")
+  press("connect-chatgpt")
+  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "chatgpt" })
+  cfg.engine_login = { estado = "denegado", error = "No concediste el acceso." }
+  watchers["torvis.config"](cfg)
+  assert(text("No concediste el acceso.") and hasKey("connect-chatgpt"))
+  press("connect-chatgpt")
+  watchers["torvis.result"]({ action = "engine_connect", ok = true, id = "chatgpt" })
+  cfg.engine_login, cfg.engine_key_chatgpt_set = { estado = "conectado" }, true
+  watchers["torvis.config"](cfg)
+  assert(last().action == "engine_models" and text("engine.pick_from") and text("engine.plan"))
+  watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, grupos = {
+    { id = "chatgpt", modelos = { { value = "gpt-x", label = "GPT X" } } } } } })
+  press("model-chatgpt/gpt-x")
+  assert(hasKey("engine-plan") and text("engine.cloud_hint"))
+  press("engine-usage")
+  assert(last().action == "engine_usage")
+  assert(pending("motor.proveedor") == "chatgpt")
+  click("action.discard")
+  watchers["torvis.result"]({ action = "engine_disconnect", ok = true, id = "chatgpt", active = false,
+    notice = "OpenAI no confirmó el cierre." })
+  assert(text("OpenAI no confirmó el cierre."))
+  cfg.engine_login, cfg.engine_key_chatgpt_set = nil, nil
+  watchers["torvis.config"](cfg)
   -- Buscar en internet: solo con una IA que no sea Claude, que trae el suyo.
   assert(not hasKey("engine-web"))
   press("engine-change")

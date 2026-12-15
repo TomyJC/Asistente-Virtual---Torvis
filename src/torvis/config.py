@@ -136,7 +136,7 @@ SETTINGS = [
     # Qué IA hace las tareas: Claude Code o el motor abierto (motores/abierto.py).
     Setting("engine", "motor.tipo", str, "claude", choices=("claude", "abierto")),
     Setting("engine_provider", "motor.proveedor", str, "ollama",
-            choices=("ollama", "openrouter", "groq", "openai", "compatible")),
+            choices=("ollama", "chatgpt", "openrouter", "groq", "openai", "compatible")),
     Setting("engine_model", "motor.modelo", str, None, pattern=MODEL.pattern,
             example="qwen3.5:4b"),
     # La del servicio «compatible» y, aparte, la de Ollama si no es la de siempre.
@@ -146,6 +146,8 @@ SETTINGS = [
             example="http://127.0.0.1:11434"),
     # Una clave por servicio. Sin variable de entorno: el entorno de Torvis
     # llega a las órdenes de Bash.
+    # La de ChatGPT es la sesión del usuario (motores/chatgpt.py), no una clave.
+    Setting("engine_key_chatgpt", "motor.clave_chatgpt", str, None, secret=True),
     Setting("engine_key_openrouter", "motor.clave_openrouter", str, None, secret=True),
     Setting("engine_key_groq", "motor.clave_groq", str, None, secret=True),
     Setting("engine_key_openai", "motor.clave_openai", str, None, secret=True),
@@ -250,6 +252,8 @@ def resolve(path=None, environ=None, *, load_secrets=True):
             default = setting.default
             values[setting.dest] = default() if callable(default) else default
     for dest in credentials.SECRETS:
+        if dest == "engine_key_chatgpt":
+            continue   # una sesión que se renueva: la lee chatgpt.Session
         if dest.startswith("engine_key_") and (values.get("engine") != "abierto"
                                                or dest != f"engine_key_{values.get('engine_provider')}"):
             continue   # la de una IA que no se usa no puede impedir el arranque
@@ -415,8 +419,8 @@ system = {system}
 # (gratis y sin internet) o un servicio en la nube. Con el abierto, todo lo
 # que no sea una lectura simple se te pregunta antes, también sin --manual.
 # tipo = "claude"
-# ollama, openrouter, groq, openai o compatible (cualquier servicio con la
-# API de OpenAI: pon su dirección abajo). Con uno en la nube, tus órdenes y
+# ollama, chatgpt (con tu plan), openrouter, groq, openai o compatible
+# (cualquier servicio con la API de OpenAI: pon su dirección abajo). Con uno en la nube, tus órdenes y
 # lo que lean las herramientas salen del equipo.
 # proveedor = "ollama"
 # El modelo, tal como lo llama el proveedor («ollama list» para los locales).
@@ -427,6 +431,8 @@ system = {system}
 # Cada servicio en la nube tiene su clave: «torvis --conectar-ia groq» (u
 # openrouter, openai, compatible) la pide sin mostrarla, la prueba y la guarda
 # en el llavero. Aquí solo queda la referencia.
+# Con ChatGPT no hay clave: «torvis --conectar-ia chatgpt» abre el navegador.
+# clave_chatgpt = "@keyring"
 # clave_openrouter = "@keyring"
 # clave_groq = "@keyring"
 # clave_openai = "@keyring"
@@ -676,4 +682,6 @@ def public_values(path=None):
     from . import catalogo_estado, fuentes
     out["importables"] = fuentes.status(values["imported"])
     out["catalogo"] = catalogo_estado.rows(set(values["catalog"]), {"google": values["catalog_google_level"]})
+    from .motores import chatgpt
+    out["engine_login"] = chatgpt.login_state()
     return out

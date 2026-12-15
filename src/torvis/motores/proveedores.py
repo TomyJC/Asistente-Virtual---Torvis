@@ -35,13 +35,15 @@ PROVIDERS = {
     "openrouter": ("openai", "https://openrouter.ai/api/v1", "OpenRouter"),
     "groq": ("openai", "https://api.groq.com/openai/v1", "Groq"),
     "openai": ("openai", "https://api.openai.com/v1", "OpenAI"),
+    # Con el plan del usuario en vez de una clave (chatgpt.py).
+    "chatgpt": ("responses", "https://api.openai.com/v1", "ChatGPT"),
     "compatible": ("openai", None, "el proveedor"),
 }
 # Lo que puede ser el nombre de un modelo (config.SETTINGS lo comprueba igual).
 MODEL = re.compile(r"[A-Za-z0-9._:/@-]{1,120}")
 MODELS_LIMIT = 1000
 # Los que siempre necesitan clave.
-NEEDS_KEY = {"openrouter", "groq", "openai"}
+NEEDS_KEY = {"chatgpt", "openrouter", "groq", "openai"}
 ERROR_CHARS = 200
 # Modelos que no conversan: voz, imagen, vectores, filtros y los de completar.
 NOT_CHAT = re.compile(r"whisper|tts|embed|dall-e|image|moderation|guard|transcri|realtime|audio|sora|"
@@ -97,6 +99,11 @@ class Client:
         self.context = int(context)
         self.timeout = timeout
 
+    def authorization(self):
+        """La cabecera con la clave, o con el token vigente de una sesión."""
+        key = self.key.token() if hasattr(self.key, "token") else self.key
+        return {"Authorization": "Bearer " + key} if key else {}
+
     # --- Petición --------------------------------------------------------------
 
     def chat(self, messages, tools, on_text=None, cancel=None, deadline=None):
@@ -107,6 +114,9 @@ class Client:
                 "model": self.model, "stream": True, "think": False,
                 "options": {"num_ctx": self.context, **PRECISE},
                 "messages": [ollama_message(m) for m in messages], "tools": tools}
+        elif self.protocol == "responses":
+            from . import chatgpt
+            path, body = "/responses", chatgpt.body(self.model, messages, tools)
         else:
             path, body = "/chat/completions", {
                 "model": self.model, "stream": True, "stream_options": {"include_usage": True},
@@ -115,8 +125,14 @@ class Client:
         for line in self.stream(path, body, cancel, deadline):
             if self.protocol == "ollama":
                 self.ollama_line(line, reply, on_text)
+            elif self.protocol == "responses":
+                self.responses_line(line, reply, partial, on_text)
             else:
                 self.openai_line(line, reply, partial, on_text)
+        if self.protocol == "responses":
+            if not partial.get("done"):
+                raise self.broken(ConnectionError())
+            return reply
         for index in sorted(partial):
             call = partial[index]
             reply.calls.append({"id": call["id"] or new_id(), "name": call["name"],
@@ -162,9 +178,7 @@ class Client:
                 lines.put(("error", self.unreachable()))
                 return
             held["sock"] = connection.sock
-            headers = {"Content-Type": "application/json"}
-            if self.key:
-                headers["Authorization"] = "Bearer " + self.key
+            headers = {"Content-Type": "application/json", **self.authorization()}
             connection.request("POST", url.path + path, body=json.dumps(body).encode(), headers=headers)
             response = connection.getresponse()
             if response.status != 200:
@@ -185,7 +199,7 @@ class Client:
         url = urlsplit(self.address)
         kind = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
         connection = kind(url.hostname, url.port, timeout=timeout)
-        headers = {"Authorization": "Bearer " + self.key} if self.key else {}
+        headers = self.authorization()
         try:
             connection.request("GET", url.path + path, headers=headers)
             response = connection.getresponse()
@@ -211,6 +225,11 @@ class Client:
         if status != 200:
             raise self.refusal(status, raw)
         data = decode(raw) or {}
+        if self.protocol == "responses":
+            # Los de esta cuenta, en el orden de ChatGPT.
+            return [{"value": m["slug"], "label": str(m.get("display_name") or m["slug"])[:80]}
+                    for m in data.get("models") or [] if isinstance(m, dict) and m.get("visibility") == "list"
+                    and isinstance(m.get("slug"), str) and MODEL.fullmatch(m["slug"])][:MODELS_LIMIT]
         found = []
         for item in data.get("models" if self.protocol == "ollama" else "data") or []:
             if not isinstance(item, dict):
@@ -248,6 +267,12 @@ class Client:
         return ProviderError(f"Se cortó la conexión con {self.label} ({type(exc).__name__}).")
 
     def refusal(self, status, raw):
+        if self.protocol == "responses":
+            from . import chatgpt
+            if status == 401:
+                return ProviderError(chatgpt.AGAIN)   # su mensaje repite parte del token
+            return chatgpt.problem((decode(raw) or {}).get("error"),
+                                   f"ChatGPT respondió con un error ({status}). Prueba en un rato.")
         detail = service_message(raw)
         if status in (401, 403):
             return ProviderError(f"{self.label} rechazó la clave. Vuelve a conectarlo con "
@@ -282,6 +307,28 @@ class Client:
                                 "arguments": parse_arguments(function.get("arguments"))})
         if event.get("done"):
             reply.tokens = int(event.get("prompt_eval_count") or 0) + int(event.get("eval_count") or 0)
+
+    def responses_line(self, line, reply, partial, on_text):
+        from . import chatgpt
+        event = chatgpt.event(line)
+        kind = event.get("type") if event else None
+        response = event.get("response") if event and isinstance(event.get("response"), dict) else {}
+        if kind == "response.output_text.delta":
+            text = str(event.get("delta") or "")
+            reply.text += text
+            if on_text and text:
+                on_text(text)
+        elif kind == "response.output_item.done" and (event.get("item") or {}).get("type") == "function_call":
+            item = event["item"]
+            reply.calls.append({"id": str(item.get("call_id") or new_id()), "name": str(item.get("name") or ""),
+                                "arguments": parse_arguments(item.get("arguments"))})
+        elif kind == "response.completed":
+            # Solo entonces vale la respuesta: un límite puede llegar a mitad.
+            partial["done"] = True
+            reply.tokens = int((response.get("usage") or {}).get("total_tokens") or 0)
+        elif kind in ("response.failed", "response.incomplete", "error"):
+            raise chatgpt.problem(response.get("error") or event.get("error") or event,
+                                  "ChatGPT no terminó la respuesta. Vuelve a intentarlo.")
 
     def openai_line(self, line, reply, partial, on_text):
         text = line.decode("utf-8", errors="replace").strip()

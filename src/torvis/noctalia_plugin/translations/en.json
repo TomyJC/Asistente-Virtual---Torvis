@@ -483,5 +483,12 @@
   "engine.search_title": "Search the internet",
   "engine.search_off": "With Tavily: 1000 free searches a month, no card.",
   "engine.search_on": "Connected to Tavily. What you search for leaves your computer.",
-  "engine.search_connecting": "Create a free account at app.tavily.com and paste the key in the terminal that opened."
+  "engine.search_connecting": "Create a free account at app.tavily.com and paste the key in the terminal that opened.",
+  "engine.about_chatgpt": "With your Go, Plus, Pro or Business plan. No key.",
+  "engine.chatgpt_button": "Continue with ChatGPT",
+  "engine.chatgpt_again": "Sign in again",
+  "engine.chatgpt_connecting": "Sign in with your account in the browser that opened and keep “Use your ChatGPT plan” on.",
+  "engine.chatgpt_privacy": "Torvis never sees your password. The session goes to your keyring.",
+  "engine.plan": "Using your ChatGPT plan. What Torvis does counts toward your limits.",
+  "engine.usage": "Manage usage"
 }

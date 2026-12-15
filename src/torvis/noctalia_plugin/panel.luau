@@ -2236,7 +2236,7 @@ end
 -- los servicios conectados (favoritos, recientes y un grupo por servicio) y,
 -- aparte, conectar un servicio. motor.view es la pantalla abierta: nil (el
 -- modelo en uso), "models" o "connect".
-motor.CLOUD = { "openrouter", "groq", "openai", "compatible" }
+motor.CLOUD = { "chatgpt", "openrouter", "groq", "openai", "compatible" }
 motor.CLAUDE = { sonnet = "Claude Sonnet", opus = "Claude Opus", haiku = "Claude Haiku" }
 motor.EXAMPLE = "ollama pull qwen3.5:4b"
 motor.PAGE = 5      -- modelos de cada servicio a la vista; el resto, «ver más» o buscando
@@ -2244,7 +2244,8 @@ motor.RESULTS = 15
 
 function motor.name(provider)
   return ({ claude = "Claude", ollama = "Ollama", openrouter = "OpenRouter", groq = "Groq", openai = "OpenAI",
-    compatible = tr("engine.compatible"), tavily = "Tavily" })[provider] or tostring(provider)
+    compatible = tr("engine.compatible"), tavily = "Tavily",
+    chatgpt = "ChatGPT" })[provider] or tostring(provider)
 end
 
 function motor.current()
@@ -2289,6 +2290,19 @@ end
 
 -- La clave se escribió en la terminal: directo a los modelos de ese servicio.
 function motor.arrived()
+  if motor.waiting == "chatgpt" then
+    -- Se entra en el navegador: manda el estado de este intento, no si ya
+    -- había una sesión guardada (puede estar caducada).
+    local login = cfg and type(cfg.engine_login) == "table" and cfg.engine_login or {}
+    if not motor.started or login.estado == "en curso" then return end
+    motor.waiting, motor.started = nil, nil
+    if login.estado == "conectado" then
+      motor.open("chatgpt")
+    elseif login.estado ~= "cancelado" then
+      actionError = textValue(login.error) ~= "" and login.error or tr("notify.failed")
+    end
+    return
+  end
   if motor.waiting and motor.connected(motor.waiting) then
     local provider = motor.waiting
     motor.waiting = nil
@@ -2403,6 +2417,7 @@ function motor.modelsView()
     textInput({ key = "engine-search", value = motor.query, placeholder = tr("engine.search"),
       onChange = function(text) motor.query = text; render() end }),
   }
+  if motor.only == "chatgpt" then table.insert(rows, motor.planRow()) end
   local data = motor.data or { loading = true }
   if data.loading then
     table.insert(rows, note(tr("discovery.loading")))
@@ -2481,6 +2496,7 @@ end
 function motor.connectView()
   local function back()
     local search = motor.waiting == "tavily"
+    if motor.waiting == "chatgpt" then request({ action = "engine_cancel" }) end
     motor.waiting, motor.removing = nil, nil
     if search then motor.close() else motor.open() end
   end
@@ -2488,8 +2504,9 @@ function motor.connectView()
     local name = motor.name(motor.waiting)
     return {
       motor.header(tr("engine.connecting", { name = name }), back),
-      callout(motor.waiting == "tavily" and tr("engine.search_connecting") or tr("engine.connecting_body")),
-      note(tr("engine.key_hint")),
+      callout(motor.waiting == "tavily" and tr("engine.search_connecting")
+        or motor.waiting == "chatgpt" and tr("engine.chatgpt_connecting") or tr("engine.connecting_body")),
+      note(motor.waiting == "chatgpt" and tr("engine.chatgpt_privacy") or tr("engine.key_hint")),
     }
   end
   local rows = { motor.header(tr("engine.connect"), back), note(tr("engine.connect_hint")) }
@@ -2506,14 +2523,15 @@ function motor.connectView()
   item("claude", tr("engine.about_claude"), tr("voices.connected"))
   item("ollama", ollama and ollama.error and tr("engine.no_ollama") or tr("engine.about_ollama"),
     ollama and not ollama.error and tr("voices.connected") or nil)
-  local about = { openrouter = tr("engine.about_openrouter"), groq = tr("engine.about_groq"),
+  local about = { chatgpt = tr("engine.about_chatgpt"), openrouter = tr("engine.about_openrouter"), groq = tr("engine.about_groq"),
     openai = tr("engine.about_openai"), compatible = tr("engine.about_compatible") }
   for _, id in ipairs(motor.CLOUD) do
     local connected = motor.connected(id)
     local actions = { button({ key = "connect-" .. id, controlSize = "sm", variant = connected and "ghost" or "outline",
-      text = connected and tr("engine.change_key") or tr("integ.connect"), onClick = function()
+      text = id == "chatgpt" and (connected and tr("engine.chatgpt_again") or tr("engine.chatgpt_button"))
+        or connected and tr("engine.change_key") or tr("integ.connect"), onClick = function()
         -- Con clave guardada no hay cambio que esperar: se recarga a mano.
-        if not connected then motor.waiting, motor.since = id, 0 end
+        if not connected or id == "chatgpt" then motor.waiting, motor.since, motor.started = id, 0, nil end
         request({ action = "engine_connect", id = id })
         render()
       end }) }
@@ -2529,6 +2547,15 @@ function motor.connectView()
     item(id, about[id], connected and tr("voices.connected") or nil, actions)
   end
   return rows
+end
+
+-- Con ChatGPT se gasta el plan del usuario: decirlo y llevar a sus límites.
+function motor.planRow()
+  return ui.row({ key = "engine-plan", gap = 8, align = "center" }, {
+    ui.label({ text = tr("engine.plan"), flexGrow = 1, maxWidth = TEXT_WIDTH - 150 }),
+    ui.button({ key = "engine-usage", text = tr("engine.usage"), variant = "outline", controlSize = "sm",
+      onClick = function() request({ action = "engine_usage" }) end }),
+  })
 end
 
 -- El buscador de internet de las IA que no son Claude, que trae el suyo.
@@ -2584,6 +2611,7 @@ function motor.rows()
     moreOptions(rows, { input("motor.contexto", "engine.context"), note(tr("engine.context_hint")),
       input("motor.ollama", "engine.address", "http://127.0.0.1:11434") })
   else
+    if provider == "chatgpt" then table.insert(rows, motor.planRow()) end
     table.insert(rows, callout(tr("engine.cloud_hint", { name = motor.name(provider) })))
     table.insert(rows, note(tr("engine.permissions_hint")))
   end
@@ -2961,13 +2989,18 @@ noctalia.state.watch("torvis.result", function(result)
       if motor.waiting == "tavily" then motor.view = nil end
       motor.waiting = nil
       actionError = result.error or tr("notify.failed")
+    elseif result.id == motor.waiting then
+      motor.started = true
     end
   elseif result.action == "engine_disconnect" then
     if not result.ok then
       actionError = result.error or tr("notify.failed")
-    elseif result.id == "tavily" then
+    elseif result.notice then
+      actionError = result.notice
+    end
+    if result.ok and result.id == "tavily" then
       needsRestart = true
-    elseif result.active then
+    elseif result.ok and result.active then
       -- Era la IA en uso: Torvis vuelve a Claude.
       for _, key in ipairs({ "motor.tipo", "motor.proveedor", "motor.modelo" }) do draft[key] = nil end
       needsRestart = true

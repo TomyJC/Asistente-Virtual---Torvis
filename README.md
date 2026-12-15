@@ -357,6 +357,14 @@ ni de tu red local. Como un modelo pequeño se deja convencer con facilidad,
 una orden que borra o cambia algo y que sale de un texto leído (un archivo,
 una página, un correo) y no de lo que tú dijiste se rechaza sin preguntarte.
 
+**Con tu cuenta, sin clave.** Claude ya usa tu cuenta de Claude Code. Para usar
+tu plan de ChatGPT (Go, Plus, Pro o Business), pulsa **Conectar servicio →
+Continuar con ChatGPT**, o escribe `torvis --conectar-ia chatgpt`: entras en tu
+navegador, dejas activado «Usar tu plan de ChatGPT» y eliges un modelo. Torvis no
+ve tu contraseña y la sesión se guarda en el llavero. Lo que haga cuenta para los
+límites de tu plan; en ChatGPT, **Ajustes → Uso** puedes ponerle un tope a Torvis.
+Es una función de OpenAI en pruebas y necesita el extra `correo`.
+
 **Buscar en internet.** Claude trae su buscador; a las demás IA se lo da Torvis
 con [Tavily](https://www.tavily.com/pricing): 1000 búsquedas al mes gratis, sin
 tarjeta (diciembre de 2026). Pulsa **Conectar** en **Ajustes → Asistente →
@@ -1313,6 +1321,7 @@ claro y oscuro.
 | `motores/abierto.py` | El motor abierto: el bucle con la IA, cada herramienta por el portero. |
 | `motores/proveedores.py` | Habla con Ollama (`/api/chat`) o con un servicio compatible con OpenAI. |
 | `motores/herramientas.py` | Bash, Read, Write, Edit, Glob, Grep, WebFetch y WebSearch del motor abierto. |
+| `motores/chatgpt.py` | Entrar con ChatGPT: la sesión, su renovación y la API Responses. |
 | `motores/busqueda.py` | El buscador de internet del motor abierto (Tavily) y cómo se conecta su clave. |
 | `motores/conectores.py` | Cliente MCP propio (stdio) del motor abierto: arranca los conectores y los busca. |
 | `policy.py` | Activación, confirmaciones y política de modo manual. |

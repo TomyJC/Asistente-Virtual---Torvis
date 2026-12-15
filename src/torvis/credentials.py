@@ -10,6 +10,7 @@ SECRETS = {
     "azure_key": (SERVICE, "Azure", "azure.key"),
     "elevenlabs_key": ("torvis.elevenlabs", "ElevenLabs", "elevenlabs.key"),
     # Una por servicio: la clave de uno nunca va a otro.
+    "engine_key_chatgpt": ("torvis.motor.chatgpt", "ChatGPT", "motor.clave_chatgpt"),
     "engine_key_openrouter": ("torvis.motor.openrouter", "OpenRouter", "motor.clave_openrouter"),
     "engine_key_groq": ("torvis.motor.groq", "Groq", "motor.clave_groq"),
     "engine_key_openai": ("torvis.motor.openai", "OpenAI", "motor.clave_openai"),

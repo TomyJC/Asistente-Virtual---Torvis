@@ -24,7 +24,7 @@ NAMES = {CLAUDE: "Claude", **{key: name for key, (_, _, name) in PROVIDERS.items
          "compatible": "Otro servicio"}
 KEY_PAGES = {"openrouter": "https://openrouter.ai/keys", "groq": "https://console.groq.com/keys",
              "openai": "https://platform.openai.com/api-keys"}
-CLOUD = ("openrouter", "groq", "openai", "compatible")
+CLOUD = ("chatgpt", "openrouter", "groq", "openai", "compatible")
 RECENT = 5
 FAVORITES = 50
 # «clave de acceso»: pantalla.PASSWORD_TITLE no captura una ventana con ese título.
@@ -51,6 +51,9 @@ def connected(values, provider):
 def key_of(values, provider, path):
     """La clave de un proveedor, leída del llavero solo cuando hace falta."""
     value = values.get("engine_key_" + provider) if provider in CLOUD else None
+    if provider == "chatgpt":
+        from . import chatgpt
+        return chatgpt.Session(path) if value else None   # lee el llavero y se renueva sola
     return credentials.read(path, "engine_key_" + provider) if value == credentials.REFERENCE else value
 
 
@@ -120,7 +123,7 @@ def used(provider, model, state):
 
 def open_terminal(provider, path=None, choice="auto", popen=subprocess.Popen, which=None):
     """Abre una terminal donde el usuario escribe la clave (ask_key)."""
-    if provider not in CLOUD:
+    if provider not in CLOUD or provider == "chatgpt":
         raise ValueError("Ese servicio no se conecta con una clave.")
     in_terminal(["--conectar-ia", provider], TITLE, path, choice, popen, which)
 
@@ -139,7 +142,7 @@ def ask_key(provider, path=None, echo=print, reader=input, secret_reader=None, a
     """En la terminal: pide la clave sin mostrarla, la prueba y la guarda.
     Devuelve True si el servicio quedó conectado."""
     import getpass
-    if provider not in CLOUD:
+    if provider not in CLOUD or provider == "chatgpt":
         raise ValueError("Ese servicio no se conecta con una clave.")
     secret_reader = secret_reader or getpass.getpass
     path = Path(path or config.config_path()).resolve()

@@ -144,22 +144,23 @@ def provider(entry, storage, redirect_handler=None, callback_handler=None, redir
 
 class Callback:
     """Un servidor HTTP mínimo en 127.0.0.1 que recibe la vuelta del
-    navegador (code, state, iss o error) una sola vez."""
+    navegador (code, state, iss o error) una sola vez. Con state, ignora una
+    vuelta que no lo traiga: otro programa no puede estropear el intento."""
 
-    def __init__(self):
+    def __init__(self, path=CALLBACK, state=None, done_text="Torvis ya tiene acceso. Puedes cerrar esta pestaña."):
         result, done = {}, threading.Event()
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 parsed = urlparse(self.path)
-                if parsed.path != CALLBACK or done.is_set():
+                query = {key: values[0] for key, values in parse_qs(parsed.query).items()}
+                if parsed.path != path or done.is_set() or state is not None and query.get("state") != state:
                     self.send_error(404)
                     return
-                query = {key: values[0] for key, values in parse_qs(parsed.query).items()}
                 result.update(query)
                 done.set()
                 ok = "code" in query and "error" not in query
-                text = ("Torvis ya tiene acceso. Puedes cerrar esta pestaña." if ok
+                text = (done_text if ok
                         else "No se concedió el acceso. Puedes cerrar esta pestaña y volver al panel.")
                 body = f"<!doctype html><meta charset=utf-8><title>Torvis</title><p>{html.escape(text)}</p>"
                 self.send_response(200)
@@ -171,7 +172,7 @@ class Callback:
                 pass   # la consulta lleva el código: no se anota en ningún sitio
 
         self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        self.uri = f"http://127.0.0.1:{self.server.server_address[1]}{CALLBACK}"
+        self.uri = f"http://127.0.0.1:{self.server.server_address[1]}{path}"
         self.result, self.done = result, done
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

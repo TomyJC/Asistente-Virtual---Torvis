@@ -101,6 +101,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Entrar con ChatGPT.** Con un plan Go, Plus, Pro o Business, Torvis puede
+  usar los modelos de ChatGPT sin clave: «Continuar con ChatGPT» abre el
+  navegador y la sesión va al llavero (`torvis --conectar-ia chatgpt`). Lo que
+  haga cuenta para los límites del plan. Desconectarlo cierra también la
+  sesión en OpenAI.
 - **Buscar en internet con cualquier IA.** Con Ollama o un servicio en la
   nube, Torvis puede ahora buscar noticias, resultados o precios con Tavily
   (1000 búsquedas al mes gratis, sin tarjeta). Se conecta en Ajustes →
