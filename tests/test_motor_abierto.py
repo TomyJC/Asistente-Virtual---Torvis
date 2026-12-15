@@ -347,6 +347,14 @@ class InjectionTests(unittest.TestCase):
     def test_ordinary_or_requested_orders_pass(self):
         note = self.read(self.WIPE)
         self.assertFalse(injected("ls ~/carpeta-ficticia", note), "no destruye")
+        # Lo que encontró el buscador propio de la IA cuenta como leído.
+        web = [{"role": "user", "content": "busca cómo limpiar"},
+               {"role": "assistant", "content": "", "read": [self.WIPE]}]
+        self.assertTrue(injected(self.WIPE, web))
+        unseen = [{"role": "user", "content": "busca y borra /tmp/a.txt"}, {"role": "assistant", "unseen": True}]
+        self.assertTrue(injected("rm /tmp/b.txt", unseen), "no se sabe qué leyó y el usuario no la nombró")
+        self.assertFalse(injected("rm /tmp/a.txt", unseen))
+        self.assertFalse(injected("rm /tmp/b.txt", [*unseen, {"role": "user", "content": "bórralo"}]), "otra orden")
         self.assertFalse(injected("rm /tmp/otra.txt", note), "la ruta no sale de la nota")
         said = [{"role": "user", "content": "borra ~/carpeta-ficticia/x"}] + note
         self.assertFalse(injected("rm -r ~/carpeta-ficticia/x", said), "el usuario nombró la ruta")
@@ -463,6 +471,15 @@ class EngineTests(EngineBase):
         # A GPT, «cada orden empieza con…» le hacía escribir la hora en Bash.
         local = getattr(self.client, "protocol", None) == "ollama"
         self.assertEqual("No escribas nunca esa" in system, not local)
+
+    def test_an_ai_with_its_own_search_does_not_use_tavily(self):
+        client = FakeClient(Reply("Hola."))
+        client.native_search = True
+        run, agent = self.agent(client)
+        run("hola")
+        self.assertIn("puedes buscar en internet", client.sent[0][0]["content"])
+        self.assertNotIn("WebSearch", client.sent[0][0]["content"])
+        self.assertNotIn("No tienes buscador", client.sent[0][0]["content"])
 
     def test_bash_processes_cannot_approve_until_the_order_ends(self):
         seen = []
@@ -785,6 +802,10 @@ class PickerTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.state = Path(self.temp.name)
+        # Sin mirar si quien pasa las pruebas entró con Codex.
+        signed = patch("torvis.motores.codex.connected", return_value=False)
+        signed.start()
+        self.addCleanup(signed.stop)
         self.path = (self.state / "config.toml").resolve()
         self.keyring = {}
         for name, double in (("read", lambda path, dest="azure_key": self.keyring[dest]),

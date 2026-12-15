@@ -2666,7 +2666,11 @@ function motor.rows()
     table.insert(rows, callout(tr("engine.cloud_hint", { name = motor.name(provider) })))
     table.insert(rows, note(tr("engine.permissions_hint")))
   end
-  table.insert(rows, motor.searchRow())
+  if motor.ACCOUNT[provider] then
+    table.insert(rows, note(tr("engine.search_native")))   -- trae buscador: Tavily no hace falta
+  else
+    table.insert(rows, motor.searchRow())
+  end
   return rows
 end
 

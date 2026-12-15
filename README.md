@@ -338,7 +338,7 @@ archivos, leer una página web concreta y usar los conectores de Torvis
 catálogo y tus MCP locales. La música y la pantalla van siempre cargadas; el
 resto lo busca cuando lo necesita, para no llenar el contexto de un modelo
 pequeño. **Todavía no usa conectores remotos** (los que se abren por una
-dirección `https://`) y no tiene buscador de internet.
+dirección `https://`).
 
 Recuerda la conversación entre órdenes igual que con Claude: se guarda en
 `~/.local/state/torvis/conversaciones/` (solo las 30 últimas) y empieza una
@@ -376,8 +376,8 @@ herramientas y los permisos son los de Torvis. Codex guarda la sesión en tu
 llavero, aparte de la que uses en la terminal. Con una cuenta de trabajo o de
 estudios, comprueba que tu organización está de acuerdo.
 
-**Buscar en internet.** Claude trae su buscador; a las demás IA se lo da Torvis
-con [Tavily](https://www.tavily.com/pricing): 1000 búsquedas al mes gratis, sin
+**Buscar en internet.** Claude y ChatGPT (también con Codex) traen su buscador y no
+hay que configurar nada. A las demás IA se lo da Torvis con [Tavily](https://www.tavily.com/pricing): 1000 búsquedas al mes gratis, sin
 tarjeta (diciembre de 2026). Pulsa **Conectar** en **Ajustes → Asistente →
 Buscar en internet** con una de esas IA elegida, o escribe
 `torvis --conectar-busqueda`: pide la clave en una terminal, la prueba y la
@@ -385,7 +385,7 @@ guarda en el llavero. Desde entonces «¿quién ganó ayer?» se busca solo, sin
 preguntarte; abrir una página concreta sí se pregunta. El modelo puede seguir en
 tu equipo, pero lo que busca llega a Tavily, que según su política puede usar
 las consultas para mejorar su servicio. Un texto que parezca una clave no se
-busca.
+busca con Tavily.
 
 **Cómo rinde.** `scripts/medir_motores.py` prueba un motor con 20 órdenes
 reales en una carpeta temporal y las corrige solo (no toca tus archivos). Con

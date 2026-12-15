@@ -44,8 +44,10 @@ AGAIN = "Tu sesión de Codex caducó o la cerraste. Vuelve a conectarla en el pa
 HOW = """
 Usas las herramientas desde exec, por ejemplo: text(await tools.Bash({command: "df -h"})).
 Empieza siempre el código de exec con la línea // @exec: {"yield_time_ms": 600000}"""
+RESULTS_CHARS = 20000
 CONTINUE = "Sigue con la orden del usuario."
-# Lo que Codex trae y Torvis no usa. Quitar el entorno («environments») ya le
+# Lo que Codex trae y Torvis no usa. El buscador sí («indexed»: solo páginas del
+# índice de OpenAI, no una dirección cualquiera que podría llevarse datos). Quitar el entorno («environments») ya le
 # quita la terminal y los archivos; esto quita el resto. code_mode_host se
 # queda: los modelos actuales llaman a las herramientas desde un programita que
 # Codex ejecuta aislado (sin archivos, red ni procesos). apply_patch aparece
@@ -54,7 +56,7 @@ FEATURES = ("apps", "plugins", "remote_plugin", "shell_tool", "unified_exec", "m
             "image_generation", "view_image", "sleep_tool", "skill_search", "tool_suggest", "browser_use",
             "browser_use_external", "computer_use", "in_app_browser", "workspace_dependencies",
             "shell_snapshot", "memories")
-SETTINGS = ('cli_auth_credentials_store="keyring"', 'web_search="disabled"', "project_doc_max_bytes=0",
+SETTINGS = ('cli_auth_credentials_store="keyring"', 'web_search="indexed"', "project_doc_max_bytes=0",
             "skills.bundled.enabled=false", "skills.include_instructions=false",
             "include_permissions_instructions=false", "include_collaboration_mode_instructions=false",
             "agents.enabled=false", "include_environment_context=false",
@@ -62,7 +64,7 @@ SETTINGS = ('cli_auth_credentials_store="keyring"', 'web_search="disabled"', "pr
             *(f"features.{name}=false" for name in FEATURES))
 # Lo único que puede aparecer en una orden. Cualquier otra cosa (ejecutar una
 # orden, editar un archivo…) sería Codex actuando sin pasar por el portero.
-OWN_ITEMS = {"userMessage", "agentMessage", "reasoning", "plan", "dynamicToolCall", "functionCallOutput",
+OWN_ITEMS = {"webSearch", "userMessage", "agentMessage", "reasoning", "plan", "dynamicToolCall", "functionCallOutput",
              "contextCompaction"}
 PROBLEMS = {
     "usageLimitExceeded": "Llegaste al límite de tu plan de ChatGPT. Prueba más tarde o elige otra IA.",
@@ -293,6 +295,7 @@ class CodexClient:
     """Lo que el motor abierto espera de un proveedor (proveedores.Client).
     Cada orden abre la suya: dos a la vez no se mezclan."""
     protocol, label, provider, context = PROVIDER, LABEL, PROVIDER, CONTEXT
+    native_search = True               # trae buscador: no hace falta Tavily
     address = "https://chatgpt.com"    # solo para avisar de que sale del equipo: quien llama es Codex
 
     def __init__(self, model, folder=None, server=Server):
@@ -373,6 +376,12 @@ class Order:
                 reply.text += text
                 if on_text and text:
                     on_text(text)
+            elif method == "item/completed" and (data.get("item") or {}).get("type") == "webSearch":
+                found = data["item"].get("results")
+                if found:
+                    reply.read.append(json.dumps(found, ensure_ascii=False)[:RESULTS_CHARS])
+                else:
+                    reply.unseen = True
             elif method == "item/completed" and (data.get("item") or {}).get("type") == "agentMessage" \
                     and heard != data["item"].get("id"):
                 text, heard = str(data["item"].get("text") or ""), data["item"].get("id")   # llegó entero

@@ -82,6 +82,9 @@ CLOCK_CLOUD = """Torvis pone la fecha y la hora actuales delante de lo que dice 
 dato para ti: si te preguntan la hora, contesta ese «Son las …» sin ejecutar nada. No escribas nunca esa
 marca en tus respuestas, en Bash ni en archivos."""
 NO_SEARCH = "No tienes buscador de internet (se conecta en el panel de Torvis)."
+NATIVE_SEARCH = """También puedes buscar en internet.
+  Búscalo siempre que pregunten por noticias, resultados, precios, horarios o algo que pueda haber
+  cambiado, y di solo lo que encuentres. Se lee en voz alta: no pongas enlaces, citas ni direcciones."""
 WITH_SEARCH = """WebSearch busca en internet.
   Búscalo siempre que pregunten por noticias, resultados, precios, horarios o algo que pueda haber
   cambiado: no respondas eso de memoria. Di solo lo que digan los resultados."""
@@ -101,7 +104,9 @@ class OpenEngine:
 
     def __init__(self, agent, client: Client, search=None):
         self.agent = agent
-        self.search_engine = search
+        # Si la IA trae buscador se usa el suyo; Tavily es para las que no tienen.
+        self.native_search = getattr(client, "native_search", False)
+        self.search_engine = search = None if self.native_search else search
         self.names = herramientas.NAMES | ({herramientas.WEB_SEARCH} if search else set())
         self.client = client
         self.name = f"{client.label} ({client.model})"
@@ -120,7 +125,8 @@ class OpenEngine:
         prompt = SYSTEM.format(name=agent.name, system=agent.system, browser=agent.browser_hint(),
                                home=str(Path.home()),
                                clock=CLOCK_LOCAL if self.client.protocol == "ollama" else CLOCK_CLOUD,
-                               search=WITH_SEARCH if self.search_engine else NO_SEARCH,
+                               search=NATIVE_SEARCH if self.native_search
+                               else WITH_SEARCH if self.search_engine else NO_SEARCH,
                                admin=WITH_ADMIN if self.has("ejecutar_como_admin")
                                else NO_ADMIN) + agent.connector_prompt()
         deferred = sorted({self.connectors.tools[n][0].name for n in self.connectors.deferred()})
@@ -201,6 +207,8 @@ class OpenEngine:
             message = {k: v for k, v in message.items() if k != "images"}
             if message["role"] == "tool" and message.get("content") and len(message["content"]) > 4000:
                 message["content"] = herramientas.clip(message["content"], 4000)
+            if message.get("read"):
+                message["read"] = [herramientas.clip(text, 4000) for text in message["read"]]
             kept.append(message)
         atomic_json(self.session_path(session), {"version": 1, "messages": kept})
         files = sorted(self.folder.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -234,7 +242,9 @@ class OpenEngine:
                 reply = talk.chat(messages, tools, on_text=turn.on_text,
                                          cancel=turn.cancel, deadline=deadline)
                 tokens = reply.tokens or tokens
-                messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.calls})
+                messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.calls,
+                                 **({"read": reply.read} if reply.read else {}),
+                                 **({"unseen": True} if reply.unseen else {})})
                 if not reply.calls:
                     answer = reply.text.strip()
                     if not answer:
@@ -358,7 +368,12 @@ def injected(command, messages):
         return False
     read = [flat(m.get("content")) for m in messages if m.get("role") == "tool"
             and (m.get("name") in EXTERNAL_TOOLS or str(m.get("name") or "") not in herramientas.NAMES)]
+    read += [flat(text).replace("\\n", " ") for m in messages for text in m.get("read") or []]   # su propio buscador
     said = " ".join(flat(m.get("content")) for m in messages if m.get("role") == "user")
+    # Buscó en esta orden sin decir qué leyó: ante la duda, solo lo que nombró el usuario.
+    start = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
+    if any(m.get("unseen") for m in messages[start:]) and any(t not in said for t in TARGET.findall(command)):
+        return True
     if len(command) >= 8 and any(command in text for text in read):
         return True
     return any(any(target in text for text in read) and target not in said for target in TARGET.findall(command))

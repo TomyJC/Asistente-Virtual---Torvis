@@ -526,7 +526,7 @@ def build_engine(args):
         provider, args.engine_model, modelos.address_of(values, provider), key, args.engine_context,
         timeout=args.timeout)
     try:
-        search = busqueda.from_values(values, path)
+        search = None if client.native_search else busqueda.from_values(values, path)
     except credentials.CredentialError as exc:
         echo(f"Aviso: sin buscador de internet. {exc}")   # lo demás funciona igual
         search = None

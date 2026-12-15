@@ -561,6 +561,7 @@ do
     { id = "chatgpt", modelos = { { value = "gpt-x", label = "GPT X" } } } } } })
   press("model-chatgpt/gpt-x")
   assert(hasKey("engine-plan") and text("engine.cloud_hint"))
+  assert(text("engine.search_native") and not hasKey("engine-web"), "trae buscador: sin Tavily")
   press("engine-usage")
   assert(last().action == "engine_usage")
   assert(pending("motor.proveedor") == "chatgpt")

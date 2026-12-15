@@ -116,7 +116,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   nube, Torvis puede ahora buscar noticias, resultados o precios con Tavily
   (1000 búsquedas al mes gratis, sin tarjeta). Se conecta en Ajustes →
   Asistente o con `torvis --conectar-busqueda`: la clave se escribe en una
-  terminal, se prueba y va al llavero. Claude sigue usando su propio buscador.
+  terminal, se prueba y va al llavero. Claude y ChatGPT
+  (también con Codex) usan su propio buscador: Tavily solo se ofrece a las IA
+  que no tienen.
   Cada orden lleva ahora también el año: sin él, un modelo local buscaba
   noticias de hace dos años.
 - **Motor abierto (en pruebas): Torvis con otra IA.** Con `[motor] tipo =

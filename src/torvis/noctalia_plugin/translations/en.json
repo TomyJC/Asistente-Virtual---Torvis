@@ -481,7 +481,7 @@
   "engine.address": "Ollama address",
   "engine.cloud_hint": "With {name}, your requests and what the tools read leave your computer for that service.",
   "engine.search_title": "Search the internet",
-  "engine.search_off": "With Tavily: 1000 free searches a month, no card.",
+  "engine.search_off": "This AI has no web search. With Tavily: 1000 free searches a month, no card.",
   "engine.search_on": "Connected to Tavily. What you search for leaves your computer.",
   "engine.search_connecting": "Create a free account at app.tavily.com and paste the key in the terminal that opened.",
   "engine.about_chatgpt": "With your Go, Plus, Pro or Business plan. No key.",
@@ -505,5 +505,6 @@
   "engine.codex_code": "Type this code on the page that opened. Don't share it with anyone.",
   "engine.codex_privacy": "Codex keeps the session in your keyring. Torvis never sees it, and the one in your terminal doesn't change.",
   "engine.about_gemini": "Google's models, with an AI Studio key.",
-  "engine.about_key": "With a key from their site."
+  "engine.about_key": "With a key from their site.",
+  "engine.search_native": "It searches the web with its own search."
 }

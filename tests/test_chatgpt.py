@@ -224,6 +224,23 @@ class ResponsesTests(unittest.TestCase):
         for refused in ("temperature", "max_output_tokens", "metadata", "previous_response_id", "user"):
             self.assertNotIn(refused, body)
 
+    def test_it_searches_with_its_own_engine(self):
+        done = {"type": "response.completed", "response": {}}
+        client = self.client([{"type": "response.output_item.done", "item": {"type": "web_search_call"}}, done])
+        self.assertTrue(client.chat([{"role": "user", "content": "x"}], [TOOL]).unseen)
+        self.assertEqual(self.body["tools"][-1], {"type": "web_search", "external_web_access": False})
+        # Si la cuenta no lo admite, se sigue sin él en vez de fallar siempre.
+        sent = []
+
+        def stream(path, body, cancel, deadline):
+            sent.append([t["type"] for t in body["tools"]])
+            if len(sent) == 1:
+                raise client.refusal(400, b'{"error": {"code": "subscription_sharing_unsupported_capability"}}')
+            return [b"data: " + json.dumps(done).encode()]
+        client.stream = stream
+        client.chat([{"role": "user", "content": "x"}], [TOOL])
+        self.assertEqual(sent, [["namespace", "web_search"], ["namespace"]])
+
     def test_text_and_calls(self):
         said = []
         reply = self.client([

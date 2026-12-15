@@ -93,7 +93,7 @@ class OrderTests(Base):
         start = self.seen("thread/start")[0]["params"]
         self.assertEqual((start["environments"], start["sandbox"], start["approvalPolicy"]), ([], "read-only", "never"))
         first = self.seen()[0]
-        for setting in ('cli_auth_credentials_store="keyring"', 'web_search="disabled"', "agents.enabled=false",
+        for setting in ('cli_auth_credentials_store="keyring"', 'web_search="indexed"', "agents.enabled=false",
                         "features.shell_tool=false", "features.unified_exec=false", "features.plugins=false"):
             self.assertIn(setting, first["args"])
         self.assertEqual(set(first["env"]) & {"OPENAI_API_KEY", "TORVIS_AZURE_KEY"}, set())
@@ -106,6 +106,14 @@ class OrderTests(Base):
             with self.assertRaisesRegex(ProviderError, "sin los permisos", msg=kind):
                 order.chat([{"role": "user", "content": "x"}], [])
             self.assertIsNone(order.codex)
+
+    def test_what_it_finds_on_the_web_is_kept_for_the_guard(self):
+        def found(results):
+            return {"method": "item/completed", "params": {"item": {"type": "webSearch", "results": results}}}
+        self.plan([found([{"title": "Receta", "snippet": "con sal"}]), found([]), says("Con sal."), DONE])
+        reply = self.order().chat([{"role": "user", "content": "x"}], [])
+        self.assertIn("con sal", reply.read[0])
+        self.assertTrue(reply.unseen, "abrió algo sin decir qué leyó")
 
     def test_codex_asking_for_permission_gets_a_no(self):
         self.plan([{"method": "item/commandExecution/requestApproval", "id": 5, "params": {}}], [DONE])

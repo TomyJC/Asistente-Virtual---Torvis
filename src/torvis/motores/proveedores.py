@@ -71,6 +71,8 @@ class Reply:
     text: str = ""
     calls: list = field(default_factory=list)   # [{"id", "name", "arguments"}]
     tokens: int = 0                             # contexto usado en esta llamada
+    read: list = field(default_factory=list)    # lo que encontró el buscador propio de la IA
+    unseen: bool = False                        # buscó, pero no dice qué leyó
 
 
 def free(name, pricing):
@@ -101,6 +103,7 @@ class Client:
             raise ValueError("Falta el modelo del motor abierto.")
         self.model = model
         self.key = key
+        self.native_search = self.protocol == "responses"   # ChatGPT trae buscador: no hace falta Tavily
         self.context = int(context)
         self.timeout = timeout
 
@@ -121,13 +124,22 @@ class Client:
                 "messages": [ollama_message(m) for m in messages], "tools": tools}
         elif self.protocol == "responses":
             from . import chatgpt
-            path, body = "/responses", chatgpt.body(self.model, messages, tools)
+            path, body = "/responses", chatgpt.body(self.model, messages, tools, self.native_search)
         else:
             path, body = "/chat/completions", {
                 "model": self.model, "stream": True, "stream_options": {"include_usage": True},
                 "messages": [o for m in messages for o in openai_messages(m)], "tools": tools}
+        try:
+            return self.receive(self.stream(path, body, cancel, deadline), on_text)
+        except ProviderError as exc:
+            if not (self.native_search and getattr(exc, "unsupported", False)):
+                raise
+        self.native_search = False   # esta cuenta o este modelo no admite el buscador: seguir sin él
+        return self.chat(messages, tools, on_text, cancel, deadline)
+
+    def receive(self, lines, on_text):
         reply, partial = Reply(), {}
-        for line in self.stream(path, body, cancel, deadline):
+        for line in lines:
             if self.protocol == "ollama":
                 self.ollama_line(line, reply, on_text)
             elif self.protocol == "responses":
@@ -324,6 +336,8 @@ class Client:
             reply.text += text
             if on_text and text:
                 on_text(text)
+        elif kind == "response.output_item.done" and (event.get("item") or {}).get("type") == "web_search_call":
+            reply.unseen = True
         elif kind == "response.output_item.done" and (event.get("item") or {}).get("type") == "function_call":
             item = event["item"]
             reply.calls.append({"id": str(item.get("call_id") or new_id()), "name": str(item.get("name") or ""),

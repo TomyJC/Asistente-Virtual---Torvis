@@ -283,7 +283,7 @@ PROBLEMS = {
 }
 
 
-def body(model, messages, tools):
+def body(model, messages, tools, search=False):
     request = {"model": model, "store": False, "stream": True,
                "instructions": "\n\n".join(m["content"] for m in messages if m["role"] == "system"),
                "input": [item for m in messages for item in items(m)]}
@@ -291,6 +291,10 @@ def body(model, messages, tools):
         # strict: sin decirlo, esta API exigiría todos los campos como obligatorios.
         request["tools"] = [{"type": "namespace", "name": SPACE, "description": "Las herramientas de Torvis.",
                              "tools": [{"type": "function", "strict": False, **t["function"]} for t in tools]}]
+    if search:
+        # El buscador de OpenAI, solo en su índice: no abre direcciones a pedido
+        # de una página, que podrían llevarse datos.
+        request.setdefault("tools", []).append({"type": "web_search", "external_web_access": False})
     return request
 
 
@@ -320,7 +324,9 @@ def problem(error, fallback):
     error = error if isinstance(error, dict) else {}
     known = PROBLEMS.get(str(error.get("code") or ""))
     detail = " ".join(str(error.get("message") or "").split())[:200]
-    return ProviderError(known or (f"ChatGPT: {detail}" if detail else fallback))
+    failure = ProviderError(known or (f"ChatGPT: {detail}" if detail else fallback))
+    failure.unsupported = error.get("code") == "subscription_sharing_unsupported_capability"
+    return failure
 
 
 def event(line):

@@ -481,7 +481,7 @@
   "engine.address": "Dirección de Ollama",
   "engine.cloud_hint": "Con {name}, tus órdenes y lo que lean las herramientas salen de tu equipo hacia ese servicio.",
   "engine.search_title": "Buscar en internet",
-  "engine.search_off": "Con Tavily: 1000 búsquedas gratis al mes, sin tarjeta.",
+  "engine.search_off": "Esta IA no trae buscador. Con Tavily: 1000 búsquedas gratis al mes, sin tarjeta.",
   "engine.search_on": "Conectado con Tavily. Lo que busques sale de tu equipo.",
   "engine.search_connecting": "Crea una cuenta gratis en app.tavily.com y pega la clave en la terminal que se abrió.",
   "engine.about_chatgpt": "Con tu plan Go, Plus, Pro o Business. Sin clave.",
@@ -505,5 +505,6 @@
   "engine.codex_code": "Escribe este código en la página que se abrió. No lo compartas con nadie.",
   "engine.codex_privacy": "Codex guarda la sesión en tu llavero. Torvis no la ve, y la de tu terminal no cambia.",
   "engine.about_gemini": "Los modelos de Google, con una clave de AI Studio.",
-  "engine.about_key": "Con una clave de su página."
+  "engine.about_key": "Con una clave de su página.",
+  "engine.search_native": "Busca en internet con su propio buscador."
 }
