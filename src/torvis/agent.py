@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 import time
 import uuid
 from datetime import datetime
@@ -333,6 +334,30 @@ class Agent:
         # El motor que ejecuta las órdenes (motores/): Claude Code salvo que se
         # pase otro, como engine=lambda agent: OpenEngine(agent, client).
         self.engine = engine(self) if engine else ClaudeEngine(self)
+        self.engine_lock = threading.Lock()
+        self.engine_uses = []      # el motor de cada orden en curso
+        self.engines_retired = []  # los de antes, que aún terminan una orden
+
+    def change_engine(self, engine):
+        """Pasa a otro motor sin reiniciar. Lo que está en marcha termina con
+        el suyo, que se cierra después; la siguiente orden usa el nuevo."""
+        with self.engine_lock:
+            self.engines_retired.append(self.engine)
+            self.engine = engine
+        self.close_retired()
+
+    def close_retired(self):
+        with self.engine_lock:
+            idle = [e for e in self.engines_retired if not any(e is used for used in self.engine_uses)]
+            self.engines_retired = [e for e in self.engines_retired if not any(e is i for i in idle)]
+        for engine in idle:
+            if hasattr(engine, "stop"):
+                engine.stop()
+
+    def stop_engines(self):
+        for engine in [self.engine, *self.engines_retired]:
+            if hasattr(engine, "stop"):
+                engine.stop()
 
     def browser_hint(self):
         """Qué navegador usar, para el prompt de cualquier motor."""
@@ -629,7 +654,19 @@ class Agent:
         la principal (la orden se fue a segundo plano y ya hay otra)."""
         # Un motor sin sesiones empieza cada orden de cero, con lo último que
         # se habló en el prompt (continuity_prompt).
-        previous = self.session() if self.engine.sessions else None
+        with self.engine_lock:     # change_engine puede llegar en cualquier momento
+            engine = self.engine
+            previous = self.session() if engine.sessions else None
+            self.engine_uses.append(engine)
+        try:
+            return self.run_with(engine, previous, prompt, approve, progress, on_text, cancel, background,
+                                 keep_session)
+        finally:
+            with self.engine_lock:
+                self.engine_uses.remove(engine)
+            self.close_retired()
+
+    def run_with(self, engine, previous, prompt, approve, progress, on_text, cancel, background, keep_session):
         fork = bool(previous) and (background or previous in self.in_use)
         claimed = bool(previous) and not fork
         if background:
@@ -638,7 +675,7 @@ class Agent:
             prompt = BACKGROUND + prompt
         else:
             context = self.continuity_prompt(previous)
-        instructions = (self.engine.system_prompt() + memory.section(self.memory_file)
+        instructions = (engine.system_prompt() + memory.section(self.memory_file)
                         + learned.section(self.skills_file, self.installed_summary()) + self.agenda_section()
                         + context)
         turn = Turno(prompt=stamp(prompt), instructions=instructions, previous=previous, fork=fork,
@@ -647,10 +684,12 @@ class Agent:
         if claimed:
             self.in_use.add(previous)
         try:
-            result = self.engine.run(turn)
+            result = engine.run(turn)
         finally:
             if claimed:
                 self.in_use.discard(previous)
-        if result.session and not background and (keep_session is None or keep_session()):
+        # Si mientras tanto se cambió a otra clase de motor, no podría continuarla.
+        if result.session and type(engine) is type(self.engine) and not background \
+                and (keep_session is None or keep_session()):
             self.remember(result.session, result.context)
         return result.answer

@@ -6,6 +6,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Conversación más cómoda de leer**: las respuestas van justificadas, con
+  listas, títulos y negritas, y el código lleva colores según su lenguaje. Tus
+  mensajes van a la derecha. Para elegir un trozo con el ratón, el botón
+  «Seleccionar» de cada respuesta.
+- **Ajustes ya no se ve mal al abrirse**: Asistente heredaba a veces fondos,
+  iconos o el desplazamiento de otra sección. Al guardar, la pantalla ya no
+  parpadea.
+- **Cambiar de IA sin reiniciar.** Al guardar otra IA en el panel, Torvis la
+  prepara y la usa desde la siguiente orden; lo que esté en marcha termina con la
+  de antes. Si no puede usarla, sigue con la anterior y dice por qué.
 - **Motor abierto: GitHub Copilot y Grok con tu cuenta.** Se entra en el
   navegador, sin claves ni nada que instalar: Torvis descarga el programa
   oficial de cada empresa la primera vez. Están en «Conectar servicio» y en la

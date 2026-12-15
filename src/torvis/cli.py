@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -73,6 +74,8 @@ def parse_args(argv=None, environ=None):
     frontend = pre.add_argument_group("frontend (lo usa el plugin de Noctalia)")
     frontend.add_argument("--reset-conversation", action="store_true",
                           help="Pedir una conversación nueva al asistente en reposo (solo desde el panel)")
+    frontend.add_argument("--aplicar-ia", action="store_true",
+                          help="Usar ya la IA guardada, sin reiniciar (solo desde el panel)")
     frontend.add_argument("--subscribe", action="store_true",
                           help="Escribir los eventos del Torvis en marcha, uno JSON por línea")
     frontend.add_argument("--approve", nargs=2, metavar=("ID", "si|no"),
@@ -256,6 +259,13 @@ def frontend_command(early):
             reply = events.request({"cmd": "cancel_task", "id": early.cancel_task})
         except OSError:
             raise SystemExit("Torvis no está en marcha.") from None
+        print_json(reply)
+        raise SystemExit(0 if reply.get("ok") else 1)
+    if early.aplicar_ia:
+        try:
+            reply = events.request({"cmd": "change_engine"})
+        except OSError:
+            reply = {"ok": True, "running": False}      # la leerá al arrancar
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
     if early.reset_conversation:
@@ -539,16 +549,51 @@ def build_engine(args):
     return lambda agent: OpenEngine(agent, client, search)
 
 
-def engine_warnings(agent):
+def engine_warnings(engine):
     """Avisos del motor al arrancar. El abierto enciende aquí sus conectores,
     para que la primera orden no espere."""
     from .motores.proveedores import local
 
-    client = getattr(agent.engine, "client", None)
+    client = getattr(engine, "client", None)
     if client is not None and not local(client.address):
         yield (f"Aviso: el motor abierto usa {client.label}, en la nube: tus órdenes y lo que lean "
                "las herramientas salen del equipo.")
-    yield from getattr(agent.engine, "warnings", lambda: ())()
+    yield from getattr(engine, "warnings", lambda: ())()
+
+
+def engine_changer(agent, argv, publish):
+    """Lo que hace Torvis cuando el panel pide usar la IA recién guardada: lee
+    otra vez la configuración, prepara ese motor aparte y, solo si está listo,
+    lo cambia. Si no se puede, sigue el de antes y publish dice por qué."""
+    from .motores import modelos
+    from .motores.claude import ClaudeEngine
+    one = threading.Lock()      # dos cambios seguidos, en orden: vale el último
+
+    def change():
+        with one:
+            try:
+                args = parse_args(argv)
+                build = build_engine(args)
+                if build is None:
+                    cli = find_claude()
+                    check_version(cli)
+                    engine = ClaudeEngine(agent)
+                    agent.cli, agent.model = cli, args.model
+                else:
+                    engine = build(agent)
+                for warning in engine_warnings(engine):     # enciende sus conectores
+                    echo(warning)
+                agent.change_engine(engine)
+            except (SystemExit, Exception) as exc:
+                text = str(exc) if not isinstance(getattr(exc, "code", None), int) else ""
+                echo(f"No pude cambiar de IA: {text or type(exc).__name__}")
+                publish({"ok": False, "error": text[:300] or "No pude usar esa IA. Sigo con la anterior."})
+                return
+        provider, model = ("claude", args.model) if build is None else (args.engine_provider, args.engine_model)
+        modelos.used(provider, model, state_dir())
+        echo(f"Ahora uso {modelos.NAMES[provider]}" + (f" ({model})." if model else "."))
+        publish({"ok": True, "name": modelos.NAMES[provider]})
+    return lambda: threading.Thread(target=change, daemon=True, name="cambio-de-ia").start()
 
 
 def data_dir():
@@ -1377,9 +1422,8 @@ def run(argv=None):
                  state_dir())
     if args.verbose:
         echo("Motor: " + agent.engine.name)
-    if hasattr(agent.engine, "stop"):
-        atexit.register(agent.engine.stop)
-    for warning in engine_warnings(agent):
+    atexit.register(agent.stop_engines)
+    for warning in engine_warnings(agent.engine):
         echo(warning)
     for warning in connector_warnings(agent.connectors):
         echo(warning)
@@ -1404,7 +1448,9 @@ def run(argv=None):
     # El frontend: estado en vivo y aprobación con clic. El proceso de Claude
     # en curso, ni el de una tarea en segundo plano, puede aprobar (Agent.running).
     bus = events.EventBus(pause=getattr(ears, "pause", None),
-                          forbidden=lambda: set(agent.running)).start()
+                          forbidden=lambda: set(agent.running))
+    bus.on_change_engine(engine_changer(agent, argv, lambda result: bus.publish({"event": "engine", **result})))
+    bus.start()
     history = History(agent.state_dir / history_module.FILENAME, enabled=args.history)
     try:
         Assistant(agent, ears, args.name, verbose=args.verbose,

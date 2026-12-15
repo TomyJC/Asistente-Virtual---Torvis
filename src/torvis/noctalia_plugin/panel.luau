@@ -56,11 +56,9 @@ local voices = { pending = {}, since = 0, default = "es_ES-sharvard-medium" }
 -- Qué IA hace las tareas (motor.*): Claude Code o el motor abierto. cloud
 -- guarda los modelos que devolvió el proveedor en la nube.
 local motor = { view = nil, data = nil, query = "", only = nil, shown = {}, waiting = nil, since = 0 }
--- Qué respuestas se dibujan como campo seleccionable: la más reciente y la que
--- se pida con su botón. Un campo de varias líneas pesa mucho más que una
--- etiqueta; con uno por respuesta el panel iba lento.
+-- La respuesta que se dibuja como campo seleccionable: la que se pida con su
+-- botón. Un campo no puede ir justificado ni con colores, y pesa mucho más.
 local selectingId = nil
-local newestId = nil
 
 -- Cuántas entradas del historial se dibujan: cada una cuesta en cada
 -- fotograma. «Mostrar más» suma otras tantas; al buscar, se buscan todas.
@@ -84,6 +82,58 @@ local frame, elapsed, playing = 1, 0, nil
 local function accent() return noctalia.isDarkMode() and "#58e0d2" or "#006b65" end
 local function backdrop() return noctalia.isDarkMode() and "#111c28" or "#edf5f8" end
 local render
+
+-- Noctalia reutiliza cada control por su tipo y su clave (o su posición) y no
+-- borra las propiedades que dejan de venir: una fila de Asistente heredaba el
+-- fondo de una de Integraciones, y un botón, el icono de otro. Con los nombres
+-- de sus propiedades en la clave, un control solo se reutiliza para otro con
+-- las mismas, y todas se vuelven a poner. Los campos de texto conservan su
+-- clave: al recrearlos se pierde el cursor.
+motor.shapes, motor.kinds, motor.seed = {}, {}, 1
+function motor.shape(props)
+  local sum = 0
+  for name in pairs(props) do
+    if name ~= "key" then
+      local number = motor.shapes[name]
+      if not number then
+        motor.seed = motor.seed * 48271 % 2147483647
+        number = motor.seed
+        motor.shapes[name] = number
+      end
+      sum = sum + number
+    end
+  end
+  local kind = motor.kinds[sum]
+  if not kind then
+    kind = { name = "~" .. string.format("%d", sum) }
+    motor.kinds[sum] = kind
+  end
+  return kind
+end
+
+function motor.tidy(node)
+  if #node.children == 0 then return end
+  local counts = {}
+  for _, child in ipairs(node.children) do
+    local props, kind = child.props, nil
+    if not child.ready then
+      if props.key == nil then
+        kind = motor.shape(props)
+        local n = (counts[kind] or 0) + 1
+        counts[kind] = n
+        kind[n] = kind[n] or kind.name .. ":" .. n
+        props.key = kind[n]
+      elseif child.type ~= "input" then
+        props.key = props.key .. motor.shape(props).name
+      end
+      motor.tidy(child)
+    elseif not child.placed then
+      -- Un árbol guardado (chat.draw): su clave se pone una vez.
+      child.placed = true
+      props.key = "~drawn"
+    end
+  end
+end
 
 local function request(payload)
   payload.n = os.clock() .. ":" .. math.random()
@@ -134,6 +184,7 @@ local function textValue(item)
 end
 
 local function change(key, item)
+  if saving then return end   -- el borrador que se está guardando no cambia
   -- Volver al valor original deja de contar como cambio pendiente.
   if textValue(item) == textValue(cfg and cfg[key]) then
     draft[key] = nil
@@ -519,11 +570,11 @@ local parsed, parsedCount = {}, 0
 local function splitSegments(text)
   local parts, pos = {}, 1
   while true do
-    local first, last, code = string.find(text, "```[%w_%+%-]*[ \t]*\r?\n(.-)\r?\n?```", pos)
+    local first, last, lang, code = string.find(text, "```([%w_%+%-]*)[ \t]*\r?\n(.-)\r?\n?```", pos)
     if not first then break end
     local before = trim(string.sub(text, pos, first - 1))
     if before ~= "" then table.insert(parts, { kind = "text", text = before }) end
-    if trim(code) ~= "" then table.insert(parts, { kind = "code", text = code }) end
+    if trim(code) ~= "" then table.insert(parts, { kind = "code", text = code, lang = lang }) end
     pos = last + 1
   end
   local rest = trim(string.sub(text, pos))
@@ -534,11 +585,6 @@ end
 local function segments(text)
   local cached = parsed[text]
   if cached then return cached end
-  -- Casi ninguna respuesta lleva código: sin una comilla invertida no hay
-  -- nada que separar ni que copiar suelto.
-  if not string.find(text, "`", 1, true) then
-    return { parts = { { kind = "text", text = text } }, inline = {} }
-  end
   if parsedCount >= 200 then parsed, parsedCount = {}, 0 end
   cached = { parts = splitSegments(text) }
   parsed[text] = cached
@@ -571,7 +617,7 @@ end
 
 -- Alto de un campo de texto para que quepa sin barra: Noctalia no lo ajusta
 -- solo. Unos 62 caracteres por línea en el ancho del chat y 20 px por línea.
-local CHARS_PER_LINE, LINE_HEIGHT = 62, 20
+local CHARS_PER_LINE, LINE_HEIGHT = 88, 20
 
 local function textHeight(text)
   local lines = 0
@@ -579,6 +625,390 @@ local function textHeight(text)
     lines = lines + math.max(1, math.ceil((utf8.len(line) or #line) / CHARS_PER_LINE))
   end
   return math.min(480, lines * LINE_HEIGHT + 12)
+end
+
+-- Cómo se ve una respuesta: texto justificado y código con colores. Noctalia
+-- no justifica etiquetas (textAlign solo es start, center o end) ni colorea
+-- código (ui.markdown lo pinta de un color), así que cada línea es una fila de
+-- palabras repartidas de borde a borde, y cada línea de código, una fila de
+-- trozos con su color. Se calcula una vez por respuesta y se reutiliza.
+local chat = {
+  WIDTH = 648,       -- ancho del texto de una respuesta
+  OWN = 460,         -- el de tu mensaje, que va a la derecha
+  SIZE = 14,
+  GAP = 4,           -- separación mínima entre palabras
+  LOOSE = 16,        -- con huecos mayores la línea queda mejor sin justificar
+  COLUMNS = 86,      -- caracteres de código por línea (monoespaciada de 12)
+  PIECES = 1200,     -- palabras y trozos por pantalla; lo que pase va como etiqueta
+  left = 0,
+}
+
+-- Anchos aproximados de cada letra (en emes): el panel no puede medir texto.
+-- El reparto de la fila cuadra el borde derecho; esto solo decide dónde cortar.
+chat.advance = {}
+for width, letters in pairs({ [0.27] = "'ijlI!,.:;J·¡`", [0.31] = "()-", [0.35] = "[]ft/\\{}", [0.42] = "r\"?¿_",
+  [0.49] = "zcsí", [0.54] = "vykxFLeaáé*S|«»", [0.58] = "ETYZXP0123456789+=<>$^~", [0.63] = "bdgpqnuhoóúñüKRVBCA#",
+  [0.77] = "DGUHNOQ&", [0.94] = "mwMW@%—…" }) do
+  for letter in string.gmatch(letters, "[%z\1-\127\194-\244][\128-\191]*") do chat.advance[letter] = width end
+end
+
+function chat.measure(text)
+  local total = 0
+  for letter in string.gmatch(text, "[%z\1-\127\194-\244][\128-\191]*") do
+    total = total + (chat.advance[letter] or #letter > 2 and 1.3 or 0.63)
+  end
+  return total * chat.SIZE * 1.04     -- con margen: una letra algo más ancha no se sale
+end
+
+-- Una línea de texto en palabras. Una palabra son sus trozos: «**hola**,»
+-- lleva uno en negrita y otro normal, sin espacio entre ellos.
+function chat.words(text, bold)
+  local words, word = {}, nil
+  local function add(piece, style)
+    for space, body in string.gmatch(piece, "(%s*)(%S*)") do
+      if space ~= "" then word = nil end
+      -- Una dirección más larga que la línea se parte para que quepa.
+      while body ~= "" do
+        local part, rest = body, ""
+        if #body > 60 then
+          local cut = 60
+          while cut < #body and string.find(string.sub(body, cut + 1, cut + 1), "[\128-\191]") do cut = cut + 1 end
+          part, rest = string.sub(body, 1, cut), string.sub(body, cut + 1)
+        end
+        if not word then
+          word = { width = 0 }
+          table.insert(words, word)
+        end
+        table.insert(word, { text = part, style = style })
+        word.width = word.width + chat.measure(part) * (style and 1.1 or 1)
+        body = rest
+        if rest ~= "" then word = nil end
+      end
+    end
+  end
+  local pos, plain = 1, bold and "bold" or nil
+  while pos <= #text do
+    local first, last, mark = string.find(text, "([`*])", pos)
+    local closing, body, style
+    if first and mark == "`" then
+      _, closing, body = string.find(text, "^`([^`]+)`", first)
+      style = "code"
+    elseif first then
+      _, closing, body = string.find(text, "^%*%*([^%s*][^*]*)%*%*", first)
+      style = "bold"
+    end
+    if not first then
+      add(string.sub(text, pos), plain)
+      break
+    elseif closing then
+      add(string.sub(text, pos, first - 1), plain)
+      add(body, style)
+      pos = closing + 1
+    else
+      add(string.sub(text, pos, last), plain)
+      pos = last + 1
+    end
+  end
+  return words
+end
+
+function chat.lines(words, width)
+  local lines, line, used = {}, nil, 0
+  for _, word in ipairs(words) do
+    if not line or used + chat.GAP + word.width > width then
+      line, used = { last = false }, 0
+      table.insert(lines, line)
+    end
+    used = used + (#line > 0 and chat.GAP or 0) + word.width
+    table.insert(line, word)
+    line.slack = width - used
+  end
+  if line then line.last = true end
+  return lines
+end
+
+function chat.piece(piece, color)
+  if piece.style == "code" then
+    return ui.label({ text = piece.text, fontFamily = "monospace", fontSize = chat.SIZE - 1, color = accent() })
+  elseif piece.style == "bold" then
+    return ui.label({ text = piece.text, fontSize = chat.SIZE, fontWeight = "bold", color = color })
+  end
+  return ui.label({ text = piece.text, fontSize = chat.SIZE, color = color })
+end
+
+-- El texto de una respuesta (sin sus bloques de código): párrafos, listas y
+-- títulos. Devuelve la columna y cuántas piezas tiene.
+function chat.text(text)
+  local rows, count = {}, 0
+  for raw in string.gmatch(text .. "\n", "([^\n]*)\n") do
+    local line = noctalia.string.trim(raw)
+    if line == "" then
+      if #rows > 0 then table.insert(rows, ui.column({ height = 4 }, {})) end
+    else
+      local heading, title = string.match(line, "^(#+)%s+(.+)$")
+      local bullet, item = string.match(line, "^([-*•])%s+(.+)$")
+      if not bullet then bullet, item = string.match(line, "^(%d+[.)])%s+(.+)$") end
+      local indent = math.min(3, math.floor(#string.match(raw, "^[ ]*") / 2)) * 14
+      local mark = item and 24 or 0
+      local width = chat.WIDTH - (item and indent + mark or 0)
+      local color = heading and accent() or "on_surface"
+      local body = {}
+      for _, entry in ipairs(chat.lines(chat.words(title or item or line, heading ~= nil), width)) do
+        local labels = {}
+        for _, word in ipairs(entry) do
+          count = count + #word
+          if #word == 1 then
+            table.insert(labels, chat.piece(word[1], color))
+          else
+            local pieces = {}
+            for _, piece in ipairs(word) do table.insert(pieces, chat.piece(piece, color)) end
+            table.insert(labels, ui.row({ gap = 0, align = "center" }, pieces))
+          end
+        end
+        local justified = not entry.last and #entry > 1 and entry.slack / (#entry - 1) <= chat.LOOSE
+        table.insert(body, ui.row({ gap = chat.GAP, width = width, align = "center",
+          justify = justified and "space_between" or "start" }, labels))
+      end
+      local block = ui.column({ gap = 2 }, body)
+      if item then
+        block = ui.row({ gap = 0, align = "start" }, { ui.column({ width = indent + mark, align = "end", paddingH = 7 }, {
+          ui.label({ text = (bullet == "-" or bullet == "*") and "•" or bullet, fontSize = chat.SIZE, color = accent() }),
+        }), block })
+      end
+      table.insert(rows, block)
+    end
+  end
+  return ui.column({ gap = 4 }, rows), count
+end
+
+-- Colores del código: los de los bloques de Claude, en claro y en oscuro. No
+-- son roles de la paleta porque cada uno significa una cosa.
+function chat.palette()
+  return noctalia.isDarkMode()
+    and { text = "#d7dce5", keyword = "#c792ea", string = "#a5d48a", comment = "#7f8b9b", number = "#e5a66b",
+      call = "#7ab6f5", name = "#e8c97a" }
+    or { text = "#2f3440", keyword = "#9b2393", string = "#3c7a33", comment = "#7a818c", number = "#9a5b00",
+      call = "#2a62c9", name = "#8a6100" }
+end
+
+chat.WORDS = {
+  python = "and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case",
+  js = "as async await break case catch class const continue default delete do else enum export extends finally for from function if implements import in instanceof interface let new of return static switch throw try type typeof var void while yield public private",
+  c = "auto break case catch char class const continue default delete do double else enum extern final float fn for func go if impl implements import include int interface let long match mod mut namespace new override package private protected pub public return short signed sizeof static string struct switch template this throw throws trait try type typedef unsigned use using val var virtual void while defer range chan map fun when bool boolean byte",
+  lua = "and break do else elseif end for function goto if in local not or repeat return then until while continue",
+  sh = "if then else elif fi for in do done while until case esac function return export local source alias set unset",
+  sql = "select from where insert into values update set delete create table drop alter add join left right inner outer full on group by order having limit offset as and or not null primary key foreign references distinct union all case when then else end index view in is like between exists default unique",
+}
+chat.CONSTANTS = "true false null nil none undefined self this nan yes no"
+-- Lenguaje → familia y cómo empieza un comentario.
+chat.KINDS = {
+  python = { "python", "#" }, js = { "js", "//" }, c = { "c", "//" }, lua = { "lua", "--" }, sh = { "sh", "#" },
+  sql = { "sql", "--" }, data = { nil, "#" }, json = { nil, "//" }, css = { nil, nil }, html = { nil, nil },
+}
+chat.ALIAS = { py = "python", python3 = "python", javascript = "js", jsx = "js", ts = "js", tsx = "js",
+  typescript = "js", node = "js", cpp = "c", ["c++"] = "c", h = "c", java = "c", go = "c", golang = "c", rust = "c",
+  rs = "c", csharp = "c", cs = "c", kotlin = "c", swift = "c", php = "c", dart = "c", luau = "lua", bash = "sh",
+  shell = "sh", zsh = "sh", fish = "sh", console = "sh", terminal = "sh", yaml = "data", yml = "data", toml = "data",
+  ini = "data", conf = "data", r = "python", ruby = "python", rb = "python", scss = "css", xml = "html", svg = "html",
+  vue = "html", jsonc = "json", mysql = "sql", postgresql = "sql" }
+
+function chat.set(words)
+  local found = {}
+  for word in string.gmatch(words, "%S+") do found[word] = true end
+  return found
+end
+for family, words in pairs(chat.WORDS) do chat.WORDS[family] = chat.set(words) end
+chat.CONSTANTS = chat.set(chat.CONSTANTS)
+
+-- Sin lenguaje escrito, uno probable por lo que se ve.
+function chat.kind(lang, code)
+  lang = string.lower(lang or "")
+  lang = chat.ALIAS[lang] or lang
+  if chat.KINDS[lang] then return lang end
+  if lang ~= "" then return nil end
+  if string.find(code, "^%s*<[%a!]") then return "html" end
+  if string.find(code, "^%s*[{%[]%s*[\"{%[]") then return "json" end
+  if string.find(code, "def [%w_]+%(") or string.find(code, "^%s*import [%w_.]+") or string.find(code, "print%(") then
+    return "python"
+  end
+  if string.find(code, "const [%w_]+ =") or string.find(code, "console%.") then return "js" end
+  if string.find(code, "^%s*#!") or string.find(code, "^%s*%$ ") or string.find(code, "^%s*sudo ")
+      or string.find(code, "^%l[%w_-]* %-%-?%w") then return "sh" end
+  if string.find(code, "^%s*SELECT ") then return "sql" end
+end
+
+-- El código en líneas de trozos { texto, color }. Un repaso de izquierda a
+-- derecha que reconoce comentarios, cadenas, números, palabras clave y llamadas.
+function chat.tokens(code, kind)
+  local lines, line, pos, size = { {} }, nil, 1, #code
+  line = lines[1]
+  local spec = chat.KINDS[kind or ""] or {}
+  local keywords, remark = chat.WORDS[spec[1] or ""] or {}, spec[2]
+  local start, command = true, true      -- principio de línea y, en la terminal, de orden
+  local function push(text, color)
+    for piece, jump in string.gmatch(text .. "\0", "([^\n%z]*)([\n%z])") do
+      if piece ~= "" then
+        local last = line[#line]
+        if last and (last.color == color or not string.find(piece, "%S")) then
+          last.text = last.text .. piece
+        elseif last and not string.find(last.text, "%S") then
+          last.text, last.color = last.text .. piece, color      -- la sangría va con lo que sigue
+        else
+          table.insert(line, { text = piece, color = color })
+        end
+      end
+      if jump == "\n" then
+        line = {}
+        table.insert(lines, line)
+      end
+    end
+  end
+  -- Hasta donde llega algo que se abre y se cierra (o el final).
+  local function upto(close, from)
+    local _, last = string.find(code, close, from, true)
+    return last or size
+  end
+  local function quoted(quote)
+    local at = pos + 1
+    while at <= size do
+      local letter = string.sub(code, at, at)
+      if letter == "\\" then at = at + 1
+      elseif letter == quote then return at
+      elseif letter == "\n" and quote ~= "`" then return at - 1 end
+      at = at + 1
+    end
+    return size
+  end
+  while pos <= size do
+    local letter = string.sub(code, pos, pos)
+    local last, color = nil, "text"
+    if letter == "\n" then
+      push("\n", "text")
+      pos, start, command = pos + 1, true, true
+    elseif string.find(letter, "%s") then
+      _, last = string.find(code, "^[ \t\r]+", pos)
+      push(string.sub(code, pos, last or pos), "text")
+      pos = (last or pos) + 1
+    else
+      local after = string.sub(code, pos, pos + 3)
+      if kind == "html" and after == "<!--" then
+        last, color = upto("-->", pos), "comment"
+      elseif kind == "lua" and after == "--[[" then
+        last, color = upto("]]", pos), "comment"
+      elseif (remark == "//" or kind == "css" or kind == "sql") and string.sub(after, 1, 2) == "/*" then
+        last, color = upto("*/", pos + 2), "comment"
+      elseif remark and string.sub(code, pos, pos + #remark - 1) == remark
+          and (remark ~= "#" or pos == 1 or string.find(string.sub(code, pos - 1, pos - 1), "%s")) then
+        last, color = (string.find(code, "\n", pos, true) or size + 1) - 1, "comment"
+      elseif kind == "python" and (string.sub(after, 1, 3) == '"""' or string.sub(after, 1, 3) == "'''") then
+        last, color = upto(string.sub(after, 1, 3), pos + 3), "string"
+      elseif (letter == '"' or letter == "'" or letter == "`") and kind ~= nil or letter == '"' then
+        last, color = quoted(letter), "string"
+        if kind == "json" and string.find(code, "^%s*:", last + 1) then color = "name" end
+      elseif kind == "html" and string.find(code, "^</?[%a!]", pos) then
+        _, last = string.find(code, "^</?!?[%w:-]+", pos)
+        color = "keyword"
+      elseif kind == "sh" and letter == "$" and string.find(code, "^%$[%w_{]", pos) then
+        _, last = string.find(code, "^%${?[%w_]+}?", pos)
+        color = "name"
+      elseif kind == "sh" and string.find(code, "^%-%-?%w", pos) then
+        _, last = string.find(code, "^%-%-?[%w-]+", pos)
+        color = "number"
+      elseif string.find(letter, "%d") then
+        _, last = string.find(code, "^[%w_.%%]+", pos)
+        color = "number"
+      elseif string.find(letter, "[%a_@\128-\255]") then
+        local pattern = (kind == "sh" or kind == "css" or kind == "html" or kind == "data") and "^[%w_@.\128-\255-]+"
+          or "^[%w_@\128-\255]+"
+        _, last = string.find(code, pattern, pos)
+        local word = string.sub(code, pos, last)
+        local lower = string.lower(word)
+        if keywords[kind == "sql" and lower or word] then color = "keyword"
+        elseif chat.CONSTANTS[lower] and kind ~= "sh" then color = "number"
+        elseif kind == "data" and start and string.find(code, "^%s*[:=]", last + 1) then color = "name"
+        elseif kind == "css" and string.find(code, "^%s*:", last + 1) then color = "name"
+        elseif kind == "html" and string.find(code, "^=", last + 1) then color = "name"
+        elseif kind == "sh" and command then color = "call"
+        elseif string.sub(word, 1, 1) == "@" then color = "name"
+        elseif kind and string.find(code, "^%(", last + 1) then color = "call" end
+        command = kind == "sh" and (color == "keyword" or word == "sudo")
+      end
+      last = last or pos
+      push(string.sub(code, pos, last), color)
+      if string.find(letter, "[|;&]") then command = true
+      elseif not string.find(letter, "[%a_$]") then command = false end
+      if letter ~= "-" then start = false end
+      pos = last + 1
+    end
+  end
+  return lines
+end
+
+-- Las líneas largas se parten por columnas: la fila no las dobla sola.
+function chat.wrap(lines)
+  local rows, count = {}, 0
+  for _, line in ipairs(lines) do
+    local row, used = {}, 0
+    table.insert(rows, row)
+    for _, token in ipairs(line) do
+      local text = token.text
+      while text ~= "" do
+        local length, room = utf8.len(text) or #text, chat.COLUMNS - used
+        local cut = length > room and (utf8.offset(text, room + 1) or room + 1) - 1 or #text
+        if cut > 0 then
+          table.insert(row, { text = string.sub(text, 1, cut), color = token.color })
+          count = count + 1
+        end
+        used = used + math.min(length, room)
+        text = string.sub(text, cut + 1)
+        if text ~= "" then
+          row, used = {}, 0
+          table.insert(rows, row)
+        end
+      end
+    end
+  end
+  return rows, count
+end
+
+function chat.code(code, lang)
+  code = string.gsub(string.gsub(code, "\r", ""), "\t", "    ")
+  local lines, count = chat.wrap(chat.tokens(code, chat.kind(lang, code)))
+  if #lines > 200 then return nil, 0 end       -- un nodo admite 256 hijos
+  local colors, rows = chat.palette(), {}
+  for _, line in ipairs(lines) do
+    local labels = {}
+    for _, token in ipairs(line) do
+      table.insert(labels, ui.label({ text = token.text, fontFamily = "monospace", fontSize = 12,
+        color = colors[token.color] }))
+    end
+    if #labels == 0 then labels[1] = ui.label({ text = " ", fontFamily = "monospace", fontSize = 12 }) end
+    table.insert(rows, ui.row({ gap = 0 }, labels))
+  end
+  return ui.column({ gap = 1 }, rows), count
+end
+
+-- La parte ya dibujada, guardada con ella: no lleva botones, así que el mismo
+-- árbol sirve en cada fotograma mientras no cambie el tema.
+function chat.draw(part)
+  local dark = noctalia.isDarkMode()
+  if part.dark ~= dark then
+    part.dark, part.node, part.count = dark, nil, 0
+    if #part.text <= 12000 and utf8.len(part.text) then
+      if part.kind == "code" then
+        part.node, part.count = chat.code(part.text, part.lang)
+      else
+        part.node, part.count = chat.text(part.text)
+      end
+    end
+    if part.node then
+      motor.tidy(part.node)
+      part.node.ready = true
+    end
+  end
+  if not part.node or part.count > chat.left then return nil end
+  chat.left = chat.left - part.count
+  return part.node
 end
 
 local function message(who, text, own, failed, id)
@@ -590,24 +1020,25 @@ local function message(who, text, own, failed, id)
   -- Solo las respuestas: tu mensaje ya lo tienes, y cada botón cuesta en
   -- cada fotograma.
   if id and not own and text ~= "" then
-    if id ~= newestId then
-      table.insert(head, ui.button({ glyph = "cursor-text", variant = "ghost", controlSize = "sm",
-        selected = selectingId == id, tooltip = tr(selectingId == id and "copy.select_done" or "copy.select"),
-        onClick = function()
-          selectingId = selectingId ~= id and id or nil
-          render()
-        end }))
-    end
+    table.insert(head, ui.button({ glyph = "cursor-text", variant = "ghost", controlSize = "sm",
+      selected = selectingId == id, tooltip = tr(selectingId == id and "copy.select_done" or "copy.select"),
+      onClick = function()
+        selectingId = selectingId ~= id and id or nil
+        render()
+      end }))
     table.insert(head, copyButton(id, text, nil, "copy.message"))
   end
   local children = { ui.row({ gap = 6, align = "center" }, head) }
-  local selectable = id and not own and not failed and (id == newestId or id == selectingId)
+  local selectable = id and not own and not failed and id == selectingId
   for index, part in ipairs(parts) do
     if part.kind == "code" then
-      table.insert(children, ui.column({ gap = 4, padding = 8, radius = 8, fill = backdrop() }, {
-        ui.label({ text = part.text, fontFamily = "monospace", fontSize = 12, maxWidth = TEXT_WIDTH - 20,
-          color = "on_surface" }),
-        id and copyButton(id .. ":" .. index, part.text, tr("copy.code"), "copy.code_hint") or nil,
+      local bar = { ui.label({ text = part.lang ~= "" and part.lang or tr("chat.code"), fontSize = 11, flexGrow = 1,
+        color = "on_surface_variant" }) }
+      if id then table.insert(bar, copyButton(id .. ":" .. index, part.text, tr("copy.code"), "copy.code_hint")) end
+      table.insert(children, ui.column({ gap = 4, padding = 10, radius = 8, fill = backdrop() }, {
+        ui.row({ gap = 6, align = "center" }, bar),
+        chat.draw(part) or ui.label({ text = part.text, fontFamily = "monospace", fontSize = 12,
+          maxWidth = chat.WIDTH - 20, color = "on_surface" }),
       }))
     elseif selectable then
       -- Las etiquetas de Noctalia no dejan seleccionar: un campo de texto sin
@@ -615,7 +1046,8 @@ local function message(who, text, own, failed, id)
       table.insert(children, ui.input({ key = "msg-" .. id .. ":" .. index, value = part.text, multiline = true,
         frameVisible = false, height = textHeight(part.text), onChange = function() end }))
     else
-      table.insert(children, ui.label({ text = part.text, maxWidth = TEXT_WIDTH,
+      local drawn = not own and not failed and chat.draw(part)
+      table.insert(children, drawn or ui.label({ text = part.text, maxWidth = own and chat.OWN or chat.WIDTH,
         color = failed and "error" or "on_surface" }))
     end
   end
@@ -625,8 +1057,10 @@ local function message(who, text, own, failed, id)
       table.insert(children, copyButton(id .. ":`" .. index, span, shorten(span, 48), "copy.inline_hint"))
     end
   end
-  return card({ fill = own and surface() or surfaceAccent(),
+  local bubble = card({ fill = own and surface() or surfaceAccent(),
     border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, children)
+  -- Lo tuyo, a la derecha y tan ancho como el texto, como en cualquier chat.
+  return own and ui.row({ justify = "end" }, { bubble }) or bubble
 end
 
 -- Escribir a Torvis: solo en reposo, igual que el núcleo, que rechaza el
@@ -668,18 +1102,7 @@ end
 
 local function chatTab()
   local rows = {}
-  -- La respuesta más reciente es la que se puede seleccionar sin pulsar nada.
-  newestId = nil
-  if snap.connected and snap.heard and snap.heard ~= "" and snap.answer and snap.answer ~= "" then
-    newestId = "now-torvis"
-  elseif search == "" then
-    for i = #history, 1, -1 do
-      if type(history[i]) == "table" and history[i].ok ~= false then
-        newestId = tostring(history[i].time or i) .. "-" .. i .. "-torvis"
-        break
-      end
-    end
-  end
+  chat.left = chat.PIECES      -- las más recientes se dibujan primero
   if historyError then table.insert(rows, note(tr("history.failed"))) end
   if snap.approval then
     table.insert(rows, card({ border = "error", borderWidth = 1 }, {
@@ -2076,7 +2499,7 @@ function voices.picker(id, label, entries, current, onPick, tooltip, extra)
     at = 0
   end
   local children = {
-    ui.label({ text = label, fontSize = 13, minWidth = 80 }),
+    ui.column({ minWidth = 80 }, { ui.label({ text = label, fontSize = 13 }) }),
     ui.column({ flexGrow = 1 }, { ui.select({ key = "select-" .. id, options = labels, selectedIndex = at or 0,
       onChange = function(index)
         local entry = entries[(tonumber(index) or 0) + 1]
@@ -2310,7 +2733,7 @@ function motor.close()
 end
 
 function motor.pick(provider, model)
-  motor.view = nil
+  motor.view, motor.changed = nil, nil
   if provider == "claude" then
     change("motor.tipo", "claude")
     change("model", model)
@@ -2319,6 +2742,18 @@ function motor.pick(provider, model)
     change("motor.proveedor", provider)
     change("motor.modelo", model)
   end
+end
+
+-- Usar ya la IA guardada. Si Torvis no puede (uno anterior a esta función),
+-- queda el aviso de reiniciar de siempre.
+function motor.apply()
+  motor.changing, motor.changed = true, nil
+  request({ action = "engine_apply" })
+end
+
+-- Volver a entrar en el servicio que ya se usa: Torvis toma la clave nueva.
+function motor.renewed(provider)
+  if cfg and cfg.engine == "abierto" and cfg.engine_provider == provider then motor.apply() end
 end
 
 -- Cómo va el inicio de sesión con una cuenta: {estado, error, codigo, direccion}.
@@ -2336,6 +2771,7 @@ function motor.arrived()
     local login = motor.login(account)
     if not motor.started or login.estado == "en curso" then return end
     motor.waiting, motor.started = nil, nil
+    if login.estado == "conectado" then motor.renewed(account) end
     if login.estado == "conectado" and motor.guided then
       motor.choose(account)
     elseif login.estado == "conectado" then
@@ -2348,8 +2784,10 @@ function motor.arrived()
   if motor.waiting and motor.connected(motor.waiting) then
     local provider = motor.waiting
     motor.waiting = nil
+    motor.renewed(provider)
     if provider == "tavily" then
-      motor.view, needsRestart = nil, true
+      motor.view = nil
+      motor.apply()
     elseif motor.guided then
       motor.choose(provider)
     else
@@ -2709,6 +3147,9 @@ function motor.rows()
         onClick = function() motor.open() end }),
     }),
   }
+  if motor.changing or motor.changed then
+    table.insert(rows, note(motor.changing and tr("engine.changing") or motor.changed))
+  end
   if provider == "claude" then return rows end
   if provider == "ollama" then
     table.insert(rows, note(tr("engine.local_hint") .. " " .. tr("engine.permissions_hint")))
@@ -3022,10 +3463,14 @@ local function settingsTab()
     }))
   end
   -- Integraciones lleva su propio título grande (connectorFields).
+  -- Una clave por pantalla: si no, Asistente se abría con el desplazamiento de
+  -- la sección anterior. Mientras se guarda sigue a la vista, sin parpadeo.
+  local fields = ui.scroll({ key = "fields-" .. section .. "-" .. (section == "agent" and motor.view or ""),
+    flexGrow = 1, gap = 14 }, settingsFields())
   local form = section == "connectors" and {} or {
     ui.label({ text = tr("section." .. section), fontSize = 18, fontWeight = "bold" }),
     ui.row({ align = "center", gap = 6 }, {
-      ui.label({ text = tr("settings.apply_hint"), fontSize = 12, flexGrow = 1, color = "on_surface_variant" }),
+      ui.label({ text = section == "agent" and tr("settings.apply_hint_agent") or tr("settings.apply_hint"), fontSize = 12, flexGrow = 1, color = "on_surface_variant" }),
       ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("discovery.refresh"),
         onClick = function() request({ action = "options" }) end }),
     }),
@@ -3045,7 +3490,7 @@ local function settingsTab()
   -- En Integraciones casi todo se aplica al momento: Guardar solo aparece si
   -- hay algo que guardar (los ajustes de Moodle).
   if section == "connectors" and count == 0 then
-    table.insert(form, saving and note(tr("settings.saving")) or ui.scroll({ flexGrow = 1, gap = 14 }, settingsFields()))
+    table.insert(form, fields)
     table.insert(form, ui.column({ gap = 6 }, footer))
     return ui.row({ gap = 18, flexGrow = 1 }, {
       ui.column({ width = 150, gap = 5, justify = "start" }, sections),
@@ -3099,7 +3544,7 @@ local function settingsTab()
         render()
       end }),
   }))
-  table.insert(form, saving and note(tr("settings.saving")) or ui.scroll({ flexGrow = 1, gap = 14 }, settingsFields()))
+  table.insert(form, fields)
   table.insert(form, ui.column({ gap = 6 }, footer))
   return ui.row({ gap = 18, flexGrow = 1 }, {
     ui.column({ width = 150, gap = 5, justify = "start" }, sections),
@@ -3133,7 +3578,9 @@ render = function()
   end
   table.insert(children, ui.separator({ color = "outline_variant" }))
   table.insert(children, serviceFooter())
-  panel.render(ui.column({ gap = 12, padding = 16, fill = backdrop(), radius = 16, flexGrow = 1 }, children))
+  local root = ui.column({ gap = 12, padding = 16, fill = backdrop(), radius = 16, flexGrow = 1 }, children)
+  motor.tidy(root)
+  panel.render(root)
 end
 
 noctalia.state.watch("torvis.snap", function(next)
@@ -3202,12 +3649,22 @@ noctalia.state.watch("torvis.result", function(result)
       actionError = result.notice
     end
     if result.ok and result.id == "tavily" then
-      needsRestart = true
+      motor.apply()
     elseif result.ok and result.active then
       -- Era la IA en uso: Torvis vuelve a Claude.
       for _, key in ipairs({ "motor.tipo", "motor.proveedor", "motor.modelo" }) do draft[key] = nil end
-      needsRestart = true
+      motor.apply()
     end
+  elseif result.action == "engine_apply" then
+    if not result.ok then
+      motor.changing, needsRestart = nil, true
+    elseif not result.running then
+      motor.changing = nil     -- Torvis está parado: la leerá al arrancar
+    end
+  elseif result.action == "engine_changed" then
+    motor.changing = nil
+    motor.changed = result.ok and tr("engine.changed", { name = textValue(result.name) }) or nil
+    if not result.ok then actionError = tr("engine.change_failed", { error = textValue(result.error) }) end
   elseif result.action == "voice_download" then
     if not result.ok then voices.pending = {} end
   elseif result.action == "cancel_task" then
@@ -3216,14 +3673,20 @@ noctalia.state.watch("torvis.result", function(result)
     saving = false
     saveResult = result
     -- Al terminar la bienvenida con cambios, Torvis se reinicia para usarlos.
+    local engine, other = false, false
+    for key in pairs(draft) do
+      if key == "model" or string.sub(key, 1, 6) == "motor." then engine = true else other = true end
+    end
     if welcomeFinishing and result.ok then
       request({ action = "systemd", verb = snap.connected and "restart" or "start" })
       serviceBusy = true
     end
+    -- La IA cambia sin reiniciar; lo demás sí lo necesita.
+    if engine and result.ok and not welcomeFinishing then motor.apply() end
     welcomeFinishing = false
     -- Un guardado parcial también puede requerir reinicio; el borrador se
     -- conserva ante errores para corregirlo y volver a intentarlo.
-    needsRestart = true
+    needsRestart = needsRestart or other or not result.ok or not engine
     if result.ok then draft = {}; inputRevision = inputRevision + 1 end
   elseif string.sub(tostring(result.action), 1, 10) == "connector_"
       or string.sub(tostring(result.action), 1, 8) == "catalog_" then

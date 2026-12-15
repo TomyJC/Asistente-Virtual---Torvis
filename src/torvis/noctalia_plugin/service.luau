@@ -211,6 +211,10 @@ local function onLine(line)
       snap.heard, snap.answer, snap.error = "", "", nil
     end
     noctalia.state.set("torvis.result", { action = "session_reset", ok = event.ok, error = event.error })
+  elseif kind == "engine" then
+    noctalia.state.set("torvis.result", { action = "engine_changed", ok = event.ok == true, name = event.name,
+      error = event.error })
+    return
   elseif kind == "disconnected" or kind == "unavailable" then
     streaming = false
     snap.connected = false
@@ -357,6 +361,13 @@ local function handle(request)
       local ok = result.exitCode == 0 and reply ~= nil and reply.ok == true
       noctalia.state.set("torvis.result", { action = action, ok = ok,
         data = ok and reply or { ok = false, error = reply and reply.error or noctalia.tr("notify.failed") } })
+    end)
+  elseif action == "engine_apply" then
+    -- Sin datos del panel: Torvis lee lo que se acaba de guardar.
+    run(argv({ "--aplicar-ia" }), function(result)
+      local reply = decode(result.stdout)
+      local ok = result.exitCode == 0 and reply ~= nil and reply.ok == true
+      noctalia.state.set("torvis.result", { action = action, ok = ok, running = ok and reply.running == true })
     end)
   elseif action == "engine_cancel" then
     run(argv({ "--cancelar-ia" }), function() refreshConfig() end)

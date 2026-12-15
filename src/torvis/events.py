@@ -224,6 +224,7 @@ class EventBus(NullBus):
         self.wake = False                  # la ventana es la de un «Torvis» a secas
         self.tasks = []                    # tareas en segundo plano en curso
         self.order = None                  # la orden que se está haciendo ahora
+        self.change_engine = None          # pasa a la IA guardada (lo pone cli.run)
         self.cancel_task = None            # cancela una tarea (lo pone el asistente)
         self.microphone = None             # micrófono real en uso, si se sabe
         self.day = None                    # el resumen del día, para la tarjeta del panel
@@ -331,6 +332,10 @@ class EventBus(NullBus):
         if name != self.microphone:
             self.microphone = name
             self.publish({"event": "microphone", "name": name})
+
+    def on_change_engine(self, handler):
+        """handler(): empieza a cambiar de IA; el resultado llega como evento."""
+        self.change_engine = handler
 
     def on_cancel_task(self, handler):
         """handler(número) -> bool: cancela una tarea en segundo plano."""
@@ -484,6 +489,17 @@ class EventBus(NullBus):
                     reply = {"ok": False, "error": "Esa tarea ya terminó."}
                 else:
                     reply = {"ok": True}
+                self._reply(conn, reply)
+            elif command == "change_engine":
+                # Decide a quién van las órdenes del usuario: solo desde el
+                # panel, nunca desde la IA que está trabajando.
+                if not approval_allowed(pid, set(self.forbidden())):
+                    reply = {"ok": False, "error": "solo desde el panel de Noctalia"}
+                elif self.change_engine is None:
+                    reply = {"ok": False, "error": "Torvis aún está arrancando."}
+                else:
+                    self.change_engine()
+                    reply = {"ok": True, "running": True}
                 self._reply(conn, reply)
             elif command == "reset_conversation":
                 if not approval_allowed(pid, set(self.forbidden())):

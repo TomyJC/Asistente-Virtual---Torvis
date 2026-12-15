@@ -191,11 +191,11 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
 - **Conversación**: petición y respuesta progresiva, historial por fecha y búsqueda
   literal en las últimas 40 entradas (se ven las 15 más recientes y «Mostrar
   más» suma otras 15; al buscar, se busca en todas). Cada respuesta se copia con
-  un botón. La más reciente se selecciona arrastrando el ratón y se copia con
-  Ctrl+C (es un campo sin marco, porque las etiquetas de Noctalia no dejan
-  seleccionar); las anteriores, con su botón de selección, que convierte solo
-  esa, porque un campo por respuesta volvía lento el panel. Los
-  bloques de código se muestran aparte, en letra monoespaciada y con su propio
+  un botón. Las respuestas van justificadas, con listas, títulos y negritas.
+  Para elegir un trozo con el ratón y Ctrl+C, el botón de selección de cada una
+  (mientras tanto se ve sin justificar: Noctalia solo deja seleccionar en un
+  campo de texto). Los bloques de código se muestran aparte, en letra
+  monoespaciada, con colores según su lenguaje y con su propio
   «Copiar», y las órdenes en línea (`así`) aparecen debajo para copiarlas
   sueltas. **Escribir a Torvis**: el campo del pie envía una orden escrita
   (Enter o «Enviar») cuando Torvis está en reposo, también en pausa; la
@@ -314,8 +314,8 @@ o tu plan de ChatGPT. Se elige en el panel, en
 **Ajustes → Asistente → Cambiar modelo**: una sola lista con buscador y los
 modelos de todo lo que tienes conectado (Claude, Ollama y los servicios en la
 nube), con tus favoritos y los recientes arriba. Solo salen los que pueden
-usar herramientas, los gratuitos primero. Cambiar de modelo pide reiniciar
-Torvis. También se puede escribir en `config.toml`:
+usar herramientas, los gratuitos primero. Al guardar, Torvis pasa a esa IA
+sin reiniciar; lo que esté en marcha termina con la de antes. También se puede escribir en `config.toml`:
 
 ```toml
 [motor]

@@ -766,7 +766,7 @@ class StartupTests(unittest.TestCase):
         agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=factory)
         agent.servers = dict
         self.assertEqual(agent.engine.name, "Ollama (qwen3.5:4b)")
-        self.assertEqual(list(cli.engine_warnings(agent)), [])
+        self.assertEqual(list(cli.engine_warnings(agent.engine)), [])
 
     def test_a_cloud_provider_is_announced(self):
         with patch("torvis.credentials.read", return_value="k"):
@@ -774,7 +774,7 @@ class StartupTests(unittest.TestCase):
                              'clave_openrouter = "@keyring"\n')
         agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=cli.build_engine(args))
         agent.servers = dict
-        self.assertIn("salen del equipo", next(cli.engine_warnings(agent)))
+        self.assertIn("salen del equipo", next(cli.engine_warnings(agent.engine)))
 
     def test_the_key_of_an_unused_service_never_stops_torvis(self):
         from torvis import credentials

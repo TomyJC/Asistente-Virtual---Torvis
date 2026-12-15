@@ -37,10 +37,45 @@ for _, kind in ipairs({ "column", "row", "label", "button", "glyph", "image", "i
       props.onChange = function(value) inputText[props.key] = value; callback(value) end
     end
     if props.glyph ~= nil then assert(type(props.glyph) == "string", "glifo inválido") end
-    return { kind = kind, props = props, children = children or {} }
+    return { type = kind, kind = kind, props = props, children = children or {} }
   end
 end
-panel = { render = function(t) tree = t end, close = function() end, setNeedsFrameTick = function() end }
+-- Como Noctalia: un control se reutiliza si coinciden su tipo y su clave, y las
+-- propiedades que ya no vienen se quedan puestas. Ninguna puede quedarse.
+local function reused(before, after, where)
+  local old, seen = {}, {}
+  for _, child in ipairs(before and before.children or {}) do
+    old[child.kind .. child.fullKey] = old[child.kind .. child.fullKey] or child
+  end
+  for _, child in ipairs(after.children) do
+    local id = child.kind .. child.fullKey
+    local twin = old[id]
+    if child.fullKey ~= "~drawn" then assert(not seen[id], "clave repetida: " .. where .. "/" .. id) end
+    seen[id] = true
+    if twin and child.kind ~= "input" then
+      for name in pairs(twin.props) do
+        assert(child.props[name] ~= nil, "hereda «" .. name .. "» en " .. where .. "/" .. id)
+      end
+    end
+    reused(twin, child, where .. "/" .. id)
+  end
+end
+-- El panel añade a la clave la forma de cada control; las pruebas usan la suya.
+local function unmark(node)
+  for _, child in ipairs(node.children) do
+    if not child.fullKey then
+      child.fullKey = assert(child.props.key, "control sin clave")
+      local own = string.gsub(child.fullKey, "~.*$", "")
+      child.props.key = own ~= "" and own or nil
+      unmark(child)
+    end
+  end
+end
+panel = { render = function(t)
+  unmark(t)
+  if not skipReuse then reused(tree, t, "") end
+  tree = t
+end, close = function() end, setNeedsFrameTick = function() end }
 fakeFolders = {
   ["~"] = { "Proyectos", ".oculto", "notas.txt" },
   ["~/Proyectos"] = { "apuntes-mcp", "leeme.md" },
@@ -689,6 +724,12 @@ do
   press("connect-tavily")
   cfg.engine_key_tavily_set = true
   watchers["torvis.config"](cfg)
+  assert(last().action == "engine_apply" and text("engine.changing"), "el buscador nuevo, sin reiniciar")
+  watchers["torvis.result"]({ action = "engine_apply", ok = true, running = true })
+  watchers["torvis.result"]({ action = "engine_changed", ok = true, name = "Groq" })
+  assert(text("engine.changed") and not text("engine.changing"))
+  watchers["torvis.result"]({ action = "engine_changed", ok = false, error = "No está conectado." })
+  assert(text("engine.change_failed") and not text("engine.changed"))
   assert(hasKey("disconnect-tavily") and text("engine.search_on") and not hasKey("engine-search"))
   press("disconnect-tavily")
   assert(last().action ~= "engine_disconnect")
@@ -696,7 +737,13 @@ do
   assert(last().action == "engine_disconnect" and last().id == "tavily")
   cfg.engine_key_tavily_set = nil
   watchers["torvis.config"](cfg)
-  click("action.discard")
+  -- Guardar otra IA la aplica; si Torvis no puede, queda el aviso de reiniciar.
+  click("action.save")
+  assert(last().action == "save")
+  watchers["torvis.result"]({ action = "save", ok = true })
+  assert(last().action == "engine_apply" and text("engine.changing"))
+  watchers["torvis.result"]({ action = "engine_apply", ok = false })
+  assert(text("settings.restart_hint") and not text("engine.changing"))
 end
 
 -- Se acepta tanto el booleano como el texto que puede enviar Noctalia.
@@ -705,7 +752,10 @@ local toggle = find(function(n) return n.kind == "toggle" end)
 toggle.props.onChange(false)
 click("action.save")
 assert(last().action == "save" and last().changes[1].key == "history.enabled" and last().changes[1].value == "false")
-assert(not text("settings.history"), "no editar durante el guardado")
+-- Guardando, la pantalla sigue a la vista, pero no se puede editar.
+assert(text("settings.history") and text("settings.saving"))
+find(function(n) return n.kind == "toggle" end).props.onChange(true)
+assert(text("settings.pending"), "no editar durante el guardado")
 result("save", false)
 assert(text("action.save").props.enabled, "conservar el borrador tras fallo")
 click("action.save")
@@ -893,9 +943,15 @@ watchers["torvis.history"]({
 })
 local search = find(function(n) return n.props.key == "history-search" end)
 search.props.onChange("[x]")
--- Las respuestas se muestran en un campo seleccionable; una fallida, en una etiqueta.
+-- Una respuesta se dibuja palabra a palabra: se reúnen para compararla.
+local function spell(node)
+  if node.kind == "label" then return node.props.text end
+  local parts = {}
+  for _, child in ipairs(node.children) do table.insert(parts, spell(child)) end
+  return table.concat(parts, node.kind == "row" and node.props.gap == 0 and "" or node.kind == "column" and "\n" or " ")
+end
 local function shown(value)
-  return text(value) or find(function(n) return n.kind == "input" and n.props.value == value end)
+  return text(value) or find(function(n) return n.ready and spell(n) == value end)
 end
 assert(shown("respuesta uno") and not shown("respuesta dos"))
 search = find(function(n) return n.props.key == "history-search" end)
@@ -907,12 +963,16 @@ search.props.onChange("")
 -- Copiar: el mensaje entero, cada bloque de código y cada orden en línea.
 local answer = "Ejecuta `torvis --catalogo` y luego esto:\n```sh\nsudo pacman -S grim\nsystemctl --user restart torvis\n```\nListo."
 watchers["torvis.history"]({ { time = 30, you = "¿cómo instalo grim?", torvis = answer, ok = true } })
-local function field_with(value)
-  return find(function(n) return n.kind == "input" and n.props.value == value end)
+assert(shown("Ejecuta torvis --catalogo y luego esto:") and shown("Listo."), "el texto rodea al bloque")
+local code = assert(shown("sudo pacman -S grim\nsystemctl --user restart torvis"), "el bloque va aparte")
+assert(text("sh"), "con su lenguaje a la vista")
+-- Cada trozo con su color; la orden, distinta de sus opciones.
+local function color(root, value)
+  local node = assert(find(function(n) return n.kind == "label" and string.find(n.props.text, value, 1, true) end, root), value)
+  assert(node.props.fontFamily == "monospace")
+  return node.props.color
 end
-assert(field_with("Ejecuta `torvis --catalogo` y luego esto:") and field_with("Listo."), "el texto rodea al bloque")
-local code = assert(text("sudo pacman -S grim\nsystemctl --user restart torvis"), "el bloque va aparte")
-assert(code.props.fontFamily == "monospace")
+assert(color(code, "pacman") ~= color(code, "-S") and color(code, "pacman") == color(code, "systemctl"))
 click("copy.code")
 assert(clipboard[#clipboard] == "sudo pacman -S grim\nsystemctl --user restart torvis")
 assert(text("copy.code").props.glyph == "check", "marca lo copiado")
@@ -932,14 +992,42 @@ wholes[1].props.onClick()
 assert(text("copy.failed"))
 clipboardWorks = true
 
--- Seleccionar: el texto de cada respuesta es un campo sin marco, para elegir
--- un trozo con el ratón; tu mensaje sigue siendo una etiqueta.
-local field = assert(find(function(n) return n.kind == "input" and n.props.value == "Listo." end))
-assert(field.props.multiline == true and field.props.frameVisible == false and field.props.height >= 32)
-assert(text("¿cómo instalo grim?"), "tu mensaje no cambia")
+-- Código de varios lenguajes: ni una letra cambia y cada cosa lleva su color.
+local function respond(body)
+  watchers["torvis.history"]({ { time = 30, you = "dime", torvis = body, ok = true } })
+end
+local python = 'def suma(a, b):\n    # dos "números"\n\n    return f(a, "ñ\\"x") + 10'
+respond("```python\n" .. python .. "\n```")
+code = assert(shown((string.gsub(python, "\n\n", "\n \n"))), "el código, tal cual")
+local tones = { color(code, "def"), color(code, "suma"), color(code, "# dos"), color(code, '"ñ'), color(code, "10") }
+for i = 1, #tones do for j = i + 1, #tones do assert(tones[i] ~= tones[j], i .. "=" .. j) end end
+for lang, sample in pairs({ json = '{"a": [1, true, null], "b": "c"}', html = '<!-- x --><a href="y">z</a>',
+    lua = "local x = 'a' -- fin", sql = "select * from t where a = 'b'", yaml = "nombre: 1 # x", css = "a { color: red; }",
+    js = "const a = `x\ny`; /* sin cerrar", rust = "fn main() { let s = 'a'; }", raro = "¿qué? 'es' 5", [""] = "a \"sin cerrar" }) do
+  respond("```" .. lang .. "\n" .. sample .. "\n```")
+  assert(shown(sample), "cambia el código de " .. lang)
+end
+local long = string.rep("ñ", 100)
+respond("```\n" .. long .. "\n```")
+assert(shown(string.rep("ñ", 86) .. "\n" .. string.rep("ñ", 14)), "una línea larga se parte sin romper letras")
 
--- Solo la respuesta más reciente es un campo de entrada; las anteriores son
--- etiquetas con su botón «Seleccionar», que convierte solo esa.
+-- El texto va justificado: las líneas llenas se reparten de borde a borde y la
+-- última de cada párrafo, no.
+respond(string.rep("palabra de prueba ", 30) .. "\n\n## Título\n- uno **dos**, `tres`\n2. cuatro")
+local spread, loose = 0, 0
+local function count(n)
+  if n.kind == "row" and n.props.width then
+    if n.props.justify == "space_between" then spread = spread + 1 else loose = loose + 1 end
+  end
+  for _, child in ipairs(n.children) do count(child) end
+end
+count(tree)
+assert(spread >= 3 and loose == 4, spread .. " y " .. loose)
+assert(text("Título").props.fontWeight == "bold" and text("dos").props.fontWeight == "bold" and text("•") and text("2."))
+assert(text("tres").props.fontFamily == "monospace")
+assert(text("dime").props.maxWidth, "tu mensaje es una sola etiqueta")
+
+-- Seleccionar: un campo sin marco, solo en la respuesta que se pida.
 watchers["torvis.history"]({
   { time = 40, you = "vieja", torvis = "respuesta vieja", ok = true },
   { time = 50, you = "nueva", torvis = "respuesta nueva", ok = true },
@@ -953,11 +1041,11 @@ local function inputs()
   walk(tree)
   return found
 end
-assert(#inputs() == 1 and inputs()[1] == "respuesta nueva" and text("respuesta vieja"))
+assert(#inputs() == 0 and shown("respuesta nueva") and shown("respuesta vieja"))
 click("copy.select")
-assert(#inputs() == 2 and not text("respuesta vieja"), "la elegida pasa a campo")
+assert(#inputs() == 1 and inputs()[1] == "respuesta nueva" and not shown("respuesta nueva"), "la elegida pasa a campo")
 click("copy.select_done")
-assert(#inputs() == 1 and text("respuesta vieja"))
+assert(#inputs() == 0 and shown("respuesta nueva"))
 
 -- Rendimiento: con el historial lleno de respuestas largas, redibujar (el
 -- panel lo hace en cada fotograma) no puede volver a analizar cada mensaje.
@@ -977,11 +1065,13 @@ searchBox.props.onChange("pregunta 3")
 assert(text("pregunta 3"), "al buscar se busca en todas")
 searchBox = find(function(n) return n.props.key == "history-search" end)
 searchBox.props.onChange("")
+skipReuse = true
 local started = os.clock()
 for _ = 1, 30 do send({ connected = false, state = "offline" }) end
 -- Medido el 17 de noviembre de 2026 en Lua 5.4: 3,5 ms por redibujo antes
 -- de guardar el análisis (Noctalia desactivó el panel), 0,4 ms después.
 local perFrame = (os.clock() - started) * 1000 / 30
+skipReuse = false
 assert(perFrame < 2, string.format("redibujar con 40 respuestas largas tarda %.2f ms", perFrame))
 
 -- Integraciones · Explorar: tarjetas por grupo, una acción cada una; Google
@@ -1413,6 +1503,7 @@ click("action.compact")
 assert(state.openPanel == "tomyjc/torvis:compact")
 
 -- La superficie compacta mantiene visibles las decisiones y permite reintentos.
+panel.render = function(t) tree = t end
 dofile(plugin .. "/compact.luau")
 onOpen()
 send({ connected = true, state = "approval", approval = { id = "compact-a", summary = "operación" } })
