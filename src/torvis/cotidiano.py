@@ -44,7 +44,14 @@ SOUND = {"wpctl": re.compile(r"set-(?:volume|mute|default)|get-volume|status|ins
          "brightnessctl": re.compile(r"set|s|get|g|max|m|info|i")}
 PLAIN = re.compile(r"[^$`*?\[\]{}]*")       # sin nada que la shell cambie por otra cosa
 PYTHON_MODULES = {"math", "cmath", "datetime", "json", "csv", "statistics", "re", "collections", "itertools", "decimal",
-                  "fractions", "calendar", "random", "time", "textwrap"}
+                  "fractions", "calendar", "random", "time", "textwrap", "glob"}
+# De os, solo mirar: nombres, tamaños y fechas. El módulo no se puede pasar a otra variable.
+OS_READS = {"listdir", "walk", "stat", "sep"}
+OS_PATH_READS = {"join", "exists", "isfile", "isdir", "basename", "dirname", "splitext", "getsize", "getmtime",
+                 "expanduser", "abspath"}
+# Un programa entero entre comillas simples: bash no cambia nada de dentro,
+# tenga las líneas que tenga.
+PYTHON_SCRIPT = re.compile(r"\s*python3?\s+-c\s+'([^']*)'\s*")
 # Los marcos de ejecución (gi_frame.f_globals) llevan a todo lo demás.
 PYTHON_INSIDES = re.compile(r"_|(?:gi|cr|ag|tb|f|co)_|(?:buffer|raw|modules)$")
 PYTHON_BANNED = {"exec", "eval", "compile", "getattr", "setattr", "delattr", "globals", "locals", "vars", "breakpoint",
@@ -167,6 +174,9 @@ class Cotidiano:
     # --- Bash ------------------------------------------------------------------------
 
     def bash(self, command):
+        script = PYTHON_SCRIPT.fullmatch(command) if isinstance(command, str) and len(command) < 20000 else None
+        if script:
+            return calculation(script[1], self.workdir)
         tokens = shell_tokens(command)
         if tokens is None:
             return False
@@ -322,9 +332,14 @@ def calculation(code, cwd):
     except (SyntaxError, ValueError, RecursionError):
         return False
     modules, calls = set(), set()
+    system = any(isinstance(node, ast.Import) and any(n.name == "os" and not n.asname for n in node.names)
+                 for node in ast.walk(tree))
+    looks = os_reads(tree) if system else set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for name in node.names:
+                if name.name == "os" and not name.asname:
+                    continue
                 if name.name not in PYTHON_MODULES:
                     return False
                 modules.add(name.name)
@@ -349,7 +364,8 @@ def calculation(code, cwd):
             return False        # «case x(__globals__=g)» lee atributos sin nombrarlos
         if isinstance(node, ast.Name):
             if node.id.startswith("_") and node.id != "_" or node.id in PYTHON_BANNED \
-                    or node.id == "open" and id(node) not in calls:
+                    or node.id == "open" and id(node) not in calls \
+                    or system and node.id == "os" and id(node) not in looks:
                 return False
         elif isinstance(node, ast.Attribute):
             if PYTHON_INSIDES.match(node.attr):
@@ -359,6 +375,21 @@ def calculation(code, cwd):
             if any(not public(name, node.attr, missing=True) for name in modules):
                 return False
     return True
+
+
+def os_reads(tree):
+    """Los «os» del código que solo miran: os.listdir, os.path.join…"""
+    found = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Attribute):
+            continue
+        base = node.value
+        if isinstance(base, ast.Name) and base.id == "os" and node.attr in OS_READS:
+            found.add(id(base))
+        elif isinstance(base, ast.Attribute) and base.attr == "path" and isinstance(base.value, ast.Name) \
+                and base.value.id == "os" and node.attr in OS_PATH_READS:
+            found.add(id(base.value))
+    return found
 
 
 def shadowed(folder):

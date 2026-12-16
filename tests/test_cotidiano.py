@@ -70,7 +70,10 @@ class CotidianoTests(unittest.TestCase):
                 self.assertFalse(self.bash(command))
 
     def test_python_only_calculates(self):
-        for code in ("import os", "from json import codecs", "import json; json.codecs", "open('x','w')",
+        for code in ("import os; os.system('ls')", "import os; os.remove('x')", "import os as o; o.remove('x')",
+                     "import os; x = os; x.remove('x')", "import os; print('{0.environ}'.format(os))",
+                     "import os; os.path.os.remove('x')", "from os import remove", "import glob; glob.os.remove('x')",
+                     "import os; os.environ", "import os, subprocess", "from json import codecs", "import json; json.codecs", "open('x','w')",
                      "open(*['x','w'])", "open('x', **{'mode': 'w'})", "eval('1')", "f = open", "().__class__",
                      "(x for x in []).gi_frame", "__import__('os')", "print('$PWD')",
                      "match 1:\n  case int(real=r): pass"):
@@ -78,6 +81,26 @@ class CotidianoTests(unittest.TestCase):
                 self.assertFalse(cotidiano.calculation(code, self.home))
         (self.home / "json.py").write_text("")
         self.assertFalse(cotidiano.calculation("import json", self.home), "se cargaría el de la carpeta")
+
+    def test_a_script_of_several_lines_that_only_reads_does_not_ask(self):
+        script = """python3 -c '
+import json, os, glob
+from datetime import datetime
+
+path = "/home/ana/.local/state/torvis/historial.jsonl"   # un > aquí no es de bash
+with open(path, "r", encoding="utf-8") as f:
+    rows = [json.loads(line) for line in f if line.strip()]
+for file in glob.glob("/home/ana/*.json"):
+    print(os.path.basename(file), os.path.getsize(file), os.listdir("/home/ana"))
+print(datetime.fromtimestamp(rows[0]["time"]).strftime("%Y-%m-%d"), len(rows))
+' """
+        judge = Cotidiano(workdir=self.home)
+        self.assertTrue(judge.bash(script))
+        self.assertTrue(judge.bash(script + " " * 2000), "el largo no importa")
+        for bad in ("' ; rm a", "'\nrm a", "' > nota.txt", "' $(rm a)", "import shutil'"):
+            with self.subTest(bad):
+                self.assertFalse(judge.bash(script.rstrip()[:-1] + bad))
+        self.assertFalse(judge.bash(script.replace('"r"', '"w"')))
 
     def test_an_address_dictated_by_something_read_is_asked(self):
         def page(url, **context):
