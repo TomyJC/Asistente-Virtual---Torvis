@@ -83,6 +83,20 @@ def manifests():
     return out
 
 
+def pack(package):
+    """El .xpi de la familia de Firefox: el que se carga y el que se envía a
+    Mozilla para firmar. Sin las claves del manifiesto que solo entiende Chrome."""
+    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as out:
+        for file in sorted(source().iterdir()):
+            if file.name == "manifest.json":
+                manifest = json.loads(file.read_text())
+                for key in ("key", "minimum_chrome_version"):
+                    manifest.pop(key, None)
+                out.writestr(file.name, json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+            elif file.is_file():
+                out.write(file, file.name)
+
+
 def install():
     """Copia la extensión a la carpeta de datos y la presenta a los navegadores.
     Devuelve la carpeta (familia de Chrome) y el archivo .xpi (familia de Firefox)."""
@@ -91,10 +105,7 @@ def install():
     for file in source().iterdir():
         if file.is_file():
             shutil.copyfile(file, folder / file.name)
-    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as out:
-        for file in sorted(source().iterdir()):
-            if file.is_file():
-                out.write(file, file.name)
+    pack(package)
     import shlex
     launcher().write_text("#!/bin/sh\n# Lo arranca el navegador para hablar con Torvis.\n"
                           f"exec {shlex.quote(sys.executable)} -m torvis.navegador_host\n")

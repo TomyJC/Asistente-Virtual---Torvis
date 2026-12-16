@@ -42,6 +42,17 @@ class InstallTests(unittest.TestCase):
         navegador.uninstall()
         self.assertFalse(navegador.installed() or chrome.exists() or folder.exists())
 
+    def test_the_package_for_mozilla_declares_what_leaves_the_browser(self):
+        package = self.home / "torvis.xpi"
+        navegador.pack(package)
+        manifest = json.loads(zipfile.ZipFile(package).read("manifest.json"))
+        self.assertFalse({"key", "minimum_chrome_version"} & set(manifest), "solo los entiende Chrome")
+        gecko = manifest["browser_specific_settings"]["gecko"]
+        self.assertEqual(gecko["id"], navegador.FIREFOX_ID)
+        self.assertEqual(gecko["data_collection_permissions"]["required"], ["websiteContent", "browsingActivity"])
+        # Firefox enseña ese aviso al instalar desde la 140.
+        self.assertGreaterEqual(int(gecko["strict_min_version"].split(".")[0]), 140)
+
     def test_a_new_firefox_does_not_lose_its_profile(self):
         (self.home / ".config/mozilla").mkdir(parents=True)
         navegador.install()

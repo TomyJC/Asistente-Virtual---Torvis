@@ -11,7 +11,7 @@
   "icons": { "128": "icono.png" },
   "minimum_chrome_version": "121",
   "browser_specific_settings": {
-    "gecko": { "id": "navegador@torvis", "strict_min_version": "128.0",
-      "data_collection_permissions": { "required": ["websiteContent"] } }
+    "gecko": { "id": "navegador@torvis", "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["websiteContent", "browsingActivity"] } }
   }
 }
