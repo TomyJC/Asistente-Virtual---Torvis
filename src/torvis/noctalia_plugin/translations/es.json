@@ -562,5 +562,16 @@
   "engine.about_anthropic": "Pago por uso, aparte de tu plan de Claude. No necesita Claude Code.",
   "engine.way_claude": "Tu cuenta de Claude",
   "engine.way_claude_console": "Cuenta de la API, en el navegador",
-  "engine.about_claude_console": "Pago por uso, por Claude Code. Cambia también la cuenta de tu Claude Code."
+  "engine.about_claude_console": "Pago por uso, por Claude Code. Cambia también la cuenta de tu Claude Code.",
+  "hear.start": "Escuchar el equipo",
+  "hear.stop": "Dejar de escuchar",
+  "hear.hint": "Torvis transcribe lo que suena en tu equipo: un vídeo, un ejercicio o una reunión. No guarda el audio.",
+  "hear.since": "Escucho el equipo desde las {time}",
+  "hear.stopped": "Lo último que escuché del equipo",
+  "hear.clear": "Borrar",
+  "hear.waiting": "En cuanto alguien hable, el texto saldrá aquí. Si es una reunión, avisa a los demás.",
+  "hear.ask": "Pregúntame «¿qué han dicho?» o pídeme un resumen.",
+  "tooltip.hearing": "Equipo",
+  "settings.hear": "Oír lo que suena en el equipo",
+  "settings.hear_hint": "Cuando lo enciendes tú o lo necesita tu orden. El audio no se guarda; el texto está solo en memoria y va a tu IA si preguntas por él."
 }

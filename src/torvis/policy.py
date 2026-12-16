@@ -51,12 +51,15 @@ SCREEN_ASK = SCREEN_LOOK | SCREEN_CONTROL
 # con la página que la llamada lo reconoció.
 BROWSER_LOOK = {"mcp__torvis-navegador__leer_pagina"}
 BROWSER_CONTROL = {"mcp__torvis-navegador__rellenar", "mcp__torvis-navegador__pulsar"}
+# Oír lo que suena en el equipo (oido.py): como mirar la pantalla, sin pregunta.
+# No se guarda el audio, y la barra y el panel muestran que está escuchando.
+HEAR = {"mcp__torvis-oido__escuchar_equipo", "mcp__torvis-oido__leer_escuchado"}
 # Tareas de administrador (admin_mcp.py): las decide Torvis con admin_level,
 # nunca el clasificador del motor. La contraseña en la terminal es la
 # confirmación; lo de nivel «aviso» se pregunta antes y lo prohibido se rechaza.
 ADMIN_TOOL = "mcp__torvis-admin__ejecutar_como_admin"
 ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM | SCREEN_ASK \
-    | BROWSER_LOOK | BROWSER_CONTROL | {ADMIN_TOOL}
+    | BROWSER_LOOK | BROWSER_CONTROL | HEAR | {ADMIN_TOOL}
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
 # archivos en una carpeta propia, sin pisar nada fuera ni enviar datos, o que
@@ -580,6 +583,11 @@ def describe(tool, data):
         return "Leer una página de internet", str(data.get("url", ""))
     if tool == TOOL_SEARCH:
         return "Buscar una herramienta de un conector", str(data.get("query", ""))
+    if tool == "mcp__torvis-oido__escuchar_equipo":
+        return ("Dejar de oír el equipo" if data.get("accion") == "parar" else "Oír lo que suena en el equipo",
+                "Solo el texto, en memoria; el audio no se guarda")
+    if tool == "mcp__torvis-oido__leer_escuchado":
+        return "Leer lo que ha sonado en el equipo", ""
     if tool == "mcp__torvis-multimedia__que_suena":
         return "Ver qué suena", "Reproductor y canción actuales"
     if tool == "mcp__torvis-multimedia__controlar_musica":

@@ -122,13 +122,14 @@ minuto (sin sesión de Claude, sin micrófono…), deja de intentarlo.
 
 ### Atajos de teclado
 
-Tres órdenes controlan a Torvis mientras corre:
+Cuatro órdenes controlan a Torvis mientras corre:
 
 - `torvis --toggle-pause` pausa o reanuda la escucha. En pausa **el micrófono
   se cierra**, no solo se ignora, y una notificación avisa de cada cambio. Una
   autorización pendiente durante la pausa se rechaza.
 - `torvis --interrupt` lo calla mientras habla.
 - `torvis --reset-conversation` empieza una conversación nueva.
+- `torvis --escuchar-equipo` empieza o deja de [oír lo que suena](#oír-el-equipo).
 
 Para tenerlas a una tecla en Niri, añade a `~/.config/niri/cfg/keybinds.kdl`
 dentro de `binds { … }`, con la ruta de tu instalación:
@@ -137,6 +138,7 @@ dentro de `binds { … }`, con la ruta de tu instalación:
 Mod+Z hotkey-overlay-title="Torvis: pausar/reanudar escucha" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--toggle-pause"; }
 Mod+X hotkey-overlay-title="Torvis: callar" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--interrupt"; }
 Mod+U hotkey-overlay-title="Torvis: conversación nueva" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--reset-conversation"; }
+Mod+A hotkey-overlay-title="Torvis: escuchar el equipo" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--escuchar-equipo"; }
 ```
 
 Son una sugerencia: si tu configuración ya usa alguna de esas combinaciones,
@@ -898,6 +900,24 @@ programas de [Requisitos](#requisitos). El conector `torvis-pantalla` ofrece:
 Hoy funciona en niri. El código separa el escritorio (niri), la captura (grim) y
 la entrada (wtype y ydotool) para poder sumar Hyprland, Sway, GNOME o KDE.
 
+## Oír el equipo
+
+Torvis puede oír lo que **suena** en tu equipo (un vídeo, un ejercicio con audio,
+una reunión) y lo transcribe por frases mientras suena, en el idioma que sea, con
+el mismo Whisper del micrófono. Hace falta `parec` (paquete `libpulse` o
+`pulseaudio-utils`).
+
+- **Tú**: Inicio → «Escuchar el equipo», o una tecla con `torvis --escuchar-equipo`.
+  Después pregunta: «Torvis, ¿qué han dicho?», «resúmeme la reunión».
+- **La IA**, cuando tu orden lo necesita: «haz este ejercicio de audio». Lo apaga al
+  terminar, y si lo olvida se apaga solo a los cinco minutos.
+
+Una oreja en la barra muestra siempre que está escuchando. El audio no se guarda.
+El texto está solo en memoria, hasta que pulses «Borrar» o Torvis se cierre, y va a
+tu IA únicamente cuando lo lee. Mientras Torvis habla no transcribe, para no oírse a
+sí mismo. En una reunión, avisa a los demás de que la transcribes. Para
+desactivarlo: Ajustes → Escucha, o `audio.escuchar_equipo = false`.
+
 ## Conectores externos (opcional)
 
 Torvis puede usar los servidores MCP que ya tienes en otras herramientas:
@@ -1095,6 +1115,7 @@ Cada capa se desactiva en el panel, en Ajustes → Escucha.
 | `--config RUTA` | Usar otro archivo de configuración. |
 | `--init-config` | Crear el archivo de configuración comentado y salir. |
 | `--install-service` | Instalar el servicio de arranque automático y salir. |
+| `--escuchar-equipo` | Empezar o dejar de oír lo que suena en el equipo. |
 | `--toggle-pause` | Pausar o reanudar la escucha del Torvis en marcha. |
 | `--interrupt` | Cortar lo que el Torvis en marcha está haciendo o diciendo. |
 | `--ask=TEXTO` | Orden escrita al Torvis en marcha, contestada sin voz. La usa el panel; solo se acepta desde él. |
@@ -1297,7 +1318,7 @@ leída de sus entradas `.desktop`.
 
 ## Datos
 
-No se guardan grabaciones. El historial de órdenes y respuestas para el panel
+No se guardan grabaciones, tampoco de lo que suena en el equipo. El historial de órdenes y respuestas para el panel
 vive en `~/.local/state/torvis/historial.jsonl` (permisos `0600`, las últimas
 4000, unas siete semanas); `history.enabled = false` lo desactiva. Al renovar sesión se envía a Claude
 el resumen de `pendientes.json` y un extracto limitado del historial.
@@ -1415,6 +1436,7 @@ claro y oscuro.
 | `fuentes.py` | Los MCP de otras herramientas (Claude Code, Codex, Gemini…): descubrirlos, elegirlos y arrancarlos desde su archivo. |
 | `pantalla.py` | Pantalla: escritorio (niri), capturas (grim), OCR (tesseract), teclado (wtype) y ratón (ydotool), con las comprobaciones de privacidad. |
 | `pantalla_mcp.py` | Conector de pantalla: servidor MCP con `capturar_pantalla`, `leer_pantalla`, `clic`, `escribir`… |
+| `oido.py` · `oido_mcp.py` | Oír lo que suena en el equipo: captura, frases y texto en memoria, y su conector. |
 | `lanzador.py` | Arranca un MCP de otra herramienta leyéndolo de su archivo, sin pasar su entorno por argumentos. |
 | `storage.py` | Escritura atómica del estado. |
 

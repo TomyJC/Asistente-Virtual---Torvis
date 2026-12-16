@@ -6,6 +6,7 @@ carpeta 0700. Cada cliente manda una línea JSON con "cmd":
   {"cmd": "subscribe"}                              un snapshot y luego un evento por línea
   {"cmd": "approve", "id": "...", "answer": true}   responde {"ok": ...}
   {"cmd": "toggle_pause"}                           responde {"ok": true}
+  {"cmd": "listen", "action": "..."}                oír el equipo: start, stop, toggle, read o clear
   {"cmd": "ask", "text": "..."}                     una orden escrita; responde {"ok": ...}
 
 Solo se aceptan procesos del mismo usuario (SO_PEERCRED). Aprobar y escribir
@@ -187,6 +188,9 @@ class NullBus:
     def on_cancel_task(self, handler):
         pass
 
+    def set_listening(self, state):
+        pass
+
     def take_interrupt(self):
         return False
 
@@ -226,6 +230,8 @@ class EventBus(NullBus):
         self.order = None                  # la orden que se está haciendo ahora
         self.change_engine = None          # pasa a la IA guardada (lo pone cli.run)
         self.cancel_task = None            # cancela una tarea (lo pone el asistente)
+        self.listener = None               # oido.Listener, si Torvis puede oír el equipo (lo pone cli.run)
+        self.listening = None              # su estado, para la barra y el panel
         self.microphone = None             # micrófono real en uso, si se sabe
         self.day = None                    # el resumen del día, para la tarjeta del panel
         self.server = None
@@ -272,7 +278,8 @@ class EventBus(NullBus):
                 "approval": self.approval.public() if self.approval else None,
                 "error": self.last_error, "reset_pending": self.reset_pending(),
                 "conversation": self.conversation, "wake": self.wake, "tasks": self.tasks,
-                "order": self.order, "microphone": self.microphone, "day": self.day}
+                "order": self.order, "microphone": self.microphone, "day": self.day,
+                "listening": self.listening}
 
     def publish(self, event):
         line = (json.dumps(event, ensure_ascii=False) + "\n").encode()
@@ -335,6 +342,11 @@ class EventBus(NullBus):
         if name != self.microphone:
             self.microphone = name
             self.publish({"event": "microphone", "name": name})
+
+    def set_listening(self, state):
+        """Si oye lo que suena en el equipo, y las últimas frases (oido.py)."""
+        self.listening = state
+        self.publish({"event": "listening", **state})
 
     def on_change_engine(self, handler):
         """handler(): empieza a cambiar de IA; el resultado llega como evento."""
@@ -493,6 +505,8 @@ class EventBus(NullBus):
                 else:
                     reply = {"ok": True}
                 self._reply(conn, reply)
+            elif command == "listen":
+                self._reply(conn, self._listen(pid, request))
             elif command == "change_engine":
                 # Decide a quién van las órdenes del usuario: solo desde el
                 # panel, nunca desde la IA que está trabajando.
@@ -548,6 +562,31 @@ class EventBus(NullBus):
             return {"ok": False, "error": "solo se aprueba desde el panel de Noctalia o por voz"}
         approval.resolve(request["answer"])
         return {"ok": True}
+
+    def _listen(self, pid, request):
+        """Oír el equipo. Lo enciende el usuario (panel, tecla) o la IA; si fue
+        la IA, se apaga solo cuando deja de leer. Borrar, solo el usuario."""
+        listener, action = self.listener, request.get("action")
+        if listener is None:
+            return {"ok": False, "error": "Torvis no puede oír el equipo: está desactivado en Ajustes o falta parec."}
+        engine = from_engine(pid, set(self.forbidden()))
+        since = request.get("desde", 0)
+        try:
+            if action == "start":
+                return {"ok": True, "siguiente": listener.start("ia" if engine else "usuario")}
+            if action == "stop":
+                listener.stop()
+            elif action == "toggle" and not engine:
+                listener.toggle()
+            elif action == "clear" and not engine:
+                listener.clear()
+            elif action == "read" and isinstance(since, int) and not isinstance(since, bool):
+                return {"ok": True, **listener.read(since)}
+            else:
+                return {"ok": False, "error": "orden no válida"}
+        except RuntimeError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "active": listener.active}
 
     def _ask(self, pid, request):
         """Una orden escrita en el panel. Pasa por la misma cola y la misma

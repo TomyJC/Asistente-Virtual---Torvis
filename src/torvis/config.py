@@ -84,6 +84,7 @@ SETTINGS = [
     Setting("interrupt_voice", "audio.interrupt", bool, True),
     Setting("vad", "audio.vad", bool, True),
     Setting("duck", "audio.duck", bool, True),
+    Setting("hear_system", "audio.escuchar_equipo", bool, True),
     Setting("voiceprint", "audio.voiceprint", bool, True),
     Setting("voiceprint_strictness", "audio.voiceprint_strictness", str, "media",
             choices=("baja", "media", "alta")),
@@ -316,6 +317,10 @@ system = {system}
 # vad = true
 # Baja la música mientras hablas y la devuelve al terminar la frase.
 # duck = true
+# Poder oír lo que suena en el equipo (un vídeo, una reunión) cuando lo
+# enciendes tú o lo necesita tu orden. No guarda el audio; el texto está solo
+# en memoria.
+# escuchar_equipo = true
 # Reconocer tu voz e ignorar otras (requiere: uv sync --inexact --extra huella).
 # Se configura diciendo «Torvis, configura mi voz» o desde el panel. Exigencia:
 # baja te acepta aunque estés lejos o resfriado; alta rechaza más voces ajenas.

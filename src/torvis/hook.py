@@ -21,6 +21,7 @@ from .policy import (
     BROWSER_LOOK,
     CONNECTOR_AUTO,
     DEFAULT_APPS,
+    HEAR,
     SCREEN_LOOK,
     admin_level,
     automatic,
@@ -105,6 +106,8 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
         # Mirar no pregunta: las ventanas con claves nunca se capturan
         # (pantalla.py) y la imagen no se guarda.
         return ALLOW, "Mirar la pantalla no necesita confirmación."
+    if tool in HEAR:
+        return ALLOW, "Oír lo que suena en el equipo no necesita confirmación."
     if tool in BROWSER_LOOK:
         return ALLOW, "Leer la pestaña que el usuario tiene delante no necesita confirmación."
     if tool in BROWSER_CONTROL:

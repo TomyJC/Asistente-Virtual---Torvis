@@ -11,11 +11,11 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, catalogo, config, events, huella, lanzador, memory, resumen, service
+from . import __version__, catalogo, config, events, huella, lanzador, memory, oido, resumen, service
 from . import history as history_module
 from .agent import Agent, check_version
 from .app import Assistant, echo
-from .audio import Console, Voice
+from .audio import Console, Voice, notify
 from .eco import EchoCancel
 from .history import History
 from .multimedia import Ducker, music_playing
@@ -39,6 +39,8 @@ def parse_args(argv=None, environ=None):
                      help="Instalar el servicio de systemd que arranca Torvis con la sesión y salir")
     pre.add_argument("--toggle-pause", action="store_true",
                      help="Pausar o reanudar la escucha del Torvis en marcha (para una tecla de Niri)")
+    pre.add_argument("--escuchar-equipo", nargs="?", const="toggle", choices=("toggle", "empezar", "parar", "borrar"),
+                     help="Empezar o dejar de oír lo que suena en el equipo (para una tecla de Niri)")
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para una tecla de Niri)")
@@ -244,6 +246,8 @@ def frontend_command(early):
             raise SystemExit(1) from None
         print_json({"ok": True, "migrated": changed})
         raise SystemExit(0)
+    if early.escuchar_equipo:
+        raise SystemExit(hear_command(early.escuchar_equipo))
     if early.interrupt:
         try:
             reply = events.request({"cmd": "interrupt"})
@@ -514,6 +518,28 @@ def reexec_with_cuda():
     env["LD_LIBRARY_PATH"] = ":".join([str(p) for p in libs] + [env.get("LD_LIBRARY_PATH", "")])
     env["TORVIS_CUDA_READY"] = "1"
     os.execve(sys.executable, [sys.executable, "-m", "torvis", *sys.argv[1:]], env)
+
+
+def hear_command(action):
+    """Oír lo que suena en el equipo, desde una tecla o el panel."""
+    names = {"toggle": "toggle", "empezar": "start", "parar": "stop", "borrar": "clear"}
+    try:
+        reply = events.request({"cmd": "listen", "action": names[action]})
+    except OSError:
+        reply = {"ok": False, "error": "Torvis no está en marcha."}
+    print_json(reply)
+    if action == "toggle":      # una tecla: sin panel a la vista, se avisa
+        notify(reply.get("error") or ("Escucho lo que suena en el equipo." if reply.get("active")
+                                      else "Ya no escucho lo que suena en el equipo."))
+    return 0 if reply.get("ok") else 1
+
+
+def build_listener(args, ears, bus):
+    """El oído del equipo, con el Whisper del micrófono (oido.py)."""
+    listener = oido.Listener(oido.Transcriber(ears.whisper, beam=5 if args.whisper_device == "cuda" else 1),
+                             speaking=lambda: bus.state == "speaking", changed=bus.set_listening)
+    atexit.register(listener.stop)
+    return listener
 
 
 def find_claude():
@@ -1444,6 +1470,7 @@ def run(argv=None):
             cli = ""
 
     lock = service.single_instance()  # noqa: F841 — vive mientras dure el proceso
+    hear = args.hear_system and not args.text and oido.available()
     agent = Agent(cli, args.workdir, state_dir(), args.model, args.timeout,
                   manual=args.manual, verbose=args.verbose, name=args.name,
                   system=args.system, browser=args.browser, apps=args.apps,
@@ -1451,7 +1478,7 @@ def run(argv=None):
                   moodle_url=args.moodle_url, moodle_folder=args.moodle_folder,
                   moodle_auto=args.moodle_auto, moodle_unzip=args.moodle_unzip,
                   recall=args.history, imported=args.imported,
-                  screen=args.screen, screen_control=args.screen_control, admin_terminal=args.admin_terminal,
+                  screen=args.screen, screen_control=args.screen_control, hear=hear, admin_terminal=args.admin_terminal,
                   catalog=args.catalog, catalog_levels={"google": args.catalog_google_level},
                   engine=engine)
     from .motores import modelos
@@ -1487,6 +1514,8 @@ def run(argv=None):
     bus = events.EventBus(pause=getattr(ears, "pause", None),
                           forbidden=lambda: set(agent.running))
     bus.on_change_engine(engine_changer(agent, argv, lambda result: bus.publish({"event": "engine", **result})))
+    if hear:
+        bus.listener = build_listener(args, ears, bus)
     bus.start()
     history = History(agent.state_dir / history_module.FILENAME, enabled=args.history)
     try:

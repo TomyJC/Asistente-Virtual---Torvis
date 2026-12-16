@@ -114,9 +114,14 @@ local function render()
   else
     table.insert(children, ui.glyph({ name = look.glyph, size = 16, color = look.color }))
   end
+  -- Oyendo lo que suena en el equipo: se ve siempre, lo encienda quien lo encienda.
+  local hearing = type(snap.listening) == "table" and snap.listening.active == true
   local tasks = taskCount()
   if tasks > 0 then
     table.insert(children, badge(tasks, vertical))
+  end
+  if hearing then
+    table.insert(children, ui.glyph({ name = "ear", size = 14, color = "primary" }))
   end
   if showLabel or snap.approval ~= nil or snap.state == "approval" then
     table.insert(children, ui.label({ text = noctalia.tr(look.text), color = look.color }))
@@ -141,6 +146,9 @@ local function render()
       table.insert(names, "• " .. tostring(task.texto or ""))
     end
     table.insert(rows, { noctalia.tr("tooltip.tasks", { count = tostring(tasks) }), table.concat(names, "\n") })
+  end
+  if hearing then
+    table.insert(rows, { noctalia.tr("tooltip.hearing"), noctalia.tr("hear.since", { time = tostring(snap.listening.since or "") }) })
   end
   table.insert(rows, { noctalia.tr("tooltip.hint"), noctalia.tr("tooltip.clicks") })
   barWidget.setTooltip(rows)

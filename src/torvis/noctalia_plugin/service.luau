@@ -166,6 +166,7 @@ local function onLine(line)
     snap.order = type(event.order) == "string" and event.order or nil
     snap.microphone = event.microphone
     snap.day = event.day
+    snap.listening = type(event.listening) == "table" and event.listening or nil
     refreshHistory()
   elseif kind == "state" then
     local finished = (snap.state == "speaking" or snap.state == "thinking") and event.state == "listening"
@@ -203,6 +204,8 @@ local function onLine(line)
     if snap.approval and snap.approval.id == event.id then
       snap.approval = nil
     end
+  elseif kind == "listening" then
+    snap.listening = event
   elseif kind == "error" then
     snap.error = event.text
   elseif kind == "session_reset" then
@@ -226,6 +229,7 @@ local function onLine(line)
     snap.approval = nil
     snap.reset_pending = false
     snap.microphone = nil
+    snap.listening = nil
     noctalia.state.set("torvis.level", nil)
   end
   publish()
@@ -419,6 +423,10 @@ local function handle(request)
       return
     end
     run(argv({ "--cancel-task", tostring(math.floor(id)) }), function(result)
+      report(action, result)
+    end)
+  elseif action == "listen" and (request.verb == "empezar" or request.verb == "parar" or request.verb == "borrar") then
+    run(argv({ "--escuchar-equipo", request.verb }), function(result)
       report(action, result)
     end)
   elseif action == "pause" then

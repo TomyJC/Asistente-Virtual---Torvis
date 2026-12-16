@@ -562,5 +562,16 @@
   "engine.about_anthropic": "Pay as you go, apart from your Claude plan. Doesn't need Claude Code.",
   "engine.way_claude": "Your Claude account",
   "engine.way_claude_console": "API account, in the browser",
-  "engine.about_claude_console": "Pay as you go, through Claude Code. It also changes your Claude Code account."
+  "engine.about_claude_console": "Pay as you go, through Claude Code. It also changes your Claude Code account.",
+  "hear.start": "Listen to the computer",
+  "hear.stop": "Stop listening",
+  "hear.hint": "Torvis transcribes what your computer plays: a video, an exercise or a meeting. The audio is not saved.",
+  "hear.since": "Listening to the computer since {time}",
+  "hear.stopped": "The last thing I heard from the computer",
+  "hear.clear": "Clear",
+  "hear.waiting": "As soon as someone speaks, the text will show up here. If it is a meeting, let the others know.",
+  "hear.ask": "Ask me “what did they say?” or ask for a summary.",
+  "tooltip.hearing": "Computer",
+  "settings.hear": "Hear what the computer plays",
+  "settings.hear_hint": "When you turn it on or your request needs it. The audio is not saved; the text stays in memory and goes to your AI if you ask about it."
 }

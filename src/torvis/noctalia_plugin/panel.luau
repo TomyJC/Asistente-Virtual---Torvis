@@ -448,6 +448,43 @@ local function tasksCard()
   return card({ border = "outline_variant", borderWidth = 1, padding = 14, gap = 8 }, rows)
 end
 
+-- Oír lo que suena en el equipo: botón bajo el robot y, mientras escucha o
+-- queda texto, una tarjeta con las últimas frases.
+function motor.hearing()
+  local state = snap.connected and type(snap.listening) == "table" and snap.listening or nil
+  return state, state ~= nil and state.active == true
+end
+
+function motor.hearButton()
+  local _, active = motor.hearing()
+  return ui.button({ text = tr(active and "hear.stop" or "hear.start"), glyph = active and "ear-off" or "ear",
+    variant = "ghost", controlSize = "sm", enabled = snap.connected, tooltip = tr("hear.hint"),
+    onClick = function() request({ action = "listen", verb = active and "parar" or "empezar" }) end })
+end
+
+function motor.hearCard()
+  local state, active = motor.hearing()
+  local lines = state and type(state.lines) == "table" and state.lines or {}
+  local failure = state and type(state.error) == "string" and state.error or nil
+  if not state or not (active or #lines > 0 or failure) then return nil end
+  local rows = { ui.row({ gap = 8, align = "center" }, {
+    ui.glyph({ name = active and "ear" or "ear-off", size = 16, color = accent() }),
+    ui.label({ text = active and tr("hear.since", { time = tostring(state.since or "") }) or tr("hear.stopped"),
+      fontSize = 11, color = accent(), flexGrow = 1 }),
+    ui.button({ text = tr("hear.clear"), variant = "ghost", controlSize = "sm", enabled = #lines > 0,
+      onClick = function() request({ action = "listen", verb = "borrar" }) end }),
+  }) }
+  if failure then
+    table.insert(rows, ui.label({ text = failure, fontSize = 12, color = "error", maxWidth = TEXT_WIDTH - 28 }))
+  end
+  for i = math.max(1, #lines - 2), #lines do
+    table.insert(rows, ui.label({ text = tostring(lines[i].texto or ""), fontSize = 13, maxWidth = TEXT_WIDTH - 28, maxLines = 3 }))
+  end
+  table.insert(rows, ui.label({ text = tr(#lines > 0 and "hear.ask" or "hear.waiting"), fontSize = 11,
+    color = "on_surface_variant", maxWidth = TEXT_WIDTH - 28 }))
+  return card({ border = "outline_variant", borderWidth = 1, padding = 14, gap = 8 }, rows)
+end
+
 local function homeTab()
   local look = current()
   local last = snap.answer
@@ -469,6 +506,8 @@ local function homeTab()
   }
   local working = tasksCard()
   if working then table.insert(intro, working) end
+  local heard = motor.hearCard()
+  if heard then table.insert(intro, heard) end
   local day = snap.connected and type(snap.day) == "table" and snap.day or nil
   local hasDay = day and ((#(day.items or {}) > 0) or (#(day.correos or {}) > 0))
   if hasDay then
@@ -526,6 +565,7 @@ local function homeTab()
         not snap.connected and button({ text = tr("action.start"), glyph = "player-play", variant = "primary",
           enabled = not serviceBusy, onClick = function() serviceAction("start") end }) or pauseButton(false),
         stopButton() or ui.label({ text = "", fontSize = 1 }),
+        motor.hearButton(),
         ui.button({ text = tr("home.privacy"), variant = "ghost", controlSize = "sm",
           onClick = function() openSettings("privacy") end }),
       }),
@@ -534,7 +574,7 @@ local function homeTab()
   })
   -- Con una autorización arriba o la tarjeta de Tu día puede no caber: centrado,
   -- el contenido se salía por arriba y por abajo y tapaba el pie. Se desplaza.
-  if (snap.connected and snap.approval) or hasDay or working then
+  if (snap.connected and snap.approval) or hasDay or working or heard then
     return ui.scroll({ flexGrow = 1, gap = 12 }, { content })
   end
   return ui.column({ flexGrow = 1, justify = "center" }, { content })
@@ -2458,6 +2498,7 @@ local function listenSection()
   table.insert(rows, toggleRow("audio.vad", "settings.vad", "settings.vad_hint"))
   table.insert(rows, toggleRow("audio.echo_cancel", "settings.echo", "settings.echo_hint"))
   table.insert(rows, toggleRow("audio.duck", "settings.duck", "settings.duck_hint"))
+  table.insert(rows, toggleRow("audio.escuchar_equipo", "settings.hear", "settings.hear_hint"))
   table.insert(rows, separator())
   for _, item in ipairs(voiceprintRows()) do table.insert(rows, item) end
   return moreOptions(rows, {

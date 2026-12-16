@@ -340,10 +340,10 @@ class OpenEngine:
         salió la orden: del usuario o de un texto que leyó el modelo."""
         def outside(message):
             name = message.get("name") or ""
-            # Lo de Torvis (agenda, Moodle, música) no es texto de extraños; la pantalla y el navegador, sí.
+            # Lo de Torvis no es texto de extraños; la pantalla, el navegador y lo que suena, sí.
             full = connectors.full_name(name) or ""
             own = full.startswith("mcp__torvis-") and not full.startswith(
-                ("mcp__torvis-pantalla__", "mcp__torvis-navegador__"))
+                ("mcp__torvis-pantalla__", "mcp__torvis-navegador__", "mcp__torvis-oido__"))
             return message.get("role") == "tool" and name not in ("Write", "Edit", SEARCH) and not own \
                 and id(message) not in memory
         memory = self.memory_reads(messages)

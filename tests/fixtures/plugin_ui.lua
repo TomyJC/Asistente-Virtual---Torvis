@@ -373,6 +373,23 @@ assert(not text("tasks.cancelling"), "si falla, se puede volver a intentar")
 send({ connected = true, state = "listening", tasks = {} })
 assert(not text("tasks.title"))
 
+-- Oír el equipo: un botón y, mientras escucha o queda texto, las últimas frases.
+assert(text("hear.start") and not text("hear.clear"))
+click("hear.start")
+assert(last().action == "listen" and last().verb == "empezar")
+send({ connected = true, state = "listening", listening = { active = true, since = "11:50", lines = {} } })
+assert(text("hear.waiting") and not text("hear.start"))
+click("hear.stop")
+assert(last().verb == "parar")
+send({ connected = true, state = "listening", listening = { active = false, since = "11:50",
+  lines = { { texto = "uno" }, { texto = "dos" }, { texto = "tres" }, { texto = "cuatro" } } } })
+assert(text("hear.stopped") and text("hear.ask") and text("cuatro") and not text("uno"))
+click("hear.clear")
+assert(last().verb == "borrar")
+send({ connected = true, state = "listening", listening = { active = false, lines = {}, error = "sin sonido" } })
+assert(text("sin sonido"))
+send({ connected = true, state = "listening" })
+
 -- Una respuesta de varios párrafos se resume en uno: no desborda la tarjeta.
 send({ connected = true, state = "listening", answer = "Primer párrafo.\n\n¿Segundo   párrafo?\nFin." })
 assert(text("Primer párrafo. ¿Segundo párrafo? Fin.").props.maxLines == 4)
@@ -496,7 +513,7 @@ for key in pairs(cfg) do
       and key ~= "voice.piper_model" and key ~= "azure.voice" and key ~= "elevenlabs.voice" and key ~= "whisper.device" and key ~= "history.enabled"
       and key ~= "audio.echo_cancel" and key ~= "audio.interrupt" and key ~= "moodle.auto" and key ~= "moodle.unzip"
       and key ~= "audio.vad" and key ~= "audio.voiceprint"
-      and key ~= "audio.duck" and key ~= "importables" and key ~= "importar.usar"
+      and key ~= "audio.duck" and key ~= "audio.escuchar_equipo" and key ~= "importables" and key ~= "importar.usar"
       and key ~= "pantalla.vision" and key ~= "pantalla.control" and key ~= "resumen.activado" and key ~= "resumen.correo"
       -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
@@ -1613,6 +1630,12 @@ assert(inBar("glyph", function(n) return n.props.name == "alert-triangle" end))
 assert(inBar("label", function(n) return n.props.text == "state.approval" end))
 send({ connected = true, state = "starting", paused = true })
 assert(inBar("glyph", function(n) return n.props.name == "microphone-off" end))
+
+-- Oyendo el equipo: la oreja se ve siempre.
+send({ connected = true, state = "listening", listening = { active = true, since = "11:50" } })
+assert(inBar("glyph", function(n) return n.props.name == "ear" end))
+send({ connected = true, state = "listening", listening = { active = false } })
+assert(not inBar("glyph", function(n) return n.props.name == "ear" end))
 
 -- Tareas en segundo plano: un círculo con su número sobre el icono.
 send({ connected = true, state = "listening" })

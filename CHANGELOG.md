@@ -6,6 +6,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Torvis oye lo que suena en el equipo** (un vídeo, un ejercicio con audio, una
+  reunión) y lo transcribe mientras suena. Se enciende en Inicio, con una tecla
+  (`torvis --escuchar-equipo`) o solo, cuando la orden lo necesita. No guarda el
+  audio, y una oreja en la barra avisa de que está escuchando.
 - **Extensión para el navegador** (Integraciones → Navegador): Torvis lee y
   rellena la página que tienes abierta, con tu sesión y sin mover el ratón:
   «responde este formulario». Nunca toca contraseñas ni tarjetas y pregunta antes de
