@@ -450,9 +450,27 @@ for i = 0, 5 do
   end
   if i == 4 then
     -- El navegador: la primera tarjeta, que se prepara con un botón.
+    cfg = clone(cfg)   -- sin depender de si este equipo ya la tiene
+    cfg.navegador = { preparada = false, conectada = false }
+    watchers["torvis.config"](cfg)
     click("integ.connect")
     press("browser-prepare")
     assert(last().action == "browser_connect")
+    -- Ya preparada: el mismo diálogo enseña los pasos; y, al conectar, lo dice.
+    local ready = clone(cfg)
+    ready.navegador = { preparada = true, conectada = false, carpeta = "/datos/extension", archivo = "/datos/torvis.xpi" }
+    watchers["torvis.config"](ready)
+    assert(text("browser.waiting") and text("browser.chrome_steps") and text("browser.firefox_steps"))
+    assert(not text("browser.prepare"))
+    click("browser.copy_file")
+    assert(clipboard[#clipboard] == "/datos/torvis.xpi")
+    ready = clone(ready)
+    ready.navegador.conectada = true
+    watchers["torvis.config"](ready)
+    assert(text("browser.connected") and not text("browser.firefox_steps"))
+    click("browser.remove")
+    assert(last().action == "browser_disconnect")
+    watchers["torvis.config"](cfg)
     click("integ.close")
     -- Moodle guarda sus ajustes en su tarjeta: se abre su diálogo.
     click(text("integ.configure") and "integ.configure" or "integ.manage")

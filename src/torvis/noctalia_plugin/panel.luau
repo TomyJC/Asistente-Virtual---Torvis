@@ -1752,10 +1752,12 @@ function motor.browserDialog()
     if not now.conectada then
       table.insert(body, ui.label({ text = "Chrome, Chromium, Brave, Edge, Vivaldi", fontWeight = "bold" }))
       table.insert(body, note(tr("browser.chrome_steps")))
-      table.insert(body, copyButton("browser-folder", textValue(now.carpeta), tr("browser.copy_folder")))
+      table.insert(body, copyButton("browser-folder", textValue(now.carpeta), tr("browser.copy_folder"),
+        "browser.copy_folder"))
       table.insert(body, ui.label({ text = "Firefox, Zen, LibreWolf", fontWeight = "bold" }))
       table.insert(body, note(tr("browser.firefox_steps")))
-      table.insert(body, copyButton("browser-file", textValue(now.archivo), tr("browser.copy_file")))
+      table.insert(body, copyButton("browser-file", textValue(now.archivo), tr("browser.copy_file"),
+        "browser.copy_file"))
     end
     table.insert(actions, button({ text = tr("browser.remove"), variant = "outline", onClick = function()
       request({ action = "browser_disconnect" })

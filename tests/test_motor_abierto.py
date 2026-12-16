@@ -372,6 +372,10 @@ class EngineBase(unittest.TestCase):
         state = patch.dict(os.environ, {"XDG_STATE_HOME": str(self.root / "xdg")})
         state.start()
         self.addCleanup(state.stop)
+        # Ni la lista de aplicaciones de este equipo: su largo cambia lo que cabe.
+        apps = patch("torvis.agent.installed_apps.summary", return_value="- Terminales: Alacritty (alacritty)")
+        apps.start()
+        self.addCleanup(apps.stop)
 
     def agent(self, client, answer=True):
         self.client = client
