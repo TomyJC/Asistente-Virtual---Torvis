@@ -1068,8 +1068,8 @@ local function message(who, text, own, failed, id)
   end
   local bubble = card({ gap = 4, paddingV = 8, paddingH = 12, fill = own and surface() or surfaceAccent(),
     border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, children)
-  -- Lo tuyo, tan ancho como el texto; las respuestas, a todo el ancho.
-  return own and ui.row({ justify = "start" }, { bubble }) or bubble
+  -- Lo tuyo, a la derecha y tan ancho como el texto; las respuestas, a todo el ancho.
+  return own and ui.row({ justify = "end" }, { bubble }) or bubble
 end
 
 -- Escribir a Torvis: solo en reposo, igual que el núcleo, que rechaza el
