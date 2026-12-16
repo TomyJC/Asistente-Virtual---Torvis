@@ -3163,14 +3163,22 @@ function motor.rows()
     table.insert(rows, note(motor.changing and tr("engine.changing") or motor.changed))
   end
   if provider == "claude" then return rows end
+  local automatic = textValue(value("motor.permisos")) == "automatico"
+  table.insert(rows, ui.row({ gap = 8, align = "center" }, {
+    ui.label({ text = tr("engine.automatic"), flexGrow = 1 }),
+    ui.toggle({ key = "engine-automatic", checked = automatic, onChange = function(checked)
+      change("motor.permisos", (checked == true or checked == "true") and "automatico" or "normal")
+    end }),
+  }))
+  local permissions = tr(automatic and "engine.automatic_hint" or "engine.permissions_hint")
   if provider == "ollama" then
-    table.insert(rows, note(tr("engine.local_hint") .. " " .. tr("engine.permissions_hint")))
+    table.insert(rows, note(tr("engine.local_hint") .. " " .. permissions))
     moreOptions(rows, { input("motor.contexto", "engine.context"), note(tr("engine.context_hint")),
       input("motor.ollama", "engine.address", "http://127.0.0.1:11434") })
   else
     if motor.CHATGPT[provider] then table.insert(rows, motor.planRow()) end
     table.insert(rows, callout(tr("engine.cloud_hint", { name = motor.name(provider) })))
-    table.insert(rows, note(tr("engine.permissions_hint")))
+    table.insert(rows, note(permissions))
   end
   if motor.SEARCHES[provider] then
     table.insert(rows, note(tr("engine.search_native")))   -- trae buscador: Tavily no hace falta

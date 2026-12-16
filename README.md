@@ -362,6 +362,15 @@ Claude, así que Torvis lleva su propia lista de lo cotidiano (`cotidiano.py`):
   programa que no reconoce, y abrir una dirección que pudo salir de un texto
   leído y no de ti.
 
+**Modo automático** (Ajustes → Asistente, o `motor.permisos = "automatico"`;
+apagado por defecto): hace casi todo sin preguntar, también Enter, los clics en
+«Aceptar» o «Enviar» de un formulario, las páginas a las que llega navegando y
+los programas que ejecuta. Solo pregunta antes de borrar o pisar sin copia,
+pagar, instalar, mandar mensajes, publicar, conectar con otro equipo, tocar
+claves o dar una orden de administrador. No es infalible: no ve lo que hace por
+dentro un programa, y un Enter en un chat envía lo escrito. Las reglas están en
+`automatico.py`.
+
 Con `--manual` pregunta todo salvo lo que solo mira. Las mismas reglas de Torvis lo frenan antes de preguntar: no usa
 `sudo`, no toca la configuración de Torvis y no lee direcciones de tu equipo
 ni de tu red local. Como un modelo pequeño se deja convencer con facilidad,

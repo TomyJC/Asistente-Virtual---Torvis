@@ -546,7 +546,7 @@ def build_engine(args):
     except credentials.CredentialError as exc:
         echo(f"Aviso: sin buscador de internet. {exc}")   # lo demás funciona igual
         search = None
-    return lambda agent: OpenEngine(agent, client, search)
+    return lambda agent: OpenEngine(agent, client, search, automatic=args.engine_permissions == "automatico")
 
 
 def engine_warnings(engine):

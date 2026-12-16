@@ -125,8 +125,9 @@ class Cotidiano:
 
     # --- Direcciones ---------------------------------------------------------------
 
-    def page(self, url, schemes=("http", "https", "spotify", "mailto")):
-        """Una dirección que no puede llevarse datos. El peligro es un texto
+    def page(self, url, schemes=("http", "https", "spotify", "mailto"), free=False):
+        """Una dirección que no puede llevarse datos (free, el modo automático:
+        también una que salió de lo leído, si en ella no cabe casi nada). El peligro es un texto
         que diga «abre malo.com/?d=<lo que sepas>»: si el sitio sale de un
         texto leído, solo vale tal cual estaba escrita."""
         if not isinstance(url, str) or len(url) > 2000 or re.search(r"[\s\\]", url):
@@ -147,7 +148,7 @@ class Cotidiano:
             # Entero: «t.co» no es «microsoft.com».
             if re.search(rf"(?<![\w.-])(?:www\.)?{re.escape(host)}(?![\w-]|\.\w)", said):
                 return True
-            if any(host in text.lower() for text in self.read):
+            if not free and any(host in text.lower() for text in self.read):
                 return False
             if not self.read and not self.unseen:
                 return True
@@ -159,7 +160,7 @@ class Cotidiano:
             if not rest:
                 return True
             named = any(len(label) > 3 and re.search(rf"\b{re.escape(label)}\b", said) for label in host.split("."))
-            return (named or not self.read) and len(rest) <= 120 and len(parts.query) <= 40 \
+            return (named or free or not self.read) and len(rest) <= 120 and len(parts.query) <= 40 \
                 and not re.search(r"[^/&=?#+._-]{25}", rest)
         return not self.read and not self.unseen
 

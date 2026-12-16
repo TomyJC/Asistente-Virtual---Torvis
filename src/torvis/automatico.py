@@ -1,0 +1,142 @@
+"""El modo automático del motor abierto: se hace casi todo sin preguntar.
+
+Lo pidió el dueño el 16 de diciembre de 2026 («un modo automático donde se
+acepten todo o casi todo»). Está apagado por defecto (motor.permisos) y lo
+enciende el usuario en su panel. Va después del portero, de abierto.injected y
+de cotidiano.py: lo prohibido sigue prohibido. Aquí se reconoce al revés que
+en cotidiano.py: pasa todo menos lo que no tiene vuelta atrás (borrar, pisar,
+pagar) o saca datos del equipo (enviar, publicar, subir).
+
+No es una barrera perfecta: una lista de órdenes peligrosas no puede verlo
+todo, por ejemplo lo que hace por dentro un programa. Por eso es una elección.
+"""
+import os
+import re
+
+from . import catalogo
+from .cotidiano import COPY_LIMIT
+from .policy import ADMIN_TOOL, SCREEN_CONTROL, elevates, external, looks_secret
+
+PREFIX = r"(?<![\w.-])(?:\S*/)?"
+BASH_ASK = re.compile(
+    # borrar, pisar, formatear, cerrar programas
+    PREFIX + r"(?:rm|rmdir|unlink|shred|dd|mkfs[.\w]*|wipefs|truncate|fdisk|parted|cp|mv|install|ln|tee|kill|pkill|"
+    r"killall|chmod|chown|crontab|at|systemctl|loginctl|reboot|poweroff|shutdown|"
+    # otro equipo, y enviar
+    r"ssh|scp|sftp|rsync|rclone|ftp|nc|ncat|netcat|socat|telnet|mail|mailx|sendmail|msmtp|mutt|gh|glab|dig|nslookup|"
+    r"host|aws|gcloud|"
+    # instalar
+    r"pacman|paru|yay|pip3?|pipx|npm|npx|pnpm|yarn|bun|bunx|uvx|cargo|gem|brew|makepkg|apt|dnf|"
+    # código escondido, claves y el propio Torvis
+    r"eval|base64|xxd|secret-tool|keyctl|gpg|pass|printenv|env|torvis|noctalia|dconf|gsettings)(?![\w-])"
+    r"|-delete\b|--empty\b|--delete\b|-exec|\b(?:sed|perl)\b[^|;&]*\s-\w*i"
+    r"|\bgit\b.*\b(?:push|reset|clean|checkout|restore|rebase|filter-branch|branch|stash|remote|config|gc)\b"
+    r"|\b(?:uv|flatpak|snap)\s+(?:pip|add|sync|tool|install|uninstall|remove|update)\b"
+    r"|\|\s*(?:\S*/)?(?:ba|z|fi|da)?sh\b|\|\s*(?:\S*/)?(?:python3?|node|perl|ruby|xargs)\b"
+    # lo mismo, desde un programa en línea
+    r"|\b(?:remove|unlink|rmtree|rmdir|removedirs|replace_file|unlinkSync|rmSync|subprocess|popen|os\.system|exec)\s*\("
+    r"|\b(?:urllib|requests|httpx2?|aiohttp|socket|smtplib|ftplib|http\.client|fetch|XMLHttpRequest)\b"
+    r"|/dev/(?:tcp|udp|sd|nvme)"
+    # una orden disfrazada: «r''m», «r\\m», «$x»
+    r"|(?:^|[;&|(\n])\s*[^\s=]*[\\'\"$`]", re.I | re.S)
+# Claves y lo que se ejecuta solo al entrar en el equipo: leerlo o cambiarlo se pregunta.
+PRIVATE = re.compile(r"\.ssh|\.gnupg|\.aws|\.kube|\.netrc|\.pgpass|\.git-credentials|id_(?:rsa|ed25519|ecdsa)|"
+                     r"keyrings?\b|\.env\b|\.mozilla|\.zen\b|chromium|google-chrome|\.config/torvis|\.local/state/torvis|"
+                     r"\.(?:bash|zsh|fish)\w*|\.profile|\.xprofile|\.pam_environment|config/fish|environment\.d|"
+                     r"autostart|systemd|\.claude|\.codex|\.gemini|\.git/|/hooks/|\.local/bin|\.desktop$", re.I)
+URL = re.compile(r"[a-z][a-z0-9+.-]*://[^\s'\"<>|;)]+", re.I)
+FETCH = re.compile(PREFIX + r"(?:curl|wget|aria2c|http|https|xh)(?![\w-])")
+UPLOAD = re.compile(r"\s-(?:\w*[dFTXHubK]|-(?:data|form|json|upload|post|body|request|header|user|cookie|method|"
+                    r"config))")
+REDIRECT = re.compile(r"(?:(?<![>&])(?:\d|&)?>(?![>&])\|?|\s-\w*[oO]\b|\s--output(?:-document)?=?)\s*(\S*)")
+PLAIN_REDIRECT = re.compile(r"(?<![>&])(?:\d|&)?>(?![>&])\|?\s*(\S*)")
+TARGET_ASK = re.compile(
+    r"pagar|paga\b|pago|comprar|compra\b|checkout|\bbuy|\bpay|purchase|transferir|transfer|donar|suscrib|subscrib|"
+    r"borrar|borra\b|eliminar|elimina\b|delete|remove|vaciar|formatear|desinstalar|uninstall|publicar|publica\b|"
+    r"publish|\bpost|tweet|correo|e-?mail|mensaje|message", re.I)
+HARMLESS_SUBMIT = re.compile(r"enviar|envia|submit|aceptar|acepta|confirmar|confirma|siguiente|continuar|responder|"
+                             r"next|finalizar|terminar|accept|finish", re.I)
+TOOL_ASK = re.compile(r"delete|remove|destroy|drop|purge|erase|send|publish|post|share|invite|pay|buy|purchase|order|"
+                      r"transfer|merge|deploy|borrar|eliminar|enviar|publicar|compartir|pagar|comprar|"
+                      r"exec|shell|command|eval|sql|run", re.I)
+
+
+def allows(tool, data, judge, typed=(), servers=frozenset(), packages=frozenset()):
+    """True si en modo automático esta llamada pasa sin preguntar. judge: el
+    Cotidiano de la orden, que sabe qué se leyó; typed: lo que ya se tecleó en
+    esta orden sin pulsar Enter."""
+    if not isinstance(data, dict) or tool == ADMIN_TOOL:
+        return False
+    if tool == "Bash":
+        return bash(data.get("command"), judge)
+    if tool in ("Write", "Edit"):
+        return file(data.get("file_path"))
+    if tool == "WebFetch":
+        return judge.page(data.get("url"), ("http", "https"), free=True)
+    if tool in SCREEN_CONTROL:
+        return screen(tool, data, typed)
+    if external(tool, servers):
+        return not TOOL_ASK.search(tool.rsplit("__", 1)[-1])
+    group = catalogo.grupo(tool, packages, data)
+    if group is not None:
+        return group == "preguntar"     # enviar, invitar y borrar están en «siempre»
+    return tool.startswith("mcp__torvis-moodle__")
+
+
+def bash(command, judge):
+    if not isinstance(command, str) or BASH_ASK.search(command) or PRIVATE.search(command) or elevates(command):
+        return False
+    urls = URL.findall(command)
+    if urls or FETCH.search(command):
+        # Una dirección con $(…) puede llevarse un archivo; sin «https://» no se puede juzgar.
+        if not urls or re.search(r"[$`]", command) or FETCH.search(command) and UPLOAD.search(command):
+            return False
+        if not all(judge.page(url, ("http", "https", "spotify"), free=True) for url in urls):
+            return False
+    outputs = REDIRECT if FETCH.search(command) else PLAIN_REDIRECT
+    for target in outputs.findall(command):
+        path = os.path.expanduser(target.strip("'\""))
+        if path == "/dev/null":
+            continue
+        moved = not os.path.isabs(path) and re.search(r"\b(?:cd|pushd)\b", command)
+        if not path or re.search(r"[$`*?]", path) or moved:
+            return False
+        if os.path.lexists(os.path.join(judge.workdir, path)):
+            return False        # lo pisaría sin copia
+    return True
+
+
+def file(path):
+    """Crear o cambiar un archivo: de lo que había queda copia (herramientas.keep_copy)."""
+    if not isinstance(path, str) or not path.startswith("/"):
+        return False
+    real = os.path.realpath(path)
+    if PRIVATE.search(path) or PRIVATE.search(real):
+        return False
+    return not os.path.exists(real) or os.path.isfile(real) and os.path.getsize(real) <= COPY_LIMIT
+
+
+def screen(tool, data, typed):
+    if tool == "mcp__torvis-pantalla__clic":
+        what = data.get("que")
+        if not isinstance(what, str) or not what.strip() or TARGET_ASK.search(what):
+            return False
+        return data.get("destructivo") is not True or HARMLESS_SUBMIT.search(what) is not None
+    if tool == "mcp__torvis-pantalla__escribir":
+        text = data.get("texto")
+        # Teclear una orden en una terminal no puede saltarse las reglas de Bash.
+        return isinstance(text, str) and not looks_secret(text) and typed_safely([*typed, text])
+    keys = data.get("teclas")
+    return isinstance(keys, str) and not re.search(r"(?:shift|mayús\w*)\s*\+\s*(?:supr|del)", keys, re.I) \
+        and typed_safely(typed)
+
+
+def typed_safely(texts):
+    text = "".join(str(t) for t in texts)
+    return not (TYPED_ORDER.search(text) or elevates(text))
+
+
+# Solo al principio de una línea o tras un separador: «rm» dentro de una frase no es una orden.
+TYPED_ORDER = re.compile(r"(?:^|[\n;&|`(])\s*(?:\S*/)?(?:rm|rmdir|shred|dd|mkfs[.\w]*|truncate|chmod|chown|ssh|scp|"
+                         r"rsync|curl|wget|nc|eval|pacman|paru|yay|pip|npm|git\s+(?:push|reset|clean)|kill|pkill|killall|"
+                         r"torvis|(?:ba|z|fi)?sh|(?:python3?|node|perl)\s+(?:-|\S+\.(?:py|js|pl)\b))(?:\s|$|\w)", re.I)

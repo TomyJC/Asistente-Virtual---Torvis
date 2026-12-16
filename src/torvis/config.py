@@ -164,6 +164,8 @@ SETTINGS = [
     # Tokens de contexto del modelo local (Ollama): caben el prompt, la
     # memoria y los resultados de las herramientas.
     Setting("engine_context", "motor.contexto", int, 16384),
+    # Cuánto pregunta el motor abierto (Claude Code trae su propio modo automático).
+    Setting("engine_permissions", "motor.permisos", str, "normal", choices=("normal", "automatico")),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 # Claves de versiones anteriores: se avisan y se ignoran, para que una
@@ -427,6 +429,10 @@ system = {system}
 # cotidiano (abrir aplicaciones y páginas, crear archivos) va sin preguntar y
 # lo demás (borrar, instalar, enviar) se pregunta; con --manual, todo.
 # tipo = "claude"
+# Cuánto pregunta el motor abierto. «automatico» hace casi todo sin preguntar:
+# solo avisa antes de borrar, pisar, pagar, instalar, enviar o publicar, y de
+# tocar claves. Con «claude» no cambia nada: ya tiene su modo automático.
+# permisos = "normal"
 # ollama, chatgpt o codex (con tu plan de ChatGPT), antigravity (Gemini con tu
 # cuenta de Google), copilot (GitHub), grok (con tu cuenta), anthropic
 # (Claude con clave), openrouter, groq, openai o compatible

@@ -439,6 +439,13 @@ for i = 0, 5 do
     press("model-ollama/qwen3.5:4b")
     if text("settings.advanced") then click("settings.advanced") end
     collect(tree)
+    -- El modo automático es un interruptor, apagado al empezar.
+    local function automatic() return find(function(n) return n.props.key == "engine-automatic" end) end
+    assert(automatic().props.checked == false)
+    automatic().props.onChange(true)
+    assert(automatic().props.checked == true and text("action.save").props.enabled)
+    assert(find(function(n) return string.find(tostring(n.props.text), "engine.automatic_hint", 1, true) end))
+    inputs["motor.permisos"] = true
     click("action.discard")
   end
   if i == 4 then

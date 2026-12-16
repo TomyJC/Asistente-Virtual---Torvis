@@ -148,6 +148,7 @@ class KeyTests(unittest.TestCase):
     def test_a_locked_keyring_only_costs_the_search(self):
         args = types.SimpleNamespace(**{s.dest: None for s in config.SETTINGS})
         vars(args).update(engine="abierto", engine_provider="ollama", engine_model="q", engine_context=16384,
+                          engine_permissions="normal",
                           timeout=60, config=str(self.path), engine_key_tavily=credentials.REFERENCE)
         with patch("torvis.credentials.read", side_effect=credentials.CredentialError("Llavero cerrado.")), \
                 patch("torvis.cli.echo") as said:

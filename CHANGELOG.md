@@ -6,6 +6,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Modo automático** (Ajustes → Asistente, apagado por defecto): con Gemini,
+  ChatGPT y las demás IA, Torvis hace casi todo sin preguntar. Solo pregunta
+  antes de lo que no tiene vuelta atrás o saca datos: borrar, pisar, pagar,
+  instalar, enviar mensajes, publicar o tocar claves. Se aplica sin reiniciar.
 - **«Recuerda que…» ya no pide permiso con Gemini, ChatGPT y las demás IA.**
   Torvis lo apunta en su memoria y en sus pendientes directamente. Si en esa
   orden leyó una página, un correo o un archivo, sí pregunta: un texto ajeno no

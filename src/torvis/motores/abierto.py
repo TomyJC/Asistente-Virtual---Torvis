@@ -5,7 +5,8 @@ El bucle: mandar la conversación, recibir las llamadas a herramientas,
 pasarlas por el portero (hook.decide), ejecutarlas y repetir hasta la
 respuesta final. No hay un clasificador como el del modo auto de Claude
 Code: lo que el portero no permite por sí solo se pregunta, salvo lo cotidiano
-(cotidiano.py). Con --manual se pregunta todo.
+(cotidiano.py) y, si el usuario lo eligió, casi todo (automatico.py). Con
+--manual se pregunta todo.
 """
 import json
 import os
@@ -15,7 +16,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .. import cotidiano, hook
+from .. import automatico, cotidiano, hook
 from ..policy import CONNECTOR_OPT_IN, describe, read_only_bash
 from ..storage import atomic_json
 from . import Interrupted, Resultado, herramientas
@@ -112,8 +113,9 @@ class OpenEngine:
 
     sessions = True
 
-    def __init__(self, agent, client: Client, search=None):
+    def __init__(self, agent, client: Client, search=None, automatic=False):
         self.agent = agent
+        self.automatic = automatic      # motor.permisos: casi todo sin preguntar (automatico.py)
         # Si la IA trae buscador se usa el suyo; Tavily es para las que no tienen.
         self.native_search = getattr(client, "native_search", False)
         self.search_engine = search = None if self.native_search else search
@@ -338,7 +340,16 @@ class OpenEngine:
         read += [str(text) for m in messages for text in m.get("read") or []]
         judge = cotidiano.Cotidiano(said, read, any(m.get("unseen") for m in messages), self.agent.workdir,
                                     self.notes(messages, outside))
-        return judge.allows(tool, data, set(self.agent.catalog))
+        if judge.allows(tool, data, set(self.agent.catalog)):
+            return True
+        if not self.automatic:
+            return False
+        start = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
+        typed = [c["arguments"].get("texto") or "" for m in messages[start:] for c in m.get("tool_calls") or []
+                 if isinstance(c, dict) and isinstance(c.get("arguments"), dict)
+                 and (connectors.full_name(c.get("name")) or "") == "mcp__torvis-pantalla__escribir"
+                 and c["arguments"] is not data]
+        return automatico.allows(tool, data, judge, typed, set(self.agent.connectors), set(self.agent.catalog))
 
     def memory_files(self):
         return [self.agent.memory_file, self.agent.pending_file]
