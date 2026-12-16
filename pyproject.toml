@@ -41,6 +41,7 @@ correo = [
 # (~25 MB) se descarga al configurar la voz, no al instalar.
 huella = [
     "sherpa-onnx==1.13.8",
+    "sherpa-onnx-core==1.13.8",
 ]
 # Conector de Moodle (servidor MCP torvis.moodle_mcp). Playwright solo abre
 # una ventana para iniciar sesión; el resto son peticiones HTTP de la
