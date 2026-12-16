@@ -157,8 +157,12 @@ class ConnectorTests(unittest.TestCase):
         self.assertEqual(browser.press("f0e1", "lo que sea"), {"pulsado": "Siguiente"})
         browser = self.browser("Siguiente", password=True)
         browser.read()
-        with self.assertRaises(navegador.BrowserError):
-            browser.press("f0e1", "Siguiente")
+        for claims in ({}, {"envia": True}):    # con envia el portero no pregunta por «Siguiente»
+            with self.assertRaisesRegex(navegador.BrowserError, "inicia_sesion"):
+                browser.press("f0e1", "Siguiente", **claims)
+        with self.assertRaisesRegex(navegador.BrowserError, "se llama"):
+            browser.press("f0e1", "Otro", inicia_sesion=True)
+        self.assertEqual(browser.press("f0e1", "Siguiente", envia=True, inicia_sesion=True), {"pulsado": "Siguiente"})
 
     def test_a_long_page_is_read_in_pieces(self):
         browser = self.browser(text="a" * PIECE + "b")
@@ -175,7 +179,11 @@ class PermissionTests(unittest.TestCase):
                 ("Calcular", "botón", True, True), ("Siguiente", "botón", True, False), ("Menú", "botón", False, False),
                 ("Aceptar cookies", "botón", False, False), ("Aceptar términos", "botón", False, True),
                 ("Cómo borrar fotos", "enlace", False, False), ("Eliminar", "enlace", False, True),
-                ("Publicaciones", "enlace", False, False), ("Enviar por correo", "opción", False, False)):
+                ("Publicaciones", "enlace", False, False),
+                ("", "lista", False, False), ("Check", "enlace", False, False), ("Check", "botón", True, False),
+                ("Check Answers", "botón", True, False), ("Comprobar respuestas", "botón", True, False),
+                ("Check out now", "botón", True, True), ("Email these results", "botón", True, True),
+                ("Finish", "botón", True, True), ("Enviar por correo", "opción", False, False)):
             with self.subTest(label):
                 self.assertEqual(policy.browser_sends(label, kind, submits), expected)
 
@@ -188,6 +196,11 @@ class PermissionTests(unittest.TestCase):
             self.assertEqual(decide(FILL, {"campos": [{"ref": "f0e1", "valor": "aB3$xK9!mQ2z"}]}), hook.ASK)
             self.assertEqual(decide(PRESS, {"ref": "f0e1", "que": "Siguiente"}), hook.ALLOW)
             self.assertEqual(decide(PRESS, {"ref": "f0e1", "que": "Enviar", "envia": True}), hook.ASK)
+            # Una IA que exagera: manda el nombre, no lo que ella diga.
+            for name, expected in (("Check", hook.ALLOW), ("Next", hook.ALLOW), ("Submit", hook.ASK), ("", hook.ASK),
+                                   (None, hook.ASK), ("Vocabulary", hook.ASK)):
+                self.assertEqual(decide(PRESS, {"ref": "f0e1", "que": name, "envia": True}), expected, name)
+            self.assertEqual(decide(PRESS, {"ref": "f0e1", "que": "Next", "inicia_sesion": True}), hook.ASK)
         self.assertIn("Enviar", policy.describe(PRESS, {"que": "Enviar", "envia": True})[0])
 
 

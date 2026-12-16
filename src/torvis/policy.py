@@ -129,6 +129,12 @@ BROWSER_STEP = re.compile(
     r"siguiente|continuar|anterior|atr[aá]s|volver|next|continue|previous|back|buscar|search|filtrar|filter|"
     r"aceptar(?: todas?)?(?: las)?(?: cookies)?|accept(?: all)?(?: cookies)?", re.I)
 
+# Corregir un ejercicio: entero, para que «Check out» no cuente.
+BROWSER_ANSWER = re.compile(
+    r"check(?: (?:my |your |the )?answers?| it)?|show (?:the )?answers?|try again|retry|start(?: again)?|"
+    r"comprobar(?: (?:las |mis )?respuestas?)?|comprueba|corregir|ver (?:las )?(?:respuestas?|soluci[oó]n(?:es)?)|"
+    r"mostrar (?:las )?respuestas?|reintentar|intentar de nuevo|empezar|comenzar", re.I)
+
 
 def browser_sends(label, kind="botón", submits=False):
     """Si pulsar eso puede enviar, pagar, publicar o borrar algo. Un botón que
@@ -139,8 +145,9 @@ def browser_sends(label, kind="botón", submits=False):
     if kind == "enlace":
         return len(label.split()) <= 3 and BROWSER_TARGET.match(label) is not None
     if not label or BROWSER_TARGET.search(label):
-        return kind not in ("opción", "casilla", "elección")
-    return submits and not BROWSER_STEP.search(label)
+        # Elegir una respuesta o abrir una lista no envía nada.
+        return kind not in ("opción", "casilla", "elección", "lista", "campo")
+    return submits and not (BROWSER_STEP.search(label) or BROWSER_ANSWER.fullmatch(label))
 
 
 def browser_risky(tool, data):
@@ -153,7 +160,12 @@ def browser_risky(tool, data):
         fields = data.get("campos")
         return not isinstance(fields, list) or any(
             not isinstance(f, dict) or looks_secret(str(f.get("valor", ""))) for f in fields)
-    return data.get("envia") not in (None, False)
+    if data.get("inicia_sesion") not in (None, False):
+        return True
+    # Algunas IA dicen que «Check» o «Next» envían: manda el nombre, que el
+    # conector exige que sea el de verdad.
+    return data.get("envia") not in (None, False) and (
+        not isinstance(data.get("que"), str) or browser_sends(data["que"], submits=True))
 
 
 # Separadores de los textos con estructura: nombres de equipo, MAC, IP,

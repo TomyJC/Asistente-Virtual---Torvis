@@ -63,16 +63,20 @@ class Browser:
                            "buscar": field.get("buscar") is True})
         return self.ask(self.path, "rellenar", timeout=90, lectura=self.reading, campos=fields)
 
-    def press(self, ref, que, envia=False):
+    def press(self, ref, que, envia=False, inicia_sesion=False):
         self.known()
         real = self.ask(self.path, "describir", lectura=self.reading, ref=ref)
         name = real.get("etiqueta") or ""
-        if not envia and (real.get("clave") or policy.browser_sends(
-                name, real.get("tipo"), real.get("envia") is True)):
+        if real.get("clave") and not inicia_sesion:
+            # Aparte de envia: «Siguiente» pasa sin preguntar, salvo aquí.
+            raise navegador.BrowserError(
+                f"«{name}» inicia sesión o manda una clave. No lo he pulsado. Si el usuario lo quiere, llama otra vez "
+                f"con que=«{name}», envia=true e inicia_sesion=true: Torvis se lo preguntará.")
+        if not envia and policy.browser_sends(name, real.get("tipo"), real.get("envia") is True):
             raise navegador.BrowserError(
                 f"«{name or 'Ese botón sin nombre'}» puede enviar, pagar, publicar o borrar algo. No lo he pulsado. "
                 f"Si el usuario lo quiere, llama otra vez con que=«{name}» y envia=true: Torvis se lo preguntará.")
-        if envia and not same(que, name):
+        if (envia or inicia_sesion) and not same(que, name):
             raise navegador.BrowserError(f"Ese botón se llama «{name}», no «{que}». Pon su nombre exacto en que.")
         return self.ask(self.path, "pulsar", lectura=self.reading, ref=ref, etiqueta=name)
 
@@ -112,11 +116,12 @@ def build(browser=None):
     @server.tool(
         name="pulsar",
         description="Pulsa un botón, enlace o pestaña de la última página leída. ref: su referencia; que: su nombre "
-                    "tal como aparece; envia: true si envía, entrega, paga, publica, borra, acepta o inicia sesión (se "
-                    "pregunta al usuario). Después, lee la página otra vez para ver el resultado.",
+                    "tal como aparece. Llama sin envia: si el botón envía, paga, publica o borra, no se pulsa y la "
+                    "respuesta te dice cómo repetirlo para preguntar al usuario. Elegir, comprobar respuestas y "
+                    "pasar de página no necesitan nada más. Después, lee la página otra vez para ver el resultado.",
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
-    def pulsar(ref: str, que: str, envia: bool = False) -> str:
-        return answer(browser.press, ref, que, envia)
+    def pulsar(ref: str, que: str, envia: bool = False, inicia_sesion: bool = False) -> str:
+        return answer(browser.press, ref, que, envia, inicia_sesion)
 
     return server
 
