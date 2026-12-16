@@ -144,6 +144,16 @@ class BusTests(unittest.TestCase):
         event = reader.wait_for(lambda e: e["event"] == "level")
         self.assertEqual((event["rms"], event["threshold"]), (0.02346, 0.005))
 
+    def test_a_subscriber_counts_as_soon_as_it_has_its_snapshot(self):
+        class Slow(list):       # entre enviar la foto y apuntarlo pasa un momento
+            def append(self, item):
+                time.sleep(0.02)
+                super().append(item)
+        self.bus.subscribers = Slow()
+        reader = self.subscriber()
+        self.bus.level(0.02, 0.005)
+        reader.wait_for(lambda e: e["event"] == "level")
+
     def test_the_microphone_is_published_once_and_kept_in_the_snapshot(self):
         reader = self.subscriber()
         self.bus.set_microphone("Micrófono USB")

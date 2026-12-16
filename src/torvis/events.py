@@ -319,8 +319,9 @@ class EventBus(NullBus):
     def level(self, rms, threshold):
         """Nivel del micrófono para el medidor del panel. Llega unas once veces
         por segundo: sin nadie suscrito no se envía nada."""
-        if not self.subscribers:
-            return
+        with self.lock:     # quien acaba de recibir su foto ya cuenta
+            if not self.subscribers:
+                return
         self.publish({"event": "level", "rms": round(float(rms), 5), "threshold": threshold})
 
     def set_day(self, items, mails=()):
