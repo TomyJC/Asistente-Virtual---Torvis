@@ -642,8 +642,7 @@ end
 -- palabras repartidas de borde a borde, y cada línea de código, una fila de
 -- trozos con su color. Se calcula una vez por respuesta y se reutiliza.
 local chat = {
-  WIDTH = 648,       -- ancho del texto de una respuesta
-  OWN = 460,         -- el de tu mensaje
+  WIDTH = 648,       -- ancho del texto de un mensaje
   SIZE = 14,
   GAP = 4,           -- separación mínima entre palabras
   LOOSE = 11,        -- con huecos mayores la línea queda mejor sin justificar
@@ -1057,7 +1056,7 @@ local function message(who, text, own, failed, id)
         frameVisible = false, height = textHeight(part.text), onChange = function() end }))
     else
       local drawn = not own and not failed and chat.draw(part)
-      table.insert(children, drawn or ui.label({ text = part.text, maxWidth = own and chat.OWN or chat.WIDTH,
+      table.insert(children, drawn or ui.label({ text = part.text, maxWidth = chat.WIDTH,
         color = failed and "error" or "on_surface" }))
     end
   end
