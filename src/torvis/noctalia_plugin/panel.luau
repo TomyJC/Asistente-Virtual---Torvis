@@ -577,7 +577,16 @@ local function splitSegments(text)
     if trim(code) ~= "" then table.insert(parts, { kind = "code", text = code, lang = lang }) end
     pos = last + 1
   end
-  local rest = trim(string.sub(text, pos))
+  -- Mientras se escribe, el último bloque aún no se ha cerrado.
+  local tail = string.sub(text, pos)
+  local first, last, lang = string.find(tail, "```([%w_%+%-]*)[ \t]*\r?\n")
+  if first then
+    local before, code = trim(string.sub(tail, 1, first - 1)), string.sub(tail, last + 1)
+    if before ~= "" then table.insert(parts, { kind = "text", text = before }) end
+    if trim(code) ~= "" then table.insert(parts, { kind = "code", text = code, lang = lang }) end
+    return parts
+  end
+  local rest = trim(tail)
   if rest ~= "" then table.insert(parts, { kind = "text", text = rest }) end
   return parts
 end
@@ -680,7 +689,8 @@ function chat.words(text, bold)
           table.insert(words, word)
         end
         table.insert(word, { text = part, style = style })
-        word.width = word.width + chat.measure(part) * (style and 1.1 or 1)
+        word.width = word.width + (style == "code" and utf8.len(part) or 0) * chat.SIZE * 0.6
+          + (style == "code" and 0 or chat.measure(part) * (style and 1.1 or 1))
         body = rest
         if rest ~= "" then word = nil end
       end

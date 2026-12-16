@@ -44,7 +44,8 @@ class Narrator:
         self.ears = ears
         self.out = out
         self.limit = limit
-        self.on_sentence = on_sentence   # el frontend recibe cada frase
+        self.on_sentence = on_sentence   # el frontend recibe cada frase y lo que la separa
+        self.gap = ""   # espacios y saltos desde la frase anterior
         self.buffer = ""
         self.clean = Limpiador()   # el formato no se dice; en pantalla, sí
         self.spoken_chars = 0
@@ -80,6 +81,8 @@ class Narrator:
         if self.buffer.strip():
             self._emit(self.buffer)
         self.buffer = ""
+        if "\n" not in self.gap:
+            self.gap = "\n"    # tras una autorización empieza otro mensaje
         with self.idle:
             while self.pending and not self.cancelled.is_set():
                 self.idle.wait(0.1)   # con tiempo límite: Ctrl+C sigue llegando
@@ -97,12 +100,15 @@ class Narrator:
         self._close()
 
     def _emit(self, text):
-        text = text.strip()
+        raw, text = text, text.strip()
         if not text:
+            self.gap += raw
             return
+        gap = self.gap + raw[:len(raw) - len(raw.lstrip())]
+        self.gap = raw[len(raw.rstrip()):]
         self.out(("Torvis: " if not self.started else "        ") + text)
         if self.on_sentence:
-            self.on_sentence(text)
+            self.on_sentence(text, gap=gap)
         self.started = True
         self.said += " " + text
         if self.truncated:

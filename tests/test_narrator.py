@@ -74,6 +74,20 @@ class NarratorTests(unittest.TestCase):
         self.assertEqual(self.printed, ["Torvis: Ya abrí el navegador Zen.",
                                         "        También cambié al escritorio dos."])
 
+    def test_the_panel_gets_the_text_exactly_as_written(self):
+        """El código llegaba al panel en una sola línea, sin saltos ni sangría."""
+        from torvis.events import EventBus
+
+        text = ("Aquí tienes el ejemplo.  Míralo:\n\n```python\nclass Nodo:\n    def __init__(self, valor):\n"
+                "        self.valor = valor\n\n\nprint(Nodo(1).valor); x = 2\n```\n\nListo, ya está.")
+        for size in (1, 7, 50, len(text)):
+            bus = EventBus()
+            narrator = self.narrator(SlowEars(delay=0), on_sentence=bus.say)
+            for at in range(0, len(text), size):
+                narrator.feed(text[at:at + size])
+            narrator.finish()
+            self.assertEqual(bus.snapshot()["answer"], text)
+
     def test_speaking_starts_before_the_text_is_complete(self):
         ears = SlowEars(delay=0)
         narrator = self.narrator(ears)

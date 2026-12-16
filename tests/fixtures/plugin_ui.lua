@@ -1011,6 +1011,10 @@ local long = string.rep("ñ", 100)
 respond("```\n" .. long .. "\n```")
 assert(shown(string.rep("ñ", 86) .. "\n" .. string.rep("ñ", 14)), "una línea larga se parte sin romper letras")
 
+-- Mientras se escribe, un bloque sin cerrar ya se ve como código.
+respond("Toma:\n```python\ndef f():\n    return 1")
+assert(shown("def f():\n    return 1") and text("copy.code"), "bloque a medias")
+
 -- El texto va justificado: las líneas llenas se reparten de borde a borde y la
 -- última de cada párrafo, no.
 respond(string.rep("palabra de prueba ", 30) .. "\n\n## Título\n- uno **dos**, `tres`\n2. cuatro")

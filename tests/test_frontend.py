@@ -37,7 +37,7 @@ class RecordingBus(NullBus):
     def heard(self, text):
         self.events.append(("heard", text))
 
-    def say(self, text):
+    def say(self, text, gap=" "):
         self.events.append(("say", text))
 
     def request_approval(self, tool, summary):

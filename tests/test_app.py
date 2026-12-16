@@ -201,7 +201,7 @@ class AssistantTests(unittest.TestCase):
                 return bool(self.typed)
             def take_ask(self):
                 return self.typed.pop(0) if self.typed else None
-            def say(self, text):
+            def say(self, text, gap=" "):
                 self.said.append(text)
         bus = TypingBus()
         ears = FakeEars(list(heard))

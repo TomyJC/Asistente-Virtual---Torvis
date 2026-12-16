@@ -14,7 +14,7 @@
 -- comprueba que quien aprueba desciende de Noctalia y no de Claude.
 
 local RETRY_MS = 2000
-local ANSWER_LIMIT = 800
+local ANSWER_LIMIT = 12000   -- entera: recortada, el código perdía su principio
 
 local function answerTail(text)
   if #text <= ANSWER_LIMIT then
@@ -194,7 +194,7 @@ local function onLine(line)
     snap.error = nil
   elseif kind == "say" then
     local text = event.text or ""
-    snap.answer = snap.answer == "" and text or (snap.answer .. " " .. text)
+    snap.answer = snap.answer == "" and text or (snap.answer .. (event.gap or " ") .. text)
     snap.answer = answerTail(snap.answer)
   elseif kind == "approval" then
     snap.approval = { id = event.id, summary = event.summary, tool = event.tool }

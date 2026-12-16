@@ -317,18 +317,27 @@ streamed("level")
 streamed("offline")
 assert(state["torvis.level"] == nil and state["torvis.snap"].microphone == nil)
 
+-- El código conserva sus saltos y su sangría al llegar frase a frase.
+incoming.heard = { event = "heard", text = "código" }
+streamed("heard")
+for _, piece in ipairs({ { "Toma:", "" }, { "```python", "\n\n" }, { "def f():", "\n" }, { "return 1", "\n    " }, { "```", "\n" } }) do
+  incoming.piece = { event = "say", text = piece[1], gap = piece[2] }
+  streamed("piece")
+end
+assert(state["torvis.snap"].answer == "Toma:\n\n```python\ndef f():\n    return 1\n```", state["torvis.snap"].answer)
+
 -- Las respuestas largas nunca parten tildes ni emojis, tampoco al reconectar.
 for _, letter in ipairs({ "á", "€", "🤖" }) do
   for suffix = 0, 4 do
-    incoming.snapshot.answer = string.rep(letter, 900) .. string.rep("x", suffix)
+    incoming.snapshot.answer = string.rep(letter, 7000) .. string.rep("x", suffix)
     streamed("snapshot")
     assert(utf8.len(state["torvis.snap"].answer), "snapshot UTF-8 válido")
-    assert(#state["torvis.snap"].answer <= 800)
+    assert(#state["torvis.snap"].answer <= 12000)
     for _ = 1, 3 do
       incoming.long = { event = "say", text = incoming.snapshot.answer }
       streamed("long")
       assert(utf8.len(state["torvis.snap"].answer), "stream UTF-8 válido")
-      assert(#state["torvis.snap"].answer <= 800)
+      assert(#state["torvis.snap"].answer <= 12000)
     end
   end
 end

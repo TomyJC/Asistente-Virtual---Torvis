@@ -145,7 +145,7 @@ class NullBus:
     def heard(self, text):
         pass
 
-    def say(self, text):
+    def say(self, text, gap=" "):
         pass
 
     def error(self, text):
@@ -268,7 +268,7 @@ class EventBus(NullBus):
 
     def snapshot(self):
         return {"event": "snapshot", "state": self.state, "paused": self.paused,
-                "heard": self.last_heard, "answer": " ".join(self.answer),
+                "heard": self.last_heard, "answer": "".join(self.answer),
                 "approval": self.approval.public() if self.approval else None,
                 "error": self.last_error, "reset_pending": self.reset_pending(),
                 "conversation": self.conversation, "wake": self.wake, "tasks": self.tasks,
@@ -306,9 +306,11 @@ class EventBus(NullBus):
         self.last_error = None
         self.publish({"event": "heard", "text": text})
 
-    def say(self, text):
-        self.answer.append(text)
-        self.publish({"event": "say", "text": text})
+    def say(self, text, gap=" "):
+        """Una frase de la respuesta. gap es lo que la separa de la anterior:
+        sin sus saltos y su sangría, el código llegaba en una sola línea."""
+        self.answer.append(gap + text if self.answer else text)
+        self.publish({"event": "say", "text": text, "gap": gap})
 
     def error(self, text):
         self.last_error = text

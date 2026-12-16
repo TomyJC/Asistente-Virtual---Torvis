@@ -12,6 +12,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   «Seleccionar» de cada respuesta.
 - **Si pides código, sale en la conversación**, con colores, en vez de crear un
   archivo; el archivo, solo si pides guardarlo o ejecutarlo.
+- **La respuesta en curso conserva sus saltos de línea y su sangría**: el código
+  llegaba al panel en una sola línea y, si era largo, sin el principio.
 - **Ajustes ya no se ve mal al abrirse**: Asistente heredaba a veces fondos,
   iconos o el desplazamiento de otra sección. Al guardar, la pantalla ya no
   parpadea.
