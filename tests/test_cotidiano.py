@@ -73,7 +73,8 @@ class CotidianoTests(unittest.TestCase):
         for code in ("import os; os.system('ls')", "import os; os.remove('x')", "import os as o; o.remove('x')",
                      "import os; x = os; x.remove('x')", "import os; print('{0.environ}'.format(os))",
                      "import os; os.path.os.remove('x')", "from os import remove", "import glob; glob.os.remove('x')",
-                     "import os; os.environ", "import os, subprocess", "from json import codecs", "import json; json.codecs", "open('x','w')",
+                     "import os; os.environ", "import os, subprocess", "from json import codecs",
+                     "import json; json.codecs", "open('x','w')",
                      "open(*['x','w'])", "open('x', **{'mode': 'w'})", "eval('1')", "f = open", "().__class__",
                      "(x for x in []).gi_frame", "__import__('os')", "print('$PWD')",
                      "match 1:\n  case int(real=r): pass"):
