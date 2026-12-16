@@ -643,7 +643,7 @@ end
 -- trozos con su color. Se calcula una vez por respuesta y se reutiliza.
 local chat = {
   WIDTH = 648,       -- ancho del texto de una respuesta
-  OWN = 460,         -- el de tu mensaje, que va a la derecha
+  OWN = 460,         -- el de tu mensaje
   SIZE = 14,
   GAP = 4,           -- separación mínima entre palabras
   LOOSE = 16,        -- con huecos mayores la línea queda mejor sin justificar
@@ -1069,8 +1069,8 @@ local function message(who, text, own, failed, id)
   end
   local bubble = card({ fill = own and surface() or surfaceAccent(),
     border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, children)
-  -- Lo tuyo, a la derecha y tan ancho como el texto, como en cualquier chat.
-  return own and ui.row({ justify = "end" }, { bubble }) or bubble
+  -- Lo tuyo, tan ancho como el texto; las respuestas, a todo el ancho.
+  return own and ui.row({ justify = "start" }, { bubble }) or bubble
 end
 
 -- Escribir a Torvis: solo en reposo, igual que el núcleo, que rechaza el
@@ -1139,7 +1139,11 @@ local function chatTab()
   local count = 0
   local hidden = 0
   local lastDay = nil
-  for i = #history, 1, -1 do
+  -- La última orden ya está arriba, en «Ahora»: no se repite aquí. Al buscar sí.
+  local newest = history[#history]
+  local repeated = search == "" and snap.connected and snap.state ~= "thinking" and (snap.answer or "") ~= ""
+    and type(newest) == "table" and newest.you == snap.heard
+  for i = repeated and #history - 1 or #history, 1, -1 do
     local entry = history[i]
     if type(entry) == "table" then
       local content = tostring(entry.you or "") .. " " .. tostring(entry.torvis or "")
@@ -1161,7 +1165,7 @@ local function chatTab()
       end
     end
   end
-  if count == 0 then table.insert(rows, note(tr(search == "" and "history.empty" or "history.no_results"))) end
+  if count == 0 and not repeated then table.insert(rows, note(tr(search == "" and "history.empty" or "history.no_results"))) end
   if hidden > 0 then
     table.insert(rows, ui.button({ text = tr("history.more", { count = tostring(hidden) }), glyph = "chevron-down",
       variant = "ghost", onClick = function() historyShown = historyShown + HISTORY_PAGE; render() end }))

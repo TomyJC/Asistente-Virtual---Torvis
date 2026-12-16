@@ -1011,6 +1011,25 @@ local long = string.rep("ñ", 100)
 respond("```\n" .. long .. "\n```")
 assert(shown(string.rep("ñ", 86) .. "\n" .. string.rep("ñ", 14)), "una línea larga se parte sin romper letras")
 
+-- La última orden sale una sola vez: en «Ahora», no también en el historial.
+watchers["torvis.history"]({ { time = 10, you = "antes", torvis = "uno", ok = true },
+  { time = 30, you = "hola", torvis = "buenas", ok = true } })
+local function times(value)
+  local n = 0
+  local function walk(node)
+    if node.props.text == value then n = n + 1 end
+    for _, child in ipairs(node.children) do walk(child) end
+  end
+  walk(tree)
+  return n
+end
+send({ connected = true, state = "listening", heard = "hola", answer = "buenas" })
+assert(times("hola") == 1 and times("buenas") == 1 and times("antes") == 1)
+send({ connected = true, state = "thinking", heard = "hola", answer = "" })
+assert(times("hola") == 2, "repetir una orden no esconde la anterior")
+send({ connected = false, state = "offline" })
+assert(times("hola") == 1)
+
 -- Mientras se escribe, un bloque sin cerrar ya se ve como código.
 respond("Toma:\n```python\ndef f():\n    return 1")
 assert(shown("def f():\n    return 1") and text("copy.code"), "bloque a medias")
