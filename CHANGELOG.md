@@ -8,7 +8,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - **Conversación más cómoda de leer**: las respuestas van justificadas, con
   listas, títulos y negritas, y el código lleva colores según su lenguaje. La
-  última conversación ya no sale dos veces («Ahora» y «Historial»). Para elegir un trozo con el ratón, el botón
+  última conversación ya no sale dos veces («Ahora» y «Historial»). Los mensajes
+  van más juntos y cabe más texto. Para elegir un trozo con el ratón, el botón
   «Seleccionar» de cada respuesta.
 - **Si pides código, sale en la conversación**, con colores, en vez de crear un
   archivo; el archivo, solo si pides guardarlo o ejecutarlo.

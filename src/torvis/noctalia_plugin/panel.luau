@@ -547,7 +547,7 @@ local MAX_INLINE = 4
 
 local function copyButton(id, content, label, tooltip)
   local done = copiedId == id
-  return ui.button({ text = label, glyph = done and "check" or "copy", variant = "ghost", controlSize = "sm",
+  return ui.button({ text = label, glyph = done and "check" or "copy", variant = "ghost", height = 26,
     tooltip = tr(done and "copy.done" or tooltip), contentAlign = "start",
     onClick = function()
       local ok = noctalia.copyToClipboard(content, "text/plain")
@@ -646,7 +646,7 @@ local chat = {
   OWN = 460,         -- el de tu mensaje
   SIZE = 14,
   GAP = 4,           -- separación mínima entre palabras
-  LOOSE = 16,        -- con huecos mayores la línea queda mejor sin justificar
+  LOOSE = 11,        -- con huecos mayores la línea queda mejor sin justificar
   COLUMNS = 86,      -- caracteres de código por línea (monoespaciada de 12)
   PIECES = 1200,     -- palabras y trozos por pantalla; lo que pase va como etiqueta
   left = 0,
@@ -779,7 +779,7 @@ function chat.text(text)
         table.insert(body, ui.row({ gap = chat.GAP, width = width, align = "center",
           justify = justified and "space_between" or "start" }, labels))
       end
-      local block = ui.column({ gap = 2 }, body)
+      local block = ui.column({ gap = 0 }, body)
       if item then
         block = ui.row({ gap = 0, align = "start" }, { ui.column({ width = indent + mark, align = "end", paddingH = 7 }, {
           ui.label({ text = (bullet == "-" or bullet == "*") and "•" or bullet, fontSize = chat.SIZE, color = accent() }),
@@ -788,7 +788,7 @@ function chat.text(text)
       table.insert(rows, block)
     end
   end
-  return ui.column({ gap = 4 }, rows), count
+  return ui.column({ gap = 2 }, rows), count
 end
 
 -- Colores del código: los de los bloques de Claude, en claro y en oscuro. No
@@ -995,7 +995,7 @@ function chat.code(code, lang)
     if #labels == 0 then labels[1] = ui.label({ text = " ", fontFamily = "monospace", fontSize = 12 }) end
     table.insert(rows, ui.row({ gap = 0 }, labels))
   end
-  return ui.column({ gap = 1 }, rows), count
+  return ui.column({ gap = 0 }, rows), count
 end
 
 -- La parte ya dibujada, guardada con ella: no lleva botones, así que el mismo
@@ -1030,7 +1030,7 @@ local function message(who, text, own, failed, id)
   -- Solo las respuestas: tu mensaje ya lo tienes, y cada botón cuesta en
   -- cada fotograma.
   if id and not own and text ~= "" then
-    table.insert(head, ui.button({ glyph = "cursor-text", variant = "ghost", controlSize = "sm",
+    table.insert(head, ui.button({ glyph = "cursor-text", variant = "ghost", height = 26,
       selected = selectingId == id, tooltip = tr(selectingId == id and "copy.select_done" or "copy.select"),
       onClick = function()
         selectingId = selectingId ~= id and id or nil
@@ -1045,7 +1045,7 @@ local function message(who, text, own, failed, id)
       local bar = { ui.label({ text = part.lang ~= "" and part.lang or tr("chat.code"), fontSize = 11, flexGrow = 1,
         color = "on_surface_variant" }) }
       if id then table.insert(bar, copyButton(id .. ":" .. index, part.text, tr("copy.code"), "copy.code_hint")) end
-      table.insert(children, ui.column({ gap = 4, padding = 10, radius = 8, fill = backdrop() }, {
+      table.insert(children, ui.column({ gap = 2, paddingV = 6, paddingH = 10, radius = 8, fill = backdrop() }, {
         ui.row({ gap = 6, align = "center" }, bar),
         chat.draw(part) or ui.label({ text = part.text, fontFamily = "monospace", fontSize = 12,
           maxWidth = chat.WIDTH - 20, color = "on_surface" }),
@@ -1067,7 +1067,7 @@ local function message(who, text, own, failed, id)
       table.insert(children, copyButton(id .. ":`" .. index, span, shorten(span, 48), "copy.inline_hint"))
     end
   end
-  local bubble = card({ fill = own and surface() or surfaceAccent(),
+  local bubble = card({ gap = 4, paddingV = 8, paddingH = 12, fill = own and surface() or surfaceAccent(),
     border = failed and "error" or "outline_variant", borderWidth = failed and 1 or 0 }, children)
   -- Lo tuyo, tan ancho como el texto; las respuestas, a todo el ancho.
   return own and ui.row({ justify = "start" }, { bubble }) or bubble
@@ -1180,11 +1180,10 @@ local function chatTab()
           request({ action = "reset_conversation" })
         end }),
     }),
-    note(tr("chat.new_hint")),
     sessionNotice and note(sessionNotice) or ui.separator({ color = "outline_variant" }),
     textInput({ key = "history-search", value = search, placeholder = tr("history.search"),
       onChange = function(text) search = text; render() end }),
-    ui.scroll({ flexGrow = 1, gap = 8 }, rows),
+    ui.scroll({ flexGrow = 1, gap = 6 }, rows),
     askBox(),
   })
 end
