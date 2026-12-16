@@ -49,6 +49,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - Un programa de Python que solo lee y calcula ya no pide permiso aunque tenga
   varias líneas (por ejemplo, cuánto has usado Torvis).
+- Mirar si un programa está instalado o existe (`pacman -Qi`, `flatpak list`…) ya
+  no pide permiso. Instalar o quitar, sí.
 - **Motor abierto, con más libertad.** Con Gemini, ChatGPT y las demás IA,
   abrir una página o una aplicación, mover ventanas, crear, copiar o mover
   archivos, mandar a la papelera o calcular ya no pide permiso. Se pregunta lo

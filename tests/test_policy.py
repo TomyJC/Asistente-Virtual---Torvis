@@ -83,6 +83,13 @@ class ReadOnlyBashTests(unittest.TestCase):
                         "awk -F , -v m=0 '$2>m{m=$2} END{print m}' f", "awk '$1==\"a\" || $2>3' f",
                         "df -h / | awk 'NR==2 {printf \"%s (%d%%)\\n\", $3, $5}'"):
             self.assertTrue(policy.read_only_bash(command), command)
+        # Preguntar a un instalador no es instalar.
+        for command in ("! pacman -Qi cowsay >/dev/null 2>&1 && echo no", "pacman -Ss editor", "flatpak list --app",
+                        "apt list --installed | wc -l", "dpkg -l", "rpm -qa"):
+            self.assertTrue(policy.read_only_bash(command), command)
+        for command in ("! rm a", "pacman -Sy", "pacman -Syu", "paru -S x", "pacman -Scc", "flatpak install x",
+                        "flatpak list --x", "pip download x", "rpm -qa --eval x", "dpkg -i x", "pacman", "!"):
+            self.assertFalse(policy.read_only_bash(command), command)
 
     def test_anything_that_writes_runs_or_waits_is_asked(self):
         for command in ("df -h > /tmp/x", "cat a >> b", "echo hola > ~/x", "ls $(whoami)", "ls `id`",

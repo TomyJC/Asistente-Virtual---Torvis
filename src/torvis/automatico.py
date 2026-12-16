@@ -12,10 +12,11 @@ todo, por ejemplo lo que hace por dentro un programa. Por eso es una elección.
 """
 import os
 import re
+import shlex
 
 from . import catalogo
 from .cotidiano import COPY_LIMIT
-from .policy import ADMIN_TOOL, SCREEN_CONTROL, elevates, external, looks_secret
+from .policy import ADMIN_TOOL, SCREEN_CONTROL, elevates, external, looks_secret, read_only_command
 
 PREFIX = r"(?<![\w.-])(?:\S*/)?"
 BASH_ASK = re.compile(
@@ -39,6 +40,11 @@ BASH_ASK = re.compile(
     r"|/dev/(?:tcp|udp|sd|nvme)"
     # una orden disfrazada: «r''m», «r\\m», «$x»
     r"|(?:^|[;&|(\n])\s*[^\s=]*[\\'\"$`]", re.I | re.S)
+# Programas que están arriba pero que muchas veces solo consultan.
+QUERY = re.compile(r"(?<![^\s;&|(])(?:pacman|paru|yay|flatpak|snap|pip3?|npm|apt|dnf|systemctl|git|command|which|type)"
+                   r"[ \t]+[^;&|\n<>()`]*")
+GIT_QUERY = re.compile(r"git (?:branch(?: (?:-a|-v|-vv|-r|--show-current|--list))*|remote(?: -v)?|stash list|"
+                       r"config (?:--global )?(?:--list|--get [\w.-]+))")
 # Claves y lo que se ejecuta solo al entrar en el equipo: leerlo o cambiarlo se pregunta.
 PRIVATE = re.compile(r"\.ssh|\.gnupg|\.aws|\.kube|\.netrc|\.pgpass|\.git-credentials|id_(?:rsa|ed25519|ecdsa)|"
                      r"keyrings?\b|\.env\b|\.mozilla|\.zen\b|chromium|google-chrome|\.config/torvis|\.local/state/torvis|"
@@ -83,8 +89,20 @@ def allows(tool, data, judge, typed=(), servers=frozenset(), packages=frozenset(
     return tool.startswith("mcp__torvis-moodle__")
 
 
+def consults(found):
+    """Una consulta («pacman -Qi x») se cambia por «true»: su nombre ya no cuenta."""
+    try:
+        words = shlex.split(found[0])
+    except ValueError:
+        return found[0]
+    if words[-1] in ("1", "2") and found.string[found.end():found.end() + 1] == ">":
+        words.pop()         # el número del descriptor («2>/dev/null»)
+    return "true " if GIT_QUERY.fullmatch(" ".join(words)) or read_only_command(words) else found[0]
+
+
 def bash(command, judge):
-    if not isinstance(command, str) or BASH_ASK.search(command) or PRIVATE.search(command) or elevates(command):
+    if not isinstance(command, str) or BASH_ASK.search(QUERY.sub(consults, command)) \
+            or PRIVATE.search(command) or elevates(command):
         return False
     urls = URL.findall(command)
     if urls or FETCH.search(command):

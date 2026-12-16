@@ -440,9 +440,44 @@ def _read_only_awk(args):
     return program is not None and not AWK_UNSAFE.search(program)
 
 
+# Los instaladores, solo para consultar qué hay o qué se puede instalar.
+PACKAGE_VERBS = {
+    "flatpak": {"list", "info", "search", "remotes", "history"}, "snap": {"list", "info", "find"},
+    "pip": {"list", "show", "freeze", "check"}, "pip3": {"list", "show", "freeze", "check"},
+    "npm": {"ls", "list", "outdated"}, "apt": {"list", "show", "search"}, "apt-cache": {"show", "search", "policy"},
+    "dnf": {"list", "info", "search"},
+}
+PACKAGE_OPTIONS = {"--installed", "--upgradable", "--outdated", "--user", "--app", "--system", "-g", "--global",
+                   "--depth=0"}
+
+
+def package_query(words):
+    """True si la orden de un instalador solo consulta: «pacman -Qi x»,
+    «flatpak list». Cualquier opción que no esté en la lista cuenta como que no."""
+    program, args = words[0], words[1:]
+    if not args:
+        return False
+    first, rest = args[0], args[1:]
+    if program in ("pacman", "paru", "yay"):
+        # -Q mira lo instalado; -S solo busca (s), informa (i) o lista (l, g):
+        # con y, u, c o w ya cambia algo. Fuera de pacman no hace falta ser root
+        # para instalar: ahí un $x no se puede juzgar.
+        return re.fullmatch(r"-(?:Q[a-z]*|S[silgq]*[silg][silgq]*|F[lxq]*)", first) is not None \
+            and not any(a.startswith("-") or "$" in a and program != "pacman" for a in rest)
+    if program in ("dpkg", "rpm"):
+        pattern = r"-[lsLS]" if program == "dpkg" else r"-q[ailf]*"
+        return re.fullmatch(pattern, first) is not None and not any(a.startswith("-") or "$" in a for a in rest)
+    return first in PACKAGE_VERBS.get(program, ()) \
+        and not any(a.startswith("-") and a not in PACKAGE_OPTIONS or "$" in a for a in rest)
+
+
 def read_only_command(words):
+    if words[:1] == ["!"]:
+        words = words[1:]       # «! orden» solo le da la vuelta al resultado
     if not words:
         return False
+    if package_query(words):
+        return True
     program, args = words[0], words[1:]
     if program not in READ_ONLY_PROGRAMS or "=" in program:
         return False

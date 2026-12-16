@@ -37,6 +37,21 @@ class AutomaticTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
 
+    def test_asking_what_is_installed_is_not_installing(self):
+        for command in ("! pacman -Qi cowsay >/dev/null 2>&1 && echo DESINSTALADO",
+                        'for p in cowsay sl; do if ! pacman -Qi "$p" >/dev/null 2>&1; then echo "$p"; break; fi; done',
+                        "pacman -Si cowsay 2>/dev/null; make", "paru -Ss editor | head; make", "pip list && make",
+                        "command -v npm && make", "git remote -v; make", "git branch --show-current; make",
+                        "systemctl --user status torvis; make"):
+            with self.subTest(command):
+                self.assertTrue(self.bash(command))
+        for command in ("pacman -S cowsay", "pacman -Syu", "paru -Sy", "pacman -Rns x", "paru -Sc", "yay cowsay",
+                        'paru -Qi "$p"', "pacman -Qi a; pacman -S b", "pacman -Qi $(rm a)", "pacman -Qi `rm a`",
+                        "pacman -Qi a --config x", "pip install x; pip list", "git branch -D x", "git remote add a b",
+                        "git stash drop", "systemctl stop x", "command rm a", "command -v rm; rm a", "npm ls; npm i x"):
+            with self.subTest(command):
+                self.assertFalse(self.bash(command))
+
     def test_what_cannot_be_undone_or_sends_data_is_asked(self):
         for command in ("rm a", "/bin/rm a", "bash -c 'rm a'", "echo $(rm a)", "r''m a", "r\\m a", "x=rm; $x a",
                         "find . -delete", "echo x > nota.txt", "cd /tmp && echo x > a", "mv a b",
