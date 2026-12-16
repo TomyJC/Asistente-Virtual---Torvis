@@ -179,6 +179,13 @@ class PromptTests(unittest.TestCase):
         for word in ("Andre", "CachyOS", "Zen"):
             self.assertNotIn(word, SYSTEM)
 
+    def test_code_goes_in_the_answer_not_in_a_file(self):
+        """Pidió «una lista enlazada» y creó un archivo en /tmp, con permiso."""
+        from torvis.motores import abierto
+
+        for prompt in (SYSTEM, abierto.SYSTEM):
+            self.assertIn("en un bloque ``` con su", prompt)
+
     def test_the_prompt_uses_the_configured_desktop(self):
         agent = Agent("claude", self.root, self.root / "s", name="Ana", system="Fedora", browser="Firefox")
         prompt = agent.system_prompt()

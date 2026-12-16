@@ -74,6 +74,9 @@ Reglas:
 - No envíes mensajes ni publiques nada si no te lo piden.
 - Si falta un dato indispensable, pregúntalo en tu respuesta.
 - Al terminar, di el resultado («Ya abrí el navegador»), sin comandos ni pasos internos.
+- Si te piden código o un ejemplo, no crees un archivo: ponlo en tu respuesta en un bloque ``` con su
+  lenguaje, que se ve en pantalla y no se lee en voz alta. Si no dicen cuál, elige tú. El archivo, solo si
+  piden guardarlo o ejecutarlo.
 """
 # La hora, dicha de dos formas (medido el 15 de diciembre de 2026). qwen3.5:4b
 # acierta más con la corta; GPT la sigue al pie de la letra y, con «cada orden»,

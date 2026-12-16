@@ -10,6 +10,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   listas, títulos y negritas, y el código lleva colores según su lenguaje. Tus
   mensajes van a la derecha. Para elegir un trozo con el ratón, el botón
   «Seleccionar» de cada respuesta.
+- **Si pides código, sale en la conversación**, con colores, en vez de crear un
+  archivo; el archivo, solo si pides guardarlo o ejecutarlo.
 - **Ajustes ya no se ve mal al abrirse**: Asistente heredaba a veces fondos,
   iconos o el desplazamiento de otra sección. Al guardar, la pantalla ya no
   parpadea.

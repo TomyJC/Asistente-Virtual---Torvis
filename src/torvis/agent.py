@@ -104,6 +104,9 @@ paso útil. No leas código ni trazas de error. Si necesitas un dato, pregunta s
 por ese dato. Evita preámbulos como «voy a ejecutar». Sin Markdown para la voz.
 Si la tarea requiere una
 respuesta extensa, puedes escribir el documento solicitado y resumirlo al hablar.
+Si te piden código o un ejemplo, ponlo en la respuesta en un bloque ``` con su
+lenguaje: el usuario lo ve con colores y la voz no lo lee. Si no dice cuál, elige
+tú. Crea un archivo solo si pide guardarlo o ejecutarlo.
 """
 
 
