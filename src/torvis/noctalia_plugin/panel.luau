@@ -1397,7 +1397,8 @@ end
 -- Noctalia no tiene ventanas emergentes y Escape cierra el panel entero, así
 -- que se vuelve con ✕. Todo lo que se muestra sale del núcleo: una cuenta
 -- solo aparece conectada cuando el núcleo lo confirma.
-local BRAND = { google = "brand-google", spotify = "brand-spotify", github = "brand-github", moodle = "school" }
+local BRAND = { google = "brand-google", spotify = "brand-spotify", github = "brand-github", moodle = "school",
+  navegador = "world" }
 -- Lo que podrá hacer Torvis según el nivel de Google (catalogo.GOOGLE.niveles).
 local CAPABILITIES = {
   google = { leer = { "read" }, organizar = { "read", "organize" }, borradores = { "read", "organize", "drafts" },
@@ -1742,6 +1743,34 @@ openOwn = function(item)
 end
 
 -- Elegir cómo añadirlo: dos tarjetas, cada una con su acción.
+-- La extensión del navegador: prepararla y los pasos para añadirla.
+function motor.browserDialog()
+  local now = type(cfg.navegador) == "table" and cfg.navegador or {}
+  local body, actions = {}, {}
+  if now.preparada then
+    table.insert(body, callout(tr(now.conectada and "browser.connected" or "browser.waiting")))
+    if not now.conectada then
+      table.insert(body, ui.label({ text = "Chrome, Chromium, Brave, Edge, Vivaldi", fontWeight = "bold" }))
+      table.insert(body, note(tr("browser.chrome_steps")))
+      table.insert(body, copyButton("browser-folder", textValue(now.carpeta), tr("browser.copy_folder")))
+      table.insert(body, ui.label({ text = "Firefox, Zen, LibreWolf", fontWeight = "bold" }))
+      table.insert(body, note(tr("browser.firefox_steps")))
+      table.insert(body, copyButton("browser-file", textValue(now.archivo), tr("browser.copy_file")))
+    end
+    table.insert(actions, button({ text = tr("browser.remove"), variant = "outline", onClick = function()
+      request({ action = "browser_disconnect" })
+    end }))
+    table.insert(actions, button({ text = tr("browser.check"), variant = "primary", onClick = function()
+      request({ action = "config" })
+    end }))
+  else
+    table.insert(body, note(tr("browser.safety")))
+    table.insert(actions, button({ key = "browser-prepare", text = tr("browser.prepare"), variant = "primary",
+      onClick = function() request({ action = "browser_connect" }) end }))
+  end
+  return dialogFrame("navegador", tr("browser.title"), tr("browser.description"), body, actions)
+end
+
 local function addDialog()
   local function option(glyph, title, hint, onPick)
     return card({ padding = 16, gap = 10 }, {
@@ -2101,6 +2130,7 @@ end
 local function dialogView()
   if dialog.kind == "moodle" then return moodleDialog() end
   if dialog.kind == "add" then return addDialog() end
+  if dialog.kind == "browser" then return motor.browserDialog() end
   if dialog.kind == "local" or dialog.kind == "remote" then return ownDialog() end
   local row = catalogItem(dialog.id)
   if not row then
@@ -2145,6 +2175,14 @@ local function moodleExploreCard()
   return exploreCard("moodle", "Moodle", tr("integ.sub.moodle"), tr("integ.moodle_description"),
     tr(ready and "integ.configured" or "integ.not_configured"), ready,
     tr(ready and "integ.manage" or "integ.configure"), function() openDialog("moodle") end, not ready)
+end
+
+function motor.browserCard()
+  local now = type(cfg.navegador) == "table" and cfg.navegador or {}
+  local status = now.conectada and "browser.on" or (now.preparada and "browser.pending" or "integ.not_connected")
+  return exploreCard("navegador", tr("browser.title"), tr("browser.subtitle"), tr("browser.description"), tr(status),
+    now.conectada == true, tr(now.preparada and "integ.manage" or "integ.connect"),
+    function() openDialog("browser") end, not now.preparada)
 end
 
 -- Lo de Torvis que no necesita cuenta: filas compactas con su estado real.
@@ -2265,6 +2303,7 @@ local function connectorFields()
   }
   if integNotice then table.insert(rows, callout(integNotice)) end
   if explore then
+    table.insert(rows, motor.browserCard())
     for _, item in ipairs(exploreItems()) do table.insert(rows, item) end
     table.insert(rows, eyebrow(tr("integ.included")))
     table.insert(rows, ui.separator({ color = "outline_variant" }))

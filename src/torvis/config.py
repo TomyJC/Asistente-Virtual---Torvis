@@ -704,6 +704,8 @@ def public_values(path=None):
     from . import catalogo_estado, fuentes
     out["importables"] = fuentes.status(values["imported"])
     out["catalogo"] = catalogo_estado.rows(set(values["catalog"]), {"google": values["catalog_google_level"]})
+    from . import navegador
+    out["navegador"] = navegador.status()
     from .motores import acp, antigravity, chatgpt, codex, openrouter
     out["engine_login"] = {"chatgpt": chatgpt.login_state(), "codex": codex.login_state(),
                            "antigravity": antigravity.login_state(), "openrouter": openrouter.login_state(),

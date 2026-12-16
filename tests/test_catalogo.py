@@ -230,9 +230,9 @@ class BudgetTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def test_only_music_and_screen_load_always(self):
+    def test_only_music_screen_and_browser_load_always(self):
         from torvis.agent import ALWAYS_LOADED
-        self.assertEqual(ALWAYS_LOADED, {"torvis-multimedia", "torvis-pantalla"})
+        self.assertEqual(ALWAYS_LOADED, {"torvis-multimedia", "torvis-pantalla", "torvis-navegador"})
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
         for name, server in agent.servers().items():
             self.assertEqual(server.get("alwaysLoad"), True if name in ALWAYS_LOADED else None, name)
@@ -241,7 +241,7 @@ class BudgetTests(unittest.TestCase):
     def test_the_prompt_does_not_grow_unnoticed(self):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "spotify"])
         agent.moodle_url = "https://moodle.ejemplo.edu"
-        agent.media = agent.screen = agent.screen_control = True
+        agent.media = agent.screen = agent.screen_control = agent.browser_tab = True
         agent.connectors = {"github": {"type": "stdio"}}
         self.assertLess(len(agent.system_prompt()), PROMPT_BUDGET)
 

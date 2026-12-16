@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Torvis",
+  "version": "0.1.0",
+  "description": "Deja que Torvis lea y rellene la pestaña que estás viendo cuando se lo pides.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoVyCivrx7c2eEadWHE3URqrUblOyBPW7v9mr3hwSUX0u1m71Z4RHH/Mlqqg0VU/DcpHv9PqDwcOdZlUzEm9oZGEy03Ns++h/7nkbVdPXu51+m02W2NUbu3UgLwfhFBL1P9s4sWbWS++Xu8ABo4JN9wLBRMt3pMabuXYpi6LJmO6MxrtCgLW5ud5fVAgNOgGlWd+ObUQg7SOXFlF88RdyPTYyCZnpr45nBrQaMm5w6THydSp2Nxv71qEwBSdlZhcMi3cSNnuKMFXgZGDsl9Say5GUN53eqDDLzPcK4h3W0p+c7SJiheaue0YHxPVtongCEQYAKk1pg52pqWKBfFDEiwIDAQAB",
+  "permissions": ["nativeMessaging", "scripting", "tabs", "storage", "alarms"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "fondo.js", "scripts": ["fondo.js"] },
+  "action": { "default_title": "Torvis", "default_popup": "ventana.html" },
+  "icons": { "128": "icono.png" },
+  "minimum_chrome_version": "121",
+  "browser_specific_settings": {
+    "gecko": { "id": "navegador@torvis", "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["websiteContent"] } }
+  }
+}

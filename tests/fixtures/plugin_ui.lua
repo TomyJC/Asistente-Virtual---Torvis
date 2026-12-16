@@ -449,6 +449,11 @@ for i = 0, 5 do
     click("action.discard")
   end
   if i == 4 then
+    -- El navegador: la primera tarjeta, que se prepara con un botón.
+    click("integ.connect")
+    press("browser-prepare")
+    assert(last().action == "browser_connect")
+    click("integ.close")
     -- Moodle guarda sus ajustes en su tarjeta: se abre su diálogo.
     click(text("integ.configure") and "integ.configure" or "integ.manage")
     if text("settings.advanced") then click("settings.advanced") end
@@ -466,7 +471,7 @@ for key in pairs(cfg) do
       and key ~= "pantalla.vision" and key ~= "pantalla.control" and key ~= "resumen.activado" and key ~= "resumen.correo"
       -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
-      and key ~= "panel.bienvenida"
+      and key ~= "panel.bienvenida" and key ~= "navegador"
       -- La IA se elige en su selector, que fija las cuatro; la clave y la
       -- dirección de un servicio se escriben en una terminal.
       and key ~= "motor.tipo" and key ~= "motor.proveedor" and key ~= "motor.modelo" and key ~= "model"
@@ -1120,7 +1125,14 @@ assert(not text("connectors.group.trabajo"), "un grupo vacío no se muestra")
 assert(not text("action.save"), "en Integraciones no hay Guardar si no hay nada que guardar")
 -- Conectar abre el diálogo con los permisos reales del nivel; nada se pide aún.
 local before = #requests
-click("integ.connect")
+-- La primera tarjeta es la del navegador; la siguiente, Google.
+local connects = {}
+local function collectConnects(node)
+  if node.props.text == "integ.connect" then table.insert(connects, node) end
+  for _, child in ipairs(node.children) do collectConnects(child) end
+end
+collectConnects(tree)
+connects[2].props.onClick()
 assert(text("integ.connect_title") and text("integ.cap.read") and text("integ.readonly"))
 assert(not text("integ.cap.send"), "solo lectura no promete enviar")
 assert(#requests == before, "abrir el diálogo no conecta nada")
@@ -1396,7 +1408,10 @@ withCatalog.importables = {}
 watchers["torvis.config"](withCatalog)
 category(4)
 assert(text("connectors.group.musica") and text("integ.connected"))
-click("integ.connect")   -- la única tarjeta sin conectar: Spotify
+connects = {}
+collectConnects(tree)
+assert(#connects == 2)
+connects[2].props.onClick()   -- tras el navegador, la única sin conectar: Spotify
 assert(text("integ.terminal_title") and text("catalog.terminal"))
 click("integ.close")
 click("integ.manage")

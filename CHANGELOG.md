@@ -6,6 +6,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Extensión para el navegador** (Integraciones → Navegador): Torvis lee y
+  rellena la página que tienes abierta, con tu sesión y sin mover el ratón:
+  «responde este formulario». Nunca toca contraseñas ni tarjetas y pregunta antes de
+  enviar, pagar, publicar o borrar. Probada en Zen; hecha también para la familia
+  de Chrome, sin probar aún. Todavía no está en las tiendas: se carga a mano.
 - **Modo automático** (Ajustes → Asistente, apagado por defecto): con Gemini,
   ChatGPT y las demás IA, Torvis hace casi todo sin preguntar. Solo pregunta
   antes de lo que no tiene vuelta atrás o saca datos: borrar, pisar, pagar,

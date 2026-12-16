@@ -17,11 +17,14 @@ from .policy import (
     ADMIN_NORMAL,
     ADMIN_TOOL,
     ALLOWED,
+    BROWSER_CONTROL,
+    BROWSER_LOOK,
     CONNECTOR_AUTO,
     DEFAULT_APPS,
     SCREEN_LOOK,
     admin_level,
     automatic,
+    browser_risky,
     elevates,
     external,
     external_servers,
@@ -102,6 +105,14 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
         # Mirar no pregunta: las ventanas con claves nunca se capturan
         # (pantalla.py) y la imagen no se guarda.
         return ALLOW, "Mirar la pantalla no necesita confirmación."
+    if tool in BROWSER_LOOK:
+        return ALLOW, "Leer la pestaña que el usuario tiene delante no necesita confirmación."
+    if tool in BROWSER_CONTROL:
+        # Lo decide Torvis, no el clasificador: enviar, pagar, publicar o
+        # borrar se pregunta también en modo auto.
+        if browser_risky(tool, params):
+            return ASK, None
+        return ALLOW, "Rellenar o pasar de página no envía nada."
     if group == "nunca":
         return DENY, "Torvis no permite esta acción de este conector. Díselo al usuario."
     if group == "auto":

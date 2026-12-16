@@ -44,11 +44,19 @@ SCREEN_LOOK = {"mcp__torvis-pantalla__capturar_pantalla", "mcp__torvis-pantalla_
 SCREEN_CONTROL = {"mcp__torvis-pantalla__escribir", "mcp__torvis-pantalla__pulsar_teclas",
                   "mcp__torvis-pantalla__clic"}
 SCREEN_ASK = SCREEN_LOOK | SCREEN_CONTROL
+# La pestaña del usuario, con la extensión de Torvis (navegador_mcp.py). Leer y
+# rellenar no preguntan: solo la pestaña que tiene delante, y las claves y
+# tarjetas nunca. Pulsar algo que envía, paga, publica o borra se pregunta
+# siempre (browser_risky), también en modo automático; el conector comprueba
+# con la página que la llamada lo reconoció.
+BROWSER_LOOK = {"mcp__torvis-navegador__leer_pagina"}
+BROWSER_CONTROL = {"mcp__torvis-navegador__rellenar", "mcp__torvis-navegador__pulsar"}
 # Tareas de administrador (admin_mcp.py): las decide Torvis con admin_level,
 # nunca el clasificador del motor. La contraseña en la terminal es la
 # confirmación; lo de nivel «aviso» se pregunta antes y lo prohibido se rechaza.
 ADMIN_TOOL = "mcp__torvis-admin__ejecutar_como_admin"
-ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM | SCREEN_ASK | {ADMIN_TOOL}
+ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM | SCREEN_ASK \
+    | BROWSER_LOOK | BROWSER_CONTROL | {ADMIN_TOOL}
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
 # archivos en una carpeta propia, sin pisar nada fuera ni enviar datos, o que
@@ -107,6 +115,45 @@ def screen_risky(tool, data):
     if tool == "mcp__torvis-pantalla__clic":
         return data.get("destructivo") is True or bool(RISKY_TARGET.search(str(data.get("que", ""))))
     return True
+
+
+BROWSER_TARGET = re.compile(
+    r"envi(?:ar|a|o|é)\b|\bsend|submit|entreg(?:ar|a)\b|deliver|finaliz|terminar|finish|completar|\bcomplete\b|confirm|"
+    r"public(?:ar|a)\b|publish|\bpost\b|tweet|comentar\b|\bcomment\b|\bpaga(?:r|me)?\b|\bpago\b|\bpay|comprar?\b|\bbuy|"
+    r"purchase|pedido\b|\border\b|checkout|reservar?\b|\bbook\b|transferir|transfer\b|\bdona(?:r|te)?\b|suscrib|subscrib|"
+    r"borra|elimina|delete|remove|quitar|vaciar|cancelar\s+\w|anular|desactivar|cerrar cuenta|deactivate|autoriz|"
+    r"authori[sz]e|permitir|\ballow|\bgrant|compartir|\bshare\b|invitar|\binvite|iniciar sesi|acceder|\blog.?in|"
+    r"sign.?(?:in|up)|registrar|reg[ií]strate|register|crear cuenta|create account|firmar|\bsign\b|"
+    r"acepta\w*\s+(?!(?:todas?\s+)?(?:las\s+)?cookies)\w|guardar|\bsave\b|\bapply|aplicar|solicitar|votar|\bvote", re.I)
+BROWSER_STEP = re.compile(
+    r"siguiente|continuar|anterior|atr[aá]s|volver|next|continue|previous|back|buscar|search|filtrar|filter|"
+    r"aceptar(?: todas?)?(?: las)?(?: cookies)?|accept(?: all)?(?: cookies)?", re.I)
+
+
+def browser_sends(label, kind="botón", submits=False):
+    """Si pulsar eso puede enviar, pagar, publicar o borrar algo. Un botón que
+    manda un formulario cuenta salvo que solo pase de página; uno sin nombre,
+    también. Un enlace, solo si es corto y empieza por una acción («Eliminar»,
+    no «Cómo borrar fotos»)."""
+    label = " ".join(str(label or "").split())
+    if kind == "enlace":
+        return len(label.split()) <= 3 and BROWSER_TARGET.match(label) is not None
+    if not label or BROWSER_TARGET.search(label):
+        return kind not in ("opción", "casilla", "elección")
+    return submits and not BROWSER_STEP.search(label)
+
+
+def browser_risky(tool, data):
+    """Lo que se pregunta siempre en el navegador: un botón que envía (el
+    conector comprueba con la página que la llamada lo reconoció) y un texto
+    que parece una clave."""
+    if not isinstance(data, dict):
+        return True
+    if tool == "mcp__torvis-navegador__rellenar":
+        fields = data.get("campos")
+        return not isinstance(fields, list) or any(
+            not isinstance(f, dict) or looks_secret(str(f.get("valor", ""))) for f in fields)
+    return data.get("envia") not in (None, False)
 
 
 # Separadores de los textos con estructura: nombres de equipo, MAC, IP,
@@ -521,6 +568,8 @@ def describe(tool, data):
         detail = f"{len(orden)} elemento{'s' if len(orden) != 1 else ''}"
         detail += f" en {len(folders)} carpeta{'s' if len(folders) != 1 else ''}: {shown}" if folders else ""
         return "Ordenar el material de Moodle", detail + ". Solo mueve lo que bajó Torvis y no has tocado"
+    if tool.startswith("mcp__torvis-navegador__"):
+        return describe_browser(tool.rsplit("__", 1)[1], data)
     if tool.startswith("mcp__torvis-pantalla__"):
         return describe_screen(tool.rsplit("__", 1)[1], data)
     match = EXTERNAL_TOOL.fullmatch(tool or "")
@@ -530,6 +579,19 @@ def describe(tool, data):
     if match and match.group(1) in catalogo.PAQUETES:
         return f"{catalogo.PAQUETES[match.group(1)].nombre}: {match.group(2)}", summarize(data)
     return "Usar herramienta " + tool, str(data)
+
+
+def describe_browser(name, data):
+    if name == "leer_pagina":
+        return "Leer la página que tienes abierta", "El texto de esa pestaña, sin claves"
+    if name == "rellenar":
+        fields = data.get("campos") if isinstance(data.get("campos"), list) else []
+        fields = [f for f in fields if isinstance(f, dict)]
+        shown = " · ".join(" ".join(str(f.get("valor", "")).split())[:60] for f in fields[:6])
+        return "Rellenar la página que tienes abierta", shown + (" …" if len(fields) > 6 else "")
+    what = " ".join(str(data.get("que") or "un botón sin nombre").split())[:100]
+    return f"Pulsar «{what}» en tu navegador", ("Puede enviar, pagar, publicar o borrar algo"
+                                                 if browser_risky("mcp__torvis-navegador__pulsar", data) else "")
 
 
 def describe_screen(name, data):

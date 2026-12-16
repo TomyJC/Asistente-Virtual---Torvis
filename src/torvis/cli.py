@@ -122,6 +122,10 @@ def parse_args(argv=None, environ=None):
                      help="Con --conectar google: abrir el navegador y volver en seguida (lo usa el panel)")
     pre.add_argument("--catalogo", action="store_true",
                      help="Los paquetes del catálogo de Torvis, si están activos y qué les falta")
+    pre.add_argument("--conectar-navegador", action="store_true",
+                     help="Preparar la extensión del navegador (leer y rellenar la pestaña abierta) y salir")
+    pre.add_argument("--desconectar-navegador", action="store_true",
+                     help="Quitar la extensión del navegador de este equipo y salir")
     pre.add_argument("--conectar", metavar="PAQUETE",
                      help="Iniciar sesión en un paquete del catálogo (hoy, google) y activarlo")
     pre.add_argument("--desconectar", metavar="PAQUETE",
@@ -144,6 +148,8 @@ def parse_args(argv=None, environ=None):
     early, rest = pre.parse_known_args(argv)
     if early.catalogo:
         catalog_command(early.config, environ)
+    if early.conectar_navegador or early.desconectar_navegador:
+        browser_command(early.conectar_navegador)
     if early.conectar or early.desconectar:
         connect_command(early, environ)
     frontend_command(early)
@@ -559,6 +565,26 @@ def engine_warnings(engine):
         yield (f"Aviso: el motor abierto usa {client.label}, en la nube: tus órdenes y lo que lean "
                "las herramientas salen del equipo.")
     yield from getattr(engine, "warnings", lambda: ())()
+
+
+def browser_command(connect):
+    """Prepara o quita la extensión del navegador (navegador.py)."""
+    from . import navegador
+    if not connect:
+        navegador.uninstall()
+        echo("Torvis ya no puede conectarse al navegador. Quita también la extensión en el propio navegador.")
+        raise SystemExit(0)
+    try:
+        folder, package = navegador.install()
+    except OSError as exc:
+        raise SystemExit(f"No pude preparar la extensión: {exc.strerror}.") from None
+    echo("La extensión está lista. Falta añadirla a tu navegador, una vez:\n"
+         "  Chrome, Chromium, Brave, Edge…: abre chrome://extensions, activa «Modo de desarrollador», pulsa\n"
+         f"  «Cargar descomprimida» y elige {folder}\n"
+         "  Firefox, Zen…: abre about:debugging#/runtime/this-firefox, pulsa «Cargar complemento temporal»\n"
+         f"  y elige {package}\n"
+         "Después, reinicia Torvis.")
+    raise SystemExit(0)
 
 
 def engine_changer(agent, argv, publish):

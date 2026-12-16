@@ -362,6 +362,12 @@ Claude, así que Torvis lleva su propia lista de lo cotidiano (`cotidiano.py`):
   programa que no reconoce, y abrir una dirección que pudo salir de un texto
   leído y no de ti.
 
+**Navegador.** Con la extensión de Torvis (Integraciones → Navegador, o
+`torvis --conectar-navegador`) lee, rellena y pulsa en la pestaña que tienes
+abierta. Las claves y tarjetas no las ve, y antes de enviar, pagar, publicar o
+borrar pregunta siempre, también en modo automático. Un Firefox o un Chrome de
+Flatpak o Snap puede no encontrar a Torvis: su aislamiento se lo impide.
+
 **Modo automático** (Ajustes → Asistente, o `motor.permisos = "automatico"`;
 apagado por defecto): hace casi todo sin preguntar, también Enter, los clics en
 «Aceptar» o «Enviar» de un formulario, las páginas a las que llega navegando y

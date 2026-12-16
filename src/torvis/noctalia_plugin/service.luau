@@ -471,6 +471,11 @@ local function handle(request)
       report(action, result)
       refreshConfig()
     end)
+  elseif action == "browser_connect" or action == "browser_disconnect" then
+    run(argv({ action == "browser_connect" and "--conectar-navegador" or "--desconectar-navegador" }), function(result)
+      report(action, result)
+      refreshConfig()
+    end)
   elseif action == "mcp_remove" and type(request.id) == "string" and string.match(request.id, "^[a-z0-9][a-z0-9-]*$") then
     run(argv({ "--mcp-borrar", request.id }), function(result)
       report(action, result)

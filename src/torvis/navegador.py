@@ -1,0 +1,179 @@
+"""La extensión de Torvis en el navegador del usuario: instalarla y hablar con ella.
+
+El navegador arranca torvis.navegador_host (mensajería nativa: un proceso hijo
+suyo, sin puertos) y ese proceso escucha en un socket del usuario. El conector
+(navegador_mcp.py) le pide leer o tocar la pestaña que el usuario tiene
+delante. Vale para las dos familias: Firefox (Zen, LibreWolf…) y Chrome
+(Chromium, Brave, Edge, Vivaldi…).
+
+Solo biblioteca estándar: navegador_host lo importa en cada arranque del navegador.
+"""
+import base64
+import hashlib
+import json
+import os
+import shutil
+import socket
+import sys
+import uuid
+import zipfile
+from pathlib import Path
+
+HOST = "torvis.navegador"
+FIREFOX_ID = "navegador@torvis"
+MAX_REPLY = 8 * 1024 * 1024
+# Carpeta de configuración de cada navegador de la familia de Chrome.
+CHROME_FAMILY = {"google-chrome": "Chrome", "google-chrome-beta": "Chrome", "chromium": "Chromium",
+                 "BraveSoftware/Brave-Browser": "Brave", "microsoft-edge": "Edge", "vivaldi": "Vivaldi",
+                 "opera": "Opera"}
+FIREFOX_FAMILY = {"zen": "Zen", "firefox": "Firefox", "librewolf": "LibreWolf", "floorp": "Floorp",
+                  "waterfox": "Waterfox"}
+
+
+class BrowserError(Exception):
+    pass
+
+
+def source():
+    return Path(__file__).with_name("extension")
+
+
+def data_dir():
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "torvis"
+
+
+def config_home():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+
+
+def launcher():
+    """El programa que arranca el navegador. Si existe, la extensión está preparada."""
+    return data_dir() / "navegador-host"
+
+
+def socket_dir():
+    base = os.environ.get("XDG_RUNTIME_DIR")
+    return Path(base) / "torvis" / "navegador" if base else data_dir() / "navegador"
+
+
+def chrome_id():
+    """El identificador que Chrome calcula de la clave pública del manifiesto."""
+    key = json.loads((source() / "manifest.json").read_text())["key"]
+    digest = hashlib.sha256(base64.b64decode(key)).hexdigest()[:32]
+    return "".join(chr(ord("a") + int(c, 16)) for c in digest)
+
+
+def firefox_folder():
+    """Donde la familia de Firefox busca los programas nativos. Crear ~/.mozilla
+    sin que exista haría que un Firefox nuevo dejase de ver su perfil, que
+    desde hace poco vive en ~/.config/mozilla."""
+    old, new = Path.home() / ".mozilla", config_home() / "mozilla"
+    return old if old.is_dir() or not new.is_dir() else new
+
+
+def manifests():
+    """(archivo, contenido) de cada navegador que hay en el equipo."""
+    common = {"name": HOST, "description": "Torvis", "path": str(launcher()), "type": "stdio"}
+    out = [(firefox_folder() / "native-messaging-hosts" / f"{HOST}.json",
+            {**common, "allowed_extensions": [FIREFOX_ID]})]
+    for folder in CHROME_FAMILY:
+        if (config_home() / folder).is_dir():
+            out.append((config_home() / folder / "NativeMessagingHosts" / f"{HOST}.json",
+                        {**common, "allowed_origins": [f"chrome-extension://{chrome_id()}/"]}))
+    return out
+
+
+def install():
+    """Copia la extensión a la carpeta de datos y la presenta a los navegadores.
+    Devuelve la carpeta (familia de Chrome) y el archivo .xpi (familia de Firefox)."""
+    folder, package = data_dir() / "extension", data_dir() / "torvis-navegador.xpi"
+    folder.mkdir(parents=True, exist_ok=True)
+    for file in source().iterdir():
+        if file.is_file():
+            shutil.copyfile(file, folder / file.name)
+    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as out:
+        for file in sorted(source().iterdir()):
+            if file.is_file():
+                out.write(file, file.name)
+    import shlex
+    launcher().write_text("#!/bin/sh\n# Lo arranca el navegador para hablar con Torvis.\n"
+                          f"exec {shlex.quote(sys.executable)} -m torvis.navegador_host\n")
+    launcher().chmod(0o700)
+    for path, content in manifests():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(content, indent=2) + "\n")
+    return folder, package
+
+
+def uninstall():
+    for path, _ in manifests():
+        path.unlink(missing_ok=True)
+    launcher().unlink(missing_ok=True)
+    (data_dir() / "torvis-navegador.xpi").unlink(missing_ok=True)
+    shutil.rmtree(data_dir() / "extension", ignore_errors=True)
+
+
+def installed():
+    return launcher().is_file()
+
+
+# --- Hablar con la extensión ----------------------------------------------------------
+
+def ask(path, op, timeout=30, **data):
+    """Una petición a la extensión de un navegador y su respuesta."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as link:
+        link.settimeout(timeout)
+        try:
+            link.connect(str(path))
+            link.sendall(json.dumps({"id": uuid.uuid4().hex, "op": op, **data}).encode() + b"\n")
+            received = bytearray()
+            while not received.endswith(b"\n"):
+                chunk = link.recv(65536)
+                if not chunk:
+                    raise BrowserError("La extensión cerró la conexión.")
+                received += chunk
+                if len(received) > MAX_REPLY:
+                    raise BrowserError("La página es demasiado grande.")
+        except TimeoutError:
+            raise BrowserError("El navegador tardó demasiado en contestar.") from None
+        except OSError:
+            raise BrowserError("El navegador no está conectado con Torvis.") from None
+    reply = json.loads(received)
+    if reply.get("error"):
+        raise BrowserError(str(reply["error"])[:500])
+    return reply.get("datos") or {}
+
+
+def sockets():
+    try:
+        return sorted(socket_dir().glob("*.sock"))
+    except OSError:
+        return []
+
+
+def active():
+    """El navegador que el usuario usó último, si hay varios abiertos."""
+    found = []
+    reason = None
+    for path in sockets():
+        try:
+            found.append((ask(path, "estado", timeout=3).get("foco") or 0, str(path)))
+        except BrowserError as exc:
+            reason = reason or exc
+    if found:
+        return max(found)[1]
+    detail = f" ({reason})" if reason else ""
+    raise BrowserError(f"La extensión de Torvis no está conectada{detail}. El usuario la instala en Ajustes → "
+                       "Integraciones → Navegador; mientras tanto, usa la pantalla.")
+
+
+def status():
+    """Para el panel: si está preparada y si algún navegador contesta ahora."""
+    connected = False
+    if installed():
+        try:
+            connected = bool(active())
+        except BrowserError:
+            pass
+    return {"preparada": installed(), "conectada": connected, "carpeta": str(data_dir() / "extension"),
+            "archivo": str(data_dir() / "torvis-navegador.xpi")}
