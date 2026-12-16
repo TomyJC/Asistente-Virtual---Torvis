@@ -4,12 +4,16 @@ import json
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
 from torvis import config, fuentes, lanzador
 from torvis.agent import ALWAYS_LOADED, Agent
+from torvis.motores.conectores import Connectors
 
 
 class SourcesTestCase(unittest.TestCase):
@@ -109,6 +113,46 @@ class AgentTests(SourcesTestCase):
         self.assertNotIn("ghp_claude", agent.mcp_config())
         self.assertEqual(agent.missing_imports, ["gemini.sse"])
         self.assertIn("packet-tracer-2", agent.system_prompt())
+
+    def test_one_on_the_internet_works_with_every_ai(self):
+        """Los motores abiertos hablan con programas: torvis.lanzador hace de puente."""
+        class Remote(BaseHTTPRequestHandler):
+            def do_POST(self):
+                asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                results = {"initialize": {"protocolVersion": asked.get("params", {}).get("protocolVersion"),
+                                          "capabilities": {"tools": {}}, "serverInfo": {"name": "x", "version": "1"}},
+                           "tools/list": {"tools": [{"name": "saludar", "inputSchema": {"type": "object"}}]},
+                           "tools/call": {"content": [{"type": "text", "text": "hola"}]}}
+                body = json.dumps({"jsonrpc": "2.0", "id": asked.get("id"),
+                                   "result": results.get(asked.get("method"), {})}).encode() if "id" in asked else b""
+                self.send_response(200 if body else 202)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                self.send_error(405)
+
+            def log_message(self, *args):
+                pass
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Remote)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/mcp"
+        self.write(".claude.json", {"mcpServers": {"docs": {"type": "http", "url": url}}})
+        self.assertEqual(lanzador.remote("claude-code.docs"), (url, {}, None))
+        agent = Agent("claude", self.home, self.home / "estado", imported=["claude-code.docs"])
+        self.assertEqual(agent.servers()["ext-docs"], {"type": "http", "url": url}, "Claude Code habla directamente")
+        only = {"ext-docs": agent.servers(bridged=True)["ext-docs"]}
+        agent.servers = lambda bridged=False: only
+        connectors = Connectors(agent)
+        self.addCleanup(connectors.stop)
+        connectors.start()
+        self.assertEqual(connectors.failed, {})
+        self.assertEqual(connectors.full_name("saludar"), "mcp__ext-docs__saludar")
+        self.assertEqual(connectors.call("saludar", {}, time.monotonic() + 20, None)[0], "hola")
 
 
 class LauncherTests(SourcesTestCase):

@@ -6,6 +6,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **«Recuerda que…» ya no pide permiso con Gemini, ChatGPT y las demás IA.**
+  Torvis lo apunta en su memoria y en sus pendientes directamente. Si en esa
+  orden leyó una página, un correo o un archivo, sí pregunta: un texto ajeno no
+  puede colarse en tu memoria.
+- **Los conectores de internet de otros programas funcionan con todas las IA**,
+  no solo con Claude. Los textos del panel ya no hablan solo de Claude.
 - **Conversación más cómoda de leer**: las respuestas van justificadas, con
   listas, títulos y negritas, y el código lleva colores según su lenguaje. La
   última conversación ya no sale dos veces («Ahora» y «Historial»). Los mensajes

@@ -146,13 +146,17 @@ SOURCES = (
 SOURCE_NAMES = {key: label for key, label, _, _ in SOURCES}
 
 
+def kind_of(spec):
+    return str(spec.get("type") or spec.get("transport") or ("http" if spec.get("url") else "stdio")).lower()
+
+
 def problem(spec):
     """Por qué no se puede usar fuera de su herramienta, o None."""
     if spec.get("torvis"):
         return spec.get("torvis_motivo")
     if spec.get("headers"):
         return "Necesita cabeceras con un token, que Torvis aún no admite."
-    kind = str(spec.get("type") or spec.get("transport") or ("http" if spec.get("url") else "stdio")).lower()
+    kind = kind_of(spec)
     if kind == "sse":
         return "Usa SSE, que Torvis aún no admite."
     if kind in ("http", "streamable-http", "streamablehttp"):
@@ -233,8 +237,7 @@ def connectors(selected):
             missing.append(identifier)
             continue
         spec = item["spec"]
-        kind = str(spec.get("type") or ("http" if spec.get("url") else "stdio")).lower()
-        if kind != "stdio":
+        if kind_of(spec) != "stdio":
             out[identifier] = {"type": "http", "url": spec["url"], "activo": True, "origen": identifier}
         else:
             out[identifier] = {"type": "stdio", "activo": True, "origen": identifier,

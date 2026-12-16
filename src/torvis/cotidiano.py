@@ -99,11 +99,14 @@ def launchers():
 
 class Cotidiano:
     """Juzga las llamadas de una orden. said: lo que dijo el usuario; read: los
-    textos que leyó el modelo; unseen: buscó sin decir qué leyó."""
+    textos que leyó el modelo; unseen: buscó sin decir qué leyó; notes: los
+    archivos donde Torvis apunta lo que le pides recordar, si ahora puede
+    escribirlos sin preguntar (los decide el motor, ver OpenEngine.notes)."""
 
-    def __init__(self, said="", read=(), unseen=False, workdir=None):
+    def __init__(self, said="", read=(), unseen=False, workdir=None, notes=()):
         self.said, self.read, self.unseen = said, list(read), unseen
         self.workdir = str(workdir or Path.home())
+        self.notes = {os.path.realpath(note) for note in notes}
 
     def allows(self, tool, data, packages=frozenset()):
         if not isinstance(data, dict) or data.get("run_in_background"):
@@ -112,7 +115,8 @@ class Cotidiano:
             return self.bash(data.get("command"))
         if tool in ("Write", "Edit"):
             path = data.get("file_path")
-            return isinstance(path, str) and path.startswith("/") and writable(path)
+            return isinstance(path, str) and path.startswith("/") \
+                and (writable(path) or os.path.realpath(path) in self.notes)
         if tool == "WebFetch":
             return self.page(data.get("url"), ("http", "https"))
         # Crear o cambiar algo tuyo en un servicio conectado, si no lo pudo

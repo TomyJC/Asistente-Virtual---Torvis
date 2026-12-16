@@ -175,7 +175,6 @@ class Connectors:
         self.agent = agent
         self.reserved = set(reserved)
         self.servers = {}
-        self.skipped = []           # conectores que este motor aún no sabe usar
         self.failed = {}            # nombre → motivo
         self.tools = {}             # nombre corto → (servidor, herramienta MCP, nombre completo)
         self.always = set()         # nombres cortos que van en todas las peticiones
@@ -193,10 +192,7 @@ class Connectors:
             self.started = True
             agent = self.agent
             hidden = self.disabled()
-            for name, spec in agent.servers().items():
-                if spec.get("type") == "http" or "command" not in spec:
-                    self.skipped.append(name)
-                    continue
+            for name, spec in agent.servers(bridged=True).items():
                 self.servers[name] = Server(name, spec, agent.env, agent.workdir, agent.running)
             threads = [threading.Thread(target=self.launch, args=(s,)) for s in self.servers.values()]
             for thread in threads:

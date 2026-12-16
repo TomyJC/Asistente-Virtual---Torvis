@@ -386,7 +386,7 @@ class EngineBase(unittest.TestCase):
             return answer
         return lambda prompt: agent.run(prompt, approve, progress=lambda *a: None), agent
 
-    def servers(self):
+    def servers(self, bridged=False):
         return {}
 
     def last_result(self):
@@ -632,7 +632,7 @@ def fake(*extra):
 class ConnectorTests(EngineBase):
     """Los conectores MCP en el motor abierto, con un conector falso de verdad."""
 
-    def servers(self):
+    def servers(self, bridged=False):
         return {"torvis-multimedia": fake(), "torvis-moodle": fake(), "torvis-pantalla": fake(), "ext-notas": fake(),
                 "ext-remoto": {"type": "http", "url": "https://mcp.example.com"}, "torvis-roto": fake("--fallar")}
 
@@ -764,7 +764,7 @@ class StartupTests(unittest.TestCase):
             cli.build_engine(self.args('[motor]\ntipo = "abierto"\nmodelo = "q"\ncontexto = 100\n'))
         factory = cli.build_engine(self.args('[motor]\ntipo = "abierto"\nmodelo = "qwen3.5:4b"\n'))
         agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=factory)
-        agent.servers = dict
+        agent.servers = lambda bridged=False: {}
         self.assertEqual(agent.engine.name, "Ollama (qwen3.5:4b)")
         self.assertEqual(list(cli.engine_warnings(agent.engine)), [])
 
@@ -773,7 +773,7 @@ class StartupTests(unittest.TestCase):
             args = self.args('[motor]\ntipo = "abierto"\nproveedor = "openrouter"\nmodelo = "x/y"\n'
                              'clave_openrouter = "@keyring"\n')
         agent = Agent("", self.temp.name, Path(self.temp.name) / "s", engine=cli.build_engine(args))
-        agent.servers = dict
+        agent.servers = lambda bridged=False: {}
         self.assertIn("salen del equipo", next(cli.engine_warnings(agent.engine)))
 
     def test_the_key_of_an_unused_service_never_stops_torvis(self):

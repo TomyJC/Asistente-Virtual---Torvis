@@ -209,7 +209,8 @@ class RemoteDefinitionTests(Base):
         self.assertEqual(lanzador.remote("torvis.documentaci-n"), ("https://docs.ejemplo.com/mcp", {}, None))
         mcp.save(self.entry(variables=[]))
         self.assertIsNone(lanzador.remote("torvis.mis-apuntes"), "un local se ejecuta, no pasa por el puente")
-        self.assertIsNone(lanzador.remote("claude-code.algo"))
+        with self.assertRaisesRegex(ValueError, "ya no está"):
+            lanzador.remote("claude-code.algo")
         agent = Agent("claude", self.root, self.root / "estado", recall=False, admin=False,
                       imported=["torvis.documentaci-n"])
         self.assertEqual(agent.engine.disallowed(), ["--disallowedTools", "mcp__ext-documentaci-n__borrar"])

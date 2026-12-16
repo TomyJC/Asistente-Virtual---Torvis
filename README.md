@@ -336,10 +336,10 @@ equipo, así que la clave nunca viaja sin cifrar.
 Qué sabe hacer hoy: ejecutar órdenes (Bash), leer, buscar, crear y cambiar
 archivos, leer una página web concreta y usar los conectores de Torvis
 (música, pantalla, agenda, historial, Moodle, administrador), los del
-catálogo y tus MCP locales. La música y la pantalla van siempre cargadas; el
+catálogo y tus MCP, locales o de internet. La música y la pantalla van siempre cargadas; el
 resto lo busca cuando lo necesita, para no llenar el contexto de un modelo
-pequeño. **Todavía no usa conectores remotos** (los que se abren por una
-dirección `https://`).
+pequeño. Lo que le pides recordar lo apunta sin preguntar, salvo que en esa
+misma orden haya leído una página, un correo o un archivo.
 
 Recuerda la conversación entre órdenes igual que con Claude: se guarda en
 `~/.local/state/torvis/conversaciones/` (solo las 30 últimas) y empieza una

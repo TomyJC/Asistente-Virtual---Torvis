@@ -49,10 +49,12 @@ def own(identifier, item):
 
 
 def remote(identifier):
-    """(dirección, cabeceras, auth) de un MCP propio remoto, o None si no lo
-    es. auth es el OAuth del SDK con la sesión del llavero (sin navegador)."""
+    """(dirección, cabeceras, auth) de un MCP remoto, o None si no lo es. Uno
+    de otra herramienta va sin cabeceras (con ellas no se ofrece). auth es el
+    OAuth del SDK con la sesión del llavero (sin navegador)."""
     if not (identifier or "").startswith("torvis."):
-        return None
+        spec = _usable(identifier)["spec"]
+        return (spec["url"], {}, None) if fuentes.kind_of(spec) != "stdio" else None
     from . import mcp_propios
     item = _usable(identifier)
     if not mcp_propios.remote(item["spec"]["propio"]):

@@ -8,6 +8,7 @@ Code: lo que el portero no permite por sí solo se pregunta, salvo lo cotidiano
 (cotidiano.py). Con --manual se pregunta todo.
 """
 import json
+import os
 import re
 import threading
 import time
@@ -51,6 +52,10 @@ SEARCH_SCHEMA = {"type": "function", "function": {
     "name": SEARCH, "description": "Busca herramientas de los conectores que no están cargadas y las "
     "carga para usarlas a continuación. Pon palabras de lo que quieres hacer («entregas moodle», «correo»).",
     "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}
+
+# Pedir que recuerde (u olvide) algo.
+REMEMBER = re.compile(r"\b(?:recu[eé]rda|acu[eé]rdate|memoriza|ap[uú]nta|an[oó]ta|gu[aá]rda|olv[ií]da|"
+                      r"no (?:te )?olvides|ten en cuenta|para la pr[oó]xima)", re.IGNORECASE)
 
 # Corto a propósito: un modelo pequeño sigue mejor pocas reglas claras, y el
 # contexto de un modelo local es limitado. {browser} sale de Agent.
@@ -145,8 +150,6 @@ class OpenEngine:
     def warnings(self):
         """Lo que conviene avisar al arrancar: conectores que no se pueden usar."""
         self.connectors.start()
-        for name in self.connectors.skipped:
-            yield f"Aviso: el motor abierto aún no usa conectores remotos como «{name}»; lo omito."
         for name, why in self.connectors.failed.items():
             yield f"Aviso: el conector «{name}» no arrancó: {why}"
 
@@ -327,12 +330,49 @@ class OpenEngine:
             # Lo de Torvis (agenda, Moodle, música) no es texto de extraños; la pantalla, sí.
             own = (connectors.full_name(name) or "").startswith("mcp__torvis-") and "pantalla" not in (
                 connectors.full_name(name) or "")
-            return message.get("role") == "tool" and name not in ("Write", "Edit", SEARCH) and not own
+            return message.get("role") == "tool" and name not in ("Write", "Edit", SEARCH) and not own \
+                and id(message) not in memory
+        memory = self.memory_reads(messages)
         said = "\n".join(str(m.get("content") or "") for m in messages if m.get("role") == "user")
         read = [str(m.get("content") or "") for m in messages if outside(m)]
         read += [str(text) for m in messages for text in m.get("read") or []]
-        judge = cotidiano.Cotidiano(said, read, any(m.get("unseen") for m in messages), self.agent.workdir)
+        judge = cotidiano.Cotidiano(said, read, any(m.get("unseen") for m in messages), self.agent.workdir,
+                                    self.notes(messages, outside))
         return judge.allows(tool, data, set(self.agent.catalog))
+
+    def memory_files(self):
+        return [self.agent.memory_file, self.agent.pending_file]
+
+    def memory_reads(self, messages):
+        """Los resultados de leer la propia memoria de Torvis: no son texto de
+        fuera. Cada uno se empareja con su llamada, la última con ese id: hay
+        modelos que repiten los ids."""
+        own = {os.path.realpath(path) for path in self.memory_files()}
+        found, calls = set(), {}
+        for message in messages:
+            if message.get("role") == "assistant":
+                turn = [c for c in message.get("tool_calls") or [] if isinstance(c, dict)]
+                ids = [c.get("id") for c in turn]
+                calls = {c.get("id"): c for c in turn if ids.count(c.get("id")) == 1}
+            elif message.get("role") == "tool":
+                call = calls.get(message.get("tool_call_id")) or {}
+                data = call.get("arguments")
+                path = data.get("file_path") if isinstance(data, dict) else None
+                if call.get("name") == message.get("name") == "Read" and isinstance(path, str) \
+                        and os.path.realpath(path) in own:
+                    found.add(id(message))
+        return found
+
+    def notes(self, messages, outside):
+        """La memoria y los pendientes, si puede apuntar en ellos sin
+        preguntar. Lo que entra ahí va en todas las órdenes siguientes: un
+        texto leído no puede colarse. Tras leer algo de fuera solo vale si el
+        usuario lo pide ahora («recuerda…») y en esta orden no se leyó nada."""
+        def clean(part):
+            return not any(outside(m) or m.get("read") or m.get("unseen") for m in part)
+        start = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
+        asked = messages and REMEMBER.search(str(messages[start].get("content") or ""))
+        return self.memory_files() if clean(messages) or asked and clean(messages[start:]) else []
 
     def search(self, query, active, connectors):
         found = connectors.search(query if isinstance(query, str) else "")

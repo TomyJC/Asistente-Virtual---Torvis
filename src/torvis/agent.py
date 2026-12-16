@@ -257,11 +257,13 @@ def stamp(prompt, now=None):
             f"{agenda.spoken_time(now)}.]\n{prompt}")
 
 
-def external_server(spec):
+def external_server(spec, bridged=False):
     """La entrada de --mcp-config de un MCP importado. Uno local arranca a
     través de torvis.lanzador, que lo lee de su archivo con su entorno (que
-    puede llevar tokens): este JSON acaba en los argumentos del motor."""
-    if spec["type"] == "http":
+    puede llevar tokens): este JSON acaba en los argumentos del motor.
+    bridged: también uno de internet, con torvis.lanzador de puente, para los
+    motores que solo hablan con programas."""
+    if spec["type"] == "http" and not bridged:
         return {"type": "http", "url": spec["url"]}
     return {"command": sys.executable, "args": ["-m", "torvis.lanzador", "--desde", spec["origen"]]}
 
@@ -418,7 +420,7 @@ class Agent:
         únicos: ni los de la cuenta ni los de otros proyectos."""
         return json.dumps({"mcpServers": self.servers()})
 
-    def servers(self):
+    def servers(self, bridged=False):
         servers = {}
         if self.media:
             args = ["-m", "torvis.multimedia_mcp"]
@@ -456,7 +458,7 @@ class Agent:
             if name in ALWAYS_LOADED:
                 server["alwaysLoad"] = True
         for name, spec in self.connectors.items():
-            servers[EXTERNAL_PREFIX + name] = external_server(spec)
+            servers[EXTERNAL_PREFIX + name] = external_server(spec, bridged)
         for identifier in sorted(self.catalog):
             servers[catalogo.PREFIX + identifier] = self.catalog_server(identifier)
         return servers
