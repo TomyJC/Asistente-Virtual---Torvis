@@ -2,7 +2,8 @@
 // rellenar un campo y pulsar un botón. Vive aparte del código de la página,
 // que no puede verlo ni llamarlo. Nunca lee ni escribe claves ni tarjetas.
 globalThis.torvisPagina ??= (() => {
-  const documento = crypto.randomUUID();
+  // randomUUID no existe en páginas http; esto, sí.
+  const documento = [...crypto.getRandomValues(new Uint32Array(4))].map((n) => n.toString(16)).join("-");
   const refs = new Map(), known = new WeakMap();
   let next = 1;
   const LIMIT = 200000;
@@ -17,9 +18,21 @@ globalThis.torvisPagina ??= (() => {
   }
 
   function secret(el) {
-    const hint = [el.type, el.autocomplete, el.name, el.id, el.getAttribute("aria-label"), el.placeholder].join(" ");
-    return el.type === "password" || /cc-|one-time-code|current-password|new-password/.test(el.autocomplete ?? "")
+    const hint = [el.type, el.name, el.id, el.getAttribute("aria-label"), el.placeholder].join(" ");
+    const auto = el.autocomplete ?? "";
+    return el.type === "password" || /cc-|one-time-code|current-password/.test(auto)
+      || (/new-password/.test(auto) && newPassword(el, hint))
       || /passw|contrase|\bcvv\b|\bcvc\b|card.?num|num.{0,12}tarjeta|\botp\b|\bpin\b|security.?code/i.test(hint);
+  }
+
+  // Muchas páginas ponen new-password en un texto normal solo para que el
+  // navegador no lo rellene (los huecos de un ejercicio). Es una clave, a la
+  // vista con «mostrar contraseña», si lo dice su nombre o si cerca hay otra
+  // clave o un usuario.
+  function newPassword(el, hint) {
+    if (/pass|pwd|contrase|clave|secret|senha|kennwort/i.test(hint + " " + label(el))) return true;
+    const around = el.form ?? el.getRootNode();
+    return around.querySelector("input[type=password],[autocomplete~=current-password],[autocomplete~=username],[autocomplete~=email],input[type=email]") !== null;
   }
 
   function byIds(el, name) {
