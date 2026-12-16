@@ -124,6 +124,8 @@ def parse_args(argv=None, environ=None):
                      help="Los paquetes del catálogo de Torvis, si están activos y qué les falta")
     pre.add_argument("--conectar-navegador", action="store_true",
                      help="Preparar la extensión del navegador (leer y rellenar la pestaña abierta) y salir")
+    pre.add_argument("--instalar-navegador", action="store_true",
+                     help="Abrir la extensión firmada en Firefox, Zen… para añadirla, y salir")
     pre.add_argument("--desconectar-navegador", action="store_true",
                      help="Quitar la extensión del navegador de este equipo y salir")
     pre.add_argument("--conectar", metavar="PAQUETE",
@@ -148,6 +150,13 @@ def parse_args(argv=None, environ=None):
     early, rest = pre.parse_known_args(argv)
     if early.catalogo:
         catalog_command(early.config, environ)
+    if early.instalar_navegador:
+        from . import navegador
+        try:
+            echo(f"Pulsa «Añadir» en el aviso de {navegador.add_to_firefox()}.")
+        except (navegador.BrowserError, OSError) as exc:
+            raise SystemExit(f"No pude abrir la extensión: {exc}") from None
+        raise SystemExit(0)
     if early.conectar_navegador or early.desconectar_navegador:
         browser_command(early.conectar_navegador)
     if early.conectar or early.desconectar:
@@ -578,11 +587,13 @@ def browser_command(connect):
         folder, package = navegador.install()
     except OSError as exc:
         raise SystemExit(f"No pude preparar la extensión: {exc.strerror}.") from None
+    by_hand = ("abre about:debugging#/runtime/this-firefox, pulsa «Cargar complemento temporal»\n  y elige "
+               f"{package}")
+    firefox = "torvis --instalar-navegador" if navegador.signed() else by_hand
     echo("La extensión está lista. Falta añadirla a tu navegador, una vez:\n"
          "  Chrome, Chromium, Brave, Edge…: abre chrome://extensions, activa «Modo de desarrollador», pulsa\n"
          f"  «Cargar descomprimida» y elige {folder}\n"
-         "  Firefox, Zen…: abre about:debugging#/runtime/this-firefox, pulsa «Cargar complemento temporal»\n"
-         f"  y elige {package}\n"
+         f"  Firefox, Zen…: {firefox}\n"
          "Después, reinicia Torvis.")
     raise SystemExit(0)
 

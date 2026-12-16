@@ -14,6 +14,7 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import uuid
 import zipfile
@@ -28,6 +29,11 @@ CHROME_FAMILY = {"google-chrome": "Chrome", "google-chrome-beta": "Chrome", "chr
                  "opera": "Opera"}
 FIREFOX_FAMILY = {"zen": "Zen", "firefox": "Firefox", "librewolf": "LibreWolf", "floorp": "Floorp",
                   "waterfox": "Waterfox"}
+
+
+# Sus programas. Los de Flatpak y Snap no: su aislamiento no deja hablar con Torvis.
+FIREFOX_PROGRAMS = {"zen-browser": "Zen", "zen": "Zen", "firefox": "Firefox", "librewolf": "LibreWolf",
+                    "floorp": "Floorp", "waterfox": "Waterfox"}
 
 
 class BrowserError(Exception):
@@ -83,16 +89,62 @@ def manifests():
     return out
 
 
+def firefox_manifest():
+    """El manifiesto sin las claves que solo entiende Chrome."""
+    manifest = json.loads((source() / "manifest.json").read_text())
+    return {key: value for key, value in manifest.items() if key not in ("key", "minimum_chrome_version")}
+
+
+def signed():
+    """La copia que firmó Mozilla (se instala una vez y se queda), si es de
+    esta misma versión. Al cambiar la extensión hay que firmar otra: mientras
+    tanto, None, y se carga a mano."""
+    package = Path(__file__).with_name("navegador-firmada.xpi")
+    try:
+        with zipfile.ZipFile(package) as file:
+            same = json.loads(file.read("manifest.json")) == firefox_manifest() and all(
+                file.read(f.name) == f.read_bytes() for f in source().iterdir()
+                if f.is_file() and f.name != "manifest.json")
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return None
+    return package if same else None
+
+
+def firefox():
+    """(programa, nombre) del navegador de la familia de Firefox: el
+    predeterminado si lo es, o el primero que haya."""
+    found = [(path, name) for program, name in FIREFOX_PROGRAMS.items() if (path := shutil.which(program))]
+    if len({name for _, name in found}) > 1 and shutil.which("xdg-settings"):
+        try:
+            default = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True,
+                                     timeout=2, check=False).stdout.lower()
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            default = ""
+        found.sort(key=lambda item: item[1].lower() not in default)
+    return found[0] if found else None
+
+
+def add_to_firefox():
+    """Abre la extensión firmada en el navegador, que pregunta si añadirla."""
+    _, package = install()
+    browser = firefox()
+    if browser is None:
+        raise BrowserError("No encuentro Firefox, Zen ni otro navegador de su familia. "
+                           f"Si lo tienes, abre con él este archivo: {package}")
+    if signed() is None:
+        raise BrowserError("Esta versión de la extensión aún no está firmada: hay que cargarla a mano.")
+    subprocess.Popen([browser[0], "--new-tab", str(package)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    return browser[1]
+
+
 def pack(package):
     """El .xpi de la familia de Firefox: el que se carga y el que se envía a
     Mozilla para firmar. Sin las claves del manifiesto que solo entiende Chrome."""
     with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as out:
         for file in sorted(source().iterdir()):
             if file.name == "manifest.json":
-                manifest = json.loads(file.read_text())
-                for key in ("key", "minimum_chrome_version"):
-                    manifest.pop(key, None)
-                out.writestr(file.name, json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+                out.writestr(file.name, json.dumps(firefox_manifest(), indent=2, ensure_ascii=False) + "\n")
             elif file.is_file():
                 out.write(file, file.name)
 
@@ -105,7 +157,10 @@ def install():
     for file in source().iterdir():
         if file.is_file():
             shutil.copyfile(file, folder / file.name)
-    pack(package)
+    if original := signed():
+        shutil.copyfile(original, package)
+    else:
+        pack(package)
     import shlex
     launcher().write_text("#!/bin/sh\n# Lo arranca el navegador para hablar con Torvis.\n"
                           f"exec {shlex.quote(sys.executable)} -m torvis.navegador_host\n")
@@ -186,5 +241,7 @@ def status():
             connected = bool(active())
         except BrowserError:
             pass
-    return {"preparada": installed(), "conectada": connected, "carpeta": str(data_dir() / "extension"),
+    browser = firefox()
+    return {"firmada": signed() is not None, "firefox": browser[1] if browser else "", "preparada": installed(),
+            "conectada": connected, "carpeta": str(data_dir() / "extension"),
             "archivo": str(data_dir() / "torvis-navegador.xpi")}

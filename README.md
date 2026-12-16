@@ -364,7 +364,9 @@ Claude, así que Torvis lleva su propia lista de lo cotidiano (`cotidiano.py`):
 
 **Navegador.** Con la extensión de Torvis (Integraciones → Navegador, o
 `torvis --conectar-navegador`) lee, rellena y pulsa en la pestaña que tienes
-abierta. Las claves y tarjetas no las ve, y antes de enviar, pagar, publicar o
+abierta. En Firefox y Zen se instala una vez, con el botón del panel o
+`torvis --instalar-navegador`; en Chrome, Brave o Edge se carga a mano una vez.
+Las claves y tarjetas no las ve, y antes de enviar, pagar, publicar o
 borrar pregunta siempre, también en modo automático. Un Firefox o un Chrome de
 Flatpak o Snap puede no encontrar a Torvis: su aislamiento se lo impide.
 

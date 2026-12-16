@@ -1755,9 +1755,19 @@ function motor.browserDialog()
       table.insert(body, copyButton("browser-folder", textValue(now.carpeta), tr("browser.copy_folder"),
         "browser.copy_folder"))
       table.insert(body, ui.label({ text = "Firefox, Zen, LibreWolf", fontWeight = "bold" }))
-      table.insert(body, note(tr("browser.firefox_steps")))
-      table.insert(body, copyButton("browser-file", textValue(now.archivo), tr("browser.copy_file"),
-        "browser.copy_file"))
+      if not (now.firmada and textValue(now.firefox) ~= "") then
+        table.insert(body, note(tr(now.firmada and "browser.firefox_open" or "browser.firefox_steps")))
+        table.insert(body, copyButton("browser-file", textValue(now.archivo), tr("browser.copy_file"),
+          "browser.copy_file"))
+      end
+    end
+    -- Firmada por Mozilla: se añade con un botón y se queda, también si ahora
+    -- está cargada a mano (esa se pierde al cerrar el navegador).
+    if now.firmada and textValue(now.firefox) ~= "" then
+      table.insert(body, note(tr("browser.firefox_install", { name = now.firefox })))
+      table.insert(body, ui.row({}, { button({ key = "browser-install", glyph = "download", variant = "outline",
+        text = tr("browser.install", { name = now.firefox }),
+        onClick = function() request({ action = "browser_install" }) end }) }))
     end
     table.insert(actions, button({ text = tr("browser.remove"), variant = "outline", onClick = function()
       request({ action = "browser_disconnect" })

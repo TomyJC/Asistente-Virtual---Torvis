@@ -471,6 +471,8 @@ local function handle(request)
       report(action, result)
       refreshConfig()
     end)
+  elseif action == "browser_install" then
+    run(argv({ "--instalar-navegador" }), function(result) report(action, result) end)
   elseif action == "browser_connect" or action == "browser_disconnect" then
     run(argv({ action == "browser_connect" and "--conectar-navegador" or "--desconectar-navegador" }), function(result)
       report(action, result)

@@ -464,6 +464,17 @@ for i = 0, 5 do
     assert(not text("browser.prepare"))
     click("browser.copy_file")
     assert(clipboard[#clipboard] == "/datos/torvis.xpi")
+    -- Firmada: un botón en vez de los pasos a mano.
+    ready = clone(ready)
+    ready.navegador.firmada, ready.navegador.firefox = true, "Zen"
+    watchers["torvis.config"](ready)
+    assert(text("browser.firefox_install") and not text("browser.firefox_steps") and not text("browser.copy_file"))
+    press("browser-install")
+    assert(last().action == "browser_install")
+    ready = clone(ready)
+    ready.navegador.firefox = ""
+    watchers["torvis.config"](ready)
+    assert(text("browser.firefox_open") and text("browser.copy_file"))
     ready = clone(ready)
     ready.navegador.conectada = true
     watchers["torvis.config"](ready)

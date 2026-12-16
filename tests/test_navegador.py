@@ -32,7 +32,7 @@ class InstallTests(unittest.TestCase):
         (self.home / ".config/chromium").mkdir(parents=True)
         folder, package = navegador.install()
         self.assertTrue(navegador.installed())
-        self.assertEqual(set(zipfile.ZipFile(package).namelist()), {f.name for f in folder.iterdir()})
+        self.assertLessEqual({f.name for f in folder.iterdir()}, set(zipfile.ZipFile(package).namelist()))
         firefox = json.loads((self.home / ".mozilla/native-messaging-hosts/torvis.navegador.json").read_text())
         self.assertEqual(firefox["allowed_extensions"], [navegador.FIREFOX_ID])
         chrome = self.home / ".config/chromium/NativeMessagingHosts/torvis.navegador.json"
@@ -41,6 +41,40 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(navegador.status()["conectada"], False)
         navegador.uninstall()
         self.assertFalse(navegador.installed() or chrome.exists() or folder.exists())
+
+    def test_the_signed_copy_is_the_one_installed(self):
+        # Si cambias la extensión: sube la versión del manifiesto, fírmala en
+        # Mozilla (docs/tienda-mozilla.md) y cambia navegador-firmada.xpi.
+        original = navegador.signed()
+        self.assertIsNotNone(original, "navegador-firmada.xpi no es de esta versión de la extensión")
+        _, package = navegador.install()
+        self.assertEqual(package.read_bytes(), original.read_bytes())
+        self.assertIn("META-INF/mozilla.rsa", zipfile.ZipFile(package).namelist())
+        self.assertTrue(navegador.status()["firmada"])
+
+    def test_a_changed_extension_does_not_use_the_old_signature(self):
+        with patch.object(navegador, "firefox_manifest", return_value={"version": "9"}):
+            self.assertIsNone(navegador.signed())
+            _, package = navegador.install()
+            self.assertNotIn("META-INF/mozilla.rsa", zipfile.ZipFile(package).namelist())
+            with patch.object(navegador, "firefox", return_value=("/usr/bin/zen", "Zen")), \
+                    patch.object(navegador.subprocess, "Popen") as launched:
+                with self.assertRaisesRegex(navegador.BrowserError, "no está firmada"):
+                    navegador.add_to_firefox()
+            launched.assert_not_called()
+
+    def test_it_opens_in_the_default_browser_of_the_family(self):
+        both = {"firefox": "/usr/bin/firefox", "zen": "/usr/bin/zen", "xdg-settings": "/usr/bin/xdg-settings"}
+        with patch.object(navegador.shutil, "which", side_effect=both.get), \
+                patch.object(navegador.subprocess, "run") as default, \
+                patch.object(navegador.subprocess, "Popen") as launched:
+            default.return_value.stdout = "firefox.desktop\n"
+            self.assertEqual(navegador.add_to_firefox(), "Firefox")
+            self.assertEqual(launched.call_args[0][0], ["/usr/bin/firefox", "--new-tab",
+                                                          str(navegador.data_dir() / "torvis-navegador.xpi")])
+        with patch.object(navegador.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(navegador.BrowserError, "No encuentro"):
+                navegador.add_to_firefox()
 
     def test_the_package_for_mozilla_declares_what_leaves_the_browser(self):
         package = self.home / "torvis.xpi"
