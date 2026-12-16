@@ -500,10 +500,23 @@ class EngineTests(EngineBase):
         self.assertEqual(len(seen[0]), 1)
         self.assertEqual(agent.running, set())
 
-    def test_too_many_steps_stop(self):
+    def test_repeating_the_same_without_progress_stops(self):
         run, _ = self.agent(FakeClient(*[call("Bash", command="pwd")] * 40))
-        with self.assertRaises(RuntimeError):
-            run("bucle")
+        self.assertIn("repitiendo lo mismo", run("bucle"))
+        self.assertEqual(len(self.client.sent), 8)
+
+    def test_a_long_task_runs_until_it_ends(self):
+        steps = [call("Bash", command=f"echo {n}") for n in range(60)]
+        run, _ = self.agent(FakeClient(*steps, Reply("Terminado.")))
+        self.assertEqual(run("una tarea larga"), "Terminado.")
+
+    def test_the_time_limit_counts_from_the_last_step(self):
+        steps = [call("Bash", command=f"sleep 0.5; echo {n}") for n in range(4)]
+        run, agent = self.agent(FakeClient(*steps, Reply("Terminado.")))
+        agent.timeout = 1
+        self.assertEqual(run("lenta"), "Terminado.")
+        results = [m["content"] for m in self.client.sent[-1] if m["role"] == "tool"]
+        self.assertFalse([r for r in results if "se detuvo" in r], results)
 
     def test_an_empty_answer_is_an_error(self):
         run, _ = self.agent(FakeClient(Reply("")))
@@ -599,6 +612,14 @@ class SessionTests(EngineBase):
         self.assertEqual(sent[0]["role"], "system")
         self.assertIn("orden 5", sent[-1]["content"])
         self.assertNotIn("orden 0", json.dumps(sent))
+
+    def test_a_very_long_order_stops_and_can_be_continued(self):
+        steps = [call("Glob", pattern="*", path=str(self.root)) for _ in range(3)]
+        run, agent = self.agent(FakeClient(*steps, Reply("Terminado.")))
+        with patch("torvis.motores.abierto.MAX_STEPS", 3):
+            self.assertIn("«sigue»", run("una tarea larga"))
+        self.assertEqual(run("sigue"), "Terminado.")
+        self.assertIn("una tarea larga", json.dumps(self.client.sent[-1], ensure_ascii=False))
 
     def test_images_are_not_saved(self):
         run, agent = self.agent(FakeClient(Reply("ok")))

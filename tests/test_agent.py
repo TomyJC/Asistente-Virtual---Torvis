@@ -67,6 +67,17 @@ def finish(result, is_error=False):
 
 if prompt == "auto unavailable":
     finish("Auto permission mode is not available for this account.", is_error=True)
+if prompt == "muy larga":
+    print(json.dumps({"type": "result", "subtype": "error_max_turns", "session_id": SESSION, "is_error": True,
+                      "errors": ["Reached maximum number of turns (200)"]}), flush=True)
+    sys.exit(1)
+if prompt in ("avanza", "atascada"):
+    import time
+    for _ in range(6):
+        time.sleep(0.5)
+        if prompt == "avanza":
+            print(json.dumps({"type": "user", "message": {}}), flush=True)
+    finish("hecho")
 if prompt == "slow":
     import time
     time.sleep(30)
@@ -144,6 +155,23 @@ finish(decision)
     def test_auto_unavailable_surfaces_as_its_own_error(self):
         with self.assertRaises(AutoModeUnavailable):
             self.agent(manual=False).run("auto unavailable", lambda *a: True, lambda s: None)
+
+    def test_a_very_long_order_stops_and_can_be_continued(self):
+        agent, chunks = self.agent(), []
+        answer = agent.run("muy larga", lambda *a: True, lambda s: None, on_text=chunks.append)
+        self.assertIn("«sigue»", answer)
+        self.assertIn("«sigue»", "".join(chunks), "si no, no se oye")
+        agent.run("prueba", lambda *a: True, lambda s: None)
+        args = json.loads((self.root / "last-args.json").read_text())
+        self.assertEqual(args[args.index("--resume") + 1], "ec273721-2037-4ac7-a35a-a0ced0cfd5fd")
+        self.assertGreaterEqual(int(args[args.index("--max-turns") + 1]), 100)
+
+    def test_the_time_limit_only_counts_without_progress(self):
+        agent = self.agent()
+        agent.timeout = 1.5
+        self.assertEqual(agent.run("avanza", lambda *a: True, lambda s: None), "hecho")
+        with self.assertRaises(TimeoutError):
+            agent.run("atascada", lambda *a: True, lambda s: None)
 
     def test_text_streams_while_it_is_generated(self):
         chunks = []

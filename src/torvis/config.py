@@ -282,7 +282,8 @@ TEMPLATE = """\
 # Cómo te llama Torvis.
 name = {name}
 
-# Modelo de Claude, carpeta de trabajo y tiempo máximo por tarea (segundos).
+# Modelo de Claude, carpeta de trabajo y segundos sin avanzar para
+# dar por atascada una tarea (mientras avance, sigue hasta terminar).
 # model = "sonnet"
 # workdir = "~"
 # timeout = 600

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from ..policy import CONNECTOR_OPT_IN, EXTERNAL_PREFIX, TOOL_SEARCH, TOOLS, describe
 from ..storage import atomic_json
-from . import Interrupted, Resultado
+from . import MAX_STEPS, Interrupted, Resultado
 
 MIN_VERSION = (2, 1, 295)
 # Derivado de policy.TOOLS: así la lista que recibe Claude y la que acepta el
@@ -64,6 +64,7 @@ class StreamReader:
         self.on_text = on_text
         self.partial = b""
         self.result = None
+        self.moved = time.monotonic()   # la última vez que avanzó
         self.context = 0     # tokens de contexto de la última llamada al modelo
         self.raw = ""        # líneas que no son JSON, para el mensaje de error
         self.eof = False
@@ -101,6 +102,8 @@ class StreamReader:
             return
         if not isinstance(event, dict):
             return
+        if event.get("type") in ("assistant", "user", "stream_event"):
+            self.moved = time.monotonic()
         if event.get("type") == "result":
             self.result = event
         elif event.get("type") == "assistant":
@@ -198,7 +201,7 @@ class ClaudeEngine:
                    "--strict-mcp-config", "--mcp-config", agent.mcp_config(),
                    "--append-system-prompt", turn.instructions,
                    "--system-prompt-snapshot", "off",
-                   "--max-turns", "30"]
+                   "--max-turns", str(MAX_STEPS)]
             if turn.previous:
                 cmd.extend(["--resume", turn.previous])
                 if turn.fork:
@@ -211,7 +214,6 @@ class ClaudeEngine:
                     text=True, cwd=agent.workdir, env=self.env(), start_new_session=True)
                 agent.running.add(process.pid)
                 reader = StreamReader(process.stdout, turn.on_text)
-                deadline = time.monotonic() + agent.timeout
                 last_progress = time.monotonic()
                 try:
                     process.stdin.write(turn.prompt)
@@ -231,10 +233,11 @@ class ClaudeEngine:
                             allowed = agent.decide(request, turn.approve, granted)
                             atomic_json(path.with_suffix(".response"), {"approved": allowed is True})
                             seen_requests.add(path.name)
+                            reader.moved = time.monotonic()   # esperar al usuario no cuenta
                         if turn.cancel is not None and turn.cancel.is_set():
                             raise Interrupted()
-                        if time.monotonic() > deadline:
-                            raise TimeoutError("La tarea superó el límite de tiempo; "
+                        if time.monotonic() - reader.moved > agent.timeout:
+                            raise TimeoutError("La tarea dejó de avanzar; "
                                                "puede haber cambios ya realizados.")
                         if time.monotonic() - last_progress > 15:
                             if agent.verbose:
@@ -261,6 +264,9 @@ class ClaudeEngine:
                 err.seek(0)
                 error = err.read()
                 envelope = reader.result
+                if envelope and envelope.get("subtype") == "error_max_turns":
+                    # La conversación queda guardada: «sigue» la continúa.
+                    return Resultado(turn.halfway(), envelope.get("session_id"), reader.context)
                 if process.returncode:
                     detail = error or (envelope and str(envelope.get("result") or "")) or reader.raw
                     raise failure((detail or "Claude Code terminó con error.")[:4000], agent.manual)

@@ -113,7 +113,7 @@
   "settings.whisper_model": "Calidad de transcripción",
   "settings.whisper_hint": "«Valor predeterminado» elige Precisa (medium) con una GPU NVIDIA de 6 GB o más, que entiende mucho mejor la voz lejana, y Equilibrada (small) en los demás casos. Un modelo mayor consume más memoria y tarda algo más. Se descarga al arrancar si aún no está en el equipo. La transcripción es local.",
   "settings.workdir": "Carpeta de trabajo",
-  "settings.timeout": "Tiempo máximo por tarea (segundos)",
+  "settings.timeout": "Parar una tarea si no avanza en (segundos)",
   "settings.history_hint": "Desactivarlo detiene los nuevos registros; no borra los existentes ni el historial propio de la IA que uses.",
   "settings.privacy_hint": "No se guardan grabaciones. La IA que elijas en Asistente recibe tus peticiones y los datos consultados; con un modelo local no salen de tu equipo. Azure recibe el texto que sintetiza; Piper genera la voz localmente.",
   "settings.memory": "Memoria entre conversaciones",

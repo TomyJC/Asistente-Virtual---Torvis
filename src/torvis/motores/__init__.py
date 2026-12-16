@@ -8,6 +8,16 @@ Torvis (hook.decide), sea cual sea el motor.
 from collections.abc import Callable
 from dataclasses import dataclass
 
+# Una orden sigue hasta que termina: la paran el usuario, pasar timeout segundos
+# sin avanzar o repetir lo mismo sin que cambie nada. Este tope de pasos es solo
+# la última barrera contra una IA que no acaba nunca.
+MAX_STEPS = 1000
+REPEATS = 8                 # veces seguidas la misma llamada con el mismo resultado
+STUCK = ("He parado porque estaba repitiendo lo mismo sin avanzar. Puede haber cambios ya hechos. "
+         "Di «sigue» si quieres que lo intente otra vez.")
+HALFWAY = ("Esta tarea es muy larga y he parado a medias para no seguir sin avisarte. "
+           "Di «sigue» y continúo donde lo dejé.")
+
 
 class Interrupted(Exception):
     """El usuario interrumpió la tarea («Torvis, para» o el botón del panel)."""
@@ -24,6 +34,13 @@ class Turno:
     on_text: Callable | None = None
     cancel: object = None          # threading.Event: el usuario interrumpió
     background: bool = False       # una tarea en segundo plano
+
+    def halfway(self, text=HALFWAY):
+        """El aviso de que se paró sin terminar. También por on_text: lo que
+        no pasa por ahí no se oye si Torvis ya habló durante la orden."""
+        if self.on_text:
+            self.on_text("\n\n" + text)
+        return text
 
 
 @dataclass

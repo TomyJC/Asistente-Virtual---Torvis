@@ -19,11 +19,10 @@ from pathlib import Path
 from .. import automatico, cotidiano, hook
 from ..policy import CONNECTOR_OPT_IN, describe, read_only_bash
 from ..storage import atomic_json
-from . import Interrupted, Resultado, herramientas
+from . import HALFWAY, MAX_STEPS, REPEATS, STUCK, Interrupted, Resultado, herramientas
 from .conectores import ConnectorError, Connectors
 from .proveedores import Client
 
-MAX_STEPS = 30
 OUTPUT_RESERVE = 1024        # tokens que se dejan libres para la respuesta
 CHARS_PER_TOKEN = 3.2        # en español, a la baja: mejor recortar de más
 TRIMMED = "[Resultado anterior recortado para ahorrar espacio.]"
@@ -228,7 +227,6 @@ class OpenEngine:
 
     def run(self, turn):
         agent = self.agent
-        deadline = time.monotonic() + agent.timeout
         history = self.load(turn.previous)
         # Continuar la misma conversación o, si es una copia (una tarea en
         # segundo plano) o no estaba guardada, empezar una con nombre nuevo.
@@ -236,9 +234,10 @@ class OpenEngine:
         messages = [{"role": "system", "content": turn.instructions}, *history,
                     {"role": "user", "content": turn.prompt}]
         start = len(messages) - 1   # lo de esta orden: lo último que se recorta
-        context = herramientas.Context(agent.workdir, agent.env, agent.running, set(), turn.cancel, deadline,
+        context = herramientas.Context(agent.workdir, agent.env, agent.running, set(), turn.cancel, None,
                                        self.search_engine)
         granted, tokens, active = set(), 0, set()
+        before, repeated = None, 0
         connectors, own = self.lease()
         answered = False
         # Codex abre algo propio para cada orden; los demás, una petición por paso.
@@ -248,10 +247,12 @@ class OpenEngine:
             for _ in range(MAX_STEPS):
                 if turn.cancel is not None and turn.cancel.is_set():
                     raise Interrupted()
+                # El tiempo cuenta desde el último paso, no desde el principio.
+                context.deadline = time.monotonic() + agent.timeout
                 tools = self.tool_list(active, connectors)
                 start = self.fit(messages, tools, start)
                 reply = talk.chat(messages, tools, on_text=turn.on_text,
-                                         cancel=turn.cancel, deadline=deadline)
+                                         cancel=turn.cancel, deadline=context.deadline)
                 tokens = reply.tokens or tokens
                 messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.calls,
                                  **({"read": reply.read} if reply.read else {}),
@@ -263,11 +264,20 @@ class OpenEngine:
                         raise RuntimeError("El modelo terminó sin respuesta.")
                     answered = True
                     return Resultado(answer, session, tokens)
+                step = []
                 for call in reply.calls:
                     result, images = self.call(call, turn, granted, context, active, connectors, messages)
                     messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                      "content": result, "images": images})
-            raise RuntimeError("La tarea necesitó demasiados pasos; puede haber cambios ya realizados.")
+                    step.append((call["name"], call["arguments"], result))
+                repeated = repeated + 1 if step == before else 1
+                before = step
+                if repeated >= REPEATS:
+                    break
+            notice = STUCK if repeated >= REPEATS else HALFWAY
+            messages.append({"role": "assistant", "content": notice, "tool_calls": []})
+            answered = True
+            return Resultado(turn.halfway(notice), session, tokens)
         finally:
             if order:
                 talk.close()
@@ -314,6 +324,7 @@ class OpenEngine:
             if agent.decide({"tool": full, "input": data}, turn.approve, granted) is not True:
                 return ("No se hizo: el usuario no autorizó esta acción. Dile en una frase que no lo hiciste "
                         "y no lo intentes por otra vía."), []
+        context.deadline = time.monotonic() + agent.timeout   # lo que tardó la IA o el usuario no cuenta
         if tool == SEARCH:
             return self.search(data.get("query"), active, connectors), []
         if tool in self.names:

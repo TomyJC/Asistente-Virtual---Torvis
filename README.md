@@ -1117,7 +1117,7 @@ Cada capa se desactiva en el panel, en Ajustes → Escucha.
 | `--whisper-device cpu` | Transcribir sin GPU NVIDIA, más despacio. |
 | `--whisper-model base` | Modelo de Whisper más ligero (o `medium`, más preciso). Por defecto, `auto`: `medium` con GPU NVIDIA de 6 GB o más, `small` si no. |
 | `--show-transcripts` | Mostrar también las frases locales que no activan Torvis. |
-| `--timeout 900` | Hasta quince minutos por tarea (predeterminado, diez). |
+| `--timeout 900` | Parar una tarea que lleve quince minutos sin avanzar (predeterminado, diez). Mientras avance, sigue hasta terminar. |
 
 ## Permisos
 

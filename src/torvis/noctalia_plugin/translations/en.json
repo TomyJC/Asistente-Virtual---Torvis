@@ -113,7 +113,7 @@
   "settings.whisper_model": "Transcription quality",
   "settings.whisper_hint": "«Default» picks Precise (medium) with an NVIDIA GPU of 6 GB or more, which understands distant speech much better, and Balanced (small) otherwise. A larger model uses more memory and is a bit slower. It downloads at startup if it isn't on the computer yet. Transcription is local.",
   "settings.workdir": "Working directory",
-  "settings.timeout": "Maximum task duration (seconds)",
+  "settings.timeout": "Stop a task with no progress for (seconds)",
   "settings.history_hint": "Turning this off stops new entries; it does not delete existing entries or the history your AI keeps.",
   "settings.privacy_hint": "Recordings are not saved. The AI you choose in Assistant receives your requests and queried data; with a local model they stay on this computer. Azure receives text to synthesize; Piper generates speech locally.",
   "settings.memory": "Memory across conversations",
