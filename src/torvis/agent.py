@@ -625,6 +625,10 @@ class Agent:
             value = json.loads(self.session_file.read_text())
             if value.get("workdir") != str(self.workdir):
                 return None
+            # Cada motor guarda sus conversaciones aparte: Claude no puede
+            # reanudar una de ChatGPT, y fallaría en cada orden.
+            if value.get("engine") != type(self.engine).__name__:
+                return None
             session = str(uuid.UUID(value["session_id"]))
             idle = (time.time() if now is None else now) - float(value["updated"])
             context = int(value.get("context") or 0)
@@ -639,8 +643,8 @@ class Agent:
     def remember(self, session, context=0):
         session = str(uuid.UUID(session))
         atomic_json(self.session_file, {"session_id": session, "workdir": str(self.workdir),
-                                        "updated": time.time(), "context": context,
-                                        "carry": self.carry})
+                                        "engine": type(self.engine).__name__, "updated": time.time(),
+                                        "context": context, "carry": self.carry})
 
     def run(self, prompt, approve, progress=print, on_text=None, cancel=None, background=False,
             keep_session=None):

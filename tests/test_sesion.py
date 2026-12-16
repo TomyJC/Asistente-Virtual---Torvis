@@ -44,6 +44,19 @@ class SessionRotationTests(unittest.TestCase):
         self.saved(context=agent_module.SESSION_HARD + 1, ago=5)
         self.assertIsNone(self.agent.session())
 
+    def test_a_conversation_of_another_engine_is_not_resumed(self):
+        """Al pasar de ChatGPT a Claude, la CLI fallaba en cada orden con
+        «No conversation found with session ID»."""
+        class OtherEngine:
+            sessions = True
+
+        claude = self.agent.engine
+        self.agent.engine = OtherEngine()
+        self.saved(context=5_000, ago=60)
+        self.assertEqual(self.agent.session(), SESSION)
+        self.agent.engine = claude
+        self.assertIsNone(self.agent.session())
+
     def test_the_old_format_without_time_starts_a_new_one(self):
         self.agent.session_file.write_text(json.dumps({"session_id": SESSION, "workdir": str(self.agent.workdir)}))
         self.assertIsNone(self.agent.session())
