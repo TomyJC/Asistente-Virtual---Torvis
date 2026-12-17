@@ -65,6 +65,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - Un programa de Python que solo lee y calcula ya no pide permiso aunque tenga
   varias líneas (por ejemplo, cuánto has usado Torvis).
+- En el navegador, los huecos de un ejercicio que la página marca como «contraseña
+  nueva» para que no se rellenen solos ya se pueden escribir. Las contraseñas de
+  verdad siguen siendo solo tuyas (extensión 0.1.1).
+- La extensión del navegador también funciona en páginas sin `https`.
 - Una tarea larga (un ejercicio de muchas preguntas) ya no se corta a los 30
   pasos ni a los diez minutos: sigue hasta terminar. Para si lleva ese tiempo sin
   avanzar (`timeout`) o si la IA repite lo mismo sin que cambie nada.
