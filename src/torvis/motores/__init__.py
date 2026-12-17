@@ -8,11 +8,10 @@ Torvis (hook.decide), sea cual sea el motor.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-# Una orden sigue hasta que termina: la paran el usuario, pasar timeout segundos
-# sin avanzar o repetir lo mismo sin que cambie nada. Este tope de pasos es solo
-# la última barrera contra una IA que no acaba nunca.
+# Tope de la CLI de Claude Code. El motor abierto sigue mientras avance y
+# detecta ciclos repetidos mediante RepetitionGuard.
 MAX_STEPS = 1000
-REPEATS = 8                 # veces seguidas la misma llamada con el mismo resultado
+REPEATS = 8                 # repeticiones de un ciclo con los mismos resultados
 STUCK = ("He parado porque estaba repitiendo lo mismo sin avanzar. Puede haber cambios ya hechos. "
          "Di «sigue» si quieres que lo intente otra vez.")
 HALFWAY = ("Esta tarea es muy larga y he parado a medias para no seguir sin avisarte. "

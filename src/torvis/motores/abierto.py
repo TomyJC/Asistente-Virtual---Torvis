@@ -8,20 +8,43 @@ Code: lo que el portero no permite por sí solo se pregunta, salvo lo cotidiano
 (cotidiano.py) y, si el usuario lo eligió, casi todo (automatico.py). Con
 --manual se pregunta todo.
 """
+import hashlib
 import json
 import os
 import re
 import threading
 import time
 import uuid
+from collections import deque
 from pathlib import Path
 
 from .. import automatico, cotidiano, hook
 from ..policy import CONNECTOR_OPT_IN, describe, read_only_bash
 from ..storage import atomic_json
-from . import HALFWAY, MAX_STEPS, REPEATS, STUCK, Interrupted, Resultado, herramientas
+from . import REPEATS, STUCK, Interrupted, Resultado, herramientas
 from .conectores import ConnectorError, Connectors
 from .proveedores import Client
+
+
+class RepetitionGuard:
+    """Detecta ciclos idénticos de hasta 16 pasos, con memoria acotada.
+
+    Compara herramientas, argumentos y resultados, incluidas las imágenes.
+    Los identificadores de llamada y el texto del modelo no indican progreso.
+    """
+
+    def __init__(self):
+        self.recent = deque(maxlen=16 * REPEATS)
+
+    def stuck(self, step):
+        encoded = json.dumps(step, sort_keys=True, ensure_ascii=False).encode()
+        self.recent.append(hashlib.sha256(encoded).digest())
+        recent = list(self.recent)
+        for width in range(1, len(recent) // REPEATS + 1):
+            if recent[-width * REPEATS:] == recent[-width:] * REPEATS:
+                return True
+        return False
+
 
 OUTPUT_RESERVE = 1024        # tokens que se dejan libres para la respuesta
 CHARS_PER_TOKEN = 3.2        # en español, a la baja: mejor recortar de más
@@ -66,7 +89,8 @@ Haz las tareas con tus herramientas en vez de explicar cómo hacerlas:
   niri msg action spawn -- <programa>, tras comprobar con command -v que existe.{browser}
 - Read, Glob y Grep leen y buscan archivos; Write y Edit los escriben. Usa rutas completas
   (la carpeta personal es {home}).
-- Para borrar un archivo, mándalo a la papelera con gio trash <ruta>; no uses rm.
+- Para borrar un archivo, prefiere la papelera con gio trash <ruta>. Si el usuario pide
+  borrarlo definitivamente o vaciar la papelera, hazlo directamente con Bash.
 - No pidas permiso con palabras antes de actuar: Torvis ya pregunta lo que hace falta.
 - WebFetch lee una página web concreta. {search}
 {clock}
@@ -237,14 +261,14 @@ class OpenEngine:
         context = herramientas.Context(agent.workdir, agent.env, agent.running, set(), turn.cancel, None,
                                        self.search_engine)
         granted, tokens, active = set(), 0, set()
-        before, repeated = None, 0
+        guard = RepetitionGuard()
         connectors, own = self.lease()
         answered = False
         # Codex abre algo propio para cada orden; los demás, una petición por paso.
         order = getattr(self.client, "order", None)
         talk = order(agent.running) if order else self.client
         try:
-            for _ in range(MAX_STEPS):
+            while True:
                 if turn.cancel is not None and turn.cancel.is_set():
                     raise Interrupted()
                 # El tiempo cuenta desde el último paso, no desde el principio.
@@ -269,12 +293,10 @@ class OpenEngine:
                     result, images = self.call(call, turn, granted, context, active, connectors, messages)
                     messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                      "content": result, "images": images})
-                    step.append((call["name"], call["arguments"], result))
-                repeated = repeated + 1 if step == before else 1
-                before = step
-                if repeated >= REPEATS:
+                    step.append((call["name"], call["arguments"], result, images))
+                if guard.stuck(step):
                     break
-            notice = STUCK if repeated >= REPEATS else HALFWAY
+            notice = STUCK
             messages.append({"role": "assistant", "content": notice, "tool_calls": []})
             answered = True
             return Resultado(turn.halfway(notice), session, tokens)
@@ -357,6 +379,15 @@ class OpenEngine:
         if not self.automatic:
             return False
         start = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
+        current = messages[start:]
+        deletion = cotidiano.Cotidiano(
+            str(current[0].get("content") or "") if current else "",
+            [str(m.get("content") or "") for m in current if outside(m)]
+            + [str(text) for m in current for text in m.get("read") or []],
+            any(m.get("unseen") for m in current), self.agent.workdir)
+        if tool == "Bash" and not data.get("run_in_background") \
+                and automatico.requested_deletion(data.get("command"), deletion):
+            return True
         typed = [c["arguments"].get("texto") or "" for m in messages[start:] for c in m.get("tool_calls") or []
                  if isinstance(c, dict) and isinstance(c.get("arguments"), dict)
                  and (connectors.full_name(c.get("name")) or "") == "mcp__torvis-pantalla__escribir"

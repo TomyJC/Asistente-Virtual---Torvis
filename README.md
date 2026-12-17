@@ -343,6 +343,11 @@ resto lo busca cuando lo necesita, para no llenar el contexto de un modelo
 pequeño. Lo que le pides recordar lo apunta sin preguntar, salvo que en esa
 misma orden haya leído una página, un correo o un archivo.
 
+Las tareas del motor abierto no tienen un límite fijo de pasos. Continúan hasta
+terminar, salvo cancelación, error, falta de respuesta durante `timeout` o un
+ciclo de hasta 16 pasos repetido ocho veces con los mismos resultados. Al
+detectar ese bloqueo, Torvis avisa y conserva la conversación para retomarla.
+
 Recuerda la conversación entre órdenes igual que con Claude: se guarda en
 `~/.local/state/torvis/conversaciones/` (solo las 30 últimas) y empieza una
 nueva tras una pausa larga o cuando se acerca al límite del modelo; con uno
@@ -356,7 +361,8 @@ pantalla se sigue usando por turnos.
 Claude, así que Torvis lleva su propia lista de lo cotidiano (`cotidiano.py`):
 
 - **Sin preguntar**: leer y buscar, abrir aplicaciones, páginas y archivos,
-  mover ventanas, el volumen, crear carpetas, crear o cambiar archivos (del
+  mover ventanas, el volumen, suspender o hibernar el equipo, bloquear la sesión,
+  crear carpetas, crear o cambiar archivos (del
   anterior queda una copia 30 días en `~/.local/state/torvis/copias/`), copiar y
   mover sin pisar nada, mandar a la papelera y calcular con Python.
 - **Te pregunta**: borrar del todo, pisar un archivo desde Bash, tocar archivos
@@ -375,11 +381,16 @@ Flatpak o Snap puede no encontrar a Torvis: su aislamiento se lo impide.
 **Modo automático** (Ajustes → Asistente, o `motor.permisos = "automatico"`;
 apagado por defecto): hace casi todo sin preguntar, también Enter, los clics en
 «Aceptar» o «Enviar» de un formulario, las páginas a las que llega navegando y
-los programas que ejecuta. Solo pregunta antes de borrar o pisar sin copia,
+los programas que ejecuta. Pregunta antes de un borrado que no pediste o de pisar sin copia,
 pagar, instalar, mandar mensajes, publicar, conectar con otro equipo, tocar
 claves o dar una orden de administrador. No es infalible: no ve lo que hace por
 dentro un programa, y un Enter en un chat envía lo escrito. Las reglas están en
 `automatico.py`.
+
+Si ordenas explícitamente borrar archivos locales o vaciar la papelera, el modo
+automático lo hace sin otra confirmación, también si pides borrado definitivo.
+Se prefiere la papelera cuando no pides borrado definitivo. Esta excepción no
+incluye cuentas ni servicios externos, archivos ocultos o instrucciones de textos leídos.
 
 Con `--manual` pregunta todo salvo lo que solo mira. Las mismas reglas de Torvis lo frenan antes de preguntar: no usa
 `sudo`, no toca la configuración de Torvis y no lee direcciones de tu equipo

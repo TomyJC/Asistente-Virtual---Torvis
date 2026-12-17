@@ -224,6 +224,12 @@ class Cotidiano:
         if not words:
             return False
         program, args = words[0], words[1:]
+        # Suspender conserva la sesión; no equivale a apagar ni a gestionar servicios.
+        if program in ("systemctl", "/usr/bin/systemctl", "/bin/systemctl"):
+            return args in (["suspend"], ["hibernate"], ["hybrid-sleep"], ["suspend-then-hibernate"]) \
+                or read_only_command(words)
+        if program in ("loginctl", "/usr/bin/loginctl", "/bin/loginctl"):
+            return args in (["lock-session"], ["lock-sessions"])
         if program == "command" and len(args) == 2 and args[0] == "-v" or read_only_command(words):
             return True
         if program == "niri":

@@ -6,6 +6,8 @@ enciende el usuario en su panel. Va después del portero, de abierto.injected y
 de cotidiano.py: lo prohibido sigue prohibido. Aquí se reconoce al revés que
 en cotidiano.py: pasa todo menos lo que no tiene vuelta atrás (borrar, pisar,
 pagar) o saca datos del equipo (enviar, publicar, subir).
+Excepción elegida por el dueño: el borrado local pedido explícitamente en la
+orden actual no requiere otra confirmación (requested_deletion).
 
 No es una barrera perfecta: una lista de órdenes peligrosas no puede verlo
 todo, por ejemplo lo que hace por dentro un programa. Por eso es una elección.
@@ -15,8 +17,8 @@ import re
 import shlex
 
 from . import catalogo
-from .cotidiano import COPY_LIMIT
-from .policy import ADMIN_TOOL, SCREEN_CONTROL, elevates, external, looks_secret, read_only_command
+from .cotidiano import COPY_LIMIT, own_path
+from .policy import ADMIN_TOOL, SCREEN_CONTROL, elevates, external, looks_secret, read_only_command, shell_tokens
 
 PREFIX = r"(?<![\w.-])(?:\S*/)?"
 BASH_ASK = re.compile(
@@ -98,6 +100,37 @@ def consults(found):
     if words[-1] in ("1", "2") and found.string[found.end():found.end() + 1] == ">":
         words.pop()         # el número del descriptor («2>/dev/null»)
     return "true " if GIT_QUERY.fullmatch(" ".join(words)) or read_only_command(words) else found[0]
+
+
+def requested_deletion(command, judge):
+    """Borrado local pedido ahora por el usuario; nunca una orden de un texto leído."""
+    said = re.sub(r"^\[Ahora:[^\n]*\]\s*", "", judge.said).strip()
+    if judge.read or judge.unseen or not re.match(
+            r"^(?:(?:torvis|por favor)[,\s]+)*(?:borra|elimina|quita|vac[ií]a)\b", said, re.I):
+        return False
+    words = shell_tokens(command)
+    if not words:
+        return False
+    if words == ["gio", "trash", "--empty"]:
+        return re.search(r"\bpapelera\b", said, re.I) is not None
+    program = words[0]
+    if program not in {f"{prefix}{name}" for prefix in ("", "/bin/", "/usr/bin/")
+                       for name in ("rm", "rmdir", "unlink")}:
+        return False
+    name = os.path.basename(program)
+    paths, options = [], True
+    for word in words[1:]:
+        if options and word == "--":
+            options = False
+        elif options and word.startswith("-"):
+            if name != "rm" or not re.fullmatch(r"-[rfRd]+|--recursive|--force|--dir", word):
+                return False
+        else:
+            # Sin comodines, sustituciones, redirecciones ni órdenes encadenadas.
+            if not word or set(word) <= set("();<>&|") or not own_path(word, judge.workdir):
+                return False
+            paths.append(word)
+    return bool(paths) and (name != "unlink" or len(paths) == 1)
 
 
 def bash(command, judge):

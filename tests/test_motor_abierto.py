@@ -510,6 +510,27 @@ class EngineTests(EngineBase):
         run, _ = self.agent(FakeClient(*steps, Reply("Terminado.")))
         self.assertEqual(run("una tarea larga"), "Terminado.")
 
+    def test_more_than_a_thousand_useful_steps_do_not_require_continue(self):
+        steps = [call("Glob", pattern=str(n), path=str(self.root)) for n in range(1005)]
+        run, _ = self.agent(FakeClient(*steps, Reply("Terminado."), context=131072))
+        self.assertEqual(run("una tarea muy larga"), "Terminado.")
+        self.assertEqual(len(self.client.sent), 1006)
+
+    def test_alternating_tools_without_progress_stop(self):
+        steps = [call("Glob", pattern=p, path=str(self.root)) for p in ["a", "b"] * 10]
+        run, _ = self.agent(FakeClient(*steps))
+        self.assertIn("repitiendo lo mismo", run("bucle alternado"))
+        self.assertEqual(len(self.client.sent), 16)
+
+    def test_changing_images_count_as_progress(self):
+        from torvis.motores.abierto import RepetitionGuard
+        guard = RepetitionGuard()
+        for n in range(150):
+            self.assertFalse(guard.stuck([("mirar", {}, "captura", [("image/png", str(n))])]))
+        for _ in range(7):
+            self.assertFalse(guard.stuck([("mirar", {}, "captura", [("image/png", "igual")])]))
+        self.assertTrue(guard.stuck([("mirar", {}, "captura", [("image/png", "igual")])]))
+
     def test_the_time_limit_counts_from_the_last_step(self):
         steps = [call("Bash", command=f"sleep 0.5; echo {n}") for n in range(4)]
         run, agent = self.agent(FakeClient(*steps, Reply("Terminado.")))
@@ -613,11 +634,10 @@ class SessionTests(EngineBase):
         self.assertIn("orden 5", sent[-1]["content"])
         self.assertNotIn("orden 0", json.dumps(sent))
 
-    def test_a_very_long_order_stops_and_can_be_continued(self):
-        steps = [call("Glob", pattern="*", path=str(self.root)) for _ in range(3)]
+    def test_a_stuck_order_stops_and_can_be_continued(self):
+        steps = [call("Glob", pattern="*", path=str(self.root)) for _ in range(8)]
         run, agent = self.agent(FakeClient(*steps, Reply("Terminado.")))
-        with patch("torvis.motores.abierto.MAX_STEPS", 3):
-            self.assertIn("«sigue»", run("una tarea larga"))
+        self.assertIn("«sigue»", run("una tarea larga"))
         self.assertEqual(run("sigue"), "Terminado.")
         self.assertIn("una tarea larga", json.dumps(self.client.sent[-1], ensure_ascii=False))
 

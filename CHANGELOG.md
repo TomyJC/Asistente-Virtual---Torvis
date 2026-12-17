@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- En modo automático, una orden explícita de borrar archivos locales o vaciar
+  la papelera se ejecuta sin confirmación adicional, incluido el borrado definitivo.
+
+- Suspender, hibernar y bloquear la sesión ya no piden confirmación con el motor
+  abierto, tanto en modo normal como automático; `--manual` conserva la pregunta.
+  Antes se confundían con apagar el equipo o cambiar servicios.
+
 ### Añadido
 
 - **Torvis oye lo que suena en el equipo** (un vídeo, un ejercicio con audio, una
@@ -51,6 +58,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   lo tienes, usa el tuyo.
 
 ### Cambiado
+
+- El motor abierto ya no interrumpe las tareas al llegar a 1000 pasos ni pide
+  «sigue» por su duración. Detecta también ciclos de varias herramientas que
+  se repiten sin cambios; las imágenes nuevas cuentan como progreso.
 
 - Un programa de Python que solo lee y calcula ya no pide permiso aunque tenga
   varias líneas (por ejemplo, cuánto has usado Torvis).

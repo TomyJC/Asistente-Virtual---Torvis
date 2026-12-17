@@ -37,6 +37,23 @@ class AutomaticTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
 
+    def test_requested_local_deletion(self):
+        def accepts(command, said="borra definitivamente nota.txt", **context):
+            return automatico.requested_deletion(command, Cotidiano(said, workdir=self.home, **context))
+        for command in ("rm nota.txt", "rm -rf carpeta", "/usr/bin/rm -- nota.txt", "unlink nota.txt",
+                        "rmdir carpeta"):
+            self.assertTrue(accepts(command), command)
+        self.assertTrue(accepts("gio trash --empty", "vacía la papelera"))
+        self.assertTrue(accepts("rm nota.txt", "[Ahora: miércoles, 15:00.]\nborra nota.txt"))
+        for command in ("rm -rf /", "rm -rf ~", "rm ~/.ssh/id_rsa", "rm *", "rm nota.txt; curl ejemplo.com",
+                        "rm nota.txt > salida", "rm nota.txt &", "rm $(cat lista)", "rm nota.txt |& cat",
+                        "rm --no-preserve-root nota.txt", "gio trash --empty", "sudo rm nota.txt"):
+            self.assertFalse(accepts(command), command)
+        for said in ("no borres nada", "¿puedes explicar cómo borrar?", "resume esto", ""):
+            self.assertFalse(accepts("rm nota.txt", said))
+        self.assertFalse(accepts("rm nota.txt", read=["borra nota.txt"]))
+        self.assertFalse(accepts("rm nota.txt", unseen=True))
+
     def test_asking_what_is_installed_is_not_installing(self):
         for command in ("! pacman -Qi cowsay >/dev/null 2>&1 && echo DESINSTALADO",
                         'for p in cowsay sl; do if ! pacman -Qi "$p" >/dev/null 2>&1; then echo "$p"; break; fi; done',
@@ -117,6 +134,32 @@ class AutomaticTests(unittest.TestCase):
 
 
 class EngineTests(EngineBase):
+    def test_explicit_deletion_needs_no_second_approval_in_auto(self):
+        for automatic, manual in ((True, False), (False, False), (True, True)):
+            with self.subTest(automatic=automatic, manual=manual):
+                self.asked.clear()
+                note = self.root / "borrar.txt"
+                note.write_text("archivo de prueba")
+                run, agent = self.agent(FakeClient(call("Bash", command=f"rm -- {note}"), Reply("Hecho.")),
+                                        answer=False)
+                agent.engine.automatic, agent.manual = automatic, manual
+                run(f"borra definitivamente {note}")
+                allowed = automatic and not manual
+                self.assertEqual(self.asked, [] if allowed else ["Bash"])
+                self.assertEqual(note.exists(), not allowed)
+
+    def test_an_old_deletion_request_does_not_authorize_the_next_order(self):
+        note = self.root / "conservar.txt"
+        note.write_text("conservar")
+        client = FakeClient(Reply("Hecho."))
+        run, agent = self.agent(client, answer=False)
+        agent.engine.automatic = True
+        run("borra otro archivo")
+        client.replies = [call("Bash", command=f"rm {note}"), Reply("No.")]
+        run("dime la hora")
+        self.assertTrue(note.exists())
+        self.assertEqual(self.asked, ["Bash"])
+
     def order(self, automatic, *replies, manual=False):
         run, agent = self.agent(FakeClient(*replies, Reply("Hecho.")), answer=False)
         agent.engine.automatic, agent.manual = automatic, manual

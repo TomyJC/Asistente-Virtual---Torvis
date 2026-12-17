@@ -54,6 +54,18 @@ class CotidianoTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
 
+    def test_sleep_and_lock_are_everyday_but_not_poweroff_or_services(self):
+        for command in ("systemctl suspend", "/usr/bin/systemctl suspend", "/bin/systemctl hibernate",
+                        "systemctl hybrid-sleep", "systemctl suspend-then-hibernate", "loginctl lock-session",
+                        "loginctl lock-sessions", "loginctl lock-session && systemctl suspend"):
+            with self.subTest(command):
+                self.assertTrue(self.bash(command))
+        for command in ("systemctl poweroff", "systemctl reboot", "systemctl stop servicio",
+                        "systemctl suspend --force", "systemctl -H otro suspend", "loginctl terminate-user ana",
+                        "/tmp/systemctl suspend", "systemctl suspend; rm nota.txt"):
+            with self.subTest(command):
+                self.assertFalse(self.bash(command))
+
     def test_what_deletes_overwrites_or_runs_code_is_asked(self):
         (self.home / "Documentos" / "guion.sh").write_text("rm x")
         for command in (
@@ -144,6 +156,19 @@ print(datetime.fromtimestamp(rows[0]["time"]).strftime("%Y-%m-%d"), len(rows))
 
 
 class EngineFreedomTests(EngineBase):
+    def test_suspend_executes_once_without_asking_except_in_manual(self):
+        for automatic, manual in ((False, False), (True, False), (True, True)):
+            with self.subTest(automatic=automatic, manual=manual):
+                self.asked.clear()
+                run, agent = self.agent(FakeClient(call("Bash", command="systemctl suspend"),
+                                                   Reply("Hecho.")), answer=False)
+                agent.engine.automatic, agent.manual = automatic, manual
+                # Nunca suspender el equipo que está ejecutando las pruebas.
+                with patch.object(herramientas, "run", return_value="") as execute:
+                    run("suspende la máquina")
+                self.assertEqual(self.asked, ["Bash"] if manual else [])
+                self.assertEqual(execute.call_count, 0 if manual else 1)
+
     def test_changing_a_file_keeps_a_copy_and_does_not_ask(self):
         note = self.root / "nota.txt"
         note.write_text("antes")
