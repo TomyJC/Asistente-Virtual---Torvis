@@ -661,6 +661,7 @@ class Pull:
         self.adopt = adopt or {}      # dirección -> archivo ya bajado en otro sitio: se mueve, no se baja
         self.now = now
         self.reserved = set()         # destinos ya elegidos en esta pasada (descargas en paralelo)
+        self.twins = []               # (clave, nombre) de copias que quizá repiten otro archivo de esta pasada
         self.orden = order_map(orden, replan)
         self.replan = replan
         self.unzip = unzip
@@ -764,6 +765,7 @@ class Pull:
                 else:
                     pending.append((key, url, path))
             self.parallel(lambda job: self.save(root, *job, files, summary), pending, summary)
+            self.merge_twins(root, files, summary)
             if complete and not summary.get("pendiente"):
                 for key, entry in files.items():
                     if key not in seen and not entry.get("retirado"):
@@ -913,6 +915,8 @@ class Pull:
             if target != path and moodle_owned and path.is_file() and same_content(target, path):
                 target.unlink()           # el mismo archivo subido en teoría y en horario
                 target = path
+            elif target != path and path in self.reserved:
+                self.twins.append((key, path))   # el otro aún baja: se compara al terminar
         stat = target.stat()
         with self.lock:
             if replaced and replaced != target and replaced.exists():
@@ -923,6 +927,27 @@ class Pull:
             summary["actualizados" if entry else "nuevos"] += 1
             summary["cambios"].append(("actualizado: " if entry else "nuevo: ") + target.name)
         self.expand(root, files[key], entry, files, summary)
+
+    def merge_twins(self, root, files, summary):
+        """Si una copia «(2)» terminó antes que el archivo de Moodle con su
+        nombre, en save aún no se podían comparar. Ya bajados los dos, si son
+        idénticos se queda solo el original."""
+        root = root.resolve()
+        twins, self.twins = self.twins, []
+        for key, path in twins:
+            entry = files.get(key)
+            if not entry or entry.get("carpeta"):
+                continue
+            copy = root / entry["ruta"]
+            owned = any(root / e["ruta"] == path for k, e in files.items() if k != key)
+            if not (owned and copy != path and copy.is_file() and path.is_file() and untouched(copy, entry)
+                    and same_content(copy, path)):
+                continue
+            copy.unlink()
+            stat = path.stat()
+            entry.update(ruta=str(path.relative_to(root)), tamano=stat.st_size, fecha=stat.st_mtime_ns)
+            summary["cambios"] = [c[:-len(copy.name)] + path.name if c.endswith(": " + copy.name) else c
+                                  for c in summary["cambios"]]   # como si el orden hubiera sido el otro
 
     def expand(self, root, entry, old, files, summary):
         """Con unzip, cambia un zip que bajó Torvis por una carpeta con lo de

@@ -932,6 +932,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - `LEEME_V2.txt`, cuyo contenido pasa a `README.md` y a este registro.
 
+### Corregido
+
+- Moodle ya no deja a veces una copia «(2)» de un archivo que está en las dos
+  versiones de un curso: pasaba cuando la copia terminaba de bajar antes que el original.
+
 ## [2.1.0]
 
 ### Cambiado

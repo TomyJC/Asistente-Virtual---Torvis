@@ -225,6 +225,21 @@ class MoodleTests(unittest.TestCase):
         self.assertTrue((self.week1 / "apuntes tema1.pdf").exists())
         self.assertFalse(list(self.week1.glob("apuntes tema1 (*")))
 
+    def test_the_same_file_is_kept_once_even_if_its_copy_arrives_first(self):
+        fetch = moodle.Pull.fetch
+
+        def late_original(pull, url, target):
+            if target.name == "apuntes tema1.pdf":
+                time.sleep(0.3)           # la copia «(2)» termina antes que el original
+            return fetch(pull, url, target)
+
+        with patch.object(moodle.Pull, "fetch", late_original):
+            self.download((5, 6))
+        self.assertTrue((self.week1 / "apuntes tema1.pdf").exists())
+        self.assertFalse(list(self.week1.glob("apuntes tema1 (*")))
+        manifest = json.loads((self.course / moodle.MANIFEST).read_text())
+        self.assertTrue(all("(" not in e["ruta"] for e in manifest["archivos"].values()))
+
     def test_files_move_when_the_naming_changes_unless_touched(self):
         self.download()
         manifest_path = self.course / moodle.MANIFEST
