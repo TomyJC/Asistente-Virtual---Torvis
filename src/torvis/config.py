@@ -78,6 +78,8 @@ SETTINGS = [
     Setting("system", "desktop.system", str, lambda: default_system()),
     Setting("browser", "desktop.browser", str, None),
     Setting("apps", "desktop.apps", list, DEFAULT_APPS),
+    # La ventana propia (torvis.interfaz): auto la abre si no hay Noctalia.
+    Setting("interface", "desktop.interfaz", str, "auto", choices=("auto", "siempre", "nunca")),
     Setting("threshold", "audio.threshold", float, 0.008),
     Setting("silence", "audio.silence", float, 1.0),
     Setting("echo_cancel", "audio.echo_cancel", bool, True),
@@ -297,6 +299,10 @@ system = {system}
 # browser = "Zen"
 # Programas que en modo --manual se abren sin pedir confirmación.
 # apps = {apps}
+# La ventana de Torvis, para escritorios sin Noctalia (KDE, GNOME…). Necesita
+# uv sync --inexact --extra interfaz. "auto" la abre en la bandeja al arrancar
+# si no tienes Noctalia; "siempre" o "nunca".
+# interfaz = "auto"
 
 [audio]
 # Sensibilidad del micrófono: menos es más sensible.

@@ -60,6 +60,11 @@ pantalla = [
     "mcp==2.3.0",
     "pillow==13.0.0",
 ]
+# La ventana de Torvis (torvis.interfaz) para escritorios sin Noctalia: Qt
+# Quick con la paleta del sistema e icono en la bandeja.
+interfaz = [
+    "pyside6-essentials==6.12.1",
+]
 
 [project.scripts]
 torvis = "torvis.cli:main"

@@ -14,8 +14,10 @@ jobs:
           python-version: "3.12"
       # Los extras de los conectores, sí; cuda y huella, no: las pruebas no usan
       # GPU ni micrófono. --no-sync: «uv run» a secas quitaría los extras.
-      # Ejecuta también las interacciones del panel con una UI simulada.
-      - run: sudo apt-get update && sudo apt-get install -y lua5.4
-      - run: uv sync --locked --extra correo --extra moodle --extra pantalla
+      # Ejecuta también las interacciones del panel con una UI simulada, y la
+      # ventana Qt sin pantalla (QT_QPA_PLATFORM=offscreen), que necesita esas
+      # bibliotecas del sistema.
+      - run: sudo apt-get update && sudo apt-get install -y lua5.4 libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - run: uv sync --locked --extra correo --extra moodle --extra pantalla --extra interfaz
       - run: uv run --no-sync ruff check
       - run: uv run --no-sync python -m unittest discover -v

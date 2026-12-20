@@ -305,16 +305,35 @@ El puente `torvis --reset-conversation` solo acepta solicitudes descendientes de
 Noctalia y ajenas a Claude. Encola el reinicio para el bucle del asistente; el evento
 `session_reset` confirma su ejecución o el error. No ofrece envío de órdenes escritas.
 
+## Ventana de Torvis (sin Noctalia, en desarrollo)
+
+En KDE Plasma, GNOME u otro escritorio sin Noctalia, Torvis tiene su propia
+ventana: el estado, la conversación, un campo para escribir órdenes y los
+botones de autorización, con los colores claros u oscuros de tu escritorio.
+Se instala aparte:
+
+```sh
+uv sync --inexact --extra interfaz     # añade PySide6 (Qt)
+```
+
+Torvis la abre al arrancar, en la bandeja del sistema, si no tienes Noctalia
+(`desktop.interfaz = "auto"`; también `"siempre"` o `"nunca"`). Para verla,
+pulsa el icono de la bandeja o ejecuta `torvis --interfaz`. Cerrarla solo la
+oculta. En GNOME la bandeja necesita la extensión AppIndicator; sin ella, la
+ventana se queda abierta.
+
+Solo puede aprobar la ventana que abrió el propio Torvis: él guarda qué
+proceso es. Una copia arrancada por otro programa ve el estado, pero sus
+clics y órdenes se rechazan.
+
 ### Compatibilidad prevista
 
-La interfaz gráfica actual requiere Noctalia 5. En KDE Plasma y GNOME Torvis
-funciona por voz (escucha, IA, conectores, abrir aplicaciones, aprobar en voz
-alta), pero aún sin panel ni conector de pantalla. **Todavía no es compatible
-con Windows.** La dirección del proyecto es mantener el
-núcleo Python independiente de la presentación y añadir una aplicación de
-escritorio que pueda consumirlo sin Noctalia. Los procesos, el audio, el llavero,
-el inicio automático y la autenticación de las peticiones necesitarán adaptadores
-por plataforma. El [plan de interfaz](docs/guia-interfaz-codex.md) detalla esa ruta.
+La interfaz completa (ajustes, integraciones, robot) requiere hoy Noctalia 5.
+En KDE Plasma y GNOME Torvis funciona por voz (escucha, IA, conectores, abrir
+aplicaciones, aprobar en voz alta) y con su ventana, aún sin ajustes ni
+conector de pantalla. **Todavía no es compatible con Windows.** Los procesos,
+el audio, el llavero y el inicio automático necesitarán adaptadores por
+plataforma.
 
 ## Motor abierto: otra IA (en pruebas)
 

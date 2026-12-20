@@ -1529,6 +1529,8 @@ def run(argv=None):
         bus.listener = build_listener(args, ears, bus)
     window = interface_launcher(bus)
     bus.start()
+    if window and open_interface(args.interface):
+        window.show(hidden=True)
     history = History(agent.state_dir / history_module.FILENAME, enabled=args.history)
     try:
         Assistant(agent, ears, args.name, verbose=args.verbose,
@@ -1545,6 +1547,14 @@ def run(argv=None):
         if window:
             window.stop()
         bus.stop()
+
+
+def open_interface(setting, noctalia=None):
+    """Si Torvis abre su ventana al arrancar: con «auto», solo sin Noctalia,
+    que ya es la interfaz de quien lo tiene."""
+    if setting in ("siempre", "nunca"):
+        return setting == "siempre"
+    return not (shutil.which("noctalia") if noctalia is None else noctalia)
 
 
 def interface_launcher(bus):
