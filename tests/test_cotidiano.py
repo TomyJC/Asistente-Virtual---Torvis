@@ -54,6 +54,16 @@ class CotidianoTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
 
+    def test_setsid_opens_an_app_but_never_a_command(self):
+        """Fuera de niri, una app se abre con setsid (escritorio.py)."""
+        for command in ("setsid -f kitty", "setsid -f /opt/zen/zen-bin https://www.cambridgeone.org",
+                        "setsid -f thunar ~/Documentos"):
+            with self.subTest(command):
+                self.assertTrue(self.bash(command))
+        for command in ("setsid -f kitty -e rm x", "setsid -f bash -c 'rm x'", "setsid -f rm ~/Documentos/nota.txt"):
+            with self.subTest(command):
+                self.assertFalse(self.bash(command))
+
     def test_sleep_and_lock_are_everyday_but_not_poweroff_or_services(self):
         for command in ("systemctl suspend", "/usr/bin/systemctl suspend", "/bin/systemctl hibernate",
                         "systemctl hybrid-sleep", "systemctl suspend-then-hibernate", "loginctl lock-session",

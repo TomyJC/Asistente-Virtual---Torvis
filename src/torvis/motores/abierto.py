@@ -82,11 +82,10 @@ REMEMBER = re.compile(r"\b(?:recu[eé]rda|acu[eé]rdate|memoriza|ap[uú]nta|an[o
 
 # Corto a propósito: un modelo pequeño sigue mejor pocas reglas claras, y el
 # contexto de un modelo local es limitado. {browser} sale de Agent.
-SYSTEM = """Eres Torvis, asistente personal por voz de {name} en {system} con el compositor Niri.
+SYSTEM = """Eres Torvis, asistente personal por voz de {name} en {system} con {desktop}.
 Respondes en español con una o dos frases naturales y sin Markdown: lo que dices se lee en voz alta.
 Haz las tareas con tus herramientas en vez de explicar cómo hacerlas:
-- Bash ejecuta órdenes. Usa niri msg para el escritorio. Para abrir una aplicación usa
-  niri msg action spawn -- <programa>, tras comprobar con command -v que existe.{browser}
+- Bash ejecuta órdenes. {launch}{browser}
 - Read, Glob y Grep leen y buscan archivos; Write y Edit los escriben. Usa rutas completas
   (la carpeta personal es {home}).
 - Para borrar un archivo, prefiere la papelera con gio trash <ruta>. Si el usuario pide
@@ -157,7 +156,8 @@ class OpenEngine:
         la primera vez: el prompt dice qué herramientas hay sin cargar."""
         agent = self.agent
         self.connectors.start()
-        prompt = SYSTEM.format(name=agent.name, system=agent.system, browser=agent.browser_hint(),
+        prompt = SYSTEM.format(name=agent.name, system=agent.system, desktop=agent.desktop.nombre,
+                               launch=agent.desktop.prompt(), browser=agent.browser_hint(),
                                home=str(Path.home()),
                                clock=CLOCK_LOCAL if self.client.protocol == "ollama" else CLOCK_CLOUD,
                                search=NATIVE_SEARCH if self.native_search

@@ -5,6 +5,9 @@ Transcribe tu orden en local con Whisper, la ejecuta a través de la CLI de Clau
 Code y responde hablando con Piper, en local, o con una voz neuronal de Azure.
 
 Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaLTeR/niri).
+La voz, las IA y los conectores también funcionan en KDE Plasma y GNOME; el panel
+y la pantalla, por ahora, solo en Niri con Noctalia (ver
+[Compatibilidad](#compatibilidad-prevista)).
 
 ```
 «Torvis, abre Zen.»
@@ -26,7 +29,8 @@ Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaL
   control de permisos de Torvis. Actualiza con `~/.local/bin/claude update`.
 - GPU NVIDIA con CUDA para transcribir rápido. Sin ella, `whisper.device = "cpu"`
   (más lento) o `--text`.
-- Niri, para las órdenes de escritorio y para abrir aplicaciones.
+- Niri, KDE Plasma o GNOME. Torvis detecta el escritorio y abre las aplicaciones
+  con su orden (`niri msg action spawn` en Niri, `setsid -f` en los demás).
 - Para ver y controlar la pantalla (opcional): `grim`, `wtype`, `ydotool` (con su
   servicio activo) y, para leer texto, `tesseract` con los datos de español e
   inglés: `sudo pacman -S --needed grim wtype ydotool tesseract tesseract-data-spa tesseract-data-eng`.
@@ -143,6 +147,11 @@ Mod+A hotkey-overlay-title="Torvis: escuchar el equipo" { spawn "/ruta/a/Torvis/
 
 Son una sugerencia: si tu configuración ya usa alguna de esas combinaciones,
 elige otra; `niri validate` avisa de los choques.
+
+En KDE Plasma, añádelas en Preferencias del sistema → Teclado → Atajos →
+Añadir nuevo → Orden o script. En GNOME, en Configuración → Teclado → Ver y
+personalizar atajos → Atajos personalizados. En ambos casos la orden es la ruta
+completa de `torvis` seguida de la opción (`--toggle-pause`, `--interrupt`…).
 
 Para quitar el servicio: `systemctl --user disable --now torvis` y borra
 `~/.config/systemd/user/torvis.service`.
@@ -298,9 +307,10 @@ Noctalia y ajenas a Claude. Encola el reinicio para el bucle del asistente; el e
 
 ### Compatibilidad prevista
 
-La interfaz gráfica actual requiere Noctalia 5; las acciones de escritorio están
-orientadas a Niri y el servicio a Linux. **Todavía no es compatible con Windows
-ni con todos los escritorios Linux.** La dirección del proyecto es mantener el
+La interfaz gráfica actual requiere Noctalia 5. En KDE Plasma y GNOME Torvis
+funciona por voz (escucha, IA, conectores, abrir aplicaciones, aprobar en voz
+alta), pero aún sin panel ni conector de pantalla. **Todavía no es compatible
+con Windows.** La dirección del proyecto es mantener el
 núcleo Python independiente de la presentación y añadir una aplicación de
 escritorio que pueda consumirlo sin Noctalia. Los procesos, el audio, el llavero,
 el inicio automático y la autenticación de las peticiones necesitarán adaptadores

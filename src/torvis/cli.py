@@ -38,12 +38,12 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--install-service", action="store_true",
                      help="Instalar el servicio de systemd que arranca Torvis con la sesión y salir")
     pre.add_argument("--toggle-pause", action="store_true",
-                     help="Pausar o reanudar la escucha del Torvis en marcha (para una tecla de Niri)")
+                     help="Pausar o reanudar la escucha del Torvis en marcha (para un atajo de teclado)")
     pre.add_argument("--escuchar-equipo", nargs="?", const="toggle", choices=("toggle", "empezar", "parar", "borrar"),
-                     help="Empezar o dejar de oír lo que suena en el equipo (para una tecla de Niri)")
+                     help="Empezar o dejar de oír lo que suena en el equipo (para un atajo de teclado)")
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
-                          "(para una tecla de Niri)")
+                          "(para un atajo de teclado)")
     pre.add_argument("--conectar-ia", metavar="SERVICIO",
                      choices=("claude", "claude-consola", "chatgpt", "codex", "codex-codigo", "antigravity", "copilot",
                               "grok", "openrouter-cuenta", "openrouter", "groq", "openai", "anthropic", "gemini",

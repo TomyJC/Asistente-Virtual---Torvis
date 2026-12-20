@@ -60,7 +60,7 @@ _TEXT = {"type": "string"}
 _INT = {"type": "integer"}
 SCHEMAS = [
     _schema("Bash", "Ejecuta una orden de bash y devuelve su salida. Para órdenes que terminan "
-            "(no para programas que se quedan abiertos: ábrelos con niri msg action spawn).",
+            "(no para programas que se quedan abiertos: ábrelos como dicen las instrucciones).",
             {"command": _TEXT, "description": {"type": "string", "description": "Qué hace, en español"},
              "timeout": {"type": "integer", "description": "Milisegundos; máximo 600000"}}, ["command"]),
     _schema("Read", "Lee un archivo de texto.",
