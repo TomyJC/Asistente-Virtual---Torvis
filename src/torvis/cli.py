@@ -1,6 +1,7 @@
 """Línea de órdenes: argumentos, arranque y cableado de las piezas."""
 import argparse
 import atexit
+import importlib.util
 import json
 import os
 import shutil
@@ -44,6 +45,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para un atajo de teclado)")
+    pre.add_argument("--interfaz", action="store_true",
+                     help="Abrir la ventana de Torvis (la interfaz propia, sin Noctalia)")
     pre.add_argument("--conectar-ia", metavar="SERVICIO",
                      choices=("claude", "claude-consola", "chatgpt", "codex", "codex-codigo", "antigravity", "copilot",
                               "grok", "openrouter-cuenta", "openrouter", "groq", "openai", "anthropic", "gemini",
@@ -255,6 +258,14 @@ def frontend_command(early):
             raise SystemExit("Torvis no está en marcha.") from None
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
+    if early.interfaz:
+        try:
+            reply = events.request({"cmd": "show_interface"})
+        except OSError:
+            raise SystemExit("Torvis no está en marcha. Arráncalo con: systemctl --user start torvis") from None
+        if not reply.get("ok"):
+            raise SystemExit(reply.get("error") or "No pude abrir la interfaz.")
+        raise SystemExit(0)
     if early.modelos_motor:
         raise SystemExit(engine_models(early.config))
     if early.modelo_favorito:
@@ -1516,6 +1527,7 @@ def run(argv=None):
     bus.on_change_engine(engine_changer(agent, argv, lambda result: bus.publish({"event": "engine", **result})))
     if hear:
         bus.listener = build_listener(args, ears, bus)
+    window = interface_launcher(bus)
     bus.start()
     history = History(agent.state_dir / history_module.FILENAME, enabled=args.history)
     try:
@@ -1530,7 +1542,19 @@ def run(argv=None):
                               "strictness": args.voiceprint_strictness} if huella.available() else None
                   ).converse()
     finally:
+        if window:
+            window.stop()
         bus.stop()
+
+
+def interface_launcher(bus):
+    """La interfaz propia, si está instalada (el extra «interfaz», con PySide6)."""
+    if importlib.util.find_spec("PySide6") is None:
+        return None
+    from .interfaz import Launcher
+    window = Launcher(bus)
+    bus.show_interface = window.show
+    return window
 
 
 def main(argv=None):

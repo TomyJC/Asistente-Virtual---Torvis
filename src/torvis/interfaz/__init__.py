@@ -1,0 +1,73 @@
+"""La interfaz propia de Torvis (Qt/QML), para escritorios sin Noctalia.
+
+Este archivo es solo el lanzador, sin Qt: lo usa el Torvis en marcha. La
+interfaz va en otro proceso que habla con Torvis por el socket de eventos,
+como el plugin de Noctalia. Al no poder reconocerla por el nombre de su
+programa (es Python, como cualquier script), la arranca siempre este Torvis,
+que apunta su PID y su hora de inicio en el bus (EventBus.trust_frontend):
+solo esa copia puede aprobar o escribir órdenes.
+"""
+import os
+import subprocess
+import sys
+import threading
+
+# Variables que cambiarían el código que ejecuta la interfaz. «-I» ya ignora
+# las de Python; se quitan igualmente, y también las del cargador.
+UNSAFE_ENV = ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP",
+              "PYTHONINSPECT", "PYTHONUSERBASE")
+
+
+def command(hidden=False):
+    """La orden fija de la interfaz: el Python de Torvis, aislado (-I)."""
+    return [sys.executable, "-I", "-m", "torvis.interfaz"] + (["--oculta"] if hidden else [])
+
+
+def clean_env(env=None):
+    env = os.environ if env is None else env
+    return {k: v for k, v in env.items() if k not in UNSAFE_ENV}
+
+
+class Launcher:
+    """Abre la interfaz o, si ya está abierta, le pide que se muestre."""
+
+    def __init__(self, bus, popen=subprocess.Popen, argv=command):
+        self.bus = bus
+        self.popen = popen
+        self.argv = argv
+        self.process = None
+        self.lock = threading.Lock()
+
+    def alive(self):
+        return self.process is not None and self.process.poll() is None
+
+    def show(self, hidden=False):
+        with self.lock:
+            if self.alive():
+                if not hidden:
+                    self.bus.publish({"event": "show_interface"})
+                return {"ok": True, "running": True}
+            if self.process is not None:
+                self.bus.forget_frontend(self.process.pid)
+                self.process = None
+            try:
+                self.process = self.popen(self.argv(hidden), env=clean_env(), stdin=subprocess.DEVNULL,
+                                          start_new_session=True)
+            except OSError as exc:
+                return {"ok": False, "error": f"No pude abrir la interfaz: {exc}"}
+            self.bus.trust_frontend(self.process.pid)
+            return {"ok": True, "running": False}
+
+    def stop(self):
+        """Al cerrarse Torvis: la interfaz sin Torvis no sirve de nada."""
+        with self.lock:
+            process, self.process = self.process, None
+        if process is None:
+            return
+        self.bus.forget_frontend(process.pid)
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(3)
+            except subprocess.TimeoutExpired:
+                process.kill()

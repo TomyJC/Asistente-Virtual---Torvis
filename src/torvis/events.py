@@ -1,4 +1,5 @@
-"""Bus de eventos local: el estado de Torvis para el frontend (plugin de Noctalia).
+"""Bus de eventos local: el estado de Torvis para los frontends (el plugin de
+Noctalia y la interfaz propia, torvis.interfaz).
 
 Socket Unix de flujo en $XDG_RUNTIME_DIR/torvis/events.sock, dentro de una
 carpeta 0700. Cada cliente manda una línea JSON con "cmd":
@@ -8,11 +9,17 @@ carpeta 0700. Cada cliente manda una línea JSON con "cmd":
   {"cmd": "toggle_pause"}                           responde {"ok": true}
   {"cmd": "listen", "action": "..."}                oír el equipo: start, stop, toggle, read o clear
   {"cmd": "ask", "text": "..."}                     una orden escrita; responde {"ok": ...}
+  {"cmd": "show_interface"}                         abre la interfaz propia (o la muestra)
 
 Solo se aceptan procesos del mismo usuario (SO_PEERCRED). Aprobar y escribir
-una orden exigen además que quien lo pide descienda de Noctalia y no del
-proceso de Claude: si no, Claude podría aprobarse a sí mismo una acción
-ejecutando `torvis --approve`, o darse órdenes con `torvis --ask`.
+una orden exigen además que quien lo pide descienda de un frontend de
+confianza y no del proceso de Claude: si no, Claude podría aprobarse a sí mismo
+una acción ejecutando `torvis --approve`, o darse órdenes con `torvis --ask`.
+
+Frontends de confianza: Noctalia, por el nombre de su programa, y la interfaz
+propia, que es Python y no se distingue por el nombre. A esa la arranca este
+mismo Torvis (trust_frontend), que guarda su PID y su hora de inicio: una copia
+que arranque otro proceso (Claude incluido) no es de confianza.
 
 Un fallo aquí nunca debe tumbar a Torvis: el frontend es un extra.
 """
@@ -49,6 +56,17 @@ def parent_of(pid):
     return int(fields[1]) if len(fields) > 1 else None
 
 
+def start_of(pid):
+    """Hora de inicio del proceso (en tics desde el arranque): con el PID,
+    lo identifica aunque el PID se reutilice."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
+    fields = stat.rsplit(")", 1)[1].split()
+    return int(fields[19]) if len(fields) > 19 else None
+
+
 def exe_of(pid):
     try:
         return os.path.basename(os.readlink(f"/proc/{pid}/exe"))
@@ -56,10 +74,14 @@ def exe_of(pid):
         return None
 
 
-def approval_allowed(peer_pid, forbidden, parent=parent_of, exe=exe_of, session=os.getsid):
+def approval_allowed(peer_pid, forbidden, parent=parent_of, exe=exe_of, session=os.getsid,
+                     own=(), start=start_of):
     """True si el proceso desciende de un frontend de confianza y de ningún
     proceso prohibido (el de Claude). Se mira también la sesión: Claude corre en
-    su propia sesión y sus hijos la heredan salvo que hagan setsid."""
+    su propia sesión y sus hijos la heredan salvo que hagan setsid.
+
+    own son los frontends que arrancó este Torvis, como pares (PID, inicio)."""
+    own = {pid: began for pid, began in own if pid and began is not None}
     forbidden = {p for p in forbidden if p}
     try:
         if forbidden and session(peer_pid) in forbidden:
@@ -72,7 +94,7 @@ def approval_allowed(peer_pid, forbidden, parent=parent_of, exe=exe_of, session=
         if pid in forbidden:
             return False
         seen.add(pid)
-        if exe(pid) in TRUSTED_FRONTENDS:
+        if exe(pid) in TRUSTED_FRONTENDS or pid in own and start(pid) == own[pid]:
             trusted = True
         pid = parent(pid)
     return trusted
@@ -234,9 +256,30 @@ class EventBus(NullBus):
         self.listening = None              # su estado, para la barra y el panel
         self.microphone = None             # micrófono real en uso, si se sabe
         self.day = None                    # el resumen del día, para la tarjeta del panel
+        self.frontends = {}                # interfaces que arrancó este Torvis: PID → inicio
+        self.show_interface = None         # abre o muestra la interfaz propia (lo pone cli.run)
         self.server = None
         self.running = False
         self.thread = None
+
+    # Frontends propios --------------------------------------------------------
+
+    def trust_frontend(self, pid):
+        """Confía en una interfaz que acaba de arrancar este Torvis."""
+        began = start_of(pid)
+        if began is not None:
+            with self.lock:
+                self.frontends[pid] = began
+
+    def forget_frontend(self, pid):
+        with self.lock:
+            self.frontends.pop(pid, None)
+
+    def from_frontend(self, pid):
+        """Si la petición viene de un frontend de confianza y no de Claude."""
+        with self.lock:
+            own = tuple(self.frontends.items())
+        return approval_allowed(pid, set(self.forbidden()), own=own)
 
     # Ciclo de vida -----------------------------------------------------------
 
@@ -476,12 +519,12 @@ class EventBus(NullBus):
             elif command == "enroll":
                 # Grabar la huella cambia a quién escucha Torvis: solo desde el
                 # panel, nunca desde Claude (igual que aprobar).
-                if approval_allowed(pid, set(self.forbidden())):
+                if self.from_frontend(pid):
                     self.enroll_mode = "add" if request.get("mode") == "add" else "new"
                     self.enroll.set()
                     self._reply(conn, {"ok": True})
                 else:
-                    self._reply(conn, {"ok": False, "error": "solo desde el panel de Noctalia o por voz"})
+                    self._reply(conn, {"ok": False, "error": "solo desde el panel de Torvis o por voz"})
             elif command == "interrupt":
                 # Parar es inofensivo: vale desde el panel, una tecla de Niri o
                 # la terminal, pero no desde el propio Claude.
@@ -505,13 +548,23 @@ class EventBus(NullBus):
                 else:
                     reply = {"ok": True}
                 self._reply(conn, reply)
+            elif command == "show_interface":
+                # Abrir la interfaz es inofensivo (aprobar sigue siendo cosa
+                # del usuario dentro de ella), pero no desde el propio Claude.
+                if from_engine(pid, set(self.forbidden())):
+                    reply = {"ok": False, "error": "Claude no puede abrir la interfaz"}
+                elif self.show_interface is None:
+                    reply = {"ok": False, "error": "Esta instalación no tiene la interfaz propia."}
+                else:
+                    reply = self.show_interface()
+                self._reply(conn, reply)
             elif command == "listen":
                 self._reply(conn, self._listen(pid, request))
             elif command == "change_engine":
                 # Decide a quién van las órdenes del usuario: solo desde el
                 # panel, nunca desde la IA que está trabajando.
-                if not approval_allowed(pid, set(self.forbidden())):
-                    reply = {"ok": False, "error": "solo desde el panel de Noctalia"}
+                if not self.from_frontend(pid):
+                    reply = {"ok": False, "error": "solo desde el panel de Torvis"}
                 elif self.change_engine is None:
                     reply = {"ok": False, "error": "Torvis aún está arrancando."}
                 else:
@@ -519,8 +572,8 @@ class EventBus(NullBus):
                     reply = {"ok": True, "running": True}
                 self._reply(conn, reply)
             elif command == "reset_conversation":
-                if not approval_allowed(pid, set(self.forbidden())):
-                    reply = {"ok": False, "error": "solo desde el panel de Noctalia o por voz"}
+                if not self.from_frontend(pid):
+                    reply = {"ok": False, "error": "solo desde el panel de Torvis o por voz"}
                 elif (self.state != "listening" or self.paused or self.approval or self.enroll_pending()
                       or (self.pause and self.pause.is_paused())):
                     reply = {"ok": False, "error": "Espera a que Torvis esté en reposo y reanuda la escucha."}
@@ -557,9 +610,9 @@ class EventBus(NullBus):
             return {"ok": False, "error": "no hay ninguna autorización pendiente con ese id"}
         if not isinstance(request.get("answer"), bool):
             return {"ok": False, "error": "answer debe ser true o false"}
-        if not approval_allowed(pid, set(self.forbidden())):
-            self.out("Aviso: se rechazó una aprobación que no venía del panel de Noctalia.")
-            return {"ok": False, "error": "solo se aprueba desde el panel de Noctalia o por voz"}
+        if not self.from_frontend(pid):
+            self.out("Aviso: se rechazó una aprobación que no venía del panel.")
+            return {"ok": False, "error": "solo se aprueba desde el panel de Torvis o por voz"}
         approval.resolve(request["answer"])
         return {"ok": True}
 
@@ -593,9 +646,9 @@ class EventBus(NullBus):
         política de permisos que la voz. En pausa también se acepta: la pausa
         cierra el micrófono, no el asistente. Mientras Torvis trabaja, no: la
         orden se perdería o cortaría la tarea en curso sin que se note."""
-        if not approval_allowed(pid, set(self.forbidden())):
-            self.out("Aviso: se rechazó una orden escrita que no venía del panel de Noctalia.")
-            return {"ok": False, "error": "solo se escribe a Torvis desde el panel de Noctalia"}
+        if not self.from_frontend(pid):
+            self.out("Aviso: se rechazó una orden escrita que no venía del panel.")
+            return {"ok": False, "error": "solo se escribe a Torvis desde su panel"}
         text = request.get("text")
         if not isinstance(text, str) or not text.strip():
             return {"ok": False, "error": "La orden está vacía."}

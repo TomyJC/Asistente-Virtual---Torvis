@@ -13,6 +13,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Base de la **interfaz propia** para escritorios sin Noctalia: `torvis --interfaz`
+  pide al Torvis en marcha que la abra. Solo la copia que arranca Torvis puede
+  aprobar acciones o escribir órdenes; una que arranque otro programa, no.
 - **KDE Plasma y GNOME**: Torvis detecta el escritorio y deja de dar por hecho
   Niri. La IA abre las aplicaciones con la orden de cada escritorio, y las de tu
   lista se abren sin preguntar también fuera de Niri. El panel y la pantalla
