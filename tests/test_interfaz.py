@@ -378,6 +378,23 @@ class IaTests(unittest.TestCase):
         self.assertEqual((ways["codex"]["conectado"], ways["codex-codigo"]["conectado"]), (True, False))
         self.assertEqual(ia.conectar(config, None, self.t, "claude-menu")[0]["boton"], "")      # falta Claude Code
 
+    def guia(self, choosing="", **config):
+        return {r["id"]: r for r in ia.guia({**CONFIG, **config}, self.t, choosing)}
+
+    def test_the_guide_offers_what_is_ready_and_claude_only_if_it_works(self):
+        rows = self.guia(engine_programs={"claude": False, "ollama": False}, engine_key_codex_set=True)
+        self.assertFalse(any(r["elegida"] for r in rows.values()))      # de fábrica es Claude, pero no está
+        self.assertEqual((rows["openai-menu"]["usar"], rows["groq"]["usar"]), ("codex", ""))
+        self.assertEqual((rows["ollama"]["estado"], rows["ollama"]["boton"]), (self.t("engine.guided_missing"), ""))
+        rows = self.guia("ollama", engine_programs={"claude": True, "ollama": True})
+        self.assertEqual([k for k, r in rows.items() if r["elegida"]], ["claude-menu"])
+        self.assertEqual((rows["ollama"]["usar"], rows["ollama"]["cargando"]), ("ollama", True))
+
+    def test_torvis_picks_the_recommended_model(self):
+        self.assertEqual(ia.recomendado(MODELOS, "codex"), ("gpt-b", ""))
+        self.assertEqual(ia.recomendado({"grupos": [{"id": "groq", "error": "sin red"}]}, "groq"), ("", "sin red"))
+        self.assertEqual(ia.recomendado(None, "groq"), ("", ""))
+
     def test_the_code_is_only_shown_for_this_attempt(self):
         config = {"engine_login": {"codex": {"estado": "en curso", "codigo": "AB-12", "direccion": "https://x"}}}
         self.assertNotEqual(ia.espera("codex-codigo", False, config, self.t)["codigo"], "AB-12")
@@ -631,8 +648,8 @@ class LookTests(unittest.TestCase):
         from torvis import config
         texts = json.loads((self.PLUGIN / "translations/es.json").read_text())
         source = "".join(path.read_text() for path in self.QML.glob("*.qml"))
-        groups = "catalog|mcp|browser|connectors|settings|voices|voice|engine|integ|listen|discovery|window|choice|" \
-                 "copy|home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
+        groups = "welcome|catalog|mcp|browser|connectors|settings|voices|voice|engine|integ|listen|discovery|window|" \
+                 "choice|copy|home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
         keys = set(re.findall(rf'"((?:{groups})\.\w[\w.]*)"', source))
         self.assertGreater(len(keys), 40)
         self.assertEqual({key for key in keys if key not in texts and key not in config.BY_KEY}, set())
@@ -836,6 +853,86 @@ class WindowTests(unittest.TestCase):
         config["catalogo"] = [google(sesion=LINKED, login={"estado": "conectado"})]
         page.cargar()
         self.assertTrue(wait(lambda: integ.cuenta["paso"] == "hecho" and page.reiniciar))
+
+    def welcome(self, config=None, **replies):
+        from torvis.interfaz.bienvenida import Bienvenida
+        page, integ, config = self.integrations(config or {}, **replies)
+        welcome = Bienvenida(page, integ)
+        shown = []
+        welcome.first_time.connect(lambda: shown.append(True))
+        page.cargar()
+        self.assertTrue(wait(lambda: welcome.known and not page.loading))
+        page.restarts = []
+        page.reiniciarTorvis = lambda: page.restarts.append(True)
+        return page, welcome, shown
+
+    def saved(self):
+        return [c for c in self.calls if c[0] == "--set"]
+
+    def test_the_welcome_opens_only_the_first_time(self):
+        self.assertEqual(self.welcome({"panel.bienvenida": True})[2], [])
+        page, welcome, shown = self.welcome()
+        self.assertEqual((welcome.abierta, shown), (True, [True]))
+        welcome.ahoraNo()
+        self.assertFalse(welcome.abierta)
+        page.cargar()       # aunque la lectura aún diga que no se vio
+        self.assertTrue(wait(lambda: self.saved() and not page.loading))
+        self.assertFalse(welcome.abierta)
+
+    def test_skipping_a_step_and_not_now_change_nothing(self):
+        page, welcome, _ = self.welcome()
+        page.cambiar("name", "Ana")
+        welcome.siguiente()
+        page.cambiar("motor.tipo", "abierto")
+        welcome.saltar()
+        self.assertEqual((dict(page.borrador), welcome.paso), ({"name": "Ana"}, "mic"))
+        welcome.ahoraNo()
+        self.assertTrue(wait(self.saved))
+        self.assertEqual((page.pendientes, self.saved(), page.restarts),
+                         (0, [["--set", "panel.bienvenida", "true"]], []))
+
+    def test_finishing_saves_and_restarts_only_if_something_changed(self):
+        page, welcome, _ = self.welcome()
+        welcome.terminar()
+        self.assertTrue(wait(lambda: not welcome.abierta))
+        self.assertEqual(page.restarts, [])
+        welcome.abrir()
+        page.cambiar("name", "Ana")
+        welcome.terminar()
+        self.assertTrue(wait(lambda: not welcome.abierta))
+        self.assertEqual((page.restarts, self.saved()[-1]),
+                         ([True], ["--set", "name", "Ana", "--set", "panel.bienvenida", "true"]))
+
+    def test_the_welcome_stays_open_if_it_cannot_save(self):
+        page, welcome, _ = self.welcome(**{"--set": {"ok": False, "error": "disco lleno"}})
+        page.cambiar("name", "Ana")
+        welcome.terminar()
+        self.assertTrue(wait(lambda: page.fallo))
+        self.assertEqual((welcome.abierta, page.pendientes, page.restarts), (True, 1, []))
+
+    def test_in_the_welcome_torvis_picks_the_model(self):
+        page, welcome, _ = self.welcome(**{"--modelos-motor": {"ok": True, **MODELOS}})
+        welcome.siguiente()
+        page.elegirServicio("codex")
+        self.assertTrue(page.eligiendo)
+        self.assertTrue(wait(lambda: page.ia["modelo"] == "gpt-b"))
+        self.assertFalse(page.eligiendo)
+        welcome.saltar()
+        welcome.atras()
+        page.elegirServicio("codex")
+        welcome.saltar()                    # ya no se quiere: lo que llegue no cuenta
+        self.assertTrue(wait(lambda: not page.loading))
+        self.assertEqual(page.pendientes, 0)
+
+    def test_the_steps_are_those_of_the_panel(self):
+        from torvis.interfaz import bienvenida
+        block = re.search(r"local WELCOME = \{\n(.*?)\n\}", (LookTests.PLUGIN / "panel.luau").read_text(), re.S)[1]
+        steps = tuple((name, tuple(re.findall(r'"([\w.]+)"', keys)))
+                      for name, keys in re.findall(r'id = "(\w+)", keys = \{(.*?)\}', block))
+        self.assertEqual(steps, bienvenida.STEPS)
+        texts = translations("es")
+        for name, _ in steps:
+            self.assertTrue({f"welcome.{name}_title", f"welcome.{name}_text"} <= set(texts))
 
     def test_orders_that_answer_with_text_are_understood(self):
         page = self.page({"--get-config": CONFIG, "--get-options": OPTIONS})

@@ -1,0 +1,125 @@
+"""La bienvenida para QML: los mismos pasos que en el panel de Noctalia.
+
+Cada paso escribe en el borrador de Ajustes y nada se guarda hasta «Guardar y
+empezar», que además reinicia Torvis para usarlo. Que ya se vio queda en
+panel.bienvenida, la misma marca del panel.
+"""
+from PySide6.QtCore import Property, QObject, Signal, Slot
+
+DONE = "panel.bienvenida"
+# Cada paso y lo que toca: «Saltar» descarta esas claves.
+STEPS = (
+    ("hello", ("name", "desktop.browser")),
+    ("ia", ("motor.tipo", "motor.proveedor", "motor.modelo", "model")),
+    ("mic", ("audio.device",)),
+    ("voice", ("voice.engine", "voice.piper_model", "azure.voice", "azure.rate", "azure.pitch")),
+    ("voiceprint", ("audio.voiceprint", "audio.voiceprint_strictness")),
+    ("connect", ("moodle.url",)),
+    ("done", ()),
+)
+
+
+class Bienvenida(QObject):
+    changed = Signal()
+    closed = Signal()
+    first_time = Signal()       # llegó la configuración y aún no se ha visto
+
+    def __init__(self, ajustes, integraciones):
+        super().__init__()
+        self.ajustes, self.integraciones = ajustes, integraciones
+        self.open = self.known = False
+        self.step = 0
+        self.before = {}        # lo que ya estaba sin guardar al abrirla
+        ajustes.changed.connect(self._on_config)
+
+    def _on_config(self):
+        """Con la primera configuración se sabe si toca. Después solo se abre a mano."""
+        if self.known or self.ajustes.config is None:
+            return
+        self.known = True
+        if self.ajustes.config.get(DONE) is not True:
+            self.abrir()
+            self.first_time.emit()
+
+    def _tidy(self):
+        """Cierra lo que quedara abierto dentro de un paso."""
+        self.ajustes.cerrar()
+        self.integraciones.cerrar()
+
+    def _go(self, step):
+        self.step = max(0, min(len(STEPS) - 1, step))
+        self._tidy()
+        self.changed.emit()
+
+    def _close(self):
+        self.open = self.ajustes.guided = False
+        self._go(0)
+        self.closed.emit()
+
+    @Slot()
+    def abrir(self):
+        self.open = self.ajustes.guided = True
+        self.before = dict(self.ajustes.draft)
+        self._go(0)
+
+    @Slot()
+    def siguiente(self):
+        self._go(self.step + 1)
+
+    @Slot()
+    def atras(self):
+        self._go(self.step - 1)
+
+    @Slot()
+    def saltar(self):
+        for key in STEPS[self.step][1]:
+            self.ajustes.draft.pop(key, None)
+        self.ajustes._refresh()
+        self._go(self.step + 1)
+
+    @Slot()
+    def ahoraNo(self):
+        """La cierra sin cambiar nada; solo queda apuntado que ya se vio."""
+        if self.ajustes.saving:
+            return
+        self.ajustes.draft = dict(self.before)
+        self.ajustes.error = ""
+        self.ajustes._refresh()
+
+        def done(reply):
+            if not reply.get("ok"):
+                self.ajustes.puente.notice.emit(str(reply.get("error") or self.ajustes.t("settings.failed")))
+        self.ajustes._ask(done, "--set", DONE, "true")
+        self._close()
+
+    @Slot()
+    def terminar(self):
+        """Guarda y, si algo cambió, reinicia. Si no se puede guardar, sigue
+        abierta con el motivo."""
+        changed = bool(self.ajustes.draft) or self.ajustes.restart
+
+        def saved():
+            self._close()
+            if changed:
+                self.ajustes.reiniciarTorvis()
+        self.ajustes.guardarCon({DONE: True}, saved)
+
+    @Property(bool, notify=changed)
+    def abierta(self):
+        return self.open
+
+    @Property(str, notify=changed)
+    def paso(self):
+        return STEPS[self.step][0]
+
+    @Property(int, notify=changed)
+    def numero(self):
+        return self.step + 1
+
+    @Property(int, constant=True)
+    def total(self):
+        return len(STEPS)
+
+    @Property(bool, notify=changed)
+    def ultimo(self):
+        return self.step == len(STEPS) - 1

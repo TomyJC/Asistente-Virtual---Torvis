@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .. import events
 from . import mensajes
+from .bienvenida import Bienvenida
 from .estado import Estado, tr, translations
 from .integraciones import Integraciones
 from .preferencias import Ajustes
@@ -439,9 +440,11 @@ def main(argv=None):
     ajustes = Ajustes(puente, args.config)
     conversacion = Conversacion(puente, ajustes.torvis)
     integraciones = Integraciones(ajustes)
+    bienvenida = Bienvenida(ajustes, integraciones)
     engine.rootContext().setContextProperty("torvis", puente)
     engine.rootContext().setContextProperty("ajustes", ajustes)
     engine.rootContext().setContextProperty("integraciones", integraciones)
+    engine.rootContext().setContextProperty("bienvenida", bienvenida)
     engine.rootContext().setContextProperty("conversacion", conversacion)
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Main.qml")))
     if not engine.rootObjects():
@@ -457,8 +460,10 @@ def main(argv=None):
         window.raise_()
         window.requestActivate()
     puente.show_requested.connect(show)
+    bienvenida.first_time.connect(show)     # la primera vez, aunque arranque en la bandeja
     puente.start()
     conversacion.recargar()
+    ajustes.cargar()
     if not args.oculta or icon is None:
         QTimer.singleShot(0, show)
     result = app.exec()

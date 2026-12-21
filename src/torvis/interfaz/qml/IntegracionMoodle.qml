@@ -14,5 +14,5 @@ Dialogo {
         AjusteSiNo { key: "moodle.auto"; label: torvis.tr("settings.moodle_auto"); note: torvis.tr("settings.moodle_auto_hint") }
         AjusteSiNo { key: "moodle.unzip"; label: torvis.tr("settings.moodle_unzip"); note: torvis.tr("settings.moodle_unzip_hint") }
     }
-    Nota { text: torvis.tr("integ.moodle_save") }
+    Nota { visible: !bienvenida.abierta; text: torvis.tr("integ.moodle_save") }
 }

@@ -206,6 +206,43 @@ def conectar(config, data, t, menu=""):
     return rows
 
 
+GUIDE = ("openai-menu", "claude-menu", "gemini-menu", "copilot", "grok-menu", "openrouter-menu", "ollama", "groq",
+         "mistral", "deepseek", "compatible")
+
+
+def guia(config, t, choosing=""):
+    """El paso de la IA en la bienvenida: una tarjeta por servicio y el modelo
+    lo elige Torvis. «usar» es el servicio ya conectado, para un solo toque."""
+    current, model = en_uso(config)
+    rows = []
+    for provider in GUIDE:
+        ways = [ACCOUNT.get(way, way) for way in MENUS.get(provider, (provider,))]
+        local = provider == "ollama"
+        if local:
+            missing = (config.get("engine_programs") or {}).get("ollama") is not True
+            ready = "" if missing else provider
+        else:
+            missing, ready = False, next((way for way in ways if conectado(way, config)), "")
+        # La de fábrica es Claude: sin Claude Code no cuenta como elegida.
+        chosen = current in ways and bool(model) and not missing and (local or conectado(current, config))
+        enter = not local and (provider in MENUS or not ready)
+        rows.append({"id": provider, "nombre": t("engine.guided_local") if local else nombre(provider, t),
+                     "pista": CLAUDE.get(model, model) if chosen else
+                     t("engine.guided_local_hint" if local else "engine.about_" + ABOUT[provider]),
+                     "elegida": chosen, "usar": "" if chosen else ready, "cargando": bool(ready) and ready == choosing,
+                     "estado": t("engine.guided_chosen") if chosen else t("engine.guided_missing") if missing else "",
+                     "boton": t("engine.openai_options" if ready else "engine.sign_in") if enter else ""})
+    return rows
+
+
+def recomendado(data, provider):
+    """(modelo, error) para quien no quiere elegir: el recomendado o el primero."""
+    group = next((g for g in (data or {}).get("grupos") or [] if g.get("id") == provider), {})
+    models = group.get("modelos") or []
+    best = next((item for item in models if item.get("recomendado")), models[0] if models else None)
+    return (best["value"], "") if best else ("", str(group.get("error") or (data or {}).get("error") or ""))
+
+
 def acceso(provider, config):
     """Cómo va el inicio de sesión de una cuenta: {estado, error, codigo, direccion}."""
     login = (config.get("engine_login") or {}).get(ACCOUNT.get(provider, provider))

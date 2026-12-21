@@ -10,5 +10,6 @@ ColumnLayout {
         AjusteTexto { key: "desktop.system"; label: torvis.tr("settings.system") }
         AjusteTexto { key: "desktop.apps"; label: torvis.tr("settings.apps") }
         Nota { text: torvis.tr("settings.apps_hint") }
+        Boton { small: true; glyph: "sparkles"; text: torvis.tr("welcome.reopen"); onClicked: bienvenida.abrir() }
     }
 }

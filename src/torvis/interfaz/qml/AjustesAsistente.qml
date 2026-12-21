@@ -12,33 +12,16 @@ ColumnLayout {
     onVistaChanged: if (vista.titulo !== title) { title = vista.titulo || ""; toTop() }
     property string title: ""
 
-    component Cabecera: RowLayout {
-        property bool back: true
-        default property alias actions: extra.data
-        spacing: 6
-        Boton { visible: parent.back; small: true; glyph: "arrow-left"; hint: torvis.tr("integ.back"); onClicked: ajustes.volver() }
-        Etiqueta { text: page.vista.titulo || ""; size: 16; font.bold: true; Layout.fillWidth: true }
-        RowLayout { id: extra; spacing: 6 }
-        Boton { small: true; glyph: "x"; hint: torvis.tr("integ.close"); onClicked: ajustes.cerrar() }
-    }
     component Plan: RowLayout {
         spacing: 8
         Etiqueta { text: torvis.tr("engine.plan"); Layout.fillWidth: true }
         Boton { small: true; variant: "outline"; text: torvis.tr("engine.usage"); onClicked: ajustes.verUso() }
     }
-    component Quitar: Seguro {
-        property string provider
-        small: true
-        label: torvis.tr("engine.disconnect")
-        question: torvis.tr("engine.disconnect_sure")
-        onConfirmed: ajustes.desconectar(provider)
-    }
-
     // --- elegir modelo
     ColumnLayout {
         visible: page.vista.vista === "modelos"
         spacing: 8
-        Cabecera {
+        IaCabecera {
             back: false
             Boton { small: true; glyph: "refresh"; hint: torvis.tr("engine.reload"); onClicked: ajustes.recargarModelos() }
             Boton { small: true; variant: "outline"; glyph: "plus"; text: torvis.tr("engine.connect"); onClicked: ajustes.verConectar() }
@@ -101,62 +84,7 @@ ColumnLayout {
         }
     }
 
-    // --- conectar un servicio
-    ColumnLayout {
-        visible: page.vista.vista === "conectar"
-        spacing: 12
-        Cabecera {}
-        Nota { visible: text !== ""; text: page.vista.nota || "" }
-        Repeater {
-            model: page.vista.vista === "conectar" ? page.vista.filas : []
-            GridLayout {
-                id: service
-                required property var modelData
-                // En una ventana estrecha, los botones pasan debajo.
-                readonly property bool wide: page.width >= 420
-                columns: wide ? 4 : 3
-                columnSpacing: 8
-                rowSpacing: 4
-                ColumnLayout {
-                    spacing: 2
-                    Layout.columnSpan: service.wide ? 1 : 3
-                    Etiqueta { text: service.modelData.nombre; font.bold: true; Layout.fillWidth: true }
-                    Nota { text: service.modelData.pista }
-                }
-                Etiqueta { visible: service.modelData.conectado; text: torvis.tr("voices.connected"); size: 12; color: Tema.accent }
-                Boton {
-                    visible: service.modelData.boton !== ""
-                    small: true
-                    variant: service.modelData.conectado ? "ghost" : "outline"
-                    text: service.modelData.boton
-                    onClicked: ajustes.conectar(service.modelData.id)
-                }
-                Quitar { visible: service.modelData.quitar; provider: service.modelData.id }
-            }
-        }
-    }
-
-    // --- esperando al navegador o a la terminal
-    ColumnLayout {
-        visible: page.vista.vista === "espera"
-        spacing: 12
-        Cabecera {}
-        Recuadro { text: page.vista.texto || "" }
-        TextEdit {
-            visible: text !== ""
-            text: page.vista.codigo || ""
-            readOnly: true
-            selectByMouse: true
-            font { pixelSize: 22; bold: true }
-            color: Tema.text
-            selectionColor: Tema.accent
-        }
-        Nota { visible: text !== ""; text: page.vista.direccion || "" }
-        Repeater {
-            model: page.vista.notas || []
-            Nota { required property string modelData; text: modelData }
-        }
-    }
+    IaConectar { Layout.fillWidth: true }
 
     // --- la IA en uso y lo demás de Asistente
     ColumnLayout {
@@ -193,7 +121,7 @@ ColumnLayout {
                     Etiqueta { text: torvis.tr("engine.search_title"); font.bold: true; Layout.fillWidth: true }
                     Nota { text: torvis.tr(page.ia.tavily ? "engine.search_on" : "engine.search_off") }
                 }
-                Quitar { visible: page.ia.tavily; provider: "tavily" }
+                IaQuitar { visible: page.ia.tavily; provider: "tavily" }
                 Boton { visible: !page.ia.tavily; small: true; variant: "outline"; text: torvis.tr("integ.connect"); onClicked: ajustes.conectar("tavily") }
             }
             MasOpciones {

@@ -34,6 +34,7 @@ ApplicationWindow {
         Etiqueta { text: torvis.tr("brand.name"); size: 24; font.bold: true; color: Tema.accent }
 
         RowLayout {
+            visible: !bienvenida.abierta
             spacing: 4
             Repeater {
                 model: [["home", "robot"], ["chat", "message-circle"], ["settings", "settings"]]
@@ -66,7 +67,18 @@ ApplicationWindow {
             }
         }
 
+        Loader {
+            active: bienvenida.abierta
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            source: "Bienvenida.qml"
+        }
+        // Al terminarla, a Inicio.
+        Connections { target: bienvenida; function onClosed() { root.open("home") } }
+
         StackLayout {
+            visible: !bienvenida.abierta
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: ["home", "chat", "settings"].indexOf(root.tab)
@@ -79,7 +91,7 @@ ApplicationWindow {
         }
 
         Etiqueta {
-            visible: torvis.error !== "" && root.tab !== "chat"
+            visible: torvis.error !== "" && (root.tab !== "chat" || bienvenida.abierta)
             text: torvis.error
             color: Tema.error
             maximumLineCount: 2
@@ -103,8 +115,10 @@ ApplicationWindow {
         RowLayout {
             spacing: 6
             // En Inicio el estado ya está bajo el robot: el pie no lo repite.
-            Icono { visible: root.tab !== "home"; name: root.look.glyph; size: 15; color: root.look.color }
-            Etiqueta { text: root.tab !== "home" ? torvis.tr("state." + torvis.state) : ""; size: 11; Layout.fillWidth: true }
+            id: footer
+            readonly property bool shown: root.tab !== "home" || bienvenida.abierta
+            Icono { visible: footer.shown; name: root.look.glyph; size: 15; color: root.look.color }
+            Etiqueta { text: footer.shown ? torvis.tr("state." + torvis.state) : ""; size: 11; Layout.fillWidth: true }
             Boton { small: true; text: torvis.tr("service.restart"); enabled: torvis.connected && !torvis.approval; onClicked: ajustes.reiniciarTorvis() }
             Boton { small: true; text: torvis.tr("service.stop"); enabled: torvis.connected; onClicked: ajustes.detenerTorvis() }
         }

@@ -73,7 +73,10 @@ QtObject {
         "key": "\ueac7",
         "lock": "\ueae2",
         "device-desktop": "\uea89",
-        "eye": "\uea9a"
+        "eye": "\uea9a",
+        "sparkles": "\uf6d7",
+        "rocket": "\uec45",
+        "arrow-right": "\uea1f"
     })
 
     // Apariencia de cada estado (LOOKS en panel.luau).

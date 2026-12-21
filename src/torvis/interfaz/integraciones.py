@@ -373,6 +373,11 @@ class Integraciones(QObject):
     def ordenes(self):
         return self.commands
 
+    @Property(bool, notify=changed)
+    def esperando(self):
+        """Si hay un inicio de sesión a medias en el navegador."""
+        return bool(self.waiting)
+
     @Property(bool, constant=True)
     def pantallaDisponible(self):
         return self.screen

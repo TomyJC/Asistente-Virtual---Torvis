@@ -40,6 +40,8 @@ class Ajustes(QObject):
         # La IA: qué pantalla se ve ("", modelos, conectar, formas) y a quién se espera.
         self.view = self.menu = self.only = self.query = self.waiting = ""
         self.shown, self.started = {}, False
+        # En la bienvenida se elige servicio y Torvis pone el modelo.
+        self.guided, self.choosing = False, ""
         self.data = {}
         self._compute()
         self._replied.connect(lambda done, reply: done(reply))
@@ -98,6 +100,8 @@ class Ajustes(QObject):
                 if self.config and self.config.get("elevenlabs_key_set") and self.eleven is None:
                     self._load("eleven", "--voces-elevenlabs")
                 self._arrived()
+            if name == "models":
+                self._choose()
             self._refresh()
             if name in self.again:
                 self.again.discard(name)
@@ -158,7 +162,12 @@ class Ajustes(QObject):
 
     @Slot()
     def guardar(self):
-        if self.saving or not self.draft:
+        if self.draft:
+            self.guardarCon({})
+
+    def guardarCon(self, extra, then=None):
+        """Guarda el borrador y, con él, algo más; then() si salió bien."""
+        if self.saving:
             return
         self.error = opciones.problema(self.draft, self.puente.tr)
         if self.error:
@@ -171,14 +180,17 @@ class Ajustes(QObject):
             if reply.get("ok"):
                 self.config = {**(self.config or {}), **saved}
                 self.draft = {}
-                if any(map(opciones.al_momento, saved)):
-                    self._apply()
+                if any(map(opciones.al_momento, saved)) and then is None:
+                    self._apply()       # quien pasa then() reinicia Torvis
                 self.restart = self.restart or not all(map(opciones.al_momento, saved))
             else:
                 self.error = str(reply.get("error") or self.t("settings.failed"))
             self._refresh()
+            if reply.get("ok") and then:
+                then()
             self._load("config", "--get-config")
-        self._ask(done, *(part for key, value in saved.items() for part in ("--set", key, opciones.texto(value))))
+        self._ask(done, *(part for key, value in {**saved, **extra}.items()
+                          for part in ("--set", key, opciones.texto(value))))
         self._refresh()
 
     def _apply(self):
@@ -253,13 +265,14 @@ class Ajustes(QObject):
             self._stop_waiting()
             self._go("" if search else self.view, self.menu)
         elif self.view == "formas":
-            self._go("conectar")
+            self._go("" if self.guided else "conectar")
         elif self.view == "conectar":
             self.verModelos()
 
     @Slot()
     def cerrar(self):
         self._stop_waiting()
+        self.choosing = ""
         self._go("")
 
     def _stop_waiting(self):
@@ -359,7 +372,30 @@ class Ajustes(QObject):
         """Dentro: directo a sus modelos; si ya era la IA en uso, clave nueva."""
         if motores.en_uso(self.config or {})[0] == provider:
             self._apply()
-        self.verModelos(provider)
+        if self.guided:
+            self.elegirServicio(provider)
+        else:
+            self.verModelos(provider)
+
+    @Slot(str)
+    def elegirServicio(self, provider):
+        """En la bienvenida: ese servicio, con el modelo que recomiende."""
+        self._go("")
+        if provider == "claude":
+            self.elegirModelo("claude", "sonnet")
+            return
+        self.choosing = provider
+        self.recargarModelos()
+
+    def _choose(self):
+        provider, self.choosing = self.choosing, ""
+        if not provider:
+            return
+        model, error = motores.recomendado(self.models, provider)
+        if model:
+            self.elegirModelo(provider, model)
+        else:
+            self.puente.notice.emit(error or self.t("engine.guided_empty"))
 
     @Slot()
     def verUso(self):
@@ -411,6 +447,14 @@ class Ajustes(QObject):
     @Property("QVariantMap", notify=ia_changed)
     def ia(self):
         return {**motores.resumen(self._values(), self.draft, self.t), "cambiando": self.changing}
+
+    @Property("QVariantList", notify=ia_changed)
+    def guia(self):
+        return motores.guia(self._values(), self.t, self.choosing)
+
+    @Property(bool, notify=ia_changed)
+    def eligiendo(self):
+        return bool(self.choosing)
 
     @Property("QVariantMap", notify=ia_changed)
     def iaVista(self):
