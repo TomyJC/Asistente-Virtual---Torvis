@@ -575,10 +575,9 @@
   "tooltip.hearing": "Computer",
   "settings.hear": "Hear what the computer plays",
   "settings.hear_hint": "When you turn it on or your request needs it. The audio is not saved; the text stays in memory and goes to your AI if you ask about it.",
-  "window.back": "Back",
   "window.ai": "AI",
   "window.ai_none": "No AI is connected. In a terminal: torvis --conectar-ia claude",
   "window.ai_changed": "Now using {name}.",
   "window.microphone": "Microphone",
-  "window.restart_by_hand": "I couldn't restart it from here. Close Torvis and open it again."
+  "window.service_by_hand": "Torvis isn't running as a service: close or restart it where you started it."
 }

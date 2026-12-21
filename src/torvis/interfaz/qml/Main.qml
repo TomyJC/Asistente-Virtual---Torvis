@@ -1,227 +1,94 @@
-// La ventana de Torvis. Colores de la paleta del sistema (claro u oscuro),
-// nunca fijos. Todo texto visible pasa por torvis.tr().
+// La ventana de Torvis: el panel de Noctalia (panel.luau) para cualquier
+// escritorio. Todo texto visible pasa por torvis.tr().
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 ApplicationWindow {
     id: root
-    width: 420
-    height: 640
-    minimumWidth: 340
-    minimumHeight: 420
+    width: 760
+    height: 680
+    minimumWidth: 380
+    minimumHeight: 440
     title: "Torvis"
-    color: sys.window
+    color: Tema.backdrop
+    // Listas y menús del estilo Fusion, con los mismos colores.
+    palette {
+        window: Tema.backdrop; windowText: Tema.text; base: Tema.surface; text: Tema.text
+        button: Tema.surface; buttonText: Tema.text; highlight: Tema.accent; highlightedText: Tema.backdrop
+        toolTipBase: Tema.surface; toolTipText: Tema.text; placeholderText: Tema.muted; mid: Tema.outline
+    }
 
-    SystemPalette { id: sys; colorGroup: SystemPalette.Active }
-
-    readonly property bool active: ["hearing", "thinking", "speaking", "approval", "enrolling"].indexOf(torvis.state) >= 0
-    readonly property int gap: 12
-    property bool settings: false
+    property string tab: "home"
+    readonly property var look: Tema.look(torvis.state)
+    function open(name) { tab = name; if (name === "settings") ajustes.cargar() }
 
     // Cerrar la oculta: Torvis sigue escuchando.
     onClosing: (close) => { close.accepted = false; root.hide() }
 
-    header: ToolBar {
-        // Fusion pinta la barra con otros roles: se fijan los de la ventana.
-        palette.window: sys.window
-        palette.windowText: sys.windowText
-        palette.buttonText: sys.windowText
-        palette.button: sys.button
-        background: Rectangle { color: sys.window }
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: root.gap
-            anchors.rightMargin: 4
-            spacing: 8
-
-            Rectangle {
-                id: dot
-                width: 10; height: 10; radius: 5
-                color: root.active ? sys.highlight : sys.mid
-                Behavior on color { ColorAnimation { duration: 200 } }
-                SequentialAnimation on opacity {
-                    running: root.active
-                    loops: Animation.Infinite
-                    alwaysRunToEnd: true
-                    NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
-                }
-            }
-            Label {
-                text: torvis.tr("state." + torvis.state)
-                font.weight: Font.DemiBold
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-            }
-            ToolButton {
-                visible: root.settings
-                text: torvis.tr("window.back")
-                onClicked: root.settings = false
-            }
-            ToolButton {
-                text: torvis.tr("action.interrupt")
-                visible: torvis.busy
-                onClicked: torvis.interrupt()
-                ToolTip.visible: hovered
-                ToolTip.text: torvis.tr("action.interrupt_hint")
-            }
-            ToolButton {
-                text: torvis.tr(torvis.paused ? "action.resume" : "action.pause")
-                visible: !root.settings
-                enabled: torvis.connected
-                onClicked: torvis.togglePause()
-            }
-            ToolButton {
-                text: "⋯"
-                visible: !root.settings
-                onClicked: more.open()
-                Menu {
-                    id: more
-                    y: parent.height
-                    MenuItem {
-                        text: torvis.tr("chat.new")
-                        enabled: torvis.canAsk && !torvis.paused
-                        onTriggered: torvis.newConversation()
-                    }
-                    MenuItem {
-                        text: torvis.tr("tab.settings")
-                        onTriggered: { root.settings = true; ajustes.cargar() }
-                    }
-                }
-            }
-        }
-    }
-
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: root.gap
-        spacing: root.gap
+        anchors.margins: 16
+        spacing: 12
 
-        // Autorización pendiente: lo primero que se ve.
-        Frame {
+        Etiqueta { text: torvis.tr("brand.name"); size: 24; font.bold: true; color: Tema.accent }
+
+        RowLayout {
+            spacing: 4
+            Repeater {
+                model: [["home", "robot"], ["chat", "message-circle"], ["settings", "settings"]]
+                Boton {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    small: true
+                    glyph: modelData[1]
+                    text: torvis.tr("tab." + modelData[0])
+                    selected: root.tab === modelData[0]
+                    onClicked: root.open(modelData[0])
+                }
+            }
+        }
+        Linea {}
+
+        // La autorización sigue visible en cualquier pestaña.
+        Tarjeta {
             visible: torvis.approval !== null && torvis.approval !== undefined
-            Layout.fillWidth: true
-            background: Rectangle {
-                color: sys.base
-                border.color: sys.highlight
-                border.width: 1
-                radius: 6
-            }
-            ColumnLayout {
-                anchors.fill: parent
+            border.color: Tema.error
+            padding: 12
+            Etiqueta { text: torvis.tr("approval.title"); font.bold: true; color: Tema.error }
+            Etiqueta { text: torvis.approval ? torvis.tr("approval.tool").replace("{tool}", torvis.approval.tool) : ""; size: 12; color: Tema.muted }
+            Etiqueta { text: torvis.approval ? torvis.approval.summary : ""; Layout.fillWidth: true }
+            RowLayout {
                 spacing: 8
-                Label {
-                    text: torvis.tr("approval.title")
-                    font.weight: Font.DemiBold
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    text: torvis.approval ? torvis.approval.summary : ""
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    text: torvis.approval ? torvis.tr("approval.tool").replace("{tool}", torvis.approval.tool) : ""
-                    color: sys.placeholderText
-                    font.pointSize: Math.max(7, Qt.application.font.pointSize - 1)
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 4
-                    Item { Layout.fillWidth: true }
-                    Button { text: torvis.tr("approval.no"); onClicked: torvis.answer(false) }
-                    Button { text: torvis.tr("approval.yes"); highlighted: true; onClicked: torvis.answer(true) }
-                }
-                Label {
-                    text: torvis.tr("approval.hint")
-                    color: sys.placeholderText
-                    font.pointSize: Math.max(7, Qt.application.font.pointSize - 1)
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                }
+                Boton { variant: "outline"; text: torvis.tr("approval.no"); Layout.fillWidth: true; Layout.preferredWidth: 1; onClicked: torvis.answer(false) }
+                Boton { variant: "primary"; text: torvis.tr("approval.yes"); Layout.fillWidth: true; Layout.preferredWidth: 1; onClicked: torvis.answer(true) }
             }
         }
 
-        Ajustes {
-            visible: root.settings
+        StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            currentIndex: ["home", "chat", "settings"].indexOf(root.tab)
+            Inicio { onOpenChat: root.tab = "chat" }
+            Chat {}
+            Ajustes {}
         }
 
-        ListView {
-            id: list
-            visible: !root.settings
+        Etiqueta {
+            visible: torvis.error !== "" && root.tab !== "chat"
+            text: torvis.error
+            color: Tema.error
+            maximumLineCount: 2
+            elide: Text.ElideRight
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            spacing: 18
-            model: torvis.turns
-            ScrollBar.vertical: ScrollBar {}
-
-            delegate: ColumnLayout {
-                width: ListView.view.width
-                spacing: 4
-                Label {
-                    visible: modelData.orden !== ""
-                    text: torvis.tr("chat.you")
-                    color: sys.placeholderText
-                    font.pointSize: Math.max(7, Qt.application.font.pointSize - 1)
-                }
-                Label {
-                    visible: modelData.orden !== ""
-                    text: modelData.orden
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                    Layout.bottomMargin: 6
-                }
-                TextEdit {
-                    visible: modelData.respuesta !== ""
-                    text: modelData.respuesta
-                    readOnly: true
-                    selectByMouse: true
-                    wrapMode: Text.Wrap
-                    color: sys.windowText
-                    selectionColor: sys.highlight
-                    selectedTextColor: sys.highlightedText
-                    font: Qt.application.font
-                    Layout.fillWidth: true
-                }
-                Label {
-                    visible: modelData.error !== ""
-                    text: torvis.tr("chat.error") + ": " + modelData.error
-                    font.italic: true
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                }
-            }
-
-            Label {
-                anchors.centerIn: parent
-                width: parent.width * 0.8
-                visible: list.count === 0
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                color: sys.placeholderText
-                text: torvis.connected ? torvis.tr("history.empty") : torvis.tr("chat.ask_offline")
-            }
-
-            onCountChanged: Qt.callLater(positionViewAtEnd)
-            Connections {
-                target: torvis
-                function onChanged() { Qt.callLater(list.positionViewAtEnd) }
-            }
         }
-
-        Label {
+        Etiqueta {
             id: notice
             visible: text !== ""
+            size: 12
+            color: Tema.muted
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: sys.placeholderText
             Timer { id: clearNotice; interval: 6000; onTriggered: notice.text = "" }
             Connections {
                 target: torvis
@@ -229,24 +96,14 @@ ApplicationWindow {
             }
         }
 
+        Linea {}
         RowLayout {
-            visible: !root.settings
-            Layout.fillWidth: true
-            spacing: 8
-            TextField {
-                id: input
-                Layout.fillWidth: true
-                enabled: torvis.canAsk
-                placeholderText: torvis.canAsk ? torvis.tr("chat.ask")
-                               : torvis.connected ? torvis.tr("chat.ask_busy") : torvis.tr("chat.ask_offline")
-                onAccepted: send()
-                function send() { if (torvis.ask(text)) text = "" }
-            }
-            Button {
-                text: torvis.tr("chat.send")
-                enabled: torvis.canAsk && input.text.trim() !== ""
-                onClicked: input.send()
-            }
+            spacing: 6
+            // En Inicio el estado ya está bajo el robot: el pie no lo repite.
+            Icono { visible: root.tab !== "home"; name: root.look.glyph; size: 15; color: root.look.color }
+            Etiqueta { text: root.tab !== "home" ? torvis.tr("state." + torvis.state) : ""; size: 11; Layout.fillWidth: true }
+            Boton { small: true; text: torvis.tr("service.restart"); enabled: torvis.connected && !torvis.approval; onClicked: ajustes.reiniciarTorvis() }
+            Boton { small: true; text: torvis.tr("service.stop"); enabled: torvis.connected; onClicked: ajustes.detenerTorvis() }
         }
     }
 }

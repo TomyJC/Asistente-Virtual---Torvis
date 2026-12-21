@@ -187,6 +187,36 @@ class EstadoTests(unittest.TestCase):
         self.assertTrue(self.estado.busy)
         self.assertFalse(self.estado.can_ask)
 
+    def test_home_shows_the_same_state_as_the_noctalia_panel(self):
+        self.feed({"event": "snapshot", "state": "listening", "conversation": True})
+        self.assertEqual(self.estado.shown, "hearing")
+        self.feed({"event": "error", "text": "sin conexión"})
+        self.assertEqual((self.estado.shown, self.estado.error), ("error", "sin conexión"))
+        self.feed({"event": "approval", "id": "a1", "tool": "Bash", "summary": "x"})
+        self.assertEqual(self.estado.shown, "approval")      # manda sobre todo lo demás
+        self.feed({"event": "approval_done", "id": "a1", "answer": False}, {"event": "heard", "text": "otra"})
+        self.assertEqual((self.estado.shown, self.estado.error), ("hearing", ""))
+
+    def test_home_data_from_the_snapshot_and_its_events(self):
+        self.feed({"event": "snapshot", "state": "listening", "order": "busca", "microphone": "USB", "day": None,
+                   "listening": None, "tasks": [{"id": 1, "texto": "resumir", "minutos": 2, "espera": False}]})
+        self.assertEqual((self.estado.order, self.estado.microphone, len(self.estado.tasks)), ("busca", "USB", 1))
+        self.feed({"event": "tasks", "tasks": [], "order": None}, {"event": "microphone", "name": None},
+                  {"event": "day", "items": [{"tipo": "entrega", "texto": "Informe", "dia": "hoy", "hora": "23:59"},
+                                             {"tipo": "otro", "texto": "Cita", "dia": "hoy", "hora": ""}],
+                   "correos": [{"de": "Ana", "asunto": "Notas"}]},
+                  {"event": "listening", "active": True, "since": "10:00", "error": None,
+                   "lines": [{"texto": str(n)} for n in range(5)]},
+                  {"event": "heard", "text": "hola"}, {"event": "say", "text": "uno\n\n dos"})
+        self.assertEqual((self.estado.order, self.estado.microphone, self.estado.tasks), ("", "", []))
+        self.assertEqual(self.estado.day, {
+            "items": [{"glyph": "clock", "texto": "Informe", "detalle": "hoy · 23:59"},
+                      {"glyph": "calendar", "texto": "Cita", "detalle": "hoy"}],
+            "correos": [{"glyph": "mail", "texto": "Notas", "detalle": "Ana"}]})
+        self.assertEqual(self.estado.listening, {"active": True, "since": "10:00", "lines": ["2", "3", "4"],
+                                                 "error": ""})
+        self.assertEqual(self.estado.last_answer, "uno dos")
+
     def test_an_approval_comes_and_goes_by_its_id(self):
         self.feed({"event": "snapshot", "state": "approval"},
                   {"event": "approval", "id": "a1", "tool": "Bash", "summary": "Borrar x"})
@@ -349,6 +379,29 @@ def wait(condition, timeout=10):
 
 
 @unittest.skipUnless(qt_available(), "sin PySide6")
+class LookTests(unittest.TestCase):
+    """La ventana usa los colores del panel de Noctalia y textos que existen."""
+    QML = Path(__file__).resolve().parent.parent / "src/torvis/interfaz/qml"
+    PLUGIN = QML.parent.parent / "noctalia_plugin"
+
+    def test_the_colours_are_those_of_the_panel(self):
+        theme, panel = (self.QML / "Tema.qml").read_text(), (self.PLUGIN / "panel.luau").read_text()
+        for name in ("accent", "backdrop", "surface", "surfaceAccent"):
+            dark, light = re.search(rf'function {name}\(\) return noctalia.isDarkMode\(\) and "(#\w+)" or "(#\w+)"',
+                                    panel).groups()
+            self.assertIn(f'color {name}: dark ? "{dark}" : "{light}"', theme)
+
+    def test_every_text_and_icon_exists(self):
+        texts = json.loads((self.PLUGIN / "translations/es.json").read_text())
+        source = "".join(path.read_text() for path in self.QML.glob("*.qml"))
+        groups = "home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
+        keys = set(re.findall(rf'"((?:{groups})\.\w[\w.]*)"', source))
+        self.assertGreater(len(keys), 40)
+        self.assertEqual({key for key in keys if key not in texts}, set())
+        glyphs = set(re.findall(r'^ +"([\w-]+)": "', (self.QML / "Tema.qml").read_text(), re.M))
+        self.assertEqual(set(re.findall(r'glyph: "([\w-]+)"', source)) - glyphs, set())
+
+
 class WindowTests(unittest.TestCase):
     """La ventana de verdad, sin pantalla (QT_QPA_PLATFORM=offscreen)."""
 

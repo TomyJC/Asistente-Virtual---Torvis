@@ -28,7 +28,8 @@ from . import ask_reopen
 from .estado import Estado, tr, translations
 
 HERE = Path(__file__).resolve().parent
-ICON = HERE.parent / "robot" / "torvis-logo.png"
+ROBOT = HERE.parent / "robot"
+ICON = ROBOT / "torvis-logo.png"
 
 
 class Puente(QObject):
@@ -36,6 +37,7 @@ class Puente(QObject):
 
     changed = Signal()
     show_requested = Signal()
+    level_changed = Signal()
     notice = Signal(str)
     engine_changed = Signal()
     _incoming = Signal(str)      # del hilo lector al hilo de Qt
@@ -47,6 +49,8 @@ class Puente(QObject):
         self.request = request
         self.estado = Estado()
         self.table = translations()
+        self.contract = json.loads((ROBOT / "robot.json").read_text(encoding="utf-8"))
+        self.previous = ""       # la última respuesta de otra sesión
         self._incoming.connect(self._on_line)
         self._lost.connect(self._on_lost)
 
@@ -70,6 +74,11 @@ class Puente(QObject):
             return
         if event.get("event") == "show_interface":
             self.show_requested.emit()
+            return
+        if event.get("event") == "level":
+            # Once por segundo: solo repinta el medidor.
+            self.estado.level = (float(event.get("rms") or 0), float(event.get("threshold") or 0))
+            self.level_changed.emit()
             return
         if event.get("event") == "engine":
             # El cambio de IA pedido en Ajustes acabó, bien o mal.
@@ -130,7 +139,71 @@ class Puente(QObject):
     def approval(self):
         return self.estado.approval
 
+    @Property(bool, notify=changed)
+    def conversation(self):
+        return self.estado.conversation
+
+    @Property(bool, notify=changed)
+    def wake(self):
+        return self.estado.wake
+
+    @Property("QVariantList", notify=changed)
+    def tasks(self):
+        return self.estado.tasks
+
+    @Property(str, notify=changed)
+    def order(self):
+        return self.estado.order
+
+    @Property(str, notify=changed)
+    def error(self):
+        return self.estado.error
+
+    @Property(str, notify=changed)
+    def microphone(self):
+        return self.estado.microphone
+
+    @Property("QVariant", notify=changed)
+    def day(self):
+        return self.estado.day
+
+    @Property("QVariant", notify=changed)
+    def listening(self):
+        return self.estado.listening
+
+    @Property(str, notify=changed)
+    def lastAnswer(self):
+        return self.estado.last_answer or self.previous
+
+    @Property(float, notify=level_changed)
+    def rms(self):
+        return self.estado.level[0]
+
+    @Property(float, notify=level_changed)
+    def threshold(self):
+        return self.estado.level[1]
+
+    @Property("QVariant", constant=True)
+    def robot(self):
+        return self.contract["states"]
+
+    @Property("QVariantList", constant=True)
+    def frames(self):
+        return self.contract["frames"]
+
+    @Property(str, constant=True)
+    def robotDir(self):
+        return QUrl.fromLocalFile(str(ROBOT)).toString()
+
     # --- acciones
+
+    @Slot(str)
+    def listen(self, action):
+        self._send({"cmd": "listen", "action": action})
+
+    @Slot(int)
+    def cancelTask(self, number):
+        self._send({"cmd": "cancel_task", "id": number})
 
     @Slot(str, result=str)
     def tr(self, key):
@@ -199,7 +272,11 @@ class Ajustes(QObject):
     @Slot(str, object)
     def _on_loaded(self, name, reply):
         self.pending -= 1
-        if "error" in reply:
+        if name == "history":
+            answers = [e.get("torvis") for e in reply if e.get("torvis")] if isinstance(reply, list) else []
+            self.puente.previous = " ".join(str(answers[-1]).split()) if answers else ""
+            self.puente.changed.emit()
+        elif "error" in reply:
             self.puente.notice.emit(str(reply["error"]))
         else:
             first = name == "config" and "config" not in self.data
@@ -211,6 +288,10 @@ class Ajustes(QObject):
     def _reload_config(self):
         if "config" in self.data:       # si no se abrió la página, no hay nada que refrescar
             self._load("config", "--get-config")
+
+    def historial(self):
+        """Al arrancar: la última respuesta, para que Inicio no salga vacío."""
+        self._load("history", "--history", "5")
 
     @Slot()
     def cargar(self):
@@ -268,17 +349,26 @@ class Ajustes(QObject):
     def reiniciarTorvis(self):
         """Reinicia el servicio. Esta ventana se cierra con él y el nuevo
         Torvis la vuelve a mostrar."""
+        self._service("restart")
+
+    @Slot()
+    def detenerTorvis(self):
+        """Para el servicio; el menú de aplicaciones lo vuelve a arrancar."""
+        self._service("stop")
+
+    def _service(self, verb):
         def systemctl(*args):
             return self.run(["systemctl", "--user", *args], stdin=subprocess.DEVNULL, capture_output=True,
                             timeout=10).returncode == 0
         try:
             if shutil.which("systemctl") and systemctl("is-active", "--quiet", "torvis"):
-                ask_reopen()
-                if systemctl("--no-block", "restart", "torvis"):
+                if verb == "restart":
+                    ask_reopen()
+                if systemctl("--no-block", verb, "torvis"):
                     return
         except (OSError, subprocess.TimeoutExpired):
             pass
-        self.puente.notice.emit(self.puente.tr("window.restart_by_hand"))
+        self.puente.notice.emit(self.puente.tr("window.service_by_hand"))
 
 
 def tray(app, puente, window):
@@ -342,6 +432,7 @@ def main(argv=None):
         window.requestActivate()
     puente.show_requested.connect(show)
     puente.start()
+    ajustes.historial()
     if not args.oculta or icon is None:
         QTimer.singleShot(0, show)
     result = app.exec()

@@ -309,8 +309,9 @@ Noctalia y ajenas a Claude. Encola el reinicio para el bucle del asistente; el e
 ## Ventana de Torvis (sin Noctalia, en desarrollo)
 
 En KDE Plasma, GNOME u otro escritorio sin Noctalia, Torvis tiene su propia
-ventana: el estado, la conversación, un campo para escribir órdenes y los
-botones de autorización, con los colores claros u oscuros de tu escritorio.
+ventana, con el diseño del panel de Noctalia: Inicio, Conversación (con un campo
+para escribir órdenes), Ajustes y los botones de autorización. Sale en claro u
+oscuro según tu escritorio.
 Se instala aparte:
 
 ```sh
@@ -322,7 +323,7 @@ Torvis la abre al arrancar, en la bandeja del sistema, si no tienes Noctalia
 pulsa el icono de la bandeja, ábrela desde el menú de aplicaciones (la entrada la
 crea `torvis --install-service`; si Torvis está parado, lo arranca) o ejecuta
 `torvis --interfaz`. Cerrarla solo la
-oculta. En **⋯ → Ajustes** se eligen la IA y su modelo (cambian al momento), el
+oculta. En **Ajustes** se eligen la IA y su modelo (cambian al momento), el
 micrófono, la calidad de transcripción y la voz (al reiniciar, con un botón).
 En GNOME la bandeja necesita la extensión AppIndicator; sin ella, la
 ventana se queda abierta.

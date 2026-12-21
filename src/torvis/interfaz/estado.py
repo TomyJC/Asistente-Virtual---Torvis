@@ -22,17 +22,28 @@ class Estado:
         self.conversation = False
         self.wake = False
         self.tasks = []
-        self.notice = ""
+        self.order = ""
+        self.error = ""
+        self.microphone = ""
+        self.day = {"items": [], "correos": []}
+        self.listening = {"active": False, "since": "", "lines": [], "error": ""}
+        self.level = (0.0, 0.0)
 
     # --- lo que se muestra
 
     @property
     def shown(self):
-        """El estado del indicador: «paused» manda sobre «listening»."""
+        """El estado que se ve, con el mismo orden que el panel de Noctalia."""
         if not self.connected:
             return "offline"
-        if self.paused and self.state == "listening":
+        if self.approval is not None:
+            return "approval"
+        if self.error:
+            return "error"
+        if self.paused and self.state in ("listening", "starting"):
             return "paused"
+        if self.state == "listening" and self.conversation:
+            return "hearing"
         return self.state
 
     @property
@@ -57,7 +68,11 @@ class Estado:
             self.paused = bool(event.get("paused"))
             self.approval = self._approval(event.get("approval"))
             self.conversation, self.wake = bool(event.get("conversation")), bool(event.get("wake"))
-            self.tasks = list(event.get("tasks") or [])
+            self._tasks(event)
+            self.error = str(event.get("error") or "")
+            self.microphone = str(event.get("microphone") or "")
+            self.day = self._day(event.get("day"))
+            self.listening = self._listening(event.get("listening"))
             heard = str(event.get("heard") or "")
             if heard and not self.turns:
                 self.turns = [{"orden": heard, "respuesta": str(event.get("answer") or ""),
@@ -68,6 +83,7 @@ class Estado:
         elif kind == "paused":
             self.paused = bool(event.get("paused"))
         elif kind == "heard":
+            self.error = ""
             self.turns = (self.turns + [{"orden": str(event.get("text") or ""), "respuesta": "", "error": ""}])
             self.turns = self.turns[-MAX_TURNS:]
         elif kind == "say":
@@ -76,7 +92,7 @@ class Estado:
             text = str(event.get("text") or "")
             turn["respuesta"] = turn["respuesta"] + gap + text if turn["respuesta"] else text
         elif kind == "error":
-            self._current()["error"] = str(event.get("text") or "")
+            self.error = self._current()["error"] = str(event.get("text") or "")
         elif kind == "approval":
             self.approval = self._approval(event)
         elif kind == "approval_done":
@@ -85,13 +101,47 @@ class Estado:
         elif kind == "conversation":
             self.conversation, self.wake = bool(event.get("active")), bool(event.get("wake"))
         elif kind == "tasks":
-            self.tasks = list(event.get("tasks") or [])
+            self._tasks(event)
+        elif kind == "microphone":
+            self.microphone = str(event.get("name") or "")
+        elif kind == "day":
+            self.day = self._day(event)
+        elif kind == "listening":
+            self.listening = self._listening(event)
         elif kind == "session_reset":
             if event.get("ok"):
-                self.turns = []
+                self.turns, self.error = [], ""
         else:
             return False
         return True
+
+    def _tasks(self, event):
+        self.tasks = [t for t in event.get("tasks") or [] if isinstance(t, dict)]
+        self.order = str(event.get("order") or "")
+
+    @staticmethod
+    def _day(data):
+        """Tu día, ya como filas: icono, texto y detalle."""
+        data = data if isinstance(data, dict) else {}
+        glyphs = {"examen": "school", "laboratorio": "flask", "entrega": "clock", "clase": "book"}
+        return {"items": [{"glyph": glyphs.get(i.get("tipo"), "calendar"), "texto": str(i.get("texto") or ""),
+                           "detalle": " · ".join(str(i[k]) for k in ("dia", "hora") if i.get(k))}
+                          for i in data.get("items") or []],
+                "correos": [{"glyph": "mail", "texto": str(m.get("asunto") or ""), "detalle": str(m.get("de") or "")}
+                            for m in data.get("correos") or []]}
+
+    @staticmethod
+    def _listening(data):
+        """Oír el equipo: las tres últimas frases."""
+        data = data if isinstance(data, dict) else {}
+        return {"active": data.get("active") is True, "since": str(data.get("since") or ""),
+                "lines": [str(line.get("texto") or "") for line in (data.get("lines") or [])[-3:]],
+                "error": str(data.get("error") or "")}
+
+    @property
+    def last_answer(self):
+        """La última respuesta en un solo párrafo, para la vista previa."""
+        return next((" ".join(t["respuesta"].split()) for t in reversed(self.turns) if t["respuesta"]), "")
 
     def _current(self):
         """El turno al que va la respuesta; si Torvis habla sin orden (un

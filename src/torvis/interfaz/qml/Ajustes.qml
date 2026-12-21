@@ -8,8 +8,6 @@ ScrollView {
     id: page
     contentWidth: availableWidth
 
-    SystemPalette { id: sys; colorGroup: SystemPalette.Active }
-
     component Fila: ColumnLayout {
         id: row
         property string name
@@ -17,7 +15,7 @@ ScrollView {
         readonly property var data_: ajustes.filas[name]
         Layout.fillWidth: true
         spacing: 4
-        Label { text: row.label; Layout.fillWidth: true; elide: Text.ElideRight }
+        Etiqueta { text: row.label; size: 12; color: Tema.muted; Layout.fillWidth: true }
         ComboBox {
             id: box
             Layout.fillWidth: true
@@ -38,14 +36,14 @@ ScrollView {
 
     ColumnLayout {
         width: page.availableWidth
-        spacing: 16
+        spacing: 14
 
+        Etiqueta { text: torvis.tr("tab.settings"); size: 18; font.bold: true }
         Fila { name: "servicio"; label: torvis.tr("window.ai") }
         Fila { name: "modelo"; label: torvis.tr("voices.model") }
-        Label {
+        Etiqueta {
             visible: !ajustes.cargando && ajustes.filas.servicio.opciones.length === 0
             text: torvis.tr("window.ai_none")
-            wrapMode: Text.Wrap
             Layout.fillWidth: true
         }
         Fila { name: "microfono"; label: torvis.tr("window.microphone") }
@@ -56,12 +54,14 @@ ScrollView {
             visible: ajustes.reiniciar
             Layout.fillWidth: true
             spacing: 8
-            Label {
+            Etiqueta {
+                size: 12
+                color: Tema.muted
                 text: torvis.tr("settings.restart_hint")
-                wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }
-            Button {
+            Boton {
+                variant: "outline"
                 text: torvis.tr("action.restart")
                 onClicked: ajustes.reiniciarTorvis()
             }
