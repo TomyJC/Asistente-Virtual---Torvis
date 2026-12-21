@@ -1,4 +1,5 @@
-// La conversación de esta sesión y el campo para escribir.
+// Conversación: lo de ahora arriba y, debajo, el historial por días con lo
+// último primero, como en el panel de Noctalia.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -11,94 +12,100 @@ ColumnLayout {
         Boton {
             variant: "outline"
             glyph: "plus"
-            text: torvis.tr("chat.new")
+            text: torvis.tr(torvis.resetPending ? "chat.reset_pending" : "chat.new")
             hint: torvis.tr("chat.new_hint")
             enabled: torvis.canAsk && !torvis.paused
             onClicked: torvis.newConversation()
         }
     }
     Linea {}
+    Campo {
+        Layout.fillWidth: true
+        placeholderText: torvis.tr("history.search")
+        onTextChanged: { conversacion.buscar(text); list.goTop() }
+    }
     ListView {
         id: list
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        spacing: 12
-        model: torvis.turns
-        ScrollBar.vertical: ScrollBar {}
-        delegate: ColumnLayout {
-            id: turn
-            required property var modelData
-            width: ListView.view.width
+        spacing: 6
+        boundsBehavior: Flickable.StopAtBounds
+        model: conversacion.historial
+        ScrollBar.vertical: ScrollBar { id: bar }
+        readonly property int inner: width - 12
+        // Arriba está lo de ahora: la vista se queda ahí mientras crece, salvo
+        // que se haya bajado a leer el historial.
+        property bool onTop: true
+        function goTop() { onTop = true; Qt.callLater(stay) }
+        function stay() { if (onTop) positionViewAtBeginning() }
+        onContentYChanged: if (moving || bar.pressed) onTop = atYBeginning
+        onCountChanged: Qt.callLater(stay)
+        onHeightChanged: Qt.callLater(stay)
+        header: ColumnLayout {
+            width: list.inner
             spacing: 6
-            Tarjeta {
-                visible: turn.modelData.orden !== ""
-                color: Tema.surfaceAccent
-                padding: 10
-                gap: 4
-                Etiqueta { text: torvis.tr("chat.you"); size: 11; color: Tema.accent }
-                Etiqueta { text: turn.modelData.orden; Layout.fillWidth: true }
+            onHeightChanged: Qt.callLater(list.stay)
+            Etiqueta { visible: conversacion.ahora.length > 0; text: torvis.tr("chat.current"); font.bold: true }
+            Repeater {
+                model: conversacion.ahora
+                Mensaje { required property var modelData; fila: modelData; Layout.fillWidth: true; copyable: !torvis.busy }
             }
-            Tarjeta {
-                visible: turn.modelData.respuesta !== ""
-                padding: 10
-                gap: 4
-                Etiqueta { text: "Torvis"; size: 11; color: Tema.accent }
-                TextEdit {
-                    text: turn.modelData.respuesta
-                    readOnly: true
-                    selectByMouse: true
-                    textFormat: TextEdit.PlainText
-                    wrapMode: TextEdit.Wrap
-                    font.pixelSize: 14
-                    color: Tema.text
-                    selectionColor: Tema.accent
-                    selectedTextColor: Tema.backdrop
-                    Layout.fillWidth: true
-                }
+            RowLayout {
+                Etiqueta { text: torvis.tr("history.title"); font.bold: true; Layout.fillWidth: true }
+                Boton { small: true; glyph: "refresh"; hint: torvis.tr("action.refresh"); onClicked: conversacion.recargar() }
             }
-            Etiqueta {
-                visible: turn.modelData.error !== ""
-                text: torvis.tr("chat.error") + ": " + turn.modelData.error
-                color: Tema.error
-                Layout.fillWidth: true
-            }
+            Etiqueta { visible: text !== ""; text: conversacion.aviso; size: 12; color: Tema.muted; Layout.fillWidth: true }
         }
-        Etiqueta {
-            anchors.centerIn: parent
-            width: parent.width * 0.8
-            visible: list.count === 0
-            horizontalAlignment: Text.AlignHCenter
-            color: Tema.muted
-            text: torvis.connected ? torvis.tr("history.empty") : torvis.tr("chat.ask_offline")
+        delegate: Loader {
+            id: row
+            required property var fila
+            width: list.inner
+            sourceComponent: fila.tipo === "dia" ? day : entry
+            Component { id: day; Etiqueta { text: row.fila.texto; size: 12; color: Tema.muted } }
+            Component { id: entry; Mensaje { fila: row.fila } }
         }
-        Connections {
-            target: torvis
-            function onChanged() { Qt.callLater(list.positionViewAtEnd) }
+        footer: Item {
+            width: list.inner
+            height: more.visible ? more.height + 6 : 0
+            Boton {
+                id: more
+                anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                visible: conversacion.ocultas > 0
+                glyph: "chevron-down"
+                text: torvis.tr("history.more").replace("{count}", conversacion.ocultas)
+                onClicked: conversacion.mostrarMas()
+            }
         }
     }
     RowLayout {
         spacing: 8
-        TextField {
+        Campo {
             id: input
             Layout.fillWidth: true
-            enabled: torvis.canAsk
-            color: Tema.text
-            placeholderTextColor: Tema.muted
-            font.pixelSize: 14
-            padding: 10
-            background: Rectangle { radius: 10; color: Tema.surface; border.width: 1; border.color: input.activeFocus ? Tema.accent : Tema.outline }
-            placeholderText: torvis.canAsk ? torvis.tr("chat.ask")
-                           : torvis.connected ? torvis.tr("chat.ask_busy") : torvis.tr("chat.ask_offline")
+            // Se puede ir escribiendo mientras Torvis trabaja; enviar, al terminar.
+            enabled: torvis.connected
+            placeholderText: torvis.tr("chat.ask")
             onAccepted: send()
-            function send() { if (torvis.ask(text)) text = "" }
+            function send() { if (torvis.ask(text)) { text = ""; list.goTop() } }
         }
         Boton {
             variant: "primary"
             glyph: "send"
-            text: torvis.tr("chat.send")
+            hint: torvis.tr("chat.send")
             enabled: torvis.canAsk && input.text.trim() !== ""
             onClicked: input.send()
         }
+        Connections {
+            target: torvis
+            // Rechazada: el texto vuelve, para no perderlo.
+            function onAskFailed(text) { if (input.text === "") input.text = text }
+        }
+    }
+    Etiqueta {
+        size: 12
+        color: Tema.muted
+        text: torvis.tr(!torvis.connected ? "chat.ask_offline" : torvis.canAsk ? "chat.ask_hint" : "chat.ask_busy")
+        Layout.fillWidth: true
     }
 }

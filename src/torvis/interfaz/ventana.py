@@ -8,6 +8,7 @@ este proceso (interfaz.Launcher); otra copia no puede aprobar nada.
 Si Torvis se cierra, la ventana también: la siguiente la abre el nuevo Torvis.
 """
 import argparse
+import difflib
 import json
 import os
 import shutil
@@ -16,15 +17,15 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .. import events
 from . import ajustes as opciones
-from . import ask_reopen
+from . import ask_reopen, mensajes
 from .estado import Estado, tr, translations
 
 HERE = Path(__file__).resolve().parent
@@ -40,6 +41,9 @@ class Puente(QObject):
     level_changed = Signal()
     notice = Signal(str)
     engine_changed = Signal()
+    finished = Signal()          # una orden terminó: ya está en el historial
+    askFailed = Signal(str)      # el texto que Torvis no aceptó
+    _refused = Signal(object)
     _incoming = Signal(str)      # del hilo lector al hilo de Qt
     _lost = Signal()
 
@@ -51,6 +55,7 @@ class Puente(QObject):
         self.table = translations()
         self.contract = json.loads((ROBOT / "robot.json").read_text(encoding="utf-8"))
         self.previous = ""       # la última respuesta de otra sesión
+        self._refused.connect(self._on_refused)
         self._incoming.connect(self._on_line)
         self._lost.connect(self._on_lost)
 
@@ -86,9 +91,14 @@ class Puente(QObject):
                              else str(event.get("error") or self.tr("notify.failed")))
             self.engine_changed.emit()
             return
-        had_approval = self.estado.approval is not None
+        if event.get("event") == "session_reset":
+            self.notice.emit(self.tr("chat.reset_done") if event.get("ok") else str(event.get("error") or ""))
+        had_approval, before = self.estado.approval is not None, self.estado.state
         if self.estado.apply(event):
             self.changed.emit()
+            self.level_changed.emit()
+        if self.estado.state == "listening" and before in ("speaking", "thinking", "approval"):
+            self.finished.emit()
         if self.estado.approval is not None and not had_approval:
             self.show_requested.emit()
 
@@ -107,7 +117,17 @@ class Puente(QObject):
                 reply = {"ok": False, "error": self.tr("chat.ask_offline")}
             if not reply.get("ok") and reply.get("error"):
                 self.notice.emit(str(reply["error"]))
+            if not reply.get("ok"):
+                self._refused.emit(payload)
         threading.Thread(target=work, daemon=True).start()
+
+    @Slot(object)
+    def _on_refused(self, payload):
+        if payload["cmd"] == "ask":
+            self.askFailed.emit(payload["text"])
+        elif payload["cmd"] == "reset_conversation":
+            self.estado.reset_pending = False
+            self.changed.emit()
 
     # --- propiedades para QML
 
@@ -131,9 +151,9 @@ class Puente(QObject):
     def canAsk(self):
         return self.estado.can_ask
 
-    @Property("QVariantList", notify=changed)
-    def turns(self):
-        return list(self.estado.turns)
+    @Property(bool, notify=changed)
+    def resetPending(self):
+        return self.estado.reset_pending
 
     @Property("QVariant", notify=changed)
     def approval(self):
@@ -233,7 +253,131 @@ class Puente(QObject):
 
     @Slot()
     def newConversation(self):
+        self.estado.reset_pending = True
+        self.changed.emit()
         self._send({"cmd": "reset_conversation"})
+
+
+class Filas(QAbstractListModel):
+    """El historial como lista que solo cambia donde cambia: al llegar una
+    respuesta o pedir más, la vista no pierde su sitio."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+
+    def rowCount(self, parent=None):
+        return len(self.rows)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        return self.rows[index.row()] if index.isValid() and role == Qt.ItemDataRole.UserRole else None
+
+    def roleNames(self):
+        return {Qt.ItemDataRole.UserRole: b"fila"}
+
+    def update(self, rows):
+        old, new = [json.dumps(row) for row in self.rows], [json.dumps(row) for row in rows]
+        for op, a, b, c, d in reversed(difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes()):
+            if op in ("delete", "replace"):
+                self.beginRemoveRows(QModelIndex(), a, b - 1)
+                del self.rows[a:b]
+                self.endRemoveRows()
+            if op in ("insert", "replace"):
+                self.beginInsertRows(QModelIndex(), a, a + d - c - 1)
+                self.rows[a:a] = rows[c:d]
+                self.endInsertRows()
+
+
+class Conversacion(QObject):
+    """Lo que se dice ahora y el historial que guarda Torvis."""
+
+    changed = Signal()
+    now_changed = Signal()
+    _loaded = Signal(object)
+
+    def __init__(self, puente, torvis):
+        super().__init__()
+        self.puente = puente
+        self.torvis = torvis        # la orden «torvis …» que responde en JSON
+        self.entries = []
+        self.failed = False
+        self.search = ""
+        self.shown = mensajes.PAGE
+        self.hidden = 0
+        self.current = []
+        self.model = Filas()
+        self._loaded.connect(self._on_loaded)
+        puente.changed.connect(self._refresh)
+        puente.finished.connect(self.recargar)
+
+    @Slot()
+    def recargar(self):
+        threading.Thread(target=lambda: self._loaded.emit(self.torvis("--history", str(mensajes.HISTORY))),
+                         daemon=True).start()
+
+    @Slot(object)
+    def _on_loaded(self, reply):
+        self.failed = not isinstance(reply, list)
+        if not self.failed:
+            self.entries = [e for e in reply if isinstance(e, dict)]
+            answers = [e["torvis"] for e in self.entries if e.get("torvis")]
+            self.puente.previous = " ".join(str(answers[-1]).split()) if answers else ""
+            self.puente.changed.emit()
+        self._refresh()
+
+    def _refresh(self):
+        estado, tr = self.puente.estado, self.puente.tr
+        current = mensajes.now(estado, tr)
+        if current != self.current:
+            self.current = current
+            self.now_changed.emit()
+        rows, self.hidden = mensajes.history(self.entries, estado, tr, self.search, self.shown)
+        if rows != self.model.rows:
+            self.model.update(rows)
+        self.changed.emit()
+
+    @Property("QVariantList", notify=now_changed)
+    def ahora(self):
+        return self.current
+
+    @Property(QObject, constant=True)
+    def historial(self):
+        return self.model
+
+    @Property(int, notify=changed)
+    def ocultas(self):
+        return self.hidden
+
+    @Property(str, notify=changed)
+    def aviso(self):
+        """Lo que se dice cuando no hay historial que enseñar."""
+        if self.failed:
+            return self.puente.tr("history.failed")
+        if self.model.rows or self.current and not self.search:
+            return ""
+        return self.puente.tr("history.no_results" if self.search else "history.empty")
+
+    @Slot(str)
+    def buscar(self, text):
+        self.search = text.strip()
+        self._refresh()
+
+    @Slot()
+    def mostrarMas(self):
+        self.shown += mensajes.PAGE
+        self._refresh()
+
+    @Slot(str, bool, result="QVariantList")
+    def partes(self, text, dark):
+        return mensajes.parts(text, dark)
+
+    @Slot(str, result="QVariantList")
+    def cortos(self, text):
+        return mensajes.inline_code(text)
+
+    @Slot(str)
+    def copiar(self, text):
+        QGuiApplication.clipboard().setText(text)
 
 
 class Ajustes(QObject):
@@ -272,11 +416,7 @@ class Ajustes(QObject):
     @Slot(str, object)
     def _on_loaded(self, name, reply):
         self.pending -= 1
-        if name == "history":
-            answers = [e.get("torvis") for e in reply if e.get("torvis")] if isinstance(reply, list) else []
-            self.puente.previous = " ".join(str(answers[-1]).split()) if answers else ""
-            self.puente.changed.emit()
-        elif "error" in reply:
+        if "error" in reply:
             self.puente.notice.emit(str(reply["error"]))
         else:
             first = name == "config" and "config" not in self.data
@@ -288,10 +428,6 @@ class Ajustes(QObject):
     def _reload_config(self):
         if "config" in self.data:       # si no se abrió la página, no hay nada que refrescar
             self._load("config", "--get-config")
-
-    def historial(self):
-        """Al arrancar: la última respuesta, para que Inicio no salga vacío."""
-        self._load("history", "--history", "5")
 
     @Slot()
     def cargar(self):
@@ -415,8 +551,10 @@ def main(argv=None):
     puente = Puente(args.socket)
     engine = QQmlApplicationEngine()
     ajustes = Ajustes(puente, args.config)
+    conversacion = Conversacion(puente, ajustes._torvis)
     engine.rootContext().setContextProperty("torvis", puente)
     engine.rootContext().setContextProperty("ajustes", ajustes)
+    engine.rootContext().setContextProperty("conversacion", conversacion)
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Main.qml")))
     if not engine.rootObjects():
         return 1
@@ -432,7 +570,7 @@ def main(argv=None):
         window.requestActivate()
     puente.show_requested.connect(show)
     puente.start()
-    ajustes.historial()
+    conversacion.recargar()
     if not args.oculta or icon is None:
         QTimer.singleShot(0, show)
     result = app.exec()

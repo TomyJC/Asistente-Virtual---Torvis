@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from torvis import cli, events, interfaz
 from torvis.events import EventBus, approval_allowed
-from torvis.interfaz import ajustes
+from torvis.interfaz import ajustes, mensajes
 from torvis.interfaz.estado import Estado, language, tr, translations
 
 
@@ -379,6 +379,68 @@ def wait(condition, timeout=10):
 
 
 @unittest.skipUnless(qt_available(), "sin PySide6")
+class MensajesTests(unittest.TestCase):
+    def setUp(self):
+        self.estado = Estado()
+        self.table = translations("es")
+
+    def tr(self, key):
+        return tr(self.table, key)
+
+    def test_a_message_splits_into_text_and_code_even_unfinished(self):
+        self.assertEqual(mensajes.segments("Mira:\n```py\nx = 1\n```\nListo\n```\nsin cerrar"),
+                         [(None, "Mira:"), ("py", "x = 1"), (None, "Listo"), ("", "sin cerrar")])
+        self.assertEqual(mensajes.segments("  "), [])
+        self.assertEqual(mensajes.inline_code("usa `ls -la`, `ls -la` o `x`\n```\n`no`\n```"), ["ls -la"])
+
+    def test_nothing_from_a_message_reaches_the_window_as_html(self):
+        bad = '<img src="http://x/a.png"> **<a href="x">y</a>** `<b>` '
+        for text in (bad, "# " + bad, "- " + bad, "```html\n" + bad + "\n```", "```\n" + bad):
+            html = "".join(part["html"] for part in mensajes.parts(text, True))
+            self.assertEqual(set(re.findall(r"<(\w+)", html)) - {"p", "b", "span", "div", "br"}, set())
+            self.assertIn("&lt;img", re.sub(r"</?span[^>]*>", "", html))
+
+    def test_code_keeps_its_text_and_gets_its_colours(self):
+        for lang, code, expected in (
+                ("python", '@a\ndef f(x):  # nota\n    return "a#b"', [("def", "keyword"), ("f", "call"),
+                                                                    ("# nota", "comment"), ('"a#b"', "string")]),
+                ("bash", 'ls -la | sudo rm $HOME', [("ls", "call"), ("-la", "number"), ("rm", "call"),
+                                                    ("$HOME", "name")]),
+                ("", '{"a": true}', [('"a"', "name"), ("true", "number")]),
+                ("inventado", "a 'b", [])):
+            found = list(mensajes.tokens(code, mensajes.code_kind(lang, code)))
+            self.assertEqual("".join(text for text, _ in found), code)
+            for token in expected:
+                self.assertIn(token, found)
+
+    def test_long_and_odd_messages_are_quick(self):
+        start = time.monotonic()
+        for text in ("*" * 20000, "`" * 20001, "[" * 20000, " " * 20000 + "x", "a" * 20000, "```\n" + '"\\' * 10000,
+                     "```bash\n" + "- " * 10000, "```js\n" + "/*" * 10000, "```\n" + " \n" * 10000):
+            mensajes.parts(text, True)
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_the_history_goes_by_days_newest_first_without_repeating_now(self):
+        entries = [{"time": 86400 * n, "you": f"orden {n}", "torvis": f"respuesta {n}", "ok": n != 19}
+                   for n in range(1, 21)]
+        rows, hidden = mensajes.history(entries, self.estado, self.tr)
+        self.assertEqual((hidden, rows[0]["tipo"], rows[1]["texto"], rows[2]["texto"]),
+                         (5, "dia", "orden 20", "respuesta 20"))
+        self.assertTrue(rows[5]["fallo"])
+        self.assertEqual(mensajes.history(entries, self.estado, self.tr, shown=30)[1], 0)
+        self.estado.apply({"event": "snapshot", "state": "listening", "heard": "orden 20", "answer": "respuesta 20"})
+        self.assertEqual([m["texto"] for m in mensajes.now(self.estado, self.tr)], ["orden 20", "respuesta 20"])
+        self.assertEqual(mensajes.history(entries, self.estado, self.tr)[0][1]["texto"], "orden 19")
+        rows, hidden = mensajes.history(entries, self.estado, self.tr, search="ORDEN 2")
+        self.assertEqual(([r["texto"] for r in rows if r.get("propio")], hidden), (["orden 20", "orden 2"], 0))
+
+    def test_a_new_conversation_waits_for_torvis(self):
+        self.estado.apply({"event": "snapshot", "state": "listening", "reset_pending": True})
+        self.assertFalse(self.estado.can_ask)
+        self.estado.apply({"event": "session_reset", "ok": True})
+        self.assertTrue(self.estado.can_ask)
+
+
 class LookTests(unittest.TestCase):
     """La ventana usa los colores del panel de Noctalia y textos que existen."""
     QML = Path(__file__).resolve().parent.parent / "src/torvis/interfaz/qml"
@@ -391,10 +453,18 @@ class LookTests(unittest.TestCase):
                                     panel).groups()
             self.assertIn(f'color {name}: dark ? "{dark}" : "{light}"', theme)
 
+    def test_the_code_colours_are_those_of_the_panel(self):
+        panel = (self.PLUGIN / "panel.luau").read_text()
+        dark, light = re.search(r"function chat.palette.*?and \{(.*?)\}.*?or \{(.*?)\}", panel, re.S).groups()
+        for name, colors in mensajes.COLORS.items():
+            if name != "accent":
+                self.assertIn(f'{name} = "{colors[0]}"', dark)
+                self.assertIn(f'{name} = "{colors[1]}"', light)
+
     def test_every_text_and_icon_exists(self):
         texts = json.loads((self.PLUGIN / "translations/es.json").read_text())
         source = "".join(path.read_text() for path in self.QML.glob("*.qml"))
-        groups = "home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
+        groups = "copy|home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
         keys = set(re.findall(rf'"((?:{groups})\.\w[\w.]*)"', source))
         self.assertGreater(len(keys), 40)
         self.assertEqual({key for key in keys if key not in texts}, set())
@@ -473,6 +543,41 @@ class WindowTests(unittest.TestCase):
         page.elegir("microfono", 1)
         self.assertTrue(wait(lambda: notices))
         self.assertEqual(notices, ["valor no válido"])
+
+    def test_the_conversation_follows_torvis_and_keeps_its_place(self):
+        from PySide6.QtWidgets import QApplication
+
+        from torvis.interfaz.ventana import Conversacion, Puente
+        app = QApplication.instance() or QApplication([])
+        self.assertIsNotNone(app)
+        entries = [{"time": 60 * n, "you": f"o{n}", "torvis": f"r{n}", "ok": True} for n in range(20)]
+        replies = [entries, {"error": "x"}]
+        sent, failed, resets, inserted = [], [], [], []
+        puente = Puente(request=lambda payload, path: sent.append(payload) or {"ok": False, "error": "ocupado"})
+        page = Conversacion(puente, lambda *args: replies.pop(0))
+        page.historial.modelReset.connect(lambda: resets.append(1))
+        puente.askFailed.connect(failed.append)
+        puente._on_line(json.dumps({"event": "snapshot", "state": "thinking", "heard": "o19"}))
+        puente._on_line(json.dumps({"event": "say", "text": "r19"}))
+        puente._on_line(json.dumps({"event": "state", "state": "listening"}))       # acabó: pide el historial
+        self.assertTrue(wait(lambda: page.historial.rowCount() == 1 + 15 * 2))
+        self.assertEqual([m["texto"] for m in page.ahora], ["o19", "r19"])
+        self.assertEqual((page.ocultas, puente.lastAnswer), (4, "r19"))
+        page.historial.rowsInserted.connect(lambda parent, first, last: inserted.append(first))
+        page.mostrarMas()
+        self.assertEqual((page.ocultas, inserted, resets), (0, [31], []))      # se añade al final
+        page.buscar("nada de esto")
+        self.assertEqual((page.historial.rowCount(), page.aviso), (0, puente.tr("history.no_results")))
+        page.buscar("")
+        page.recargar()
+        self.assertTrue(wait(lambda: page.aviso == puente.tr("history.failed")))
+        self.assertGreater(page.historial.rowCount(), 0)       # lo que había se conserva
+        self.assertTrue(puente.ask("hola"))
+        self.assertTrue(wait(lambda: failed))
+        self.assertEqual(failed, ["hola"])
+        puente.newConversation()
+        self.assertTrue(puente.resetPending)
+        self.assertTrue(wait(lambda: not puente.resetPending))
 
     def test_the_settings_page_loads_without_qml_errors(self):
         env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_FORCE_STDERR_LOGGING": "1"}

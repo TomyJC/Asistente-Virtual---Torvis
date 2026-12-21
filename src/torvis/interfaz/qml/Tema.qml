@@ -54,7 +54,9 @@ QtObject {
         "refresh": "\ueb13",
         "send": "\ueb1e",
         "chevron-down": "\uea5f",
-        "arrow-left": "\uea19"
+        "arrow-left": "\uea19",
+        "copy": "\uea7a",
+        "check": "\uea5e"
     })
 
     // Apariencia de cada estado (LOOKS en panel.luau).

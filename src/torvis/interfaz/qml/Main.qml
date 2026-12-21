@@ -21,7 +21,7 @@ ApplicationWindow {
 
     property string tab: "home"
     readonly property var look: Tema.look(torvis.state)
-    function open(name) { tab = name; if (name === "settings") ajustes.cargar() }
+    function open(name) { tab = name; if (name === "settings") ajustes.cargar(); if (name === "chat") conversacion.recargar() }
 
     // Cerrar la oculta: Torvis sigue escuchando.
     onClosing: (close) => { close.accepted = false; root.hide() }
@@ -70,7 +70,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: ["home", "chat", "settings"].indexOf(root.tab)
-            Inicio { onOpenChat: root.tab = "chat" }
+            Inicio { onOpenChat: root.open("chat") }
             Chat {}
             Ajustes {}
         }

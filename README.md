@@ -309,8 +309,8 @@ Noctalia y ajenas a Claude. Encola el reinicio para el bucle del asistente; el e
 ## Ventana de Torvis (sin Noctalia, en desarrollo)
 
 En KDE Plasma, GNOME u otro escritorio sin Noctalia, Torvis tiene su propia
-ventana, con el diseño del panel de Noctalia: Inicio, Conversación (con un campo
-para escribir órdenes), Ajustes y los botones de autorización. Sale en claro u
+ventana, con el diseño del panel de Noctalia: Inicio, Conversación (el historial
+con buscador y un campo para escribir órdenes), Ajustes y los botones de autorización. Sale en claro u
 oscuro según tu escritorio.
 Se instala aparte:
 

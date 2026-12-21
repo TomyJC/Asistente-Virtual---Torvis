@@ -21,6 +21,7 @@ class Estado:
         self.turns = []
         self.conversation = False
         self.wake = False
+        self.reset_pending = False       # empezando una conversación nueva
         self.tasks = []
         self.order = ""
         self.error = ""
@@ -52,7 +53,8 @@ class Estado:
 
     @property
     def can_ask(self):
-        return self.connected and self.state == "listening" and self.approval is None
+        return self.connected and self.state == "listening" and self.approval is None \
+            and not self.reset_pending
 
     # --- eventos
 
@@ -68,6 +70,7 @@ class Estado:
             self.paused = bool(event.get("paused"))
             self.approval = self._approval(event.get("approval"))
             self.conversation, self.wake = bool(event.get("conversation")), bool(event.get("wake"))
+            self.reset_pending = event.get("reset_pending") is True
             self._tasks(event)
             self.error = str(event.get("error") or "")
             self.microphone = str(event.get("microphone") or "")
@@ -80,6 +83,8 @@ class Estado:
             return True
         if kind == "state":
             self.state = str(event.get("state") or self.state)
+            if self.state != "listening":
+                self.level = (0.0, 0.0)      # el micrófono deja de medirse
         elif kind == "paused":
             self.paused = bool(event.get("paused"))
         elif kind == "heard":
@@ -109,6 +114,7 @@ class Estado:
         elif kind == "listening":
             self.listening = self._listening(event)
         elif kind == "session_reset":
+            self.reset_pending = False
             if event.get("ok"):
                 self.turns, self.error = [], ""
         else:
