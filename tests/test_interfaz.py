@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from torvis import cli, events, interfaz
 from torvis.events import EventBus, approval_allowed
-from torvis.interfaz import ajustes, mensajes
+from torvis.interfaz import ajustes, ia, mensajes
 from torvis.interfaz.estado import Estado, language, tr, translations
 
 
@@ -272,60 +272,129 @@ MODELOS = {"grupos": [
                                                      {"value": "gpt-b", "label": "B", "recomendado": True}]},
     {"id": "ollama", "nombre": "Ollama", "modelos": []}], "recientes": ["claude/sonnet"]}
 OPTIONS = {"microphones": {"items": [{"value": "USB", "label": "USB"}]},
-           "voces": [{"nombre": "Sharvard", "pais": "España", "estado": "instalada", "ruta": "/v/s.onnx"},
-                     {"nombre": "Otra", "pais": "México", "estado": "disponible"}],
+           "voces": [{"id": "es_ES-sharvard-medium", "nombre": "Sharvard", "pais": "España", "estado": "instalada",
+                      "ruta": "/v/s.onnx"},
+                     {"id": "es_MX-otra-high", "nombre": "Otra", "pais": "México", "estado": "disponible"}],
            "piper": [{"value": "/v/s.onnx", "label": "s"}, {"value": "/v/mia.onnx", "label": "mia"}],
            "azure_voices": [{"value": "es-X", "label": "Equis"}]}
 
 
 class AjustesTests(unittest.TestCase):
-    def filas(self, config=None, options=OPTIONS, modelos=MODELOS, eleven=None):
-        return ajustes.filas({**CONFIG, **(config or {})}, options, modelos, eleven, lambda key: key)
+    def vista(self, config=None, options=OPTIONS, draft=None, eleven=None):
+        draft = draft or {}
+        return ajustes.vista({**CONFIG, **(config or {}), **draft}, draft, options, eleven, set(), lambda key: key)
 
     def chosen(self, fila):
         return fila["opciones"][fila["actual"]]["value"] if fila["actual"] >= 0 else None
 
     def test_the_lists_show_what_is_in_use(self):
-        filas = self.filas()
-        self.assertEqual({k: self.chosen(v) for k, v in filas.items()}, {
-            "servicio": "claude", "modelo": "sonnet", "microfono": "", "transcripcion": "", "voz": "piper:/v/s.onnx"})
-        self.assertEqual([o["value"] for o in filas["servicio"]["opciones"]], ["claude", "codex"])
-        self.assertEqual(len(filas["voz"]["opciones"]), 2)      # sin repetir ni ofrecer la que no está instalada
+        vista = self.vista()
+        self.assertEqual([self.chosen(vista[k]) for k in ("microfono", "transcripcion")], ["", ""])
+        self.assertEqual(self.chosen(vista["voz"]["lista"]), "piper:/v/s.onnx")
+        self.assertEqual(len(vista["voz"]["lista"]["opciones"]), 2)      # sin repetir ni ofrecer la no instalada
+        self.assertEqual(len(vista["voz"]["faltan"]), 1)
+        self.assertEqual(self.chosen(self.vista({"whisper.model": "auto"})["transcripcion"]), "")
 
     def test_a_value_set_by_hand_is_kept_in_the_list(self):
-        filas = self.filas({"whisper.model": "tiny", "audio.device": "3", "model": "opus"})
-        self.assertEqual([self.chosen(filas[k]) for k in ("transcripcion", "microfono", "modelo")],
-                         ["tiny", "3", "opus"])
+        vista = self.vista({"whisper.model": "tiny", "audio.device": "Otro", "desktop.browser": "raro"})
+        self.assertEqual([self.chosen(vista[k]) for k in ("transcripcion", "microfono", "navegador")],
+                         ["tiny", "Otro", "raro"])
 
-    def test_nothing_is_offered_until_its_data_arrives(self):
-        self.assertEqual(self.filas(options=None, modelos=None)["voz"], {"opciones": [], "actual": -1})
-        self.assertEqual(set(ajustes.filas(None, None, None, None, str)), set(ajustes.FILAS))
+    def test_a_microphone_saved_by_number_is_recognised(self):
+        options = {"microphones": {"status": "ok", "items": [{"value": "USB", "label": "USB", "index": "3"}]}}
+        vista = self.vista({"audio.device": "3"}, options)
+        self.assertEqual(self.chosen(vista["microfono"]), "USB")
+        self.assertEqual(vista["microfono_aviso"], "")
+        self.assertEqual(self.vista(options={})["microfono_aviso"], "discovery.unavailable")
+        self.assertEqual(self.vista(options=None)["microfono_aviso"], "discovery.loading")
 
-    def test_paid_voices_need_their_key(self):
-        self.assertFalse([o for o in self.filas()["voz"]["opciones"] if o["value"].startswith("azure")])
-        filas = self.filas({"azure_key_set": True, "azure.voice": "es-X"})
-        self.assertEqual(self.chosen(filas["voz"]), "azure:es-X")
+    def test_paid_voices_need_their_key_and_name_their_service(self):
+        self.assertFalse([o for o in self.vista()["voz"]["lista"]["opciones"] if o["value"].startswith("azure")])
+        voz = self.vista({"azure_key_set": True, "azure.voice": "es-X"})["voz"]
+        self.assertEqual((self.chosen(voz["lista"]), voz["pago"], voz["pista"]), ("azure:es-X", True, "voices.privacy"))
+        self.assertTrue(all(o["value"].startswith("piper:") for o in voz["respaldo"]["opciones"]))
 
-    def test_each_choice_changes_only_its_keys(self):
-        def change(fila, value, **config):
-            return ajustes.cambios(fila, value, {**CONFIG, **config}, MODELOS)
-        self.assertEqual(change("servicio", "claude"), {})
-        self.assertEqual(change("servicio", "codex"), {"motor.tipo": "abierto", "motor.modelo": "gpt-b"})
-        self.assertEqual(change("modelo", "opus"), {"model": "opus"})
-        self.assertEqual(change("microfono", "USB"), {"audio.device": "USB"})
-        self.assertEqual(change("microfono", "", **{"audio.device": "USB"}), {"audio.device": ""})
-        self.assertEqual(change("transcripcion", "small"), {"whisper.model": "small"})
-        self.assertEqual(change("voz", "piper:/v/mia.onnx"), {"voice.piper_model": "/v/mia.onnx"})
-        self.assertEqual(change("voz", "azure:es-X"), {"azure.voice": "es-X", "voice.engine": "azure"})
+    def test_choosing_a_voice_chooses_its_service(self):
+        self.assertEqual(ajustes.elegir_voz("piper:/v/mia.onnx", CONFIG), {"voice.piper_model": "/v/mia.onnx"})
+        self.assertEqual(ajustes.elegir_voz("azure:es-X", CONFIG), {"azure.voice": "es-X", "voice.engine": "azure"})
+        self.assertEqual(ajustes.elegir_voz("raro:x", CONFIG), {})
 
-    def test_a_service_returns_to_its_last_model(self):
-        self.assertEqual(ajustes.modelo_de_partida("codex", {**MODELOS, "recientes": ["codex/gpt-a"]}), "gpt-a")
+    def test_values_are_written_as_the_command_expects(self):
+        self.assertEqual([ajustes.texto(v) for v in (None, True, False, ["a", "b"], 8)],
+                         ["", "true", "false", "a, b", "8"])
+        self.assertTrue(ajustes.igual("0.0050", 0.005))
+        self.assertFalse(ajustes.igual("", 0))
+        self.assertEqual(ajustes.problema({"timeout": "10"}, str), "settings.timeout_hint")
+        self.assertEqual(ajustes.problema({"timeout": "60", "name": ""}, str), "")
 
-    def test_every_key_it_saves_exists(self):
+    def test_every_key_on_the_page_exists(self):
         from torvis import config
-        keys = {"motor.tipo", "motor.proveedor", "motor.modelo", "model", "audio.device", "whisper.model",
-                "voice.engine", *ajustes.VOZ.values()}
+        source = "".join(p.read_text() for p in LookTests.QML.glob("*.qml"))
+        keys = set(re.findall(r'\bkey: "([\w.]+)"', source)) | set(ajustes.VOICE_KEYS)
+        keys |= set(ia.elegir("ollama", "x")) | set(ia.elegir("claude", "x"))
+        self.assertGreater(len(keys), 30)
         self.assertEqual(keys - set(config.BY_KEY), set())
+
+
+class IaTests(unittest.TestCase):
+    def setUp(self):
+        table = translations("es")
+        self.t = lambda key, **values: tr(table, key, **values)
+
+    def rows(self, query="", only="", shown=None, data=None, **config):
+        return ia.modelos({"ok": True, **MODELOS, **(data or {})}, {**CONFIG, **config}, self.t, query, only, shown)
+
+    def test_favourites_and_recents_go_first_without_repeating(self):
+        rows = self.rows(data={"favoritos": ["codex/gpt-b"], "recientes": ["codex/gpt-b", "claude/sonnet", "x/no"]})
+        self.assertEqual([(r["tipo"], r["texto"]) for r in rows[:1]], [("titulo", "Favoritos")])
+        models = [(r["proveedor"], r["valor"]) for r in rows if r["tipo"] == "modelo"]
+        self.assertEqual(models[:2], [("codex", "gpt-b"), ("claude", "sonnet")])
+        self.assertEqual(len(models), len(set(models)))
+        self.assertEqual([r["valor"] for r in rows if r.get("usado")], ["sonnet"])
+
+    def test_the_search_needs_every_word_and_offers_unlisted_models(self):
+        self.assertEqual([r["valor"] for r in self.rows("chatgpt gpt-b")], ["gpt-b"])
+        rows = self.rows("claude-nuevo-9")
+        self.assertEqual([r["tipo"] for r in rows], ["nota", "usar"])
+        self.assertEqual(self.rows("no; rm")[1:], [])
+
+    def test_long_lists_are_cut_and_errors_are_shown(self):
+        many = {"grupos": [{"id": "groq", "modelos": [{"value": f"m{n}"} for n in range(30)]},
+                           {"id": "mistral", "error": "sin conexión"}, {"id": "ollama", "error": "apagado"}]}
+        rows = self.rows(data=many)
+        self.assertEqual(sum(r["tipo"] == "modelo" for r in rows), ia.PAGE)
+        self.assertEqual(next(r for r in rows if r["tipo"] == "mas")["hasta"], ia.PAGE + ia.RESULTS)
+        self.assertEqual([r["texto"] for r in rows if r["tipo"] == "error"], ["sin conexión"])   # Ollama no estorba
+        self.assertEqual(sum(r["tipo"] == "modelo" for r in self.rows(data=many, shown={"groq": 20})), 20)
+        self.assertEqual(ia.modelos(None, CONFIG, self.t)[0]["tipo"], "nota")
+        self.assertEqual(ia.modelos({"ok": False, "error": "mal"}, CONFIG, self.t), [{"tipo": "error", "texto": "mal"}])
+
+    def test_connecting_offers_what_makes_sense(self):
+        config = {"engine_key_codex_set": True, "engine_key_groq_set": True, "engine_programs": {"claude": False}}
+        rows = {r["id"]: r for r in ia.conectar(config, None, self.t)}
+        self.assertTrue(rows["openai-menu"]["conectado"])
+        self.assertEqual((rows["groq"]["quitar"], rows["mistral"]["quitar"]), (True, False))
+        ways = {r["id"]: r for r in ia.conectar(config, None, self.t, "openai-menu")}
+        self.assertEqual((ways["codex"]["conectado"], ways["codex-codigo"]["conectado"]), (True, False))
+        self.assertEqual(ia.conectar(config, None, self.t, "claude-menu")[0]["boton"], "")      # falta Claude Code
+
+    def test_the_code_is_only_shown_for_this_attempt(self):
+        config = {"engine_login": {"codex": {"estado": "en curso", "codigo": "AB-12", "direccion": "https://x"}}}
+        self.assertNotEqual(ia.espera("codex-codigo", False, config, self.t)["codigo"], "AB-12")
+        self.assertEqual(ia.espera("codex-codigo", True, config, self.t)["codigo"], "AB-12")
+
+    def test_the_services_are_those_of_the_panel_and_the_command_line(self):
+        panel = (LookTests.PLUGIN / "panel.luau").read_text()
+        self.assertEqual(tuple(re.findall(r'"([\w-]+)"', re.search(r"motor.CLOUD = \{(.*?)\}", panel)[1])), ia.CLOUD)
+        block = re.search(r"motor.MENUS = \{(.*?)\n\}", panel, re.S)[1]
+        menus = {name: tuple(re.findall(r'"([\w-]+)"', ways)) for name, ways in
+                 re.findall(r'\["([\w-]+)"\] = \{(.*?)\}', block)}
+        self.assertEqual(menus, ia.MENUS)
+        for provider in {*ia.CLOUD, *sum(ia.MENUS.values(), ())} - set(ia.MENUS):
+            self.assertIn(f'"{provider}"', (LookTests.QML.parent.parent / "cli.py").read_text())
+            for row in ia.conectar({}, None, self.t, next((m for m, w in ia.MENUS.items() if provider in w), "")):
+                self.assertNotIn("engine.", row["pista"] + row["nombre"] + row["boton"])
+            self.assertNotIn("engine.", json.dumps(ia.espera(provider, True, {}, self.t)))
 
 
 class ReopenTests(unittest.TestCase):
@@ -462,12 +531,14 @@ class LookTests(unittest.TestCase):
                 self.assertIn(f'{name} = "{colors[1]}"', light)
 
     def test_every_text_and_icon_exists(self):
+        from torvis import config
         texts = json.loads((self.PLUGIN / "translations/es.json").read_text())
         source = "".join(path.read_text() for path in self.QML.glob("*.qml"))
-        groups = "copy|home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
+        groups = "settings|voices|voice|engine|integ|listen|discovery|window|choice|" \
+                 "copy|home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
         keys = set(re.findall(rf'"((?:{groups})\.\w[\w.]*)"', source))
         self.assertGreater(len(keys), 40)
-        self.assertEqual({key for key in keys if key not in texts}, set())
+        self.assertEqual({key for key in keys if key not in texts and key not in config.BY_KEY}, set())
         glyphs = set(re.findall(r'^ +"([\w-]+)": "', (self.QML / "Tema.qml").read_text(), re.M))
         self.assertEqual(set(re.findall(r'glyph: "([\w-]+)"', source)) - glyphs, set())
 
@@ -512,37 +583,92 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(approval.done.wait(5))
         self.assertFalse(approval.answer)
 
-    def test_settings_are_read_saved_and_applied(self):
+    def page(self, replies):
+        """La página con un «torvis» de mentira: orden → respuesta."""
         from PySide6.QtWidgets import QApplication
 
         from torvis.interfaz.ventana import Ajustes, Puente
-        app = QApplication.instance() or QApplication([])
-        self.assertIsNotNone(app)
-        calls, sent, notices = [], [], []
-        replies = {"--get-config": CONFIG, "--get-options": OPTIONS, "--modelos-motor": MODELOS}
+        self.app = QApplication.instance() or QApplication([])
+        self.calls, self.sent, self.notices = [], [], []
 
         def run(argv, **kwargs):
             args = argv[4:]
-            calls.append(args)
-            reply = replies.get(args[0]) or {"ok": "mal" not in args, "error": "valor no válido"}
-            return subprocess.CompletedProcess(argv, 0, json.dumps(reply), "")
-        puente = Puente(request=lambda payload, path: sent.append(payload) or {"ok": True})
-        puente.notice.connect(notices.append)
-        page = Ajustes(puente, run=run)
+            self.calls.append(args)
+            reply = replies.get(args[0], {"ok": True})
+            return subprocess.CompletedProcess(argv, 0, json.dumps(reply(args) if callable(reply) else reply), "")
+        self.puente = Puente(request=lambda payload, path: self.sent.append(payload) or {"ok": True})
+        self.puente.notice.connect(self.notices.append)
+        page = Ajustes(self.puente, run=run)
         page.cargar()
-        self.assertTrue(wait(lambda: not page.cargando))
-        page.elegir("servicio", 1)
-        self.assertTrue(wait(lambda: sent))
-        self.assertEqual(sent, [{"cmd": "change_engine"}])
-        self.assertIn(["--set", "motor.tipo", "abierto", "--set", "motor.modelo", "gpt-b"], calls)
-        self.assertFalse(page.reiniciar)
-        page.elegir("transcripcion", 1)
-        self.assertTrue(wait(lambda: page.reiniciar))
-        page.elegir("voz", 99)      # fuera de la lista: nada
-        page.data["options"] = {"microphones": {"items": [{"value": "mal", "label": "mal"}]}}
-        page.elegir("microfono", 1)
-        self.assertTrue(wait(lambda: notices))
-        self.assertEqual(notices, ["valor no válido"])
+        self.assertTrue(wait(lambda: not page.loading and page.lista))
+        return page
+
+    def test_settings_wait_in_a_draft_until_saved(self):
+        page = self.page({"--get-config": CONFIG, "--get-options": OPTIONS,
+                          "--set": lambda args: {"ok": "mal" not in args, "error": "valor no válido"}})
+        page.cambiar("name", "Ana")
+        page.cambiar("audio.vad", False)
+        self.assertEqual((page.pendientes, page.valores["name"]), (2, "Ana"))
+        page.cambiar("name", CONFIG.get("name"))        # como estaba: ya no cuenta
+        self.assertEqual(page.pendientes, 1)
+        self.assertNotIn("--set", [c[0] for c in self.calls])
+        page.guardar()
+        page.cambiar("name", "tarde")       # mientras se guarda, el borrador no cambia
+        self.assertTrue(wait(lambda: page.reiniciar and not page.guardando))
+        self.assertIn(["--set", "audio.vad", "false"], self.calls)
+        self.assertEqual((page.pendientes, self.sent), (0, []))
+        page.cambiar("name", "mal")
+        page.guardar()
+        self.assertTrue(wait(lambda: page.fallo))
+        self.assertEqual((page.fallo, page.pendientes), ("valor no válido", 1))     # se conserva para corregirlo
+        page.descartar()
+        self.assertEqual((page.fallo, page.pendientes), ("", 0))
+
+    def test_the_ai_changes_on_saving_without_a_restart(self):
+        page = self.page({"--get-config": CONFIG, "--get-options": OPTIONS,
+                          "--modelos-motor": {"ok": True, **MODELOS}})
+        page.verModelos()
+        self.assertTrue(wait(lambda: any(r["tipo"] == "modelo" for r in page.iaVista["filas"])))
+        page.elegirModelo("codex", "gpt-b")
+        self.assertEqual((page.iaVista["vista"], page.ia["modelo"]), ("", "gpt-b"))
+        page.guardar()
+        self.assertTrue(wait(lambda: self.sent))
+        self.assertEqual((self.sent, page.reiniciar, page.ia["cambiando"]), ([{"cmd": "change_engine"}], False, True))
+        self.puente._on_line(json.dumps({"event": "engine", "ok": True, "name": "ChatGPT"}))
+        self.assertFalse(page.ia["cambiando"])
+
+    def test_signing_in_waits_for_this_attempt_and_shows_its_models(self):
+        login = {"estado": "conectado"}         # de una sesión anterior
+        page = self.page({"--get-config": lambda args: {**CONFIG, "engine_login": {"codex": dict(login)}},
+                          "--get-options": OPTIONS, "--modelos-motor": {"ok": True, **MODELOS},
+                          "--conectar-ia": lambda args: login.update(estado="en curso") or {"ok": True}})
+        page.conectar("openai-menu")
+        self.assertEqual(page.iaVista["vista"], "conectar")
+        page.conectar("codex")
+        self.assertEqual(page.iaVista["vista"], "espera")
+        self.assertTrue(wait(lambda: page.started))
+        page._on_poll()
+        self.assertTrue(wait(lambda: not page.loading))
+        self.assertEqual(page.iaVista["vista"], "espera")
+        login["estado"] = "conectado"
+        page._on_poll()
+        self.assertTrue(wait(lambda: page.iaVista["vista"] == "modelos"))
+        self.assertFalse(page.poll.isActive())
+        page.conectar("codex")
+        page.volver()                           # cancelar corta el inicio de sesión
+        self.assertTrue(wait(lambda: ["--cancelar-ia"] in self.calls))
+
+    def test_the_window_can_connect_an_ai_only_if_torvis_trusts_it(self):
+        from torvis import mcp_propios
+        with patch.object(mcp_propios, "ancestry", return_value=[("python3", "torvis")]):
+            self.assertFalse(mcp_propios.from_panel())
+            self.bus.trust_frontend(os.getpid())
+            self.assertTrue(mcp_propios.from_panel())
+        with patch.object(mcp_propios, "ancestry", return_value=[("python3", "torvis"), ("2.1", "claude")]):
+            self.assertFalse(mcp_propios.from_panel())
+        self.bus.stop()
+        with patch.object(mcp_propios, "ancestry", return_value=[("python3", "torvis")]):
+            self.assertFalse(mcp_propios.from_panel())
 
     def test_the_conversation_follows_torvis_and_keeps_its_place(self):
         from PySide6.QtWidgets import QApplication

@@ -8,13 +8,18 @@ ColumnLayout {
     spacing: 5
     function decibels(rms) { return rms > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(rms) + 60) / 60)) : 0 }
     readonly property real level: decibels(torvis.rms)
-    readonly property real mark: decibels(torvis.threshold)
+    property real mark: decibels(torvis.threshold)
+    property bool bare: false       // solo la barra, sin el nombre del micrófono
+    property real from: 0           // el tramo de la escala que se dibuja
+    property real to: 1
+    function place(value) { return Math.max(0, Math.min(1, (value - from) / (to - from))) }
     readonly property bool present: torvis.microphone !== ""
     HoverHandler { id: hover }
-    ToolTip.visible: hover.hovered
+    ToolTip.visible: hover.hovered && !bare
     ToolTip.delay: 600
     ToolTip.text: (present ? torvis.tr("mic.device").replace("{name}", torvis.microphone) + "\n" : "") + torvis.tr("mic.tooltip")
     RowLayout {
+        visible: !meter.bare
         spacing: 6
         Icono { name: meter.present ? "microphone" : "microphone-off"; size: 13; color: meter.present ? Tema.muted : Tema.error }
         Etiqueta {
@@ -33,10 +38,10 @@ ColumnLayout {
         Rectangle {
             height: parent.height
             radius: 3
-            width: parent.width * meter.level
+            width: parent.width * meter.place(meter.level)
             color: meter.mark > 0 && meter.level >= meter.mark ? Tema.accent : Tema.muted
             Behavior on width { NumberAnimation { duration: 90 } }
         }
-        Rectangle { visible: meter.mark > 0; x: parent.width * meter.mark; width: 2; height: parent.height; color: Tema.text }
+        Rectangle { visible: meter.mark > 0; x: (parent.width - width) * meter.place(meter.mark); width: 2; height: parent.height; color: Tema.text }
     }
 }

@@ -1,61 +1,79 @@
 """Los ajustes de la ventana, sin Qt: qué se ofrece en cada lista y qué claves
-de config.toml cambia cada elección.
+de config.toml cambia cada elección. Mismo contenido que el panel de Noctalia.
 
-Los datos son los que ya usa el panel de Noctalia: --get-config, --get-options
-y --modelos-motor. Guardar es siempre «torvis --set».
+Los datos son los que ya usa el panel: --get-config, --get-options y
+--voces-elevenlabs. Lo cambiado queda en un borrador hasta Guardar, que es
+siempre «torvis --set». La IA (sección Asistente) está en ia.py.
 """
 
-FILAS = ("servicio", "modelo", "microfono", "transcripcion", "voz")
-# La IA cambia al guardar; lo demás se lee al arrancar.
-AL_MOMENTO = {"servicio", "modelo"}
+ADMIN_TERMINALS = ("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm")
+VOICE_KEYS = ("voice.engine", "voice.piper_model", "azure.voice", "azure.region", "azure.language", "azure.rate",
+              "azure.pitch", "elevenlabs.voice", "elevenlabs.model")
+VOZ = {"piper": "voice.piper_model", "azure": "azure.voice", "elevenlabs": "elevenlabs.voice"}
+DEFAULT_VOICE = "es_ES-sharvard-medium"
 
 
-def _opcion(value, label, **extra):
-    return {"value": str(value), "label": str(label), **extra}
+def texto(value):
+    """Un valor como lo escribe «--set»."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (list, tuple)):
+        return ", ".join(map(str, value))
+    return str(value)
+
+
+def igual(one, other):
+    one, other = texto(one).strip(), texto(other).strip()
+    try:
+        return one == other or float(one) == float(other)
+    except ValueError:
+        return False
+
+
+def al_momento(key):
+    """La IA cambia al guardar; lo demás se lee al arrancar."""
+    return key == "model" or key.startswith("motor.")
+
+
+def _opcion(value, label):
+    return {"value": str(value), "label": str(label)}
 
 
 def _fila(opciones, actual, etiqueta=None):
     """Las opciones con la elegida marcada. Un valor puesto a mano que no está
     en la lista se añade: elegir otra cosa no debe ser la única salida."""
     values = [o["value"] for o in opciones]
-    if actual not in values and actual:
-        opciones = [_opcion(actual, etiqueta or actual), *opciones]
-        values.insert(0, actual)
+    if actual and actual not in values:
+        opciones = [*opciones, _opcion(actual, etiqueta or actual)]
+        values.append(actual)
     return {"opciones": opciones, "actual": values.index(actual) if actual in values else -1}
 
 
-def ia(config):
-    """(servicio, modelo) en uso."""
-    if config.get("motor.tipo") != "abierto":
-        return "claude", str(config.get("model") or "")
-    return str(config.get("motor.proveedor") or "ollama"), str(config.get("motor.modelo") or "")
+def _items(options, group):
+    return ((options or {}).get(group) or {}).get("items") or []
 
 
-def grupos(modelos):
-    return [g for g in (modelos or {}).get("grupos") or [] if g.get("modelos")]
+def eleccion(items, actual, primera, tr):
+    """El valor predeterminado, lo detectado y lo puesto a mano."""
+    found = [_opcion("", tr(primera))]
+    for item in items:
+        # Un micrófono también se puede guardar por su número.
+        if actual and actual == item.get("index"):
+            actual = str(item["value"])
+        mark = tr("choice.system_default") if item.get("default") else ""
+        found.append(_opcion(item["value"], item["label"] + mark))
+    return _fila(found, actual, tr("choice.current").replace("{value}", actual))
 
 
-def servicio(config, modelos):
-    return _fila([_opcion(g["id"], g["nombre"]) for g in grupos(modelos)], ia(config)[0])
-
-
-def modelo(config, modelos):
-    provider, model = ia(config)
-    own = next((g["modelos"] for g in grupos(modelos) if g["id"] == provider), [])
-    return _fila([_opcion(m["value"], m["label"]) for m in own], model)
-
-
-def microfono(config, options, tr):
-    items = ((options or {}).get("microphones") or {}).get("items") or []
-    system = [_opcion("", tr("choice.system"))]
-    return _fila(system + [_opcion(i["value"], i["label"]) for i in items], str(config.get("audio.device") or ""))
-
-
-def transcripcion(config, tr):
-    actual = str(config.get("whisper.model") or "")
-    return _fila([_opcion("", tr("choice.default")), _opcion("base", tr("whisper.light")),
-                  _opcion("small", tr("whisper.balanced")), _opcion("medium", tr("whisper.precise"))],
-                 "" if actual == "auto" else actual)
+def deteccion(options, group, tr):
+    """Cómo fue la búsqueda de navegadores o micrófonos; vacío, si bien."""
+    if options is None:
+        return tr("discovery.loading")
+    if options.get("error") or (options.get(group) or {}).get("status") != "ok":
+        return tr("discovery.unavailable")
+    return "" if _items(options, group) else tr("discovery.empty")
 
 
 def servicio_de_voz(config):
@@ -64,79 +82,96 @@ def servicio_de_voz(config):
     return ("azure" if config.get("azure_key_set") else "piper") if engine == "auto" else engine
 
 
-VOZ = {"piper": "voice.piper_model", "azure": "azure.voice", "elevenlabs": "elevenlabs.voice"}
-
-
-def voz(config, options, eleven, tr):
-    """Todas las voces que ya se pueden usar; elegir una elige su servicio."""
+def voces(config, options, eleven, tr):
+    """Todas las voces que ya se pueden usar, como «servicio:voz»."""
     options, found, seen = options or {}, [], set()
 
     def add(engine, value, name, tag):
         if value and (engine, value) not in seen:
             seen.add((engine, value))
             found.append(_opcion(f"{engine}:{value}", f"{name} · {tag}"))
-    serie = ""
     for voice in options.get("voces") or []:
-        if voice.get("estado") == "instalada" and voice.get("ruta"):
-            serie = serie or voice["ruta"]      # la primera del catálogo es la de serie
-            add("piper", voice["ruta"], f"{voice['nombre']} ({voice['pais']})", tr("voices.tag_free"))
+        if voice.get("estado") == "instalada":
+            add("piper", voice.get("ruta"), f"{voice['nombre']} ({voice['pais']})", tr("voices.tag_free"))
     for voice in options.get("piper") or []:
         add("piper", voice["value"], voice["label"], tr("voices.tag_free"))
     if config.get("azure_key_set"):
         for voice in options.get("azure_voices") or []:
             add("azure", voice["value"], voice["label"], "Azure")
+        add("azure", config.get("azure.voice"), config.get("azure.voice"), "Azure")
     if config.get("elevenlabs_key_set"):
         for voice in (eleven or {}).get("voces") or []:
             add("elevenlabs", voice["value"], voice["label"], "ElevenLabs")
-    engine = servicio_de_voz(config)
-    value = config.get(VOZ[engine]) or (serie if engine == "piper" else "")
-    return _fila(found, f"{engine}:{value}" if value else "", f"{value} · {engine.capitalize()}")
+    return found
 
 
-def filas(config, options, modelos, eleven, tr):
-    """Cada lista de la página. Vacía, mientras falten sus datos."""
-    empty = {"opciones": [], "actual": -1}
-    if config is None:
-        return {name: empty for name in FILAS}
-    return {"servicio": empty if modelos is None else servicio(config, modelos),
-            "modelo": empty if modelos is None else modelo(config, modelos),
-            "microfono": empty if options is None else microfono(config, options, tr),
-            "transcripcion": transcripcion(config, tr),
-            "voz": empty if options is None else voz(config, options, eleven, tr)}
+def voz_gratuita(config, options):
+    """La voz de Piper en uso o de respaldo; sin elegir, la de serie."""
+    return config.get("voice.piper_model") or next(
+        (v["ruta"] for v in (options or {}).get("voces") or [] if v.get("id") == DEFAULT_VOICE and v.get("ruta")), "")
 
 
-def _del_servicio(provider, model):
-    if provider == "claude":
-        return {"motor.tipo": "claude", "model": model}
-    return {"motor.tipo": "abierto", "motor.proveedor": provider, "motor.modelo": model}
-
-
-def modelo_de_partida(provider, modelos):
-    """Al cambiar de servicio: el último que se usó de él, el recomendado o el primero."""
-    own = next((g["modelos"] for g in grupos(modelos) if g["id"] == provider), [])
-    values = [m["value"] for m in own]
-    for recent in (modelos or {}).get("recientes") or []:
-        name, _, model = recent.partition("/")
-        if name == provider and model in values:
-            return model
-    return next((m["value"] for m in own if m.get("recomendado")), values[0] if values else "")
-
-
-def cambios(fila, value, config, modelos):
-    """Las claves que cambia elegir value en esa lista; vacío, si es lo que ya hay."""
-    if fila == "servicio":
-        new = {} if value == ia(config)[0] else _del_servicio(value, modelo_de_partida(value, modelos))
-    elif fila == "modelo":
-        new = _del_servicio(ia(config)[0], value)
-    elif fila == "microfono":
-        new = {"audio.device": value}
-    elif fila == "transcripcion":
-        new = {"whisper.model": value}
-    elif fila == "voz":
-        engine, _, name = value.partition(":")
-        new = {VOZ[engine]: name}
-        if servicio_de_voz(config) != engine:
-            new["voice.engine"] = engine
-    else:
+def elegir_voz(value, config):
+    """Las claves que cambia elegir una voz: la suya y, si es otro, el servicio."""
+    engine, _, name = value.partition(":")
+    if engine not in VOZ or not name:
         return {}
-    return {k: v for k, v in new.items() if str(config.get(k) or "") != v}
+    return {VOZ[engine]: name, **({} if servicio_de_voz(config) == engine else {"voice.engine": engine})}
+
+
+def _voz(config, draft, options, eleven, pending, tr):
+    engine = servicio_de_voz(config)
+    found, free = voces(config, options, eleven, tr), voz_gratuita(config, options)
+    value = free if engine == "piper" else config.get(VOZ[engine]) or ""
+    paid, hint = engine != "piper", ""
+    if paid:
+        hint = tr("voices.privacy").replace("{service}", "Azure" if engine == "azure" else "ElevenLabs")
+        use = (eleven or {}).get("uso") or {}
+        if engine == "elevenlabs" and use.get("limite"):
+            hint += "\n" + tr("voices.characters").replace("{used}", str(use.get("usados"))).replace(
+                "{limit}", str(use["limite"]))
+    missing = [{"id": v["id"], "nombre": f"{v['nombre']} · {v['pais']}", "mb": v.get("mb") or 0,
+                "bajando": v.get("estado") == "descargando" or v["id"] in pending,
+                "porcentaje": v.get("porcentaje") or 0, "alta": v.get("calidad") == "alta",
+                "error": str(v.get("error") or "") if v.get("estado") == "error" else ""}
+               for v in (options or {}).get("voces") or [] if v.get("estado") != "instalada"]
+    return {"servicio": engine, "pago": paid, "pista": hint, "faltan": missing,
+            "editada": any(key in draft for key in ("voice.engine", *VOZ.values())),
+            "lista": _fila(found, f"{engine}:{value}" if value else "", f"{value} · {engine.capitalize()}"),
+            "respaldo": _fila([v for v in found if v["value"].startswith("piper:")], f"piper:{free}" if free else ""),
+            "error": str((eleven or {}).get("error") or "") if config.get("elevenlabs_key_set") else ""}
+
+
+def vista(config, draft, options, eleven, pending, tr):
+    """Lo que dibujan Personal, Voz, Escucha y Privacidad. config ya lleva
+    encima el borrador; draft dice qué está sin guardar."""
+    whisper = texto(config.get("whisper.model"))
+    print_ = (options or {}).get("voiceprint") or {}
+    return {
+        "navegador": eleccion(_items(options, "browsers"), texto(config.get("desktop.browser")), "choice.system", tr),
+        "navegador_aviso": deteccion(options, "browsers", tr) or tr("settings.browser_hint"),
+        "microfono": eleccion(_items(options, "microphones"), texto(config.get("audio.device")), "choice.system", tr),
+        "microfono_aviso": deteccion(options, "microphones", tr),
+        "transcripcion": eleccion([{"value": v, "label": tr(k)} for v, k in (
+            ("base", "whisper.light"), ("small", "whisper.balanced"), ("medium", "whisper.precise"))],
+            "" if whisper == "auto" else whisper, "choice.default", tr),
+        "dispositivo": _fila([_opcion(v, tr("device." + v)) for v in ("auto", "cuda", "cpu")],
+                             texto(config.get("whisper.device"))),
+        "exigencia": _fila([_opcion("baja", tr("strictness.low")), _opcion("media", tr("strictness.medium")),
+                            _opcion("alta", tr("strictness.high"))], texto(config.get("audio.voiceprint_strictness"))),
+        "eleven_modelo": _fila([_opcion("eleven_flash_v2_5", tr("voices.model_flash")),
+                                _opcion("eleven_multilingual_v2", tr("voices.model_multilingual"))],
+                               texto(config.get("elevenlabs.model"))),
+        "terminal": _fila([_opcion("auto", tr("settings.admin_terminal_auto")),
+                           *(_opcion(v, v) for v in ADMIN_TERMINALS[1:])], texto(config.get("admin.terminal"))),
+        "huella": {"disponible": bool(print_.get("available")), "configurada": bool(print_.get("configured"))},
+        "voz": _voz(config, draft, options, eleven, pending, tr)}
+
+
+def problema(draft, tr):
+    """Lo que se puede decir antes de guardar; lo demás lo valida Torvis."""
+    if "timeout" in draft:
+        value = texto(draft["timeout"]).strip()
+        if value and not (value.isdecimal() and int(value) >= 30):
+            return tr("settings.timeout_hint")
+    return ""

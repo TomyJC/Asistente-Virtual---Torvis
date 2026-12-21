@@ -333,11 +333,21 @@ def ancestry(pid=None, parent=_parent, names=_names):
 
 
 def from_panel(chain=None):
-    """True si lo pide el panel de Noctalia y no Claude (ni un hijo suyo)."""
-    chain = ancestry() if chain is None else chain
+    """True si lo pide el panel de Noctalia o la ventana de Torvis, y no Claude
+    (ni un hijo suyo). La ventana no se reconoce por su nombre, que cualquiera
+    puede llevar: responde Torvis, que apuntó el proceso al arrancarlo."""
+    ask, chain = chain is None, ancestry() if chain is None else chain
     if any("claude" in (exe, argv0) for exe, argv0 in chain):
         return False
-    return any("noctalia" in (exe, argv0) for exe, argv0 in chain)
+    return any("noctalia" in (exe, argv0) for exe, argv0 in chain) or ask and from_window()
+
+
+def from_window():
+    from . import events
+    try:
+        return events.request({"cmd": "from_panel"}).get("ok") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def from_claude(chain=None):

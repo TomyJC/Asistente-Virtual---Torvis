@@ -7,6 +7,7 @@ carpeta 0700. Cada cliente manda una línea JSON con "cmd":
   {"cmd": "subscribe"}                              un snapshot y luego un evento por línea
   {"cmd": "approve", "id": "...", "answer": true}   responde {"ok": ...}
   {"cmd": "toggle_pause"}                           responde {"ok": true}
+  {"cmd": "from_panel"}                             ¿quien pregunta desciende del panel o de la ventana?
   {"cmd": "listen", "action": "..."}                oír el equipo: start, stop, toggle, read o clear
   {"cmd": "ask", "text": "..."}                     una orden escrita; responde {"ok": ...}
   {"cmd": "show_interface"}                         abre la interfaz propia (o la muestra)
@@ -516,6 +517,10 @@ class EventBus(NullBus):
             elif command == "toggle_pause" and self.pause:
                 self.pause.toggle()
                 self._reply(conn, {"ok": True})
+            elif command == "from_panel":
+                # «torvis --conectar-ia» lo pregunta: solo dice si quien llama
+                # desciende de la ventana que arrancó este Torvis.
+                self._reply(conn, {"ok": self.from_frontend(pid)})
             elif command == "enroll":
                 # Grabar la huella cambia a quién escucha Torvis: solo desde el
                 # panel, nunca desde Claude (igual que aprobar).

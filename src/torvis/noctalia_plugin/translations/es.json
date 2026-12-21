@@ -575,8 +575,6 @@
   "tooltip.hearing": "Equipo",
   "settings.hear": "Oír lo que suena en el equipo",
   "settings.hear_hint": "Cuando lo enciendes tú o lo necesita tu orden. El audio no se guarda; el texto está solo en memoria y va a tu IA si preguntas por él.",
-  "window.ai": "IA",
-  "window.ai_none": "No hay ninguna IA conectada. En una terminal: torvis --conectar-ia claude",
   "window.ai_changed": "Ahora uso {name}.",
   "window.microphone": "Micrófono",
   "window.service_by_hand": "Torvis no corre como servicio: ciérralo o reinícialo donde lo arrancaste."

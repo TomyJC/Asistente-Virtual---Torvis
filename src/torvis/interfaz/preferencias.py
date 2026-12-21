@@ -1,0 +1,440 @@
+"""Ajustes para QML: el borrador, las listas y la IA.
+
+Lee y guarda con las mismas órdenes de «torvis» que el panel de Noctalia, cada
+una en su hilo: la ventana no espera. Lo cambiado queda en un borrador hasta
+Guardar. Las claves nunca pasan por aquí: se escriben en una terminal.
+"""
+import json
+import shutil
+import subprocess
+import sys
+import threading
+
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
+
+from . import ajustes as opciones
+from . import ask_reopen
+from . import ia as motores
+
+USAGE = "https://chatgpt.com/settings/usage"      # la única página que se abre desde aquí
+
+
+class Ajustes(QObject):
+    changed = Signal()
+    ia_changed = Signal()
+    _replied = Signal(object, object)
+
+    def __init__(self, puente, config=None, run=subprocess.run):
+        super().__init__()
+        self.puente = puente
+        self.t = puente.text
+        self.base = [sys.executable, "-I", "-m", "torvis"] + (["--config", str(config)] if config else [])
+        self.run = run
+        self.config = self.options = self.eleven = self.models = None
+        self.draft = {}
+        self.loading, self.again = set(), set()
+        self.saving = self.restart = self.previewing = self.changing = False
+        self.error = self.sample = ""
+        self.downloads = set()          # voces recién pedidas: aún no salen como descargando
+        # La IA: qué pantalla se ve ("", modelos, conectar, formas) y a quién se espera.
+        self.view = self.menu = self.only = self.query = self.waiting = ""
+        self.shown, self.started = {}, False
+        self.data = {}
+        self._compute()
+        self._replied.connect(lambda done, reply: done(reply))
+        puente.engine_changed.connect(self._on_engine)
+        puente.enrolled.connect(lambda: self._load("options", "--get-options"))
+        self.poll = QTimer(self)
+        self.poll.setInterval(2000)
+        self.poll.timeout.connect(self._on_poll)
+
+    # --- órdenes
+
+    def torvis(self, *args):
+        """La respuesta JSON de una orden, o {"error": …}."""
+        try:
+            done = self.run([*self.base, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+            return json.loads(done.stdout)
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            return {"ok": False, "error": self.puente.tr("notify.failed")}
+
+    def _ask(self, done, *args):
+        """Pide algo a torvis y llama a done(respuesta) en el hilo de Qt."""
+        threading.Thread(target=lambda: self._replied.emit(done, self.torvis(*args)), daemon=True).start()
+
+    def _load(self, name, *args):
+        if name in self.loading:
+            self.again.add(name)        # lo que viene puede ser de antes de guardar
+            return
+        self.loading.add(name)
+
+        def done(reply):
+            self.loading.discard(name)
+            if name in ("config", "options") and "error" in reply:
+                self.puente.notice.emit(str(reply["error"]))
+            else:
+                setattr(self, name, reply)
+            if name == "options":
+                self.downloads -= {v["id"] for v in reply.get("voces") or [] if v.get("estado") != "disponible"}
+            if name == "config":
+                if self.config and self.config.get("elevenlabs_key_set") and self.eleven is None:
+                    self._load("eleven", "--voces-elevenlabs")
+                self._arrived()
+            self._refresh()
+            if name in self.again:
+                self.again.discard(name)
+                self._load(name, *args)
+        self._ask(done, *args)
+
+    def _values(self):
+        return {**(self.config or {}), **self.draft}
+
+    def _compute(self):
+        self.data = opciones.vista(self._values(), self.draft, self.options, self.eleven, self.downloads,
+                                   self.puente.tr)
+
+    def _refresh(self):
+        self._compute()
+        busy = self.waiting or any(voice["bajando"] for voice in self.data["voz"]["faltan"])
+        if bool(busy) != self.poll.isActive():
+            self.poll.start() if busy else self.poll.stop()
+        self.changed.emit()
+        self.ia_changed.emit()
+
+    def _on_poll(self):
+        """Mientras baja una voz o se entra en una cuenta: cómo va."""
+        if self.waiting:
+            self._load("config", "--get-config")
+        else:
+            self._load("options", "--get-options")
+
+    @Slot()
+    def cargar(self):
+        """Al abrir la página: puede haber otro micrófono u otra IA conectada."""
+        self._load("config", "--get-config")
+        self._load("options", "--get-options")
+
+    # --- borrador
+
+    @Slot(str, "QVariant")
+    def cambiar(self, key, value):
+        if self.saving or self.config is None:
+            return
+        # Volver al valor guardado deja de contar como cambio.
+        if opciones.igual(value, self.config.get(key)):
+            self.draft.pop(key, None)
+        else:
+            self.draft[key] = value
+        self.error = self.sample = ""
+        self._refresh()
+
+    @Slot(str)
+    def elegirVoz(self, value):
+        for key, name in opciones.elegir_voz(value, self._values()).items():
+            self.cambiar(key, name)
+
+    @Slot()
+    def descartar(self):
+        self.draft, self.error, self.sample = {}, "", ""
+        self._refresh()
+
+    @Slot()
+    def guardar(self):
+        if self.saving or not self.draft:
+            return
+        self.error = opciones.problema(self.draft, self.puente.tr)
+        if self.error:
+            self._refresh()
+            return
+        saved, self.saving = dict(self.draft), True
+
+        def done(reply):
+            self.saving = False
+            if reply.get("ok"):
+                self.config = {**(self.config or {}), **saved}
+                self.draft = {}
+                if any(map(opciones.al_momento, saved)):
+                    self._apply()
+                self.restart = self.restart or not all(map(opciones.al_momento, saved))
+            else:
+                self.error = str(reply.get("error") or self.t("settings.failed"))
+            self._refresh()
+            self._load("config", "--get-config")
+        self._ask(done, *(part for key, value in saved.items() for part in ("--set", key, opciones.texto(value))))
+        self._refresh()
+
+    def _apply(self):
+        """Usar ya la IA guardada; el resultado llega como evento."""
+        self.changing = True
+        self.puente._send({"cmd": "change_engine"})
+
+    def _on_engine(self):
+        self.changing = False
+        self._load("config", "--get-config")
+        self.ia_changed.emit()
+
+    # --- voces
+
+    @Slot()
+    def probarVoz(self):
+        if self.previewing or self.config is None:
+            return
+        self.previewing, self.sample = True, ""
+        values = self._values()
+
+        def done(reply):
+            self.previewing = False
+            self.sample = self.t("voice.test_done") if reply.get("ok") else str(
+                reply.get("error") or self.t("notify.failed"))
+            self._refresh()
+        self._ask(done, "--preview-voice", json.dumps({k: opciones.texto(values.get(k)) for k in opciones.VOICE_KEYS}))
+        self._refresh()
+
+    @Slot(str)
+    def descargarVoz(self, voice):
+        def done(reply):
+            if not reply.get("ok"):
+                self.downloads.discard(voice)
+                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
+            self._load("options", "--get-options")
+        self.downloads.add(voice)
+        self._ask(done, "--voz-descargar", voice)
+        self._refresh()
+
+    @Slot()
+    def reintentarElevenlabs(self):
+        self._load("eleven", "--voces-elevenlabs")
+
+    # --- la IA
+
+    def _go(self, view, menu="", only=""):
+        self.view, self.menu, self.only, self.query, self.shown = view, menu, only, "", {}
+        self.ia_changed.emit()
+
+    @Slot()
+    def verModelos(self, only=""):
+        self._go("modelos", only=only)
+        self.recargarModelos()
+
+    @Slot()
+    def recargarModelos(self):
+        self.models = None
+        self._load("models", "--modelos-motor")
+        self.ia_changed.emit()
+
+    @Slot()
+    def verConectar(self):
+        self._go("conectar")
+
+    @Slot()
+    def volver(self):
+        """Atrás: de una espera o de «conectar», a los modelos; de las formas
+        de entrar en un servicio, a la lista de servicios."""
+        search = self.waiting == "tavily"
+        if self.waiting:
+            self._stop_waiting()
+            self._go("" if search else self.view, self.menu)
+        elif self.view == "formas":
+            self._go("conectar")
+        elif self.view == "conectar":
+            self.verModelos()
+
+    @Slot()
+    def cerrar(self):
+        self._stop_waiting()
+        self._go("")
+
+    def _stop_waiting(self):
+        if self.waiting in motores.ACCOUNT:
+            self._ask(lambda reply: self._load("config", "--get-config"), "--cancelar-ia")
+        self.waiting, self.started = "", False
+
+    @Slot(str)
+    def buscarModelo(self, text):
+        self.query = text
+        self.ia_changed.emit()
+
+    @Slot(str, int)
+    def verMas(self, provider, limit):
+        self.shown = {**self.shown, provider: limit}
+        self.ia_changed.emit()
+
+    @Slot(str, str)
+    def elegirModelo(self, provider, model):
+        for key, value in motores.elegir(provider, model).items():
+            self.cambiar(key, value)
+        self._go("")
+
+    @Slot(str)
+    def favorito(self, identifier):
+        def done(reply):
+            if reply.get("ok") and self.models:
+                self.models = {**self.models, "favoritos": reply.get("favoritos") or []}
+                self.ia_changed.emit()
+        self._ask(done, "--modelo-favorito", identifier)
+
+    @Slot(str)
+    def conectar(self, provider):
+        if provider in motores.MENUS:
+            self._go("formas", menu=provider)
+            return
+        # Con una clave ya guardada, o si entra Claude Code en su terminal, no
+        # hay cambio que esperar.
+        wait = provider not in motores.OWN_LOGIN and (
+            provider in motores.ACCOUNT or not motores.conectado(provider, self.config or {}))
+
+        def done(reply):
+            if not reply.get("ok"):
+                if self.waiting == provider:
+                    self.waiting = ""
+                    if provider == "tavily":
+                        self._go("")
+                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
+            elif self.waiting == provider:
+                self.started = True
+            self._refresh()
+        if wait:
+            self.waiting, self.started = provider, False
+            if provider == "tavily":
+                self._go("conectar")
+        self._ask(done, *(("--conectar-busqueda",) if provider == "tavily" else ("--conectar-ia", provider)))
+        self._refresh()
+
+    @Slot(str)
+    def desconectar(self, provider):
+        def done(reply):
+            if not reply.get("ok") or reply.get("aviso"):
+                self.puente.notice.emit(str(reply.get("aviso") or reply.get("error") or self.t("notify.failed")))
+            if reply.get("ok") and (provider == "tavily" or reply.get("activo")):
+                if reply.get("activo"):         # era la IA en uso: Torvis vuelve a Claude
+                    for key in ("motor.tipo", "motor.proveedor", "motor.modelo"):
+                        self.draft.pop(key, None)
+                self._apply()
+            self._load("config", "--get-config")
+        self._ask(done, *(("--desconectar-busqueda",) if provider == "tavily" else ("--desconectar-ia", provider)))
+
+    def _arrived(self):
+        """Llegó la configuración: ¿terminó de entrar en lo que se esperaba?"""
+        waiting = self.waiting
+        account = motores.ACCOUNT.get(waiting)
+        if not waiting:
+            return
+        if account:
+            # Manda el estado de este intento, no si ya había una sesión guardada.
+            login = motores.acceso(waiting, self.config or {})
+            if not self.started or login.get("estado") == "en curso":
+                return
+            self.waiting, self.started = "", False
+            if login.get("estado") == "conectado":
+                self._connected(account)
+            elif login.get("estado") != "cancelado":
+                self.puente.notice.emit(str(login.get("error") or self.t("notify.failed")))
+        elif motores.conectado(waiting, self.config or {}):
+            self.waiting = ""
+            if waiting == "tavily":
+                self._apply()
+                self._go("")
+            else:
+                self._connected(waiting)
+
+    def _connected(self, provider):
+        """Dentro: directo a sus modelos; si ya era la IA en uso, clave nueva."""
+        if motores.en_uso(self.config or {})[0] == provider:
+            self._apply()
+        self.verModelos(provider)
+
+    @Slot()
+    def verUso(self):
+        QDesktopServices.openUrl(QUrl(USAGE))
+
+    # --- propiedades para QML
+
+    @Property("QVariantMap", notify=changed)
+    def valores(self):
+        return self._values()
+
+    @Property("QVariantMap", notify=changed)
+    def borrador(self):
+        return self.draft
+
+    @Property("QVariantMap", notify=changed)
+    def listas(self):
+        return self.data
+
+    @Property(bool, notify=changed)
+    def lista(self):
+        """Si ya llegó la configuración."""
+        return self.config is not None
+
+    @Property(int, notify=changed)
+    def pendientes(self):
+        return len(self.draft)
+
+    @Property(bool, notify=changed)
+    def guardando(self):
+        return self.saving
+
+    @Property(bool, notify=changed)
+    def reiniciar(self):
+        return self.restart
+
+    @Property(str, notify=changed)
+    def fallo(self):
+        return self.error
+
+    @Property(bool, notify=changed)
+    def probando(self):
+        return self.previewing
+
+    @Property(str, notify=changed)
+    def muestra(self):
+        return self.sample
+
+    @Property("QVariantMap", notify=ia_changed)
+    def ia(self):
+        return {**motores.resumen(self._values(), self.draft, self.t), "cambiando": self.changing}
+
+    @Property("QVariantMap", notify=ia_changed)
+    def iaVista(self):
+        """La pantalla abierta de la IA; sin «vista», la del modelo en uso."""
+        if self.waiting:
+            return {"vista": "espera", **motores.espera(self.waiting, self.started, self.config or {}, self.t)}
+        if self.view == "modelos":
+            title = self.t("engine.pick_from", name=motores.nombre(self.only, self.t)) if self.only \
+                else self.t("engine.pick")
+            return {"vista": "modelos", "titulo": title, "plan": self.only in motores.CHATGPT,
+                    "filas": motores.modelos(self.models, self._values(), self.t, self.query, self.only, self.shown)}
+        if self.view in ("conectar", "formas"):
+            title = self.t("engine.connect_to", name=motores.nombre(self.menu, self.t)) if self.menu \
+                else self.t("engine.connect")
+            return {"vista": "conectar", "titulo": title, "nota": "" if self.menu else self.t("engine.connect_hint"),
+                    "filas": motores.conectar(self.config or {}, self.models, self.t, self.menu)}
+        return {"vista": ""}
+
+    # --- servicio
+
+    @Slot()
+    def reiniciarTorvis(self):
+        """Reinicia el servicio. Esta ventana se cierra con él y el nuevo
+        Torvis la vuelve a mostrar."""
+        self._service("restart")
+
+    @Slot()
+    def detenerTorvis(self):
+        """Para el servicio; el menú de aplicaciones lo vuelve a arrancar."""
+        self._service("stop")
+
+    def _service(self, verb):
+        def systemctl(*args):
+            return self.run(["systemctl", "--user", *args], stdin=subprocess.DEVNULL, capture_output=True,
+                            timeout=10).returncode == 0
+        try:
+            if shutil.which("systemctl") and systemctl("is-active", "--quiet", "torvis"):
+                if verb == "restart":
+                    ask_reopen()
+                if systemctl("--no-block", verb, "torvis"):
+                    return
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        self.puente.notice.emit(self.t("window.service_by_hand"))

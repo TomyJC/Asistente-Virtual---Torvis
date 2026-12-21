@@ -56,7 +56,13 @@ QtObject {
         "chevron-down": "\uea5f",
         "arrow-left": "\uea19",
         "copy": "\uea7a",
-        "check": "\uea5e"
+        "check": "\uea5e",
+        "chevron-right": "\uea61",
+        "star": "\ueb2e",
+        "star-filled": "\uf6a6",
+        "download": "\uea96",
+        "map-pin": "\ueae8",
+        "device-floppy": "\ueb62"
     })
 
     // Apariencia de cada estado (LOOKS en panel.luau).

@@ -7,6 +7,7 @@ import QtQuick.Layouts
 Flickable {
     id: page
     signal openChat()
+    signal openPrivacy()
     contentWidth: width
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -82,6 +83,7 @@ Flickable {
                     enabled: torvis.connected
                     onClicked: torvis.listen(page.heard.active ? "stop" : "start")
                 }
+                Boton { Layout.alignment: Qt.AlignHCenter; small: true; text: torvis.tr("home.privacy"); onClicked: page.openPrivacy() }
             }
 
             Rectangle { visible: page.wide; Layout.fillHeight: true; implicitWidth: 1; color: Tema.outline }

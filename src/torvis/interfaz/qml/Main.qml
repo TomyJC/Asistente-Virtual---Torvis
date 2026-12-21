@@ -70,9 +70,12 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: ["home", "chat", "settings"].indexOf(root.tab)
-            Inicio { onOpenChat: root.open("chat") }
+            Inicio {
+                onOpenChat: root.open("chat")
+                onOpenPrivacy: { settings.section = "privacy"; root.open("settings") }
+            }
             Chat {}
-            Ajustes {}
+            Ajustes { id: settings }
         }
 
         Etiqueta {
