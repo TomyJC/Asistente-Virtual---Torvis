@@ -28,13 +28,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   `interfaz` (Qt): estado, conversación, órdenes escritas y autorizaciones, en la
   bandeja. Tiene el diseño del panel de Noctalia (robot, tareas en curso, tu día y
   medidor del micrófono en Inicio; historial con buscador, código con colores y
-  botones de copiar en Conversación; y los mismos Ajustes, salvo Integraciones),
+  botones de copiar en Conversación; y los mismos Ajustes, con Integraciones),
   en claro u oscuro según el sistema. Torvis la abre al arrancar si no hay
   Noctalia (`desktop.interfaz`), y `torvis --interfaz` la muestra. Solo la copia
   que arranca Torvis puede aprobar acciones o escribir órdenes. Con
   `--install-service` aparece en el menú de aplicaciones, que arranca Torvis si
-  estaba parado. Desde Ajustes también se conecta una IA: la clave
-  se escribe en una terminal, nunca en la ventana.
+  estaba parado. Desde Ajustes también se conectan una IA, tus
+  cuentas y servidores MCP: las claves se escriben en una terminal, nunca en la
+  ventana.
 - **KDE Plasma y GNOME**: Torvis detecta el escritorio y deja de dar por hecho
   Niri. La IA abre las aplicaciones con la orden de cada escritorio, y las de tu
   lista se abren sin preguntar también fuera de Niri. El panel y la pantalla

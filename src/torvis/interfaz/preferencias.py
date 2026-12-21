@@ -59,9 +59,26 @@ class Ajustes(QObject):
         except (OSError, subprocess.TimeoutExpired, ValueError):
             return {"ok": False, "error": self.puente.tr("notify.failed")}
 
-    def _ask(self, done, *args):
+    def orden(self, *args):
+        """Como torvis(), para las órdenes que contestan con texto."""
+        try:
+            done = self.run([*self.base, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            return {"ok": False, "error": self.puente.tr("notify.failed")}
+        try:
+            reply = json.loads(done.stdout)
+        except ValueError:
+            reply = None
+        reply = reply if isinstance(reply, dict) else {}
+        if done.returncode == 0 and reply.get("ok") is not False:
+            return {**reply, "ok": True}
+        return {**reply, "ok": False,
+                "error": str(reply.get("error") or done.stderr.strip() or self.puente.tr("notify.failed"))}
+
+    def _ask(self, done, *args, por=None):
         """Pide algo a torvis y llama a done(respuesta) en el hilo de Qt."""
-        threading.Thread(target=lambda: self._replied.emit(done, self.torvis(*args)), daemon=True).start()
+        por = por or self.torvis
+        threading.Thread(target=lambda: self._replied.emit(done, por(*args)), daemon=True).start()
 
     def _load(self, name, *args):
         if name in self.loading:

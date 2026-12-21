@@ -20,7 +20,7 @@ GridLayout {
         Layout.preferredWidth: page.wide ? 150 : -1
         Layout.fillWidth: !page.wide
         Repeater {
-            model: ["personal", "voice", "listen", "agent", "privacy"]
+            model: ["personal", "voice", "listen", "agent", "connectors", "privacy"]
             Boton {
                 required property string modelData
                 Layout.fillWidth: true
@@ -40,7 +40,7 @@ GridLayout {
         spacing: 10
         Etiqueta { text: torvis.tr("section." + page.section); size: 18; font.bold: true }
         RowLayout {
-            Nota { text: torvis.tr(page.section === "agent" ? "settings.apply_hint_agent" : "settings.apply_hint") }
+            Nota { text: torvis.tr(({ agent: "settings.apply_hint_agent", connectors: "integ.subtitle" })[page.section] || "settings.apply_hint") }
             Boton { small: true; glyph: "refresh"; hint: torvis.tr("discovery.refresh"); onClicked: ajustes.cargar() }
         }
         Nota { visible: !ajustes.lista; text: torvis.tr("settings.loading") }
@@ -58,7 +58,8 @@ GridLayout {
                 width: scroller.width - 14
                 active: ajustes.lista
                 source: ({ personal: "AjustesPersonal.qml", voice: "AjustesVoz.qml", listen: "AjustesEscucha.qml",
-                           agent: "AjustesAsistente.qml", privacy: "AjustesPrivacidad.qml" })[page.section]
+                           agent: "AjustesAsistente.qml", connectors: "AjustesIntegraciones.qml",
+                           privacy: "AjustesPrivacidad.qml" })[page.section]
                 onLoaded: scroller.contentY = 0
             }
             Connections {

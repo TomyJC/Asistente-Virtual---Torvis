@@ -62,7 +62,18 @@ QtObject {
         "star-filled": "\uf6a6",
         "download": "\uea96",
         "map-pin": "\ueae8",
-        "device-floppy": "\ueb62"
+        "device-floppy": "\ueb62",
+        "brand-google": "\uec1f",
+        "brand-spotify": "\ued03",
+        "brand-github": "\uec1c",
+        "world": "\ueb54",
+        "plug": "\uebd9",
+        "folder": "\ueaad",
+        "file-code": "\uebd0",
+        "key": "\ueac7",
+        "lock": "\ueae2",
+        "device-desktop": "\uea89",
+        "eye": "\uea9a"
     })
 
     // Apariencia de cada estado (LOOKS en panel.luau).

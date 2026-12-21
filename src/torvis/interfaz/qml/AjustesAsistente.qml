@@ -26,13 +26,12 @@ ColumnLayout {
         Etiqueta { text: torvis.tr("engine.plan"); Layout.fillWidth: true }
         Boton { small: true; variant: "outline"; text: torvis.tr("engine.usage"); onClicked: ajustes.verUso() }
     }
-    // Quitar pide confirmación en el mismo botón.
-    component Quitar: Boton {
+    component Quitar: Seguro {
         property string provider
-        property bool sure: false
         small: true
-        text: torvis.tr(sure ? "engine.disconnect_sure" : "engine.disconnect")
-        onClicked: { if (sure) ajustes.desconectar(provider); sure = !sure }
+        label: torvis.tr("engine.disconnect")
+        question: torvis.tr("engine.disconnect_sure")
+        onConfirmed: ajustes.desconectar(provider)
     }
 
     // --- elegir modelo
@@ -208,8 +207,9 @@ ColumnLayout {
         AjusteTexto { key: "workdir"; label: torvis.tr("settings.workdir") }
         AjusteTexto { key: "timeout"; label: torvis.tr("settings.timeout") }
         Etiqueta { text: torvis.tr("settings.screen"); font.bold: true }
-        AjusteSiNo { key: "pantalla.vision"; label: torvis.tr("settings.screen_vision"); note: torvis.tr("settings.screen_vision_hint") }
-        AjusteSiNo { key: "pantalla.control"; label: torvis.tr("settings.screen_control"); note: torvis.tr("settings.screen_control_hint") }
+        Nota { visible: !integraciones.pantallaDisponible; text: torvis.tr("settings.screen_unavailable") }
+        AjusteSiNo { visible: integraciones.pantallaDisponible; key: "pantalla.vision"; label: torvis.tr("settings.screen_vision"); note: torvis.tr("settings.screen_vision_hint") }
+        AjusteSiNo { visible: integraciones.pantallaDisponible; key: "pantalla.control"; label: torvis.tr("settings.screen_control"); note: torvis.tr("settings.screen_control_hint") }
         Etiqueta { text: torvis.tr("settings.briefing"); font.bold: true }
         AjusteSiNo { key: "resumen.activado"; label: torvis.tr("settings.briefing_on") }
         AjusteSiNo { key: "resumen.correo"; label: torvis.tr("settings.briefing_mail"); note: torvis.tr("settings.briefing_hint") }

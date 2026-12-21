@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from torvis import cli, events, interfaz
 from torvis.events import EventBus, approval_allowed
-from torvis.interfaz import ajustes, ia, mensajes
+from torvis.interfaz import ajustes, conectores, ia, mensajes
 from torvis.interfaz.estado import Estado, language, tr, translations
 
 
@@ -510,6 +510,103 @@ class MensajesTests(unittest.TestCase):
         self.assertTrue(self.estado.can_ask)
 
 
+def google(**changes):
+    return {"id": "google", "nombre": "Google", "categoria": "cuentas", "panel": True, "nivel": "leer", "falta": [],
+            "activo": False, "sesion": {}, "login": {}, **changes}
+
+
+OWN = {"id": "notas", "nombre": "Mis notas", "transporte": "local", "comando": "/usr/bin/cat",
+       "args": ["--dir", "/n"], "variables": ["API_KEY"], "desactivadas": ["borrar"]}
+OWN_ROW = {"id": "torvis.notas", "fuente": "torvis", "fuente_nombre": "Torvis", "nombre": "Mis notas",
+           "detalle": "/usr/bin/notas", "motivo": None, "propio": OWN}
+LINKED = {"connected": True, "account": "ana@example.com", "level": "leer"}
+
+
+class ConectoresTests(unittest.TestCase):
+    def setUp(self):
+        table = translations("es")
+        self.t = lambda key, **values: tr(table, key, **values)
+
+    def cuenta(self, row, level="", pending=False, managing=False):
+        return conectores.vista_cuenta(row, level, pending, managing, self.t)
+
+    def test_an_account_is_connected_only_when_torvis_says_so(self):
+        def google_card(row):
+            groups = conectores.explorar({"catalogo": [row]}, self.t)
+            return next(c for g in groups for c in g["filas"] if c["id"] == "google")
+        self.assertFalse(google_card(google(activo=True))["conectado"])
+        self.assertFalse(google_card(google(login={"estado": "en curso"}))["conectado"])
+        self.assertEqual(google_card(google(sesion=LINKED))["estado"], "ana@example.com · Leer")
+
+    def test_a_new_kind_of_account_is_not_lost(self):
+        groups = conectores.explorar({"catalogo": [google(categoria="nueva")]}, self.t)
+        self.assertEqual(groups[-1]["titulo"], self.t("connectors.group.otros"))
+
+    def test_the_steps_of_an_account(self):
+        steps = [self.cuenta(google()), self.cuenta(google(), pending=True), self.cuenta(google(sesion=LINKED)),
+                 self.cuenta(google(sesion=LINKED), managing=True),
+                 self.cuenta(google(panel=False, terminal="torvis x"))]
+        self.assertEqual([s["paso"] for s in steps], ["conectar", "espera", "hecho", "gestionar", "terminal"])
+        self.assertEqual(steps[4]["orden"], "torvis x")
+        # Un intento que se cortó a medias no deja la cuenta bloqueada.
+        stuck = {"estado": "en curso"}
+        self.assertTrue(self.cuenta(google(login=stuck))["boton"])
+        self.assertEqual(self.cuenta(google(login=stuck, sesion=LINKED), managing=True)["paso"], "gestionar")
+
+    def test_other_permissions_ask_to_connect_again(self):
+        row = google(sesion=LINKED)
+        self.assertFalse(self.cuenta(row, managing=True)["cambia"])
+        view = self.cuenta(row, "enviar", managing=True)
+        self.assertTrue(view["cambia"])
+        self.assertEqual((len(view["filas"]), view["aviso"]), (5, self.t("catalog.send_hint")))
+
+    def test_what_a_connection_lacks_is_said(self):
+        view = self.cuenta(google(falta=["uvx"], login={"estado": "error", "error": "caducó"}))
+        self.assertIn("uvx", view["falta"])
+        self.assertEqual((view["error"], view["boton"]), ("caducó", self.t("integ.retry")))
+
+    def test_the_screen_is_not_promised_where_it_does_not_work(self):
+        rows = conectores.incluido({"pantalla.vision": True}, False, False, self.t)
+        self.assertEqual([r["activo"] for r in rows], [True, False, False])
+        self.assertEqual(rows[1]["pista"], self.t("settings.screen_unavailable"))
+        self.assertTrue(conectores.incluido({}, True, True, self.t)[1]["activo"])
+
+    def test_a_server_is_described_without_its_keys(self):
+        form = conectores.formulario(OWN)
+        self.assertEqual(conectores.definicion(form), {k: v for k, v in OWN.items() if k != "transporte"})
+        self.assertEqual(conectores.secretos("notas", conectores.definicion(form)),
+                         ["torvis --mcp-secreto notas API_KEY"])
+        form = {**conectores.formulario(remote=True), "url": " https://www.docs.example.com/mcp ", "clave": True}
+        self.assertEqual(conectores.definicion(form), {"nombre": "docs.example.com", "transporte": "remoto",
+                         "url": "https://www.docs.example.com/mcp", "cabeceras": ["Authorization"], "desactivadas": []})
+        self.assertNotIn("cabeceras", {k: v for k, v in conectores.definicion({**form, "oauth": True}).items() if v})
+        self.assertEqual(conectores.nombre_por_defecto({**form, "url": "https://["}), "")
+
+    def test_torvis_accepts_what_the_window_describes(self):
+        from torvis import mcp_propios
+        for form in (conectores.formulario(OWN), {**conectores.formulario(remote=True), "url": "https://example.com/mcp"}):
+            self.assertTrue(mcp_propios.validate(conectores.definicion(form))["id"])
+
+    def test_a_server_is_checked_before_saving(self):
+        def ready(form, tools=None):
+            return conectores.vista_mcp({}, form, tools, False, False, "", self.t)["puede_guardar"]
+        form = conectores.formulario(OWN)
+        self.assertFalse(ready(form))
+        self.assertTrue(ready(form, []))
+        remote = {**conectores.formulario(remote=True), "url": "https://example.com"}
+        self.assertFalse(ready(remote))
+        self.assertTrue(ready({**remote, "clave": True}))        # sin la clave no se puede comprobar aún
+
+    def test_the_levels_and_capabilities_are_those_of_the_panel(self):
+        from torvis import catalogo
+        panel = (LookTests.PLUGIN / "panel.luau").read_text()
+        block = re.search(r"local CAPABILITIES = \{(.*?)\n\}", panel, re.S)[1]
+        for level, keys in conectores.CAPABILITIES["google"].items():
+            found = re.search(level + r" = \{(.*?)\}", block)[1]
+            self.assertEqual(tuple(re.findall(r'"(\w+)"', found)), keys)
+        self.assertEqual(set(conectores.LEVELS), set(catalogo.GOOGLE.niveles))
+
+
 class LookTests(unittest.TestCase):
     """La ventana usa los colores del panel de Noctalia y textos que existen."""
     QML = Path(__file__).resolve().parent.parent / "src/torvis/interfaz/qml"
@@ -534,7 +631,7 @@ class LookTests(unittest.TestCase):
         from torvis import config
         texts = json.loads((self.PLUGIN / "translations/es.json").read_text())
         source = "".join(path.read_text() for path in self.QML.glob("*.qml"))
-        groups = "settings|voices|voice|engine|integ|listen|discovery|window|choice|" \
+        groups = "catalog|mcp|browser|connectors|settings|voices|voice|engine|integ|listen|discovery|window|choice|" \
                  "copy|home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
         keys = set(re.findall(rf'"((?:{groups})\.\w[\w.]*)"', source))
         self.assertGreater(len(keys), 40)
@@ -657,6 +754,96 @@ class WindowTests(unittest.TestCase):
         page.conectar("codex")
         page.volver()                           # cancelar corta el inicio de sesión
         self.assertTrue(wait(lambda: ["--cancelar-ia"] in self.calls))
+
+    def integrations(self, config, **replies):
+        """Integraciones con un «torvis» de mentira que guarda lo que se le pide."""
+        from torvis.interfaz.integraciones import Integraciones
+        config = {**CONFIG, **config}
+
+        def put(args):
+            config[args[1]] = [i for i in args[2].split(",") if i]
+            return {"ok": True}
+        page = self.page({"--get-config": lambda args: dict(config), "--get-options": OPTIONS, "--set": put, **replies})
+        return page, Integraciones(page), config
+
+    def test_a_server_is_used_at_once_and_keeps_the_others(self):
+        page, integ, config = self.integrations({"importar.usar": ["codex.a"], "importables": [OWN_ROW]})
+        integ.usarMcp("torvis.notas", True)
+        self.assertTrue(integ.ocupado)
+        self.assertTrue(wait(lambda: not integ.ocupado and page.reiniciar))
+        self.assertEqual(config["importar.usar"], ["codex.a", "torvis.notas"])
+        self.assertEqual((page.pendientes, integ.importados[0]["usar"]), (0, True))      # sin borrador
+
+    def test_saving_a_server_uses_it_and_says_how_to_enter_its_key(self):
+        page, integ, config = self.integrations({"importables": [OWN_ROW], "importar.usar": []}, **{
+            "--mcp-comprobar": {"ok": True, "herramientas": [{"nombre": "buscar"}, {"nombre": "borrar"}]},
+            "--mcp-guardar": {"ok": True, "id": "notas"}})
+        integ.gestionarMcp("torvis.notas")
+        self.assertFalse(integ.mcp["puede_guardar"])
+        integ.comprobarMcp()
+        self.assertTrue(wait(lambda: integ.mcp["comprobado"]))
+        self.assertEqual([t["activa"] for t in integ.mcp["herramientas"]], [True, False])
+        integ.usarHerramienta("borrar", True)
+        integ.guardarMcp()
+        self.assertTrue(wait(lambda: integ.vista == "" and config["importar.usar"]))
+        sent = json.loads(next(c[1] for c in self.calls if c[0] == "--mcp-guardar"))
+        self.assertEqual((sent["desactivadas"], integ.ordenes), ([], ["torvis --mcp-secreto notas API_KEY"]))
+
+    def test_a_server_that_asks_to_sign_in_does_so_after_saving(self):
+        row = {"id": "torvis.docs", "fuente": "torvis", "fuente_nombre": "Torvis", "nombre": "docs", "motivo": None,
+               "propio": {"id": "docs", "nombre": "docs", "transporte": "remoto", "url": "https://example.com/mcp",
+                          "acceso": "oauth"}, "sesion": False, "login": {}}
+
+        def save(args):
+            config["importables"] = [dict(row)]
+            return {"ok": True, "id": "docs"}
+
+        def login(args):
+            config["importables"] = [{**row, "login": {"estado": "en curso"}}]
+            return {"ok": True}
+        page, integ, config = self.integrations({"importables": []}, **{
+            "--mcp-comprobar": {"ok": False, "oauth": True, "error": "pide entrar"},
+            "--mcp-guardar": save, "--mcp-login": login})
+        integ.nuevoMcp(True)
+        integ.editar("url", "https://example.com/mcp")
+        integ.comprobarMcp()
+        self.assertTrue(wait(lambda: integ.mcp["form"]["oauth"]))
+        self.assertEqual(integ.mcp["error"], "")
+        integ.guardarMcp()
+        self.assertTrue(wait(lambda: integ.started and not page.loading))
+        self.assertEqual(integ.mcp["sesion"]["estado"], "espera")
+        config["importables"] = [{**row, "sesion": True,
+                                  "login": {"estado": "conectado", "herramientas": [{"nombre": "leer"}]}}]
+        page.cargar()
+        self.assertTrue(wait(lambda: not integ.waiting))
+        self.assertEqual((integ.mcp["sesion"]["estado"], len(integ.mcp["herramientas"])), ("hecha", 1))
+        self.assertFalse(integ.poll.isActive())
+
+    def test_an_account_waits_for_the_browser_and_not_for_an_old_attempt(self):
+        def connect(args):
+            config["catalogo"] = [google(login={"estado": "en curso"})]
+            return {"ok": True}
+        page, integ, config = self.integrations(
+            {"catalogo": [google(login={"estado": "error", "error": "viejo"})]}, **{"--conectar": connect})
+        integ.abrir("cuenta", "google")
+        integ.elegirNivel("organizar")
+        integ.conectarCuenta()
+        self.assertEqual(integ.cuenta["paso"], "espera")
+        self.assertTrue(wait(lambda: integ.started and not page.loading))
+        self.assertEqual(integ.cuenta["paso"], "espera")
+        self.assertIn(["--conectar", "google", "--segundo-plano", "--nivel", "organizar"], self.calls)
+        self.assertFalse(page.reiniciar)            # reiniciar ahora cortaría el inicio de sesión
+        config["catalogo"] = [google(sesion=LINKED, login={"estado": "conectado"})]
+        page.cargar()
+        self.assertTrue(wait(lambda: integ.cuenta["paso"] == "hecho" and page.reiniciar))
+
+    def test_orders_that_answer_with_text_are_understood(self):
+        page = self.page({"--get-config": CONFIG, "--get-options": OPTIONS})
+        for code, out, err, expected in ((0, "Hecho.", "", {"ok": True}),
+                                         (1, "", "No pude.\n", {"ok": False, "error": "No pude."}),
+                                         (0, '{"ok": false, "error": "no"}', "", {"ok": False, "error": "no"})):
+            page.run = lambda argv, out=out, err=err, code=code, **kw: subprocess.CompletedProcess(argv, code, out, err)
+            self.assertEqual(page.orden("--x"), expected)
 
     def test_the_window_can_connect_an_ai_only_if_torvis_trusts_it(self):
         from torvis import mcp_propios

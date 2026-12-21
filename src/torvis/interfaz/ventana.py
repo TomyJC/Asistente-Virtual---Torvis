@@ -24,6 +24,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from .. import events
 from . import mensajes
 from .estado import Estado, tr, translations
+from .integraciones import Integraciones
 from .preferencias import Ajustes
 
 HERE = Path(__file__).resolve().parent
@@ -424,6 +425,9 @@ def main(argv=None):
 
     if not os.environ.get("QT_QUICK_CONTROLS_STYLE"):
         QQuickStyle.setStyle("Fusion")     # sigue la paleta (clara u oscura) del sistema
+    # El selector de archivos del escritorio, por su portal. Sin esto, PySide
+    # solo trae el genérico de Qt, sin traducir.
+    os.environ.setdefault("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Torvis")
     app.setDesktopFileName("torvis")
@@ -434,8 +438,10 @@ def main(argv=None):
     engine = QQmlApplicationEngine()
     ajustes = Ajustes(puente, args.config)
     conversacion = Conversacion(puente, ajustes.torvis)
+    integraciones = Integraciones(ajustes)
     engine.rootContext().setContextProperty("torvis", puente)
     engine.rootContext().setContextProperty("ajustes", ajustes)
+    engine.rootContext().setContextProperty("integraciones", integraciones)
     engine.rootContext().setContextProperty("conversacion", conversacion)
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Main.qml")))
     if not engine.rootObjects():

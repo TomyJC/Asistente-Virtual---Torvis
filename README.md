@@ -323,8 +323,7 @@ Torvis la abre al arrancar, en la bandeja del sistema, si no tienes Noctalia
 pulsa el icono de la bandeja, ábrela desde el menú de aplicaciones (la entrada la
 crea `torvis --install-service`; si Torvis está parado, lo arranca) o ejecuta
 `torvis --interfaz`. Cerrarla solo la
-oculta. En **Ajustes** están las secciones del panel, menos Integraciones, que
-aún falta. Los cambios se aplican al guardar: la IA, al momento; lo demás, al
+oculta. En **Ajustes** están las mismas secciones que en el panel. Los cambios se aplican al guardar: la IA, al momento; lo demás, al
 reiniciar, con un botón.
 En GNOME la bandeja necesita la extensión AppIndicator; sin ella, la
 ventana se queda abierta.
