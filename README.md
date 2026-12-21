@@ -51,13 +51,32 @@ volver al comportamiento anterior con `--manual`.
 ## Instalación
 
 ```sh
-git clone https://github.com/TomyJC/Torvis-AsistenteVirtual-Linux-Niri.git
-cd Torvis-AsistenteVirtual-Linux-Niri
-uv sync --extra cuda --extra correo --extra huella
-                                      # sin GPU, quita --extra cuda; sin correo,
-                                      # --extra correo; sin reconocer tu voz,
-                                      # --extra huella. Instala el comando `torvis`
-.venv/bin/python -m piper.download_voices --data-dir ~/.local/share/torvis es_ES-sharvard-medium
+git clone https://github.com/TomyJC/Asistente-Virtual---Torvis.git
+cd Asistente-Virtual---Torvis
+./instalar.sh
+```
+
+Funciona en Arch, Fedora, Debian, Ubuntu y derivadas. Antes de cambiar nada enseña lo
+que va a hacer y pregunta. Instala los paquetes del sistema que falten (lo único que
+pide tu contraseña), [uv](https://docs.astral.sh/uv/) si no está, lo de Python, la voz
+y, si tienes una GPU NVIDIA y quieres, lo necesario para usarla. Deja Torvis en el menú
+de aplicaciones y arrancando con la sesión. En Noctalia instala su panel; en GNOME, la
+extensión para ver la pantalla.
+
+Al terminar se abre la ventana de Torvis, donde eliges la IA, el micrófono y la voz.
+
+- **Actualizar:** `git pull` y otra vez `./instalar.sh`. Conserva tus ajustes.
+- **Quitar:** `./instalar.sh --desinstalar`. No borra tus datos y dice dónde están.
+- Torvis se ejecuta desde esa carpeta: no la muevas ni la borres.
+- `--si` no pregunta; `--sin-paquetes` no toca los paquetes del sistema.
+
+### A mano
+
+```sh
+uv sync --extra cuda --extra correo --extra huella --extra pantalla --extra interfaz
+                                      # sin GPU, quita --extra cuda; con Noctalia,
+                                      # --extra interfaz. Instala el comando `torvis`
+.venv/bin/torvis --instalar           # voz, configuración, menú e inicio de sesión
 ```
 
 El modelo de voz (unos 76 MB) y el entorno virtual no se versionan. Torvis busca
@@ -969,7 +988,7 @@ Funciona en tres escritorios:
   la pantalla ni escribe. La primera vez que Torvis vaya a mirar o a escribir, GNOME
   abre «Escritorio remoto»: elige tus monitores, activa «Permitir la interacción
   remota» si quieres que también escriba y haga clic, y pulsa «Compartir». Mientras lo
-  usa hay un botón naranja en la barra, con el que lo cortas. Probado en GNOME 51; la
+  usa hay un botón naranja en la barra, con el que lo cortas. Probado en GNOME 50 y 51; la
   extensión admite desde la 48. Con dos monitores del mismo modelo y sin número de
   serie, GNOME no recuerda el segundo y puede volver a preguntar.
 
@@ -1482,6 +1501,7 @@ claro y oscuro.
 | `audio.py` | Micrófono con detección de actividad, Whisper y reproducción. `Console` es su gemelo en modo `--text`. |
 | `tts.py` | Motores de voz: Piper, Azure por REST (solo biblioteca estándar) y el respaldo entre ambos. |
 | `agent.py` | Prepara cada orden (prompt, memoria, conectores) y recuerda la sesión. |
+| `motores/ninguno.py` | Sin una IA elegida todavía: contesta qué falta. |
 | `motores/claude.py` | El motor Claude Code: lanza `claude -p` aislado y clasifica sus errores. |
 | `cotidiano.py` | Lo que el motor abierto hace sin preguntar. |
 | `motores/acp.py` | GitHub Copilot y Grok con la cuenta del usuario, por sus programas (ACP). |
@@ -1500,6 +1520,7 @@ claro y oscuro.
 | `catalogo_estado.py` | Estado de cada paquete (activo, sesión, lo que falta) para la terminal y el panel. |
 | `google_cuenta.py` · `spotify_cuenta.py` | Sesión de cada paquete, solo en el llavero. |
 | `instalar.py` | Instala Node y los servidores del catálogo en su carpeta, con versión y SHA-256 fijados. |
+| `instalador.py` · `instalar.sh` | Instalar y quitar Torvis: el guion prepara el sistema y Python; el módulo, la voz, la configuración, el menú y el servicio. |
 | `moodle.py` | Moodle con la sesión del usuario: inicio de sesión, cursos, material y descargas incrementales. |
 | `agenda.py` | Agenda: Google Calendar y Moodle juntos, el bloque de la semana para el prompt y la caché de entregas de Moodle. |
 | `agenda_mcp.py` | Conector de agenda: servidor MCP con `ver_agenda`. |

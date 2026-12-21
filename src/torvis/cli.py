@@ -38,6 +38,11 @@ def parse_args(argv=None, environ=None):
                      help="Pasar la clave de Azure del archivo al llavero, verificarla y retirar el texto plano")
     pre.add_argument("--install-service", action="store_true",
                      help="Instalar el servicio de systemd que arranca Torvis con la sesión y salir")
+    pre.add_argument("--instalar", action="store_true",
+                     help="Dejar Torvis listo para usar: voz, configuración, menú e inicio de sesión (lo usa "
+                          "instalar.sh)")
+    pre.add_argument("--desinstalar", action="store_true",
+                     help="Quitar Torvis del menú y del inicio de sesión, sin borrar tus datos")
     pre.add_argument("--toggle-pause", action="store_true",
                      help="Pausar o reanudar la escucha del Torvis en marcha (para un atajo de teclado)")
     pre.add_argument("--escuchar-equipo", nargs="?", const="toggle", choices=("toggle", "empezar", "parar", "borrar"),
@@ -177,6 +182,8 @@ def parse_args(argv=None, environ=None):
         except service.ServiceError as exc:
             raise SystemExit(str(exc)) from None
         raise SystemExit(0)
+    if early.instalar or early.desinstalar:
+        install_command(early.instalar)
     if early.install_service:
         install_service(early.config, rest)
     if early.init_config:
@@ -495,6 +502,27 @@ def print_json_line(line):
     print(line, flush=True)
 
 
+def install_command(add):
+    from . import instalador
+    if not add:
+        instalador.uninstall(echo)
+        raise SystemExit(0)
+    try:
+        pending = instalador.install(echo)
+    except (instalador.InstallError, config.ConfigError, OSError) as exc:
+        raise SystemExit(f"No terminé de instalar Torvis: {exc}") from None
+    values, _ = config.read_file(config.config_path())
+    if values.get("welcome_done"):
+        echo("\nTorvis está al día y arrancando.")
+    else:
+        echo("\nTorvis está instalado y arrancando. "
+             + ("Su ventana se abrirá sola para elegir la IA y el micrófono." if open_interface("auto")
+                else "Elige la IA en su panel: Ajustes → Asistente."))
+    if pending:
+        echo("Te queda por hacer:\n" + "\n".join(f"  · {step}" for step in pending))
+    raise SystemExit(0)
+
+
 def install_service(config_file, extra_args):
     """Escribe el servicio y explica los pasos siguientes. Las opciones que
     acompañen a --install-service (--verbose, --model…) pasan al servicio."""
@@ -648,6 +676,31 @@ def browser_command(connect):
          f"  Firefox, Zen…: {firefox}\n"
          "Después, reinicia Torvis.")
     raise SystemExit(0)
+
+
+def choose_engine(args):
+    """(motor para Agent, Claude Code, si hay IA). Sin una IA que funcione,
+    Torvis solo arranca si puede abrir su ventana, que es donde se elige."""
+    try:
+        engine = build_engine(args)
+        if engine is None:
+            cli = find_claude()
+            version = check_version(cli)
+            if args.verbose:
+                echo(version)
+            return None, cli, True
+    except SystemExit as exc:
+        if args.text or importlib.util.find_spec("PySide6") is None or not open_interface(args.interface):
+            raise
+        from .motores.ninguno import NoEngine
+        reason = str(exc)
+        echo(reason)
+        return (lambda agent: NoEngine(reason)), "", False
+    # Con el motor abierto, Claude Code es opcional (solo el resumen del correo lo usa).
+    try:
+        return engine, find_claude(), True
+    except SystemExit:
+        return engine, "", True
 
 
 def engine_changer(agent, argv, publish):
@@ -1510,18 +1563,7 @@ def run(argv=None):
     for warning in args.config_warnings:
         echo(warning)
 
-    engine = build_engine(args)
-    if engine is None:
-        cli = find_claude()
-        version = check_version(cli)
-        if args.verbose:
-            echo(version)
-    else:
-        # Con el motor abierto, Claude Code es opcional (solo el resumen del correo lo usa).
-        try:
-            cli = find_claude()
-        except SystemExit:
-            cli = ""
+    engine, cli, chosen = choose_engine(args)
 
     lock = service.single_instance()  # noqa: F841 — vive mientras dure el proceso
     hear = args.hear_system and not args.text and oido.available()
@@ -1536,8 +1578,9 @@ def run(argv=None):
                   catalog=args.catalog, catalog_levels={"google": args.catalog_google_level},
                   engine=engine)
     from .motores import modelos
-    modelos.used(*(("claude", args.model) if engine is None else (args.engine_provider, args.engine_model)),
-                 state_dir())
+    if chosen:
+        modelos.used(*(("claude", args.model) if engine is None else (args.engine_provider, args.engine_model)),
+                     state_dir())
     if args.verbose:
         echo("Motor: " + agent.engine.name)
     atexit.register(agent.stop_engines)

@@ -24,6 +24,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Instalador**: `./instalar.sh` prepara Torvis en Arch, Fedora, Debian y Ubuntu:
+  paquetes del sistema, dependencias, voz, menú e inicio de sesión. Repetirlo tras un
+  `git pull` lo actualiza, y `--desinstalar` lo quita sin borrar tus datos.
+
+- **Torvis arranca sin una IA elegida** si puede abrir su ventana, y ahí la eliges.
+  Antes se cerraba, y en KDE y GNOME la ventana no llegaba a salir.
+
 - **Ver y controlar la pantalla en GNOME**, con un solo permiso para la imagen, el
   teclado y el ratón. Necesita una extensión que le dice a Torvis qué ventanas y
   diálogos hay: `torvis --install-gnome` y volver a entrar en la sesión.

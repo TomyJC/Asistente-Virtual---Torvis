@@ -3,5 +3,5 @@
   "name": "Torvis",
   "description": "Le dice a Torvis qué ventanas y diálogos hay, para que no mire ni escriba donde hay contraseñas. No captura la pantalla ni usa el teclado o el ratón: eso lo permites tú en el diálogo de GNOME.",
   "shell-version": ["48", "49", "50", "51"],
-  "url": "https://github.com/TomyJC/Torvis-AsistenteVirtual-Linux-Niri"
+  "url": "https://github.com/TomyJC/Asistente-Virtual---Torvis"
 }

@@ -270,6 +270,19 @@ def install_noctalia(dest=None, python=None):
     return dest
 
 
+def remove_noctalia(run=subprocess.run):
+    """Quita el plugin, si es el de Torvis."""
+    dest = noctalia_plugin_dir()
+    if not dest.is_dir() or not _is_our_plugin(dest):
+        return
+    if shutil.which("noctalia"):
+        try:
+            run(["noctalia", "msg", "plugins", "disable", PLUGIN_ID], capture_output=True, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    shutil.rmtree(dest)
+
+
 def reload_noctalia_plugin(run=subprocess.run):
     """Activa el plugin, o lo recarga si ya estaba activo: Noctalia no nota que
     se sustituyó la carpeta entera. Devuelve lo que pasó, o None sin Noctalia."""
@@ -303,17 +316,25 @@ def gnome_extension_dir():
     return Path(base) / "gnome-shell" / "extensions" / GNOME_UUID
 
 
+def _is_our_extension(path):
+    try:
+        return json.loads((path / "metadata.json").read_text())["uuid"] == GNOME_UUID
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def gnome_extension_files():
+    """Su contenido, para saber si una instalación la cambió."""
+    folder = gnome_extension_dir()
+    return {f.name: f.read_bytes() for f in folder.iterdir() if f.is_file()} if folder.is_dir() else {}
+
+
 def install_gnome(dest=None):
     """Copia la extensión que le dice a Torvis qué ventanas hay (pantalla_gnome.py)."""
     dest = Path(dest or gnome_extension_dir())
     source = Path(__file__).with_name("gnome_extension")
-    if dest.exists():
-        try:
-            ours = json.loads((dest / "metadata.json").read_text())["uuid"] == GNOME_UUID
-        except (OSError, ValueError, KeyError, TypeError):
-            ours = False
-        if not ours:
-            raise ServiceError(f"{dest} existe y no es la extensión de Torvis; no la toco.")
+    if dest.exists() and not _is_our_extension(dest):
+        raise ServiceError(f"{dest} existe y no es la extensión de Torvis; no la toco.")
     staging = dest.with_name(dest.name + ".nueva")
     if staging.exists():
         shutil.rmtree(staging)
@@ -324,19 +345,28 @@ def install_gnome(dest=None):
     return dest
 
 
-def enable_gnome(run=subprocess.run):
-    """Deja la extensión activada. Devuelve si se pudo. GNOME solo descubre
-    extensiones nuevas al entrar en la sesión: hasta entonces, «gnome-extensions
-    enable» no la conoce, así que se apunta en la lista que GNOME lee al entrar."""
+def enable_gnome(run=subprocess.run, on=True):
+    """Deja la extensión activada (o la quita de la lista). Devuelve si se pudo.
+    GNOME solo descubre extensiones nuevas al entrar en la sesión: hasta
+    entonces, «gnome-extensions enable» no la conoce, así que se apunta en la
+    lista que GNOME lee al entrar."""
     schema, key = "org.gnome.shell", "enabled-extensions"
     try:
         current = run(["gsettings", "get", schema, key], capture_output=True, text=True, timeout=10)
         if current.returncode != 0:
             return False
         enabled = ast.literal_eval(current.stdout.strip().removeprefix("@as "))
-        if GNOME_UUID in enabled:
+        if (GNOME_UUID in enabled) == on:
             return True
-        return run(["gsettings", "set", schema, key, str([*enabled, GNOME_UUID])], capture_output=True,
-                   timeout=10).returncode == 0
+        wanted = [*enabled, GNOME_UUID] if on else [e for e in enabled if e != GNOME_UUID]
+        return run(["gsettings", "set", schema, key, str(wanted)], capture_output=True, timeout=10).returncode == 0
     except (OSError, subprocess.SubprocessError, ValueError, SyntaxError, TypeError):
         return False
+
+
+def remove_gnome():
+    """Quita la extensión, si es la de Torvis."""
+    dest = gnome_extension_dir()
+    if dest.is_dir() and _is_our_extension(dest):
+        enable_gnome(on=False)
+        shutil.rmtree(dest)
