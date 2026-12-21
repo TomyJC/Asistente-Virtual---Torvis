@@ -24,7 +24,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   `interfaz` (Qt): estado, conversación, órdenes escritas y autorizaciones, en la
   bandeja y con los colores del sistema. Torvis la abre al arrancar si no hay
   Noctalia (`desktop.interfaz`), y `torvis --interfaz` la muestra. Solo la copia
-  que arranca Torvis puede aprobar acciones o escribir órdenes.
+  que arranca Torvis puede aprobar acciones o escribir órdenes. Con
+  `--install-service` aparece en el menú de aplicaciones, que arranca Torvis si
+  estaba parado.
 - **KDE Plasma y GNOME**: Torvis detecta el escritorio y deja de dar por hecho
   Niri. La IA abre las aplicaciones con la orden de cada escritorio, y las de tu
   lista se abren sin preguntar también fuera de Niri. El panel y la pantalla

@@ -180,3 +180,49 @@ class CommandLineTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as error:
             cli.parse_args(["--toggle-pause"])
         self.assertIn("no está en marcha", str(error.exception))
+
+
+class DesktopEntryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / "applications" / "torvis.desktop"
+
+    def test_it_opens_the_window_with_an_existing_icon(self):
+        text = service.install_desktop(self.path, "/a b/python").read_text()
+        self.assertIn('Exec="/a b/python" "-m" "torvis" "--interfaz"\n', text)
+        icon = next(line for line in text.splitlines() if line.startswith("Icon="))
+        self.assertTrue(Path(icon.removeprefix("Icon=")).is_file())
+
+    def test_exec_escapes_what_the_specification_reserves(self):
+        self.assertEqual(service.desktop_quote("/a$b%c"), r'"/a\\$b%%c"')
+
+    def test_it_replaces_its_own_entry_but_never_another(self):
+        service.install_desktop(self.path)
+        service.install_desktop(self.path)
+        self.path.write_text("[Desktop Entry]\nName=Otro\n")
+        with self.assertRaisesRegex(service.ServiceError, "no lo sobrescribo"):
+            service.install_desktop(self.path)
+        self.assertIn("Otro", self.path.read_text())
+
+
+class ShowInterfaceTests(unittest.TestCase):
+    def show(self, replies, started=True, wait=60):
+        with patch.object(cli.events, "request", side_effect=replies), \
+                patch.object(cli.service, "start", return_value=started) as start:
+            return cli.show_interface(wait=wait, sleep=lambda _: None), start
+
+    def test_a_running_torvis_is_not_started_again(self):
+        error, start = self.show([{"ok": True}])
+        self.assertIsNone(error)
+        start.assert_not_called()
+
+    def test_a_stopped_torvis_is_started_and_awaited(self):
+        error, start = self.show([OSError, OSError, {"ok": True}])
+        self.assertIsNone(error)
+        start.assert_called_once()
+
+    def test_every_failure_is_explained(self):
+        self.assertIn("no está en marcha", self.show([OSError], started=False)[0])
+        self.assertIn("no terminó de arrancar", self.show([OSError], wait=0)[0])
+        self.assertEqual(self.show([{"ok": False, "error": "x"}])[0], "x")

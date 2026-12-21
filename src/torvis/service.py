@@ -125,6 +125,65 @@ def install(extra_args=(), path=None, python=None):
     return path
 
 
+# --- Entrada del menú de aplicaciones --------------------------------------------
+
+# El nombre del archivo es el que da la ventana (setDesktopFileName): con él,
+# KDE y GNOME le ponen su icono y el portal del escritorio la reconoce.
+DESKTOP_NAME = "torvis.desktop"
+DESKTOP_MARKER = "X-Torvis-Generado=true"
+
+
+def desktop_path():
+    base = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
+    return Path(base) / "applications" / DESKTOP_NAME
+
+
+def desktop_quote(arg):
+    """Un argumento de Exec entre comillas, según la especificación de
+    freedesktop: se escapan ", `, $ y \\; la barra, otra vez por ser un valor
+    del archivo, y el % se dobla."""
+    for char in '\\"`$':
+        arg = arg.replace(char, "\\" + char)
+    return '"' + arg.replace("\\", "\\\\").replace("%", "%%") + '"'
+
+
+def desktop_text(python=None):
+    command = " ".join(desktop_quote(a) for a in (python or sys.executable, "-m", "torvis", "--interfaz"))
+    icon = str(robot_source() / "torvis-logo.png").replace("\\", "\\\\")
+    return f"""[Desktop Entry]
+Type=Application
+Name=Torvis
+GenericName=Asistente de voz
+GenericName[en]=Voice assistant
+Comment=Abrir la ventana de Torvis
+Comment[en]=Open the Torvis window
+Exec={command}
+Icon={icon}
+Terminal=false
+Categories=Utility;
+StartupWMClass=torvis
+{DESKTOP_MARKER}
+"""
+
+
+def install_desktop(path=None, python=None):
+    """Escribe la entrada del menú. Sobrescribe la de Torvis, nunca otra."""
+    path = Path(path or desktop_path())
+    if path.exists() and DESKTOP_MARKER not in path.read_text(errors="replace"):
+        raise ServiceError(f"{path} existe y no lo generó Torvis; no lo sobrescribo.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(desktop_text(python))
+    return path
+
+
+def start(run=subprocess.run):
+    """Arranca el servicio si está instalado. Devuelve si se pudo."""
+    if not unit_path().exists() or not shutil.which("systemctl"):
+        return False
+    return run(["systemctl", "--user", "start", UNIT_NAME], check=False,
+               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
 def preflight(file_values, environ=None):
     """Variables de la terminal que el servicio no verá, con la línea que las
     sustituye en el archivo. El valor de la clave nunca se muestra."""

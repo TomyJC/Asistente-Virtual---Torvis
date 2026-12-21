@@ -319,7 +319,9 @@ uv sync --inexact --extra interfaz     # añade PySide6 (Qt)
 
 Torvis la abre al arrancar, en la bandeja del sistema, si no tienes Noctalia
 (`desktop.interfaz = "auto"`; también `"siempre"` o `"nunca"`). Para verla,
-pulsa el icono de la bandeja o ejecuta `torvis --interfaz`. Cerrarla solo la
+pulsa el icono de la bandeja, ábrela desde el menú de aplicaciones (la entrada la
+crea `torvis --install-service`; si Torvis está parado, lo arranca) o ejecuta
+`torvis --interfaz`. Cerrarla solo la
 oculta. En GNOME la bandeja necesita la extensión AppIndicator; sin ella, la
 ventana se queda abierta.
 

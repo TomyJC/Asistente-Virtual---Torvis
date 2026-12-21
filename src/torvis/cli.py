@@ -259,13 +259,10 @@ def frontend_command(early):
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
     if early.interfaz:
-        try:
-            reply = events.request({"cmd": "show_interface"})
-        except OSError:
-            raise SystemExit("Torvis no está en marcha. Arráncalo con: systemctl --user start torvis") from None
-        if not reply.get("ok"):
-            raise SystemExit(reply.get("error") or "No pude abrir la interfaz.")
-        raise SystemExit(0)
+        error = show_interface()
+        if error and not sys.stderr.isatty():
+            notify(error)      # desde el menú de aplicaciones no hay terminal
+        raise SystemExit(error or 0)
     if early.modelos_motor:
         raise SystemExit(engine_models(early.config))
     if early.modelo_favorito:
@@ -510,6 +507,11 @@ def install_service(config_file, extra_args):
         unit = service.install(args)
     except service.ServiceError as exc:
         raise SystemExit(str(exc)) from None
+    if importlib.util.find_spec("PySide6") is not None:
+        try:
+            echo(f"Torvis está en el menú de aplicaciones ({service.install_desktop()}).")
+        except (service.ServiceError, OSError) as exc:
+            echo(f"Aviso: no pude añadir Torvis al menú de aplicaciones: {exc}")
     echo(f"Servicio instalado en {unit}.\n"
          "Para arrancarlo ahora y en cada inicio de sesión:\n"
          "  systemctl --user enable --now torvis\n"
@@ -1555,6 +1557,27 @@ def open_interface(setting, noctalia=None):
     if setting in ("siempre", "nunca"):
         return setting == "siempre"
     return not (shutil.which("noctalia") if noctalia is None else noctalia)
+
+
+def show_interface(wait=60, sleep=time.sleep):
+    """Muestra la ventana del Torvis en marcha; si está parado, arranca el
+    servicio y espera a que cargue. Devuelve el error, o None."""
+    try:
+        reply = events.request({"cmd": "show_interface"})
+    except OSError:
+        reply = None
+        if not service.start():
+            return "Torvis no está en marcha. Arráncalo con: systemctl --user start torvis"
+    deadline = time.monotonic() + wait
+    while reply is None:
+        if time.monotonic() >= deadline:
+            return "Torvis no terminó de arrancar. Mira por qué con: journalctl --user -u torvis"
+        sleep(0.5)
+        try:
+            reply = events.request({"cmd": "show_interface"})
+        except OSError:
+            pass
+    return None if reply.get("ok") else reply.get("error") or "No pude abrir la interfaz."
 
 
 def interface_launcher(bus):
