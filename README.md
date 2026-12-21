@@ -22,7 +22,7 @@ y la pantalla, por ahora, solo en Niri con Noctalia (ver
 
 ## Requisitos
 
-- Python 3.12 o posterior.
+- Python 3.12, 3.13 o 3.14. Si el de tu sistema es más nuevo, `uv sync` descarga uno.
 - Claude Code **2.1.295 o posterior**, con la sesión ya iniciada (salvo con el
   [motor abierto](#motor-abierto-otra-ia-en-pruebas)). Las versiones
   anteriores no bloquean una herramienta cuando falla un hook, que es la base del

@@ -11,6 +11,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   abierto, tanto en modo normal como automático; `--manual` conserva la pregunta.
   Antes se confundían con apagar el equipo o cambiar servicios.
 
+- La instalación funciona en sistemas con Python 3.15, como Fedora 45: `uv sync`
+  descarga por su cuenta un Python compatible (de 3.12 a 3.14).
+
 ### Añadido
 
 - **Ventana de Torvis** para escritorios sin Noctalia (KDE, GNOME…), con el extra

@@ -2,7 +2,9 @@
 name = "torvis"
 dynamic = ["version"]
 description = "Interfaz de voz en español para el agente oficial de Claude Code"
-requires-python = ">=3.12"
+# Sin 3.15 mientras onnxruntime no publique paquetes para él: con el tope, uv
+# descarga un Python compatible si el del sistema es más nuevo (Fedora 45).
+requires-python = ">=3.12,<3.15"
 # Proyecto privado: sin licencia de distribución. El clasificador impide
 # una publicación accidental en PyPI.
 classifiers = ["Private :: Do Not Upload"]
@@ -81,6 +83,11 @@ path = "src/torvis/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/torvis"]
+
+# Fedora desactiva esta descarga en su configuración de uv; sin ella, la
+# instalación falla cuando el Python del sistema no sirve.
+[tool.uv]
+python-downloads = "automatic"
 
 [dependency-groups]
 dev = [
