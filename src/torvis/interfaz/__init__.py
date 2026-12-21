@@ -54,11 +54,12 @@ def clean_env(env=None):
 class Launcher:
     """Abre la interfaz o, si ya está abierta, le pide que se muestre."""
 
-    def __init__(self, bus, popen=subprocess.Popen, argv=command, config=None):
+    def __init__(self, bus, popen=subprocess.Popen, argv=command, config=None, piped=None):
         self.bus = bus
         self.popen = popen
         self.argv = argv
         self.config = config
+        self.piped = sistema.WINDOWS if piped is None else piped     # ver canal.py
         self.process = None
         self.lock = threading.Lock()
 
@@ -74,12 +75,17 @@ class Launcher:
             if self.process is not None:
                 self.bus.forget_frontend(self.process.pid)
                 self.process = None
+            argv = self.argv(hidden, self.config) + (["--canal"] if self.piped else [])
+            pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE} if self.piped \
+                else {"stdin": subprocess.DEVNULL}
             try:
-                self.process = self.popen(self.argv(hidden, self.config), env=clean_env(), stdin=subprocess.DEVNULL,
-                                          **sistema.apart())
+                self.process = self.popen(argv, env=clean_env(), **pipes, **sistema.apart())
             except OSError as exc:
                 return {"ok": False, "error": f"No pude abrir la interfaz: {exc}"}
-            self.bus.trust_frontend(self.process.pid)
+            if self.piped:
+                self.bus.serve_window(self.process.stdout, self.process.stdin)
+            else:
+                self.bus.trust_frontend(self.process.pid)
             return {"ok": True, "running": False}
 
     def stop(self):

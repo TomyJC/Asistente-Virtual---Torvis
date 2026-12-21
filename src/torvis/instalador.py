@@ -94,7 +94,7 @@ def _ours(link):
 def service_args(path=None):
     """Las opciones que ya tenía el servicio (--verbose…), para no perderlas."""
     try:
-        text = Path(path or service.unit_path()).read_text(errors="replace")
+        text = Path(path or service.unit_path()).read_text(encoding="utf-8", errors="replace")
         line = next(row for row in text.splitlines() if row.startswith("ExecStart="))
         words = shlex.split(line.removeprefix("ExecStart="))
     except (OSError, StopIteration, ValueError):
@@ -165,7 +165,7 @@ def uninstall(echo=print, ctl=systemctl):
     atajos.uninstall()
     unit, entry, link = service.unit_path(), service.desktop_path(), link_path()
     for path, marker in ((unit, service.MARKER), (entry, service.DESKTOP_MARKER)):
-        if path.is_file() and marker in path.read_text(errors="replace"):
+        if path.is_file() and marker in path.read_text(errors="replace", encoding="utf-8"):
             path.unlink()
     if link.is_symlink() and _ours(link):
         link.unlink()

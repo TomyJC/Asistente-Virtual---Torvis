@@ -51,7 +51,7 @@ class Turn:
         deadline = self.clock() + self.WAIT
         while True:
             fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
-            with os.fdopen(fd, "r+") as file:
+            with os.fdopen(fd, "r+", encoding="utf-8") as file:
                 sistema.lock(file)
                 try:
                     holder = json.loads(file.read() or "{}")
@@ -71,13 +71,7 @@ class Turn:
 
 
 def _alive(pid):
-    try:
-        os.kill(int(pid), 0)
-    except (ProcessLookupError, ValueError, TypeError):
-        return False
-    except PermissionError:
-        return True
-    return True
+    return sistema.alive(pid)
 
 
 BUSY = ("La pantalla la está usando otra tarea de Torvis. Espera a que termine o "

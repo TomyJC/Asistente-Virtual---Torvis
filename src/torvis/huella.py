@@ -160,7 +160,7 @@ def save(path, vector, samples, own=None, add=False):
 def load_raw(path):
     """Las posiciones guardadas tal cual, también del formato de una sola."""
     try:
-        value = json.loads(Path(path).read_text())
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     if not isinstance(value, dict) or value.get("model") != MODEL:

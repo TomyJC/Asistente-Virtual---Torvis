@@ -46,13 +46,7 @@ def launch(terminal, job_id, popen=subprocess.Popen, python=None):
 
 
 def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    return sistema.alive(pid)
 
 
 def wait_for(job_id, process, directory, limit=WAIT, start=START, clock=time.monotonic, sleep=time.sleep):
@@ -63,13 +57,13 @@ def wait_for(job_id, process, directory, limit=WAIT, start=START, clock=time.mon
     while True:
         if result.exists():
             try:
-                code = int(json.loads(result.read_text()).get("codigo", 1))
+                code = int(json.loads(result.read_text(encoding="utf-8")).get("codigo", 1))
             except (OSError, ValueError, TypeError):
                 code = 1
             return {"resultado": "bien" if code == 0 else "error", "codigo": code}
         if pid_file.exists():
             try:
-                pid = int(pid_file.read_text().strip())
+                pid = int(pid_file.read_text(encoding="utf-8").strip())
             except (OSError, ValueError):
                 pid = None
             if pid and not alive(pid):
@@ -108,7 +102,7 @@ def run(comando, motivo, terminal_choice="auto", directory=None, popen=subproces
         return {"resultado": "no_abrio", "motivo": f"No pude abrir {terminal} ({exc})."}
     outcome = wait_for(job_id, process, directory, **wait_options)
     try:
-        outcome["salida"] = admin.tail((directory / f"{job_id}.log").read_text(errors="replace"))
+        outcome["salida"] = admin.tail((directory / f"{job_id}.log").read_text(errors="replace", encoding="utf-8"))
     except OSError:
         pass
     if outcome["resultado"] != "tiempo":

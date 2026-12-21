@@ -120,7 +120,7 @@ class Session:
         if self.fresh():
             return self.data["access_token"]
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with open(self.folder / "chatgpt.lock", "w") as lock:
+        with open(self.folder / "chatgpt.lock", "w", encoding="utf-8") as lock:
             sistema.lock(lock)
             self.data = self.read()   # otro proceso pudo renovarla mientras se esperaba
             if not self.fresh():

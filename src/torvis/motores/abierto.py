@@ -222,7 +222,7 @@ class OpenEngine:
         if not session:
             return []
         try:
-            value = json.loads(self.session_path(session).read_text())
+            value = json.loads(self.session_path(session).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return []
         messages = value.get("messages") if isinstance(value, dict) else None

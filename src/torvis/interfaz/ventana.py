@@ -21,7 +21,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from .. import events
+from .. import canal, events
 from . import mensajes
 from .bienvenida import Bienvenida
 from .estado import Estado, tr, translations
@@ -48,10 +48,11 @@ class Puente(QObject):
     _incoming = Signal(str)      # del hilo lector al hilo de Qt
     _lost = Signal()
 
-    def __init__(self, socket_path=None, request=events.request):
+    def __init__(self, socket_path=None, request=events.request, canal=None):
         super().__init__()
         self.path = socket_path
-        self.request = request
+        self.canal = canal       # canal.Window, donde Torvis no reconoce quién llama por el socket
+        self.request = canal.request if canal else request
         self.estado = Estado()
         self.table = translations()
         self.contract = json.loads((ROBOT / "robot.json").read_text(encoding="utf-8"))
@@ -67,7 +68,7 @@ class Puente(QObject):
 
     def _read(self):
         try:
-            events.subscribe(self._incoming.emit, self.path)
+            (self.canal or events).subscribe(self._incoming.emit, self.path)
         except OSError:
             pass
         self._lost.emit()
@@ -422,20 +423,23 @@ def main(argv=None):
     # socket no da permisos: aprobar depende de quién arrancó este proceso.
     parser.add_argument("--config", type=Path, help="El config.toml del Torvis que abre la ventana")
     parser.add_argument("--socket", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--canal", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    private = canal.Window.standard() if args.canal else None
 
     if not os.environ.get("QT_QUICK_CONTROLS_STYLE"):
         QQuickStyle.setStyle("Fusion")     # sigue la paleta (clara u oscura) del sistema
     # El selector de archivos del escritorio, por su portal. Sin esto, PySide
     # solo trae el genérico de Qt, sin traducir.
-    os.environ.setdefault("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")
+    if sys.platform == "linux":
+        os.environ.setdefault("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Torvis")
     app.setDesktopFileName("torvis")
     app.setWindowIcon(QIcon(str(ICON)))
     app.setQuitOnLastWindowClosed(False)
 
-    puente = Puente(args.socket)
+    puente = Puente(args.socket, canal=private)
     engine = QQmlApplicationEngine()
     ajustes = Ajustes(puente, args.config)
     conversacion = Conversacion(puente, ajustes.torvis)
@@ -461,6 +465,9 @@ def main(argv=None):
         window.requestActivate()
     puente.show_requested.connect(show)
     bienvenida.first_time.connect(show)     # la primera vez, aunque arranque en la bandeja
+    if private:
+        # Su canal es de un solo Torvis: sin él, la ventana no puede volver a conectar.
+        puente._lost.connect(app.quit)
     puente.start()
     conversacion.recargar()
     ajustes.cargar()

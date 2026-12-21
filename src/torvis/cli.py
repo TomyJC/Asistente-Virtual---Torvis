@@ -1,4 +1,5 @@
 """Línea de órdenes: argumentos, arranque y cableado de las piezas."""
+import _thread
 import argparse
 import atexit
 import importlib.util
@@ -529,6 +530,12 @@ def shortcuts_command(add):
 
 
 def install_command(add):
+    if sistema.WINDOWS:
+        if add:
+            raise SystemExit("En Windows todavía no hay instalador.")
+        service.start_with_windows(False)
+        echo("Torvis ya no arranca al entrar en tu sesión. Tus datos siguen en su sitio.")
+        raise SystemExit(0)
     from . import instalador
     if not add:
         instalador.uninstall(echo)
@@ -570,6 +577,10 @@ def install_service(config_file, extra_args):
                     echo("  " + line)
         echo("")
     args = list(extra_args) + (["--config", str(path.resolve())] if config_file else [])
+    if sistema.WINDOWS:
+        service.start_with_windows(True, args)
+        echo("Torvis arrancará al entrar en tu sesión. Para quitarlo: torvis --desinstalar")
+        raise SystemExit(0)
     try:
         unit = service.install(args)
     except service.ServiceError as exc:
@@ -593,6 +604,12 @@ def reexec_with_cuda():
     ctranslate2 las carga al importarse, así que no sirve ajustar la variable
     una vez el proceso está en marcha.
     """
+    if sistema.WINDOWS:
+        # Aquí basta con decir dónde están, antes de que ctranslate2 las cargue.
+        for folder in Path(sys.prefix).glob("Lib/site-packages/nvidia/*/bin"):
+            os.add_dll_directory(str(folder))
+            os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+        return
     env = os.environ.copy()
     libs = list(Path(sys.prefix).glob("lib/python*/site-packages/nvidia/*/lib"))
     env["LD_LIBRARY_PATH"] = ":".join([str(p) for p in libs] + [env.get("LD_LIBRARY_PATH", "")])
@@ -869,7 +886,8 @@ def gpu_ready():
         import ctranslate2
         if not ctranslate2.get_cuda_device_count() or "float16" not in ctranslate2.get_supported_compute_types("cuda"):
             return False
-        for library in ("libcublas.so.12", "libcudnn.so.9"):
+        for library in ("cublas64_12.dll", "cudnn64_9.dll") if sistema.WINDOWS \
+                else ("libcublas.so.12", "libcudnn.so.9"):
             ctypes.CDLL(library)
     except Exception:       # controlador ausente o antiguo, bibliotecas que faltan…
         return False
@@ -1248,10 +1266,11 @@ def login_in_background(key, login):
     import secrets
 
     from . import catalogo_estado, mcp_oauth
-    attempt = secrets.token_hex(8)
-    pid = sistema.fork()
+    attempt = sistema.handed() or secrets.token_hex(8)
+    pid = sistema.fork(attempt)
     if pid:
-        catalogo_estado.save_login(key, {"estado": "en curso", "intento": attempt, "pid": pid})
+        catalogo_estado.save_login(key, {"estado": "en curso", "intento": attempt, "pid": pid,
+                                         **({"inicio": sistema.started_at(pid)} if sistema.WINDOWS else {})})
         print_json({"ok": True, "started": True})
         return 0
     sistema.go_background()
@@ -1288,14 +1307,21 @@ def login_cancel(key, option, identifiers, kill=os.kill):
     state = catalogo_estado.read_login().get(key) or {}
     pid = state.get("pid")
     if state.get("estado") == "en curso" and isinstance(pid, int) and pid > 1:
-        try:
-            cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
-        except OSError:
-            cmdline = []
         # Solo si sigue siendo ese inicio de sesión (el pid pudo reutilizarse).
-        if option in cmdline and any(i.encode() in cmdline for i in identifiers):
+        if sistema.WINDOWS:
+            same = state.get("inicio") is not None and sistema.started_at(pid) == state["inicio"]
+        else:
             try:
-                kill(pid, signal.SIGTERM)
+                cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+            except OSError:
+                cmdline = []
+            same = option in cmdline and any(i.encode() in cmdline for i in identifiers)
+        if same:
+            try:
+                if sistema.WINDOWS:
+                    sistema.stop_group(pid, force=True)     # con el programa que espera al navegador
+                else:
+                    kill(pid, signal.SIGTERM)
             except OSError:
                 pass
     catalogo_estado.save_login(key, {"estado": "cancelado"})
@@ -1488,7 +1514,7 @@ def connect_command(early, environ):
                                                 "controlar la reproducción por la API no; para eso sigue la "
                                                 "música general.")
         echo(f"Conecté Spotify ({account}).{note} Si Torvis está en marcha como servicio, reinícialo: "
-             "systemctl --user restart torvis")
+             + service.by_hand("restart"))
         raise SystemExit(0)
     try:
         values, _ = config.resolve(early.config, environ)
@@ -1510,7 +1536,7 @@ def connect_command(early, environ):
     except (google_cuenta.GoogleError, config.ConfigError) as exc:
         raise SystemExit(str(exc)) from None
     echo(f"Conecté {account} con el nivel «{level}». Si Torvis está en marcha como servicio, "
-         "reinícialo: systemctl --user restart torvis")
+         "reinícialo: " + service.by_hand("restart"))
     raise SystemExit(0)
 
 
@@ -1631,6 +1657,8 @@ def run(argv=None):
     if hear:
         bus.listener = build_listener(args, ears, bus)
     window = interface_launcher(bus, args.config)
+    if sistema.WINDOWS:
+        bus.finish = finisher(window)
     bus.start()
     if window:
         from .interfaz import reopen
@@ -1653,6 +1681,22 @@ def run(argv=None):
         if window:
             window.stop()
         bus.stop()
+
+
+def finisher(window, interrupt=None, relaunch=None, die=os._exit, wait=5):
+    """Cerrar Torvis desde su ventana donde no hay systemd que lo haga."""
+    def finish(again):
+        def work():
+            if again:
+                (relaunch or service.relaunch)()
+            (interrupt or _thread.interrupt_main)()
+            # Whisper o una lectura de la consola pueden no enterarse.
+            time.sleep(wait)
+            if window:
+                window.stop()
+            die(0)
+        threading.Thread(target=work, daemon=True).start()
+    return finish
 
 
 def open_interface(setting, noctalia=None):
@@ -1697,6 +1741,7 @@ def interface_launcher(bus, config_file=None):
 def main(argv=None):
     """Punto de entrada del comando `torvis`."""
     argv = sys.argv[1:] if argv is None else argv
+    sistema.prepare_output(service.open_log)
     if argv and argv[0] in {"md", "moodle"}:
         # «torvis md pull»: subórdenes de Moodle, sin cargar audio ni modelo.
         from . import git_moodle

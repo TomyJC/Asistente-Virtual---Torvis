@@ -170,7 +170,7 @@ def order_map(orden, replan=False):
 
 def read_manifest(root):
     try:
-        manifest = json.loads((root / MANIFEST).read_text())
+        manifest = json.loads((root / MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return manifest if manifest.get("version") == 2 else {}
@@ -774,7 +774,7 @@ class Pull:
                         summary["retirados"] += 1
                         summary["cambios"].append("retirado de Moodle: " + Path(entry["ruta"]).name)
         finally:
-            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
             write_links(root, links)
             write_index(root, files, links, summary["curso"], self.now())
         summary["enlaces"] = len(links)
@@ -1109,9 +1109,9 @@ def write_links(root, links):
             name = link["nombre"].replace("[", "(").replace("]", ")")
             lines.append(f"- [{name}]({link['url']})")
     own = root / LINKS_FILE
-    if own.exists() and not own.read_text(errors="replace").startswith("# Enlaces de Moodle"):
+    if own.exists() and not own.read_text(errors="replace", encoding="utf-8").startswith("# Enlaces de Moodle"):
         return                     # un archivo del usuario con ese nombre: no se toca
-    own.write_text("\n".join(lines).strip() + "\n")
+    own.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
 
 
 def natural(text):
@@ -1134,7 +1134,7 @@ def write_index(root, files, links, title, when):
     root = root.resolve()
     note = root / f"{root.name}.md"
     try:
-        if note.exists() and INDEX_MARK not in note.read_text(errors="replace")[:200]:
+        if note.exists() and INDEX_MARK not in note.read_text(errors="replace", encoding="utf-8")[:200]:
             return
     except OSError:
         return
@@ -1187,7 +1187,7 @@ def write_index(root, files, links, title, when):
             lines += [f"### {section}", ""]
             lines += [f"- [{m['nombre'].replace('[', '(').replace(']', ')')}]({m['url']}) ↗" for m in members]
             lines.append("")
-    note.write_text("\n".join(lines).rstrip() + "\n")
+    note.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
 
 def write_news(cycle, summaries, when):
@@ -1197,7 +1197,7 @@ def write_news(cycle, summaries, when):
         return
     path = cycle / NEWS_FILE
     try:
-        previous = path.read_text()
+        previous = path.read_text(encoding="utf-8")
     except OSError:
         previous = ""
     if previous and not previous.startswith("# Novedades de Moodle"):
@@ -1211,7 +1211,7 @@ def write_news(cycle, summaries, when):
         if s.get("sin_ordenar"):
             entry.append(f"  - sin ordenar: {s['sin_ordenar']} (pídele a Torvis que ordene el curso)")
     body = previous.removeprefix("# Novedades de Moodle").lstrip("\n")
-    path.write_text("# Novedades de Moodle\n\n" + "\n".join(entry) + "\n\n" + body)
+    path.write_text("# Novedades de Moodle\n\n" + "\n".join(entry) + "\n\n" + body, encoding="utf-8")
 
 
 # --- Nombres: ciclo, curso y sección ----------------------------------------

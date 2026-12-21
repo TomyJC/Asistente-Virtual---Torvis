@@ -28,6 +28,7 @@ import subprocess
 import threading
 import time
 
+from .. import sistema
 from ..mcp_oauth import LoginError
 from . import Interrupted, antigravity, codex, programas
 from .antigravity import SERVER, Order, schema, session
@@ -201,7 +202,8 @@ def login(server, folder=None, still_current=lambda: True, timeout=LOGIN_TIMEOUT
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
     names = codex.ENVIRONMENT + antigravity.DESKTOP
     process = popen(server.login_command(program), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL, cwd=base, preexec_fn=die_with_parent,
+                    stderr=subprocess.DEVNULL, cwd=base,
+                    **({} if sistema.WINDOWS else {"preexec_fn": die_with_parent}),
                     env={**{name: os.environ[name] for name in names if name in os.environ},
                          server.home_variable: str(base)})
     limit = time.monotonic() + timeout

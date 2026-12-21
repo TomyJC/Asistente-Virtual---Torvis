@@ -209,7 +209,7 @@ class ClaudeEngine:
             if agent.model:
                 cmd.extend(["--model", agent.model])
             seen_requests, seen_events, granted = set(), set(), set()
-            with tempfile.TemporaryFile(mode="w+t") as err:
+            with tempfile.TemporaryFile(encoding="utf-8", mode="w+t") as err:
                 process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
                     text=True, cwd=agent.workdir, env=self.env(), **sistema.apart())
                 agent.running.add(process.pid)
@@ -221,7 +221,7 @@ class ClaudeEngine:
                     while process.poll() is None:
                         for path in sorted(directory.glob("*.event")):
                             if path.name not in seen_events:
-                                event = json.loads(path.read_text())
+                                event = json.loads(path.read_text(encoding="utf-8"))
                                 title, detail = describe(event["tool"], event["input"])
                                 if agent.verbose:
                                     turn.progress(f"Herramienta: {title}\n{detail[:1500]}")
@@ -229,7 +229,7 @@ class ClaudeEngine:
                         for path in sorted(directory.glob("*.request")):
                             if path.name in seen_requests:
                                 continue
-                            request = json.loads(path.read_text())
+                            request = json.loads(path.read_text(encoding="utf-8"))
                             allowed = agent.decide(request, turn.approve, granted)
                             atomic_json(path.with_suffix(".response"), {"approved": allowed is True})
                             seen_requests.add(path.name)

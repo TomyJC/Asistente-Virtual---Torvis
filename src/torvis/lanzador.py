@@ -126,13 +126,7 @@ def catalog(identifier, level=None, environ=None):
 
 
 def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    return sistema.alive(pid)
 
 
 def default_runtime():
@@ -180,7 +174,7 @@ def runtime_folder(identifier, environ=None):
 
 def write_private(path, data):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as handle:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(data, handle)
 
 

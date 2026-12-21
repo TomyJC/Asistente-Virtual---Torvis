@@ -18,7 +18,7 @@ def state_dir():
 
 def read_login():
     try:
-        value = json.loads((state_dir() / LOGIN_FILE).read_text())
+        value = json.loads((state_dir() / LOGIN_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return value if isinstance(value, dict) else {}

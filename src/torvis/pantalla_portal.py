@@ -216,7 +216,7 @@ class Portal:
     def _no_caps(leds=Path("/sys/class/leds")):
         for led in leds.glob("*capslock/brightness"):
             try:
-                if led.read_text().strip() not in {"", "0"}:
+                if led.read_text(encoding="utf-8").strip() not in {"", "0"}:
                     raise ScreenError("Bloq Mayús está activado y el texto saldría al revés. Quítalo y repítelo.")
             except OSError:
                 continue

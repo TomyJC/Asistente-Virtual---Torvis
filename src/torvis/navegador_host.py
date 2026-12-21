@@ -102,7 +102,7 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     folder.chmod(0o700)
     for old in folder.glob("*.sock"):      # los de navegadores que ya no están
-        if not os.path.exists(f"/proc/{old.stem}"):
+        if not sistema.alive(old.stem):
             old.unlink(missing_ok=True)
     path = folder / f"{os.getpid()}.sock"
     path.unlink(missing_ok=True)

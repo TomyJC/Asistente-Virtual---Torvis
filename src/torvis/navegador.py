@@ -65,7 +65,7 @@ def socket_dir():
 
 def chrome_id():
     """El identificador que Chrome calcula de la clave pública del manifiesto."""
-    key = json.loads((source() / "manifest.json").read_text())["key"]
+    key = json.loads((source() / "manifest.json").read_text(encoding="utf-8"))["key"]
     digest = hashlib.sha256(base64.b64decode(key)).hexdigest()[:32]
     return "".join(chr(ord("a") + int(c, 16)) for c in digest)
 
@@ -92,7 +92,7 @@ def manifests():
 
 def firefox_manifest():
     """El manifiesto sin las claves que solo entiende Chrome."""
-    manifest = json.loads((source() / "manifest.json").read_text())
+    manifest = json.loads((source() / "manifest.json").read_text(encoding="utf-8"))
     return {key: value for key, value in manifest.items() if key not in ("key", "minimum_chrome_version")}
 
 
@@ -164,11 +164,11 @@ def install():
         pack(package)
     import shlex
     launcher().write_text("#!/bin/sh\n# Lo arranca el navegador para hablar con Torvis.\n"
-                          f"exec {shlex.quote(sys.executable)} -m torvis.navegador_host\n")
+                          f"exec {shlex.quote(sys.executable)} -m torvis.navegador_host\n", encoding="utf-8")
     launcher().chmod(0o700)
     for path, content in manifests():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(content, indent=2) + "\n")
+        path.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
     return folder, package
 
 

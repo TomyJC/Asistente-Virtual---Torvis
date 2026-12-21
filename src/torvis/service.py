@@ -12,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from . import atajos, sistema
@@ -37,13 +38,20 @@ def single_instance(path=None):
     """
     path = Path(path or lock_path())
     path.parent.mkdir(parents=True, exist_ok=True)
-    lock = open(path, "a+")
-    try:
-        sistema.lock(lock, wait=False)
-    except BlockingIOError:
+    lock = open(path, "a+", encoding="utf-8")
+    # relaunch(): el Torvis anterior aún se está cerrando.
+    limit = time.monotonic() + (RELAUNCH_SECONDS if os.environ.pop(RELAUNCH_VARIABLE, "") else 0)
+    while True:
+        try:
+            sistema.lock(lock, wait=False)
+            break
+        except BlockingIOError:
+            if time.monotonic() < limit:
+                time.sleep(0.2)
+                continue
         lock.close()
         raise SystemExit("Torvis ya está en marcha. Si es el servicio, detenlo con: "
-                         "systemctl --user stop torvis") from None
+                         + by_hand("stop")) from None
     lock.seek(0)
     lock.truncate()
     lock.write(str(os.getpid()))
@@ -56,7 +64,7 @@ def running_pid(path=None):
     path = Path(path or lock_path())
     if not path.exists():
         return None
-    with open(path, "a+") as probe:
+    with open(path, "a+", encoding="utf-8") as probe:
         try:
             sistema.lock(probe, wait=False)
         except BlockingIOError:
@@ -141,10 +149,10 @@ WantedBy=graphical-session.target
 def install(extra_args=(), path=None, python=None):
     """Escribe el servicio. Sobrescribe uno generado por Torvis, nunca otro."""
     path = Path(path or unit_path())
-    if path.exists() and MARKER not in path.read_text(errors="replace"):
+    if path.exists() and MARKER not in path.read_text(errors="replace", encoding="utf-8"):
         raise ServiceError(f"{path} existe y no lo generó Torvis; no lo sobrescribo.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(unit_text(python, extra_args))
+    path.write_text(unit_text(python, extra_args), encoding="utf-8")
     if shutil.which("systemctl"):
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -194,7 +202,7 @@ StartupWMClass=torvis
 def desktop_changed():
     """Si había una entrada del menú distinta de la que se va a escribir."""
     try:
-        return desktop_path().read_text(errors="replace") != desktop_text()
+        return desktop_path().read_text(errors="replace", encoding="utf-8") != desktop_text()
     except OSError:
         return False
 
@@ -202,15 +210,74 @@ def desktop_changed():
 def install_desktop(path=None, python=None):
     """Escribe la entrada del menú. Sobrescribe la de Torvis, nunca otra."""
     path = Path(path or desktop_path())
-    if path.exists() and DESKTOP_MARKER not in path.read_text(errors="replace"):
+    if path.exists() and DESKTOP_MARKER not in path.read_text(errors="replace", encoding="utf-8"):
         raise ServiceError(f"{path} existe y no lo generó Torvis; no lo sobrescribo.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(desktop_text(python))
+    path.write_text(desktop_text(python), encoding="utf-8")
     return path
+
+
+RELAUNCH_VARIABLE = "TORVIS_ESPERA_AL_ANTERIOR"
+RELAUNCH_SECONDS = 20
+
+
+def log_path():
+    """Lo que dice Torvis cuando arranca sin consola en Windows."""
+    return sistema.state_home() / "torvis" / "torvis.log"
+
+
+def open_log():
+    path = log_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and path.stat().st_size > 1_000_000:
+        try:
+            path.replace(path.with_suffix(".anterior.log"))
+        except OSError:
+            pass        # otro Torvis lo tiene abierto
+    return open(path, "a", encoding="utf-8", errors="replace", buffering=1)
+
+
+def by_hand(verb):
+    """Cómo reiniciar o detener Torvis, para los avisos."""
+    if sistema.WINDOWS:
+        return "Ajustes, en la ventana de Torvis"
+    return f"systemctl --user {verb} torvis"
+
+
+def windows_command(args=()):
+    """Torvis sin consola. pythonw no tiene salidas: lo que dice, al registro."""
+    quiet = Path(sys.executable).with_name("pythonw.exe")
+    return [str(quiet if quiet.exists() else sys.executable), "-m", "torvis", *args]
+
+
+def relaunch():
+    """Un Torvis nuevo que espera a que este suelte el cerrojo."""
+    with open_log() as log:
+        sistema.detached([sys.executable, *sys.orig_argv[1:]], {RELAUNCH_VARIABLE: "1"}, output=log)
+
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def start_with_windows(on=True, args=()):
+    """Que arranque al entrar en la sesión, solo para este usuario."""
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+        if on:
+            winreg.SetValueEx(key, "Torvis", 0, winreg.REG_SZ, subprocess.list2cmdline(windows_command(args)))
+            return
+        try:
+            winreg.DeleteValue(key, "Torvis")
+        except FileNotFoundError:
+            pass
 
 
 def start(run=subprocess.run):
     """Arranca el servicio si está instalado. Devuelve si se pudo."""
+    if sistema.WINDOWS:
+        with open_log() as log:
+            sistema.detached(windows_command(), output=log)
+        return True
     if not unit_path().exists() or not shutil.which("systemctl"):
         return False
     return run(["systemctl", "--user", "start", UNIT_NAME], check=False,
@@ -250,7 +317,7 @@ def robot_lua():
     scripts no pueden leer el JSON, así que la llevan escrita y una prueba
     comprueba que es esta. Para regenerarla tras cambiar el contrato:
     python -c "from torvis import service; print(service.robot_lua())" """
-    spec = json.loads((robot_source() / "robot.json").read_text())
+    spec = json.loads((robot_source() / "robot.json").read_text(encoding="utf-8"))
     lines = ["local ROBOT = {"]
     for state, rule in spec["states"].items():
         loop = ", ".join(f'{{ "{frame}", {ms} }}' for frame, ms in rule["loop"])
@@ -268,7 +335,7 @@ def noctalia_plugin_dir():
 def _is_our_plugin(path):
     manifest = path / "plugin.toml"
     try:
-        return f'id = "{PLUGIN_ID}"' in manifest.read_text(errors="replace")
+        return f'id = "{PLUGIN_ID}"' in manifest.read_text(errors="replace", encoding="utf-8")
     except OSError:
         return False
 
@@ -294,7 +361,7 @@ def install_noctalia(dest=None, python=None):
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.py"))
     # sys.executable sin resolver: el python del entorno virtual de Torvis.
     command = [python or sys.executable, "-m", "torvis"]
-    (staging / "torvis-command.json").write_text(json.dumps(command) + "\n")
+    (staging / "torvis-command.json").write_text(json.dumps(command) + "\n", encoding="utf-8")
     if dest.exists():
         shutil.rmtree(dest)
     staging.rename(dest)
@@ -348,7 +415,7 @@ def gnome_extension_dir():
 
 def _is_our_extension(path):
     try:
-        return json.loads((path / "metadata.json").read_text())["uuid"] == GNOME_UUID
+        return json.loads((path / "metadata.json").read_text(encoding="utf-8"))["uuid"] == GNOME_UUID
     except (OSError, ValueError, KeyError, TypeError):
         return False
 

@@ -195,7 +195,7 @@ class Daily:
     def due(self):
         """True si hoy aún no se dijo el resumen automático."""
         try:
-            return self.path.read_text().strip() != self.clock().date().isoformat()
+            return self.path.read_text(encoding="utf-8").strip() != self.clock().date().isoformat()
         except OSError:
             return True
 
@@ -218,7 +218,7 @@ class Daily:
             return None
         if mark:
             try:
-                self.path.write_text(now.date().isoformat())
+                self.path.write_text(now.date().isoformat(), encoding="utf-8")
             except OSError:
                 pass
         return spoken

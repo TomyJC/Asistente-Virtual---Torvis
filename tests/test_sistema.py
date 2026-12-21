@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import events, hook, policy, sistema
+from torvis import canal, events, hook, policy, sistema
 
 SRC = Path(sistema.__file__).resolve().parents[1]
 CHILD = """
@@ -107,7 +107,7 @@ class ProcessTests(unittest.TestCase):
     def test_without_a_channel_torvis_goes_on(self):
         said = []
         with tempfile.TemporaryDirectory() as folder, \
-                patch.object(sistema, "local_socket", side_effect=sistema.Unsupported("no hay canal")):
+                patch.object(canal, "listen", side_effect=sistema.Unsupported("no hay canal")):
             bus = events.EventBus(path=Path(folder) / "x" / "s", out=said.append).start()
             bus.publish({"event": "state", "state": "listening"})
             with self.assertRaises(OSError):

@@ -26,19 +26,20 @@ Un fallo aquí nunca debe tumbar a Torvis: el frontend es un extra.
 """
 import json
 import os
-import select
-import socket
-import struct
+import secrets
 import threading
+import time
 import uuid
 from functools import partial
 from pathlib import Path
 
-from . import sistema
+from . import canal, sistema
 from .policy import preview
 
 MAX_LINE = 64 * 1024
 MAX_ASK = 2000   # caracteres de una orden escrita; una orden por voz rara vez pasa de 300
+WINDOW = object()   # quien habla por el canal privado de la ventana
+PASS_SECONDS = 60
 TRUSTED_FRONTENDS = {"noctalia"}
 
 
@@ -52,7 +53,7 @@ def parent_of(pid):
     """PPID leído de /proc. El nombre del proceso va entre paréntesis y puede
     contener espacios o paréntesis, así que se corta por el último «)»."""
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except OSError:
         return None
     fields = stat.rsplit(")", 1)[1].split()
@@ -63,7 +64,7 @@ def start_of(pid):
     """Hora de inicio del proceso (en tics desde el arranque): con el PID,
     lo identifica aunque el PID se reutilice."""
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except OSError:
         return None
     fields = stat.rsplit(")", 1)[1].split()
@@ -124,11 +125,6 @@ def from_engine(peer_pid, forbidden, parent=parent_of, session=sistema.session_o
 
 # Estados en los que hay algo que interrumpir.
 BUSY = {"thinking", "speaking", "approval"}
-
-
-def peer_credentials(conn):
-    data = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-    return struct.unpack("3i", data)   # pid, uid, gid
 
 
 # --- Autorizaciones pendientes ----------------------------------------------
@@ -264,6 +260,8 @@ class EventBus(NullBus):
         self.day = None                    # el resumen del día, para la tarjeta del panel
         self.frontends = {}                # interfaces que arrancó este Torvis: PID → inicio
         self.show_interface = None         # abre o muestra la interfaz propia (lo pone cli.run)
+        self.finish = None                 # cierra Torvis, y con True lo vuelve a arrancar (lo pone cli.run)
+        self.passes = {}                   # pases vigentes de la ventana → cuándo caducan
         self.server = None
         self.running = False
         self.thread = None
@@ -283,6 +281,10 @@ class EventBus(NullBus):
 
     def from_frontend(self, pid):
         """Si la petición viene de un frontend de confianza y no de Claude."""
+        if pid is WINDOW:
+            return True
+        if pid is None:
+            return False
         with self.lock:
             own = tuple(self.frontends.items())
         return approval_allowed(pid, set(self.forbidden()), own=own)
@@ -291,13 +293,7 @@ class EventBus(NullBus):
 
     def start(self):
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            os.chmod(self.path.parent, 0o700)
-            self.path.unlink(missing_ok=True)   # el cerrojo garantiza que no es de otra instancia viva
-            server = sistema.local_socket()
-            server.bind(str(self.path))
-            os.chmod(self.path, 0o600)
-            server.listen(8)
+            server = canal.listen(self.path)
         except OSError as exc:
             self.out(f"Aviso: sin frontend; no pude abrir {self.path} ({exc}).")
             return self
@@ -317,7 +313,6 @@ class EventBus(NullBus):
             self.subscribers = []
         if self.server:
             self.server.close()
-            self.path.unlink(missing_ok=True)
 
     # Estado que publica Torvis ----------------------------------------------
 
@@ -481,14 +476,10 @@ class EventBus(NullBus):
         while self.running:
             self._watch_pause()
             try:
-                ready, _, _ = select.select([self.server], [], [], 0.25)
+                conn = self.server.accept(0.25)
             except (OSError, ValueError):
                 return
-            if ready:
-                try:
-                    conn, _ = self.server.accept()
-                except OSError:
-                    continue
+            if conn is not None:
                 threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
 
     def _watch_pause(self):
@@ -502,104 +493,150 @@ class EventBus(NullBus):
     def _handle(self, conn):
         keep = False
         try:
-            pid, uid, _ = peer_credentials(conn)
-            if uid != os.getuid():
+            pid, uid = canal.caller(conn)
+            if pid is not None and uid != os.getuid():
                 return
             conn.settimeout(2)
             request = self._read_request(conn)
             if request is None:
                 return
-            command = request.get("cmd")
-            if command == "subscribe":
-                with self.lock:
-                    conn.sendall((json.dumps(self.snapshot(), ensure_ascii=False) + "\n").encode())
-                    self.subscribers.append(conn)
+            if request.get("cmd") == "subscribe":
+                self._subscribe(conn)
                 keep = True
-            elif command == "approve":
-                self._reply(conn, self._approve(pid, request))
-            elif command == "ask":
-                self._reply(conn, self._ask(pid, request))
-            elif command == "toggle_pause" and self.pause:
-                self.pause.toggle()
-                self._reply(conn, {"ok": True})
-            elif command == "from_panel":
-                # «torvis --conectar-ia» lo pregunta: solo dice si quien llama
-                # desciende de la ventana que arrancó este Torvis.
-                self._reply(conn, {"ok": self.from_frontend(pid)})
-            elif command == "enroll":
-                # Grabar la huella cambia a quién escucha Torvis: solo desde el
-                # panel, nunca desde Claude (igual que aprobar).
-                if self.from_frontend(pid):
-                    self.enroll_mode = "add" if request.get("mode") == "add" else "new"
-                    self.enroll.set()
-                    self._reply(conn, {"ok": True})
-                else:
-                    self._reply(conn, {"ok": False, "error": "solo desde el panel de Torvis o por voz"})
-            elif command == "interrupt":
-                # Parar es inofensivo: vale desde el panel, una tecla de Niri o
-                # la terminal, pero no desde el propio Claude.
-                if from_engine(pid, set(self.forbidden())):
-                    reply = {"ok": False, "error": "Claude no puede interrumpir a Torvis"}
-                elif self.state not in BUSY:
-                    reply = {"ok": False, "error": "Torvis no está haciendo nada ahora."}
-                else:
-                    self.interrupt_requested.set()
-                    reply = {"ok": True}
-                self._reply(conn, reply)
-            elif command == "cancel_task":
-                # Como parar: inofensivo, pero no desde el propio Claude.
-                number = request.get("id")
-                if from_engine(pid, set(self.forbidden())):
-                    reply = {"ok": False, "error": "Claude no puede cancelar tareas"}
-                elif not isinstance(number, int) or isinstance(number, bool) or self.cancel_task is None:
-                    reply = {"ok": False, "error": "tarea no válida"}
-                elif not self.cancel_task(number):
-                    reply = {"ok": False, "error": "Esa tarea ya terminó."}
-                else:
-                    reply = {"ok": True}
-                self._reply(conn, reply)
-            elif command == "show_interface":
-                # Abrir la interfaz es inofensivo (aprobar sigue siendo cosa
-                # del usuario dentro de ella), pero no desde el propio Claude.
-                if from_engine(pid, set(self.forbidden())):
-                    reply = {"ok": False, "error": "Claude no puede abrir la interfaz"}
-                elif self.show_interface is None:
-                    reply = {"ok": False, "error": "Esta instalación no tiene la interfaz propia."}
-                else:
-                    reply = self.show_interface()
-                self._reply(conn, reply)
-            elif command == "listen":
-                self._reply(conn, self._listen(pid, request))
-            elif command == "change_engine":
-                # Decide a quién van las órdenes del usuario: solo desde el
-                # panel, nunca desde la IA que está trabajando.
-                if not self.from_frontend(pid):
-                    reply = {"ok": False, "error": "solo desde el panel de Torvis"}
-                elif self.change_engine is None:
-                    reply = {"ok": False, "error": "Torvis aún está arrancando."}
-                else:
-                    self.change_engine()
-                    reply = {"ok": True, "running": True}
-                self._reply(conn, reply)
-            elif command == "reset_conversation":
-                if not self.from_frontend(pid):
-                    reply = {"ok": False, "error": "solo desde el panel de Torvis o por voz"}
-                elif (self.state != "listening" or self.paused or self.approval or self.enroll_pending()
-                      or (self.pause and self.pause.is_paused())):
-                    reply = {"ok": False, "error": "Espera a que Torvis esté en reposo y reanuda la escucha."}
-                elif self.reset_pending():
-                    reply = {"ok": False, "error": "Ya hay una conversación nueva pendiente."}
-                else:
-                    self.reset_requested.set()
-                    reply = {"ok": True, "pending": True}
-                self._reply(conn, reply)
             else:
-                self._reply(conn, {"ok": False, "error": "orden desconocida"})
+                conn.sendall((json.dumps(self._answer(pid, request), ensure_ascii=False) + "\n").encode())
         except OSError:
             pass
         finally:
             if not keep:
                 conn.close()
+
+    def _subscribe(self, conn):
+        with self.lock:
+            conn.sendall((json.dumps(self.snapshot(), ensure_ascii=False) + "\n").encode())
+            self.subscribers.append(conn)
+
+    def serve_window(self, source, sink):
+        """La ventana que acaba de arrancar este Torvis, por su canal privado."""
+        canal.serve_window(source, sink, lambda request: self._answer(WINDOW, request), self._subscribe)
+
+    def _from_engine(self, pid):
+        """Si lo pide la IA. Quien no se sabe quién es, cuenta como ella."""
+        return pid is not WINDOW and (pid is None or from_engine(pid, set(self.forbidden())))
+
+    def _pass(self):
+        """Un secreto de un minuto para las órdenes que ejecuta la ventana."""
+        now, secret = time.monotonic(), secrets.token_urlsafe(32)
+        with self.lock:
+            self.passes = {k: v for k, v in self.passes.items() if v > now}
+            self.passes[secret] = now + PASS_SECONDS
+        return secret
+
+    def _valid_pass(self, secret):
+        if not isinstance(secret, str):
+            return False
+        now = time.monotonic()
+        with self.lock:
+            valid = [k for k, v in self.passes.items() if v > now]
+        return any(secrets.compare_digest(k.encode(), secret.encode()) for k in valid)
+
+    def _answer(self, pid, request):
+        """La respuesta a una petición. pid es quien la hace, WINDOW si es la
+        ventana por su canal privado o None si no se sabe."""
+        command = request.get("cmd")
+        if command == "approve":
+            return self._approve(pid, request)
+        elif command == "ask":
+            return self._ask(pid, request)
+        elif command == "toggle_pause" and self.pause:
+            self.pause.toggle()
+            return {"ok": True}
+        elif command == "from_panel":
+            # «torvis --conectar-ia» lo pregunta: solo dice si quien llama
+            # desciende de la ventana que arrancó este Torvis.
+            return {"ok": self.from_frontend(pid) or self._valid_pass(request.get("pase"))}
+        elif command == "pase":
+            if pid is not WINDOW:
+                return {"ok": False, "error": "solo desde la ventana de Torvis"}
+            return {"ok": True, "pase": self._pass()}
+        elif command in ("restart", "stop"):
+            # Donde no hay systemd, la ventana se lo pide al propio Torvis.
+            if not self.from_frontend(pid):
+                return {"ok": False, "error": "solo desde el panel de Torvis"}
+            if self.finish is None:
+                return {"ok": False, "error": "Torvis no puede hacerlo desde aquí."}
+            self.finish(command == "restart")
+            return {"ok": True}
+        elif command == "enroll":
+            # Grabar la huella cambia a quién escucha Torvis: solo desde el
+            # panel, nunca desde Claude (igual que aprobar).
+            if self.from_frontend(pid):
+                self.enroll_mode = "add" if request.get("mode") == "add" else "new"
+                self.enroll.set()
+                return {"ok": True}
+            else:
+                return {"ok": False, "error": "solo desde el panel de Torvis o por voz"}
+        elif command == "interrupt":
+            # Parar es inofensivo: vale desde el panel, una tecla de Niri o
+            # la terminal, pero no desde el propio Claude.
+            if self._from_engine(pid):
+                reply = {"ok": False, "error": "Claude no puede interrumpir a Torvis"}
+            elif self.state not in BUSY:
+                reply = {"ok": False, "error": "Torvis no está haciendo nada ahora."}
+            else:
+                self.interrupt_requested.set()
+                reply = {"ok": True}
+            return reply
+        elif command == "cancel_task":
+            # Como parar: inofensivo, pero no desde el propio Claude.
+            number = request.get("id")
+            if self._from_engine(pid):
+                reply = {"ok": False, "error": "Claude no puede cancelar tareas"}
+            elif not isinstance(number, int) or isinstance(number, bool) or self.cancel_task is None:
+                reply = {"ok": False, "error": "tarea no válida"}
+            elif not self.cancel_task(number):
+                reply = {"ok": False, "error": "Esa tarea ya terminó."}
+            else:
+                reply = {"ok": True}
+            return reply
+        elif command == "show_interface":
+            # Abrir la interfaz es inofensivo (aprobar sigue siendo cosa
+            # del usuario dentro de ella), pero no desde el propio Claude.
+            # Un desconocido (Windows) sí: es quien vuelve a pulsar el icono.
+            if pid is not None and self._from_engine(pid):
+                reply = {"ok": False, "error": "Claude no puede abrir la interfaz"}
+            elif self.show_interface is None:
+                reply = {"ok": False, "error": "Esta instalación no tiene la interfaz propia."}
+            else:
+                reply = self.show_interface()
+            return reply
+        elif command == "listen":
+            return self._listen(pid, request)
+        elif command == "change_engine":
+            # Decide a quién van las órdenes del usuario: solo desde el
+            # panel, nunca desde la IA que está trabajando.
+            if not self.from_frontend(pid):
+                reply = {"ok": False, "error": "solo desde el panel de Torvis"}
+            elif self.change_engine is None:
+                reply = {"ok": False, "error": "Torvis aún está arrancando."}
+            else:
+                self.change_engine()
+                reply = {"ok": True, "running": True}
+            return reply
+        elif command == "reset_conversation":
+            if not self.from_frontend(pid):
+                reply = {"ok": False, "error": "solo desde el panel de Torvis o por voz"}
+            elif (self.state != "listening" or self.paused or self.approval or self.enroll_pending()
+                  or (self.pause and self.pause.is_paused())):
+                reply = {"ok": False, "error": "Espera a que Torvis esté en reposo y reanuda la escucha."}
+            elif self.reset_pending():
+                reply = {"ok": False, "error": "Ya hay una conversación nueva pendiente."}
+            else:
+                self.reset_requested.set()
+                reply = {"ok": True, "pending": True}
+            return reply
+        else:
+            return {"ok": False, "error": "orden desconocida"}
 
     def _read_request(self, conn):
         data = b""
@@ -632,7 +669,7 @@ class EventBus(NullBus):
         listener, action = self.listener, request.get("action")
         if listener is None:
             return {"ok": False, "error": "Torvis no puede oír el equipo: está desactivado en Ajustes o falta parec."}
-        engine = from_engine(pid, set(self.forbidden()))
+        engine = self._from_engine(pid)
         since = request.get("desde", 0)
         try:
             if action == "start":
@@ -672,22 +709,11 @@ class EventBus(NullBus):
             self.ask_text = text
         return {"ok": True}
 
-    @staticmethod
-    def _reply(conn, payload):
-        conn.sendall((json.dumps(payload, ensure_ascii=False) + "\n").encode())
-
 
 # --- Cliente (lo usa el plugin a través de la línea de órdenes) ---------------
 
 def connect(path=None, timeout=2):
-    conn = sistema.local_socket()
-    try:
-        conn.settimeout(timeout)
-        conn.connect(str(path or socket_path()))
-    except OSError:
-        conn.close()
-        raise
-    return conn
+    return canal.connect(path or socket_path(), timeout)
 
 
 def request(payload, path=None):

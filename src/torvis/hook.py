@@ -178,7 +178,7 @@ def main():
         deadline = time.monotonic() + 240
         while time.monotonic() < deadline:
             if response.exists():
-                result = json.loads(response.read_text())
+                result = json.loads(response.read_text(encoding="utf-8"))
                 approved = result.get("approved") is True
                 output("allow" if approved else "deny",
                        "El usuario confirmó esta acción concreta." if approved else

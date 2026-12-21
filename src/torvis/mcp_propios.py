@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
 
@@ -304,7 +305,7 @@ def set_secret(identifier, name, value, store=None, environ=None):
 
 def _parent(pid):
     try:
-        return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        return int(Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[1])
     except (OSError, ValueError, IndexError):
         return None
 
@@ -344,13 +345,18 @@ def from_panel(chain=None):
 
 def from_window():
     from . import events
+    secret = sistema.window_pass
     try:
-        return events.request({"cmd": "from_panel"}).get("ok") is True
+        return events.request({"cmd": "from_panel", **({"pase": secret} if secret else {})}).get("ok") is True
     except (OSError, ValueError, AttributeError):
         return False
 
 
 def from_claude(chain=None):
+    """En Windows no se sabe de quién desciende un proceso: sin una terminal ni
+    el pase de la ventana, se toma por la IA."""
+    if chain is None and sistema.WINDOWS:
+        return not ((sys.stdin is not None and sys.stdin.isatty()) or from_window())
     chain = ancestry() if chain is None else chain
     return any("claude" in (exe, argv0) for exe, argv0 in chain)
 

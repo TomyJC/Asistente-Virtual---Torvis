@@ -143,6 +143,60 @@ def stop_group(pid, force=False):
         raise ProcessLookupError(pid)
 
 
+def alive(pid):
+    """Si existe el proceso. En Windows, os.kill(pid, 0) lo mataría."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if WINDOWS:
+        return started_at(pid) is not None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def started_at(pid):
+    """Cuándo empezó un proceso de Windows que sigue vivo, o None. Con el PID lo
+    identifica aunque el número se reutilice."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel.OpenProcess(0x1000 | 0x100000, False, pid)     # consultar y esperar
+    if not handle:
+        return None
+    try:
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if kernel.WaitForSingleObject(handle, 0) == 0 or not kernel.GetProcessTimes(handle, *times):
+            return None
+        return times[0].dwHighDateTime << 32 | times[0].dwLowDateTime
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def prepare_output(log=None):
+    """En Windows, salidas en UTF-8. Sin consola (pythonw) no hay salidas: lo
+    que Torvis diga va a log(), un archivo abierto."""
+    if not WINDOWS:
+        return
+    for name in ("stdin", "stdout", "stderr"):
+        stream = getattr(sys, name)
+        if stream is not None:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        elif name == "stdin":
+            sys.stdin = open(os.devnull, encoding="utf-8")
+        else:
+            setattr(sys, name, log() if log else open(os.devnull, "a", encoding="utf-8"))
+
+
 def session_of(pid):
     """La sesión de un proceso, que heredan sus hijos."""
     if WINDOWS:
@@ -157,18 +211,49 @@ def local_socket():
     return socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 
 
+CHILD_VARIABLE = "TORVIS_SEGUNDO_PLANO"
+PASS_VARIABLE = "TORVIS_PASE"
+# Solo para este proceso: se quitan del entorno para que no los hereden los
+# programas que arranque (un servidor MCP de terceros, por ejemplo).
+_handed = os.environ.pop(CHILD_VARIABLE, None)
+window_pass = os.environ.pop(PASS_VARIABLE, None)     # el pase de la ventana (canal.py)
+
+
+def fork(note=""):
+    """Sigue en segundo plano: devuelve el PID en el padre y 0 en el hijo.
+
+    Windows no puede partir un proceso: se repite la misma orden, y al llegar
+    aquí la copia sabe que es el hijo. Lo que haga la orden antes de llamar a
+    fork() se hace dos veces, así que debe poder repetirse. note llega al hijo
+    por handed()."""
+    if not WINDOWS:
+        return os.fork()
+    if _handed is not None:
+        return 0
+    extra = {CHILD_VARIABLE: note or "1", **({PASS_VARIABLE: window_pass} if window_pass else {})}
+    return detached([sys.executable, *sys.orig_argv[1:]], extra).pid
+
+
+def handed():
+    """Lo que el padre dejó dicho en fork(note), si este proceso es su copia."""
+    return _handed if WINDOWS else None
+
+
+def detached(command, extra=None, popen=subprocess.Popen, output=subprocess.DEVNULL):
+    """Un proceso de Windows que sigue vivo sin quien lo arrancó."""
+    return popen(command, env={**os.environ, **(extra or {})}, stdin=subprocess.DEVNULL, stdout=output,
+                 stderr=output, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+                 | subprocess.CREATE_NO_WINDOW, close_fds=True)
+
+
 def go_background():
     """Tras un fork: el hijo sigue solo, sin terminal ni salidas."""
+    if WINDOWS:
+        return      # detached() ya lo dejó así
     os.setsid()
     null = os.open(os.devnull, os.O_RDWR)
     for number in (0, 1, 2):
         os.dup2(null, number)
-
-
-def fork():
-    if WINDOWS:
-        raise Unsupported("Torvis aún no puede hacer esto en segundo plano en Windows.")
-    return os.fork()
 
 
 def on_pause_signal(handler):

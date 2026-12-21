@@ -89,7 +89,7 @@ def cached_deadlines(state_dir, refresh=None, now=None, background=True):
     path = Path(state_dir) / CACHE
     now = time.time() if now is None else now
     try:
-        saved = json.loads(path.read_text())
+        saved = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         saved = {}
     if refresh and now - saved.get("pedido", 0) > CACHE_AGE:
@@ -98,7 +98,8 @@ def cached_deadlines(state_dir, refresh=None, now=None, background=True):
                 result = refresh()
             except Exception:  # sin sesión o sin red: la agenda sigue con lo que tenga
                 return
-            path.write_text(json.dumps({"pedido": time.time(), "resultado": result}, ensure_ascii=False))
+            text = json.dumps({"pedido": time.time(), "resultado": result}, ensure_ascii=False)
+            path.write_text(text, encoding="utf-8")
         if background:
             threading.Thread(target=update, daemon=True).start()
         else:

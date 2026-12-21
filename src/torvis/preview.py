@@ -50,6 +50,9 @@ def play_detached(audio):
     Noctalia no espere a que termine de sonar, y abre el audio después del
     fork, nunca antes.
     """
+    if sistema.WINDOWS:
+        play(audio)      # la ventana sí espera
+        return
     if sistema.fork():
         return
     try:

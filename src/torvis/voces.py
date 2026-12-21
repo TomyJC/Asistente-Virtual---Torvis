@@ -131,13 +131,7 @@ def folder():
 
 
 def _alive(pid):
-    try:
-        os.kill(int(pid), 0)
-    except (ProcessLookupError, ValueError, TypeError):
-        return False
-    except PermissionError:
-        return True
-    return True
+    return sistema.alive(pid)
 
 
 def status(voice, root=None, alive=_alive):
@@ -150,7 +144,7 @@ def status(voice, root=None, alive=_alive):
     if model.is_file() and Path(str(model) + ".json").is_file():
         return {**out, "estado": "instalada", "ruta": str(model.resolve())}
     try:
-        pid = (root / (voice["id"] + ".descarga")).read_text().strip()
+        pid = (root / (voice["id"] + ".descarga")).read_text(encoding="utf-8").strip()
     except OSError:
         pid = None
     if pid and alive(pid):
@@ -158,7 +152,7 @@ def status(voice, root=None, alive=_alive):
         done = part.stat().st_size if part.is_file() else 0
         return {**out, "estado": "descargando", "porcentaje": min(99, int(done * 100 / voice["tamano"]))}
     try:
-        error = (root / (voice["id"] + ".error")).read_text().strip()[:200]
+        error = (root / (voice["id"] + ".error")).read_text(encoding="utf-8").strip()[:200]
     except OSError:
         error = ""
     return {**out, "estado": "error", "error": error} if error else {**out, "estado": "disponible"}
@@ -201,19 +195,19 @@ def download(identifier, root=None, opener=urllib.request.urlopen, pid=None):
     root.mkdir(parents=True, exist_ok=True)
     marker, error = root / (identifier + ".descarga"), root / (identifier + ".error")
     error.unlink(missing_ok=True)
-    marker.write_text(str(pid or os.getpid()))
+    marker.write_text(str(pid or os.getpid()), encoding="utf-8")
     try:
         for extension in (".onnx.json", ".onnx"):
             target = root / (identifier + extension)
             size = voice["tamano"] if extension == ".onnx" else 1 << 20
             _fetch(BASE + voice["ruta"] + identifier + extension, target, voice["sha256"][extension],
                    size=size, opener=opener)
-        json.loads((root / (identifier + ".onnx.json")).read_text())   # que Piper pueda leerla
+        json.loads((root / (identifier + ".onnx.json")).read_text(encoding="utf-8"))   # que Piper pueda leerla
     except Exception as exc:
         for extension in (".onnx", ".onnx.json"):
             (root / (identifier + extension)).unlink(missing_ok=True)
         message = str(exc) if isinstance(exc, VoiceError) else "No se pudo descargar; revisa la conexión."
-        error.write_text(message)
+        error.write_text(message, encoding="utf-8")
         raise VoiceError(message) from None
     finally:
         marker.unlink(missing_ok=True)

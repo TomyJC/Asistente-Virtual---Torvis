@@ -112,7 +112,7 @@ def main(argv=None, here=None, prog="git moodle"):
             if not news:
                 say("Todavía no hay novedades.")
                 return
-            entries = news.read_text().split("\n## ")[1:args.n + 1]
+            entries = news.read_text(encoding="utf-8").split("\n## ")[1:args.n + 1]
             say("\n\n".join("## " + e.strip() for e in entries))
     except moodle.MoodleError as exc:
         raise SystemExit(str(exc)) from None

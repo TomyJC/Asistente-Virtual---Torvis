@@ -30,7 +30,7 @@ def main(argv=None, spawn=pty.spawn, wait_key=input, sleep=time.sleep, out=None)
         wait_key()
         return 2
     job_id = argv[0]
-    (directory / f"{job_id}.pid").write_text(str(os.getpid()))
+    (directory / f"{job_id}.pid").write_text(str(os.getpid()), encoding="utf-8")
     command = job["comando"]
     print("Torvis necesita permisos de administrador.\n", file=out)
     if job.get("motivo"):
@@ -54,7 +54,7 @@ def main(argv=None, spawn=pty.spawn, wait_key=input, sleep=time.sleep, out=None)
         status = spawn([admin.SUDO, "-k", "--", *command], copy)
     code = os.waitstatus_to_exitcode(status) if status is not None else 1
     result = directory / f"{job_id}.resultado"
-    result.write_text(json.dumps({"codigo": code, "fin": time.time()}))
+    result.write_text(json.dumps({"codigo": code, "fin": time.time()}), encoding="utf-8")
     if code == 0:
         print(f"\nListo. Esta ventana se cierra en {CLOSE_AFTER} segundos.", file=out)
         out.flush()

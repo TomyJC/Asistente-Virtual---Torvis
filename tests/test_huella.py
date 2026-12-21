@@ -179,7 +179,7 @@ class PanelRequestTests(unittest.TestCase):
         conn = type("C", (), {"sent": b"", "sendall": lambda self, d: setattr(self, "sent", self.sent + d),
                               "settimeout": lambda self, t: None, "close": lambda self: None})()
         for allowed in (False, True):
-            with patch("torvis.events.peer_credentials", return_value=(1, os.getuid(), 0)), \
+            with patch("torvis.canal.caller", return_value=(1, os.getuid())), \
                     patch.object(bus, "_read_request", return_value={"cmd": "enroll"}), \
                     patch("torvis.events.approval_allowed", return_value=allowed):
                 bus._handle(conn)

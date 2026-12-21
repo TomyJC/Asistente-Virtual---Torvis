@@ -53,10 +53,17 @@ class Ajustes(QObject):
 
     # --- órdenes
 
+    def _execute(self, args):
+        """La orden, con un pase si Torvis no puede ver de quién viene."""
+        private = getattr(self.puente, "canal", None)
+        extra = {"env": private.credentials()} if private else {}
+        return self.run([*self.base, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                        encoding="utf-8", errors="replace", timeout=60, **extra)
+
     def torvis(self, *args):
         """La respuesta JSON de una orden, o {"error": …}."""
         try:
-            done = self.run([*self.base, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+            done = self._execute(args)
             return json.loads(done.stdout)
         except (OSError, subprocess.TimeoutExpired, ValueError):
             return {"ok": False, "error": self.puente.tr("notify.failed")}
@@ -64,7 +71,7 @@ class Ajustes(QObject):
     def orden(self, *args):
         """Como torvis(), para las órdenes que contestan con texto."""
         try:
-            done = self.run([*self.base, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+            done = self._execute(args)
         except (OSError, subprocess.TimeoutExpired):
             return {"ok": False, "error": self.puente.tr("notify.failed")}
         try:
@@ -487,6 +494,12 @@ class Ajustes(QObject):
         self._service("stop")
 
     def _service(self, verb):
+        if getattr(self.puente, "canal", None):
+            if verb == "restart":
+                ask_reopen()
+            self.puente._send({"cmd": verb})
+            return
+
         def systemctl(*args):
             return self.run(["systemctl", "--user", *args], stdin=subprocess.DEVNULL, capture_output=True,
                             timeout=10).returncode == 0

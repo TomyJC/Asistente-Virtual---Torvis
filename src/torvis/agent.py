@@ -588,7 +588,7 @@ class Agent:
         self.session_file.unlink(missing_ok=True)
         self.carry = ""
         # «Nueva conversación» es empezar de cero: sin resumen de lo anterior.
-        (self.state_dir / FRESH_FILE).write_text(str(time.time()))
+        (self.state_dir / FRESH_FILE).write_text(str(time.time()), encoding="utf-8")
 
     def recap(self, now=None):
         """Las últimas órdenes y respuestas, para retomar en una conversación nueva."""
@@ -596,7 +596,7 @@ class Agent:
             return ""
         now = time.time() if now is None else now
         try:
-            fresh = float((self.state_dir / FRESH_FILE).read_text())
+            fresh = float((self.state_dir / FRESH_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             fresh = 0
         since = max(now - RECAP_WINDOW, fresh)
@@ -644,7 +644,7 @@ class Agent:
 
     def saved_carry(self):
         try:
-            value = json.loads(self.session_file.read_text())
+            value = json.loads(self.session_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return ""
         carry = value.get("carry") if isinstance(value, dict) else None
@@ -655,7 +655,7 @@ class Agent:
         if not self.session_file.exists():
             return None
         try:
-            value = json.loads(self.session_file.read_text())
+            value = json.loads(self.session_file.read_text(encoding="utf-8"))
             if value.get("workdir") != str(self.workdir):
                 return None
             # Cada motor guarda sus conversaciones aparte: Claude no puede

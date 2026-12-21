@@ -696,7 +696,7 @@ class Assistant:
     def report(self, exc):
         log = self.agent.state_dir / "ultimo-error.txt"
         fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as file:
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
             file.write(traceback.format_exc())
         self.out("Detalle del error guardado en: " + str(log))
         if self.verbose:
