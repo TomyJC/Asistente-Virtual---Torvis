@@ -214,7 +214,7 @@
   "settings.screen_vision_hint": "Torvis looks at or reads your screen when you ask («what do you see?», «read this»). The capture only goes to the model and is deleted when the request ends. It never looks at password managers or password dialogs.",
   "settings.screen_control": "Control the screen",
   "settings.screen_control_hint": "Type, press keys, click and arrange windows. In auto mode the safety filter reviews it without asking; with --manual it is confirmed the first time in each request, and Enter, Delete and clicks that send, delete or pay, always. It never types passwords.",
-  "settings.screen_unavailable": "For now, Torvis can only see and control the screen on Niri.",
+  "settings.screen_unavailable": "For now, Torvis can only see and control the screen on Niri and KDE Plasma (with Spectacle).",
   "settings.briefing": "Daily summary",
   "settings.briefing_on": "Say what is coming up at startup",
   "settings.briefing_hint": "The first time each day, Torvis tells you about today, the week's exams, labs and deadlines, and your unfinished tasks. Ask «¿Qué tengo hoy?» to hear it again. With Google connected, Haiku picks the important ones among your unread emails (sender, subject and a snippet only).",

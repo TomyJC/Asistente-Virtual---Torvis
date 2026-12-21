@@ -59,6 +59,7 @@ moodle = [
 # capturas antes de enviarlas al modelo. Los programas (grim, wtype, ydotool,
 # tesseract) son del sistema.
 pantalla = [
+    "jeepney==0.9.0; sys_platform == 'linux'",
     "mcp==2.3.0",
     "pillow==13.0.0",
 ]

@@ -1551,6 +1551,7 @@ moodle = [
     { name = "playwright" },
 ]
 pantalla = [
+    { name = "jeepney", marker = "sys_platform == 'linux'" },
     { name = "mcp" },
     { name = "pillow" },
 ]
@@ -1564,6 +1565,7 @@ dev = [
 requires-dist = [
     { name = "faster-whisper", specifier = "==1.2.1" },
     { name = "google-auth-oauthlib", marker = "extra == 'correo'", specifier = "==1.5.0" },
+    { name = "jeepney", marker = "sys_platform == 'linux' and extra == 'pantalla'", specifier = "==0.9.0" },
     { name = "keyring", specifier = "==25.7.0" },
     { name = "mcp", marker = "extra == 'correo'", specifier = "==2.3.0" },
     { name = "mcp", marker = "extra == 'moodle'", specifier = "==2.3.0" },

@@ -24,6 +24,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Ver y controlar la pantalla en KDE Plasma 6**: capturas, lectura con OCR,
+  ventanas, teclado y ratón. KDE pide permiso para el teclado y el ratón la primera
+  vez; no hace falta ydotool. En cualquier escritorio, Torvis ya no escribe en su
+  propia ventana ni toca el teclado o el ratón mientras se pide una contraseña del
+  sistema, y descarta una captura si durante ella apareció una.
+
 - **Al pedir autorización se ve la operación exacta** (el comando, el archivo y su
   contenido o los datos que recibe el conector), en el panel, en el modo compacto y
   en la ventana. Antes solo salía la descripción, que en los comandos escribe la IA.
@@ -45,7 +51,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - **KDE Plasma y GNOME**: Torvis detecta el escritorio y deja de dar por hecho
   Niri. La IA abre las aplicaciones con la orden de cada escritorio, y las de tu
   lista se abren sin preguntar también fuera de Niri. El panel sigue
-  siendo de Noctalia, y ver y controlar la pantalla, por ahora, solo de Niri.
+  siendo de Noctalia, y ver y controlar la pantalla funciona en Niri y KDE.
   Para escribir claves y para las tareas de administrador, Torvis también usa las
   terminales de GNOME (Ptyxis y la Consola).
 - **Torvis oye lo que suena en el equipo** (un vídeo, un ejercicio con audio, una

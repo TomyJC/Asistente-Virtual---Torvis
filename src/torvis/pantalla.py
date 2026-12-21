@@ -1,13 +1,11 @@
 """Ver y controlar la pantalla: capturas, OCR, teclado, ratón y ventanas.
 
-Tres piezas separadas, para poder llevarlo a otros escritorios de Linux:
+Cada escritorio es una clase con los mismos métodos (monitores, ventanas, foco,
+captura, teclado y ratón); las reglas de privacidad están en Screen, comunes:
 
-- Escritorio (monitores, ventanas, foco): hoy niri, con «niri msg -j». Otro
-  compositor (Hyprland, Sway…) sería otra clase con los mismos métodos.
-- Captura: grim (niri, Sway, Hyprland), también para una ventana: no avisa
-  ni toca el portapapeles.
-- Entrada: wtype para el teclado y ydotool (por /dev/uinput, sirve en
-  cualquier Linux) para el ratón.
+- Niri (aquí): «niri msg -j»; grim para capturar, que no avisa ni toca el
+  portapapeles; wtype para el teclado y ydotool para el ratón.
+- KDE Plasma (pantalla_kde.py): KWin, Spectacle y el portal RemoteDesktop.
 
 Las imágenes se leen en memoria y, cuando un programa exige un archivo, van a
 una carpeta propia en $XDG_RUNTIME_DIR (RAM, 0700) que se vacía en el acto y
@@ -17,7 +15,6 @@ import csv
 import io
 import itertools
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -26,6 +23,7 @@ import unicodedata
 from collections import deque
 from dataclasses import dataclass, field
 
+from . import escritorio
 from .policy import looks_secret  # noqa: F401  (también la usa el hook)
 
 # Lado mayor de la imagen que ve el modelo: suficiente para leer una
@@ -41,15 +39,18 @@ MAX_KEYS = 20
 CROSS = 20
 
 # Paquete de Arch para cada programa que falte.
-PACKAGES = {"grim": "grim", "wtype": "wtype", "ydotool": "ydotool",
+PACKAGES = {"grim": "grim", "wtype": "wtype", "ydotool": "ydotool", "spectacle": "spectacle",
             "tesseract": "tesseract tesseract-data-spa tesseract-data-eng", "niri": "niri"}
+# Lo mismo en Fedora y en Debian o Ubuntu, donde el nombre cambia.
+PACKAGES_DNF = {"tesseract": "tesseract tesseract-langpack-spa"}
+PACKAGES_APT = {"tesseract": "tesseract-ocr tesseract-ocr-spa", "spectacle": "kde-spectacle"}
 
 # Ventanas que muestran secretos en claro o los piden: nunca se miran ni se
 # teclea en ellas. Gestores de contraseñas, llaveros, pinentry, polkit,
 # códigos 2FA y bloqueo de pantalla.
 SENSITIVE_APP = re.compile(
     r"keepass|bitwarden|1password|seahorse|pinentry|polkit|policykit|gcr-prompter|kwallet|"
-    r"askpass|enpass|proton.?pass|passwordsafe|world\.secrets|keyring|authenticator|otpclient|"
+    r"ksecretd|askpass|enpass|proton.?pass|passwordsafe|world\.secrets|keyring|authenticator|otpclient|"
     r"lockscreen|swaylock|hyprlock|gtklock", re.I)
 SENSITIVE_LAYER = re.compile(r"polkit|lock|password|pinentry|auth|keyring", re.I)
 # Títulos de ventana donde se escribe una clave: no se teclea ahí.
@@ -85,6 +86,10 @@ def require(program):
     if shutil.which("pacman"):
         raise ScreenError(f"Falta el programa {program}. Instálalo en una terminal con: "
                           f"sudo pacman -S --needed {package}")
+    for manager, names in (("dnf", PACKAGES_DNF), ("apt", PACKAGES_APT)):
+        if shutil.which(manager):
+            raise ScreenError(f"Falta el programa {program}. Instálalo en una terminal con: "
+                              f"sudo {manager} install {names.get(program, program)}")
     raise ScreenError(f"Falta el programa {program}. Instala el paquete {package} con el gestor de "
                       "paquetes de tu distribución.")
 
@@ -172,15 +177,94 @@ class Niri:
         active = tuple(sorted((w.get("output") or "", w["id"]) for w in self.workspaces() if w.get("is_active")))
         return focused, active
 
+    def rect(self, window, output):
+        return window_rect(window, output)
+
+    def window_at(self, x, y):
+        """niri no dice dónde está cada ventana: no se sabe."""
+        return None
+
+    def grab(self, output=None, geometry=None):
+        return grim(output=output.name) if output else grim(geometry=geometry)
+
+    def prepare(self):
+        """Aquí el teclado y el ratón no necesitan permiso previo."""
+
+    def move(self, x, y):
+        move_pointer(self.outputs(), x, y)
+
+    def press_button(self, name, doble=False):
+        run(["ydotool", "click"] + (["-r", "2", "-D", "60"] if doble else []) + [BUTTONS[name]])
+
+    def wheel(self, direccion, amount):
+        if direccion in {"abajo", "arriba"}:
+            argv = ["-x", "0", "-y", str(-amount if direccion == "abajo" else amount)]
+        else:
+            argv = ["-x", str(-amount if direccion == "izquierda" else amount), "-y", "0"]
+        run(["ydotool", "mousemove", "--wheel"] + argv)
+
+    def type_text(self, text, check):
+        check()
+        run(["wtype", "-"], data=text.encode(), timeout=60)
+
+    def press(self, combos, check):
+        check()
+        for mods, key in combos:
+            run(["wtype", *wtype_combo(mods, key)])
+
+    def act(self, accion, window=None, destino=None):
+        """accion y destino ya validados por Screen."""
+        ident = [] if window is None else [str(window["id"])]
+        if accion == "enfocar":
+            self.action("focus-window", "--id", *ident)
+        elif accion == "a_escritorio":
+            self.action("move-window-to-workspace", *(["--window-id", *ident] if ident else []), destino)
+        elif accion == "a_monitor":
+            self.action("move-window-to-monitor", *(["--id", *ident] if ident else []), destino)
+        elif accion == "flotar":
+            self.action("toggle-window-floating", *(["--id", *ident] if ident else []))
+        elif accion == "pantalla_completa":
+            self.action("fullscreen-window", *(["--id", *ident] if ident else []))
+        elif accion == "maximizar":
+            if ident:
+                self.action("focus-window", "--id", *ident)
+            self.action("maximize-column")
+        elif accion == "ir_escritorio":
+            self.action("focus-workspace", destino)
+        elif accion == "ir_monitor":
+            self.action("focus-monitor", destino)
+
+
+def supported(env=None):
+    """El escritorio cuya pantalla sabe manejar Torvis, o None."""
+    found = escritorio.detect(env)
+    if found is escritorio.NIRI and shutil.which("niri"):
+        return found
+    if found is escritorio.KDE and shutil.which("spectacle"):
+        return found
+    return None
+
 
 def desktop():
-    if os.environ.get("NIRI_SOCKET") or shutil.which("niri"):
+    found = supported()
+    if found is escritorio.NIRI:
         return Niri()
-    raise ScreenError("Por ahora Torvis solo ve y controla la pantalla en niri.")
+    if found is escritorio.KDE:
+        from .pantalla_kde import Kde
+        return Kde()
+    if escritorio.detect() is escritorio.KDE:
+        require("spectacle")
+    raise ScreenError("Por ahora Torvis solo ve y controla la pantalla en Niri y en KDE Plasma.")
 
 
 def sensitive_window(window):
-    return bool(SENSITIVE_APP.search(str(window.get("app_id") or "")))
+    names = [window.get("app_id"), *(window.get("names") or ())]
+    return any(SENSITIVE_APP.search(str(name or "")) for name in names)
+
+
+def own_window(window):
+    """La ventana de Torvis: ahí se autoriza lo que él mismo pide."""
+    return str(window.get("app_id") or "").lower() == "torvis"
 
 
 def check_privacy(desk, outputs=None, window=None):
@@ -190,9 +274,20 @@ def check_privacy(desk, outputs=None, window=None):
     if any(sensitive_window(w) for w in windows):
         raise ScreenError("Hay una ventana con contraseñas o claves a la vista; no miro la pantalla así. "
                           "Ciérrala o cámbiala de escritorio y vuelve a pedírmelo.")
-    for layer in desk.layers():
-        if (outputs is None or layer.get("output") in outputs) and SENSITIVE_LAYER.search(str(layer.get("namespace"))):
-            raise ScreenError("Hay un diálogo de contraseña o la pantalla de bloqueo a la vista; no la miro.")
+    if sensitive_layer(desk, outputs):
+        raise ScreenError("Hay un diálogo de contraseña o la pantalla de bloqueo a la vista; no la miro.")
+
+
+def sensitive_layer(desk, outputs=None):
+    return any((outputs is None or layer.get("output") in outputs)
+               and SENSITIVE_LAYER.search(str(layer.get("namespace"))) for layer in desk.layers())
+
+
+def check_control(desk):
+    """Sin teclado ni ratón mientras se pide una clave o la pantalla está
+    bloqueada: lo tecleado iría ahí, sea cual sea la ventana enfocada."""
+    if sensitive_layer(desk):
+        raise ScreenError("Hay un diálogo de contraseña o la pantalla está bloqueada; no toco el teclado ni el ratón.")
 
 
 # ------------------------------------------------------------------ captura
@@ -328,19 +423,19 @@ def move_pointer(outputs, x, y):
         time.sleep(0.02)
 
 
-def key_combo(text):
-    """«ctrl+shift+t» → argumentos de wtype. Solo modificadores y teclas
-    conocidos o un carácter suelto: nada que wtype pueda leer como opción."""
+def parse_combo(text):
+    """«ctrl+shift+t» → (["ctrl", "shift"], "t"). Solo modificadores y teclas
+    conocidos o un carácter suelto."""
     parts = [p for p in re.split(r"\s*\+\s*", text.strip()) if p]
     if not parts:
         raise ScreenError("Falta la tecla.")
     *mods, key = parts
-    argv = []
+    names = []
     for mod in mods:
         name = MODIFIERS.get(mod.lower())
         if not name:
             raise ScreenError(f"No conozco el modificador «{mod}».")
-        argv += ["-M", name]
+        names.append(name)
     lower = key.lower()
     if lower in KEY_ALIASES:
         keysym = KEY_ALIASES[lower]
@@ -350,10 +445,12 @@ def key_combo(text):
         keysym = key.lower() if mods else key
     else:
         raise ScreenError(f"No conozco la tecla «{key}».")
-    argv += ["-k", keysym]
-    for mod in reversed(mods):
-        argv += ["-m", MODIFIERS[mod.lower()]]
-    return argv
+    return names, keysym
+
+
+def wtype_combo(mods, key):
+    """Los argumentos de wtype: nada que pueda leer como opción."""
+    return [*(a for mod in mods for a in ("-M", mod)), "-k", key, *(a for mod in reversed(mods) for a in ("-m", mod))]
 
 
 def key_sequence(text):
@@ -365,7 +462,7 @@ def key_sequence(text):
         raise ScreenError("Falta qué teclas pulsar.")
     if len(combos) > MAX_KEYS:
         raise ScreenError(f"Son demasiadas teclas de una vez (máximo {MAX_KEYS}).")
-    return [key_combo(c) for c in combos]
+    return [parse_combo(c) for c in combos]
 
 
 def window_note(window):
@@ -402,7 +499,8 @@ class Screen:
                 "id": w["id"], "app": w.get("app_id"),
                 "titulo": "(oculto: ventana con claves)" if sensitive else w.get("title"),
                 "monitor": space.get("output"), "escritorio": space.get("idx"),
-                "visible": bool(space.get("is_active")), "enfocada": bool(w.get("is_focused")),
+                "visible": bool(space.get("is_active")) and not w.get("is_hidden"),
+                "enfocada": bool(w.get("is_focused")),
                 "flotante": bool(w.get("is_floating")),
             })
         return {
@@ -460,7 +558,9 @@ class Screen:
             window = {"app": window.get("app_id"), "titulo": str(window.get("title") or "")[:100],
                       "recortada": bool(rect)}
         check_privacy(self.desk, outputs=outputs)
-        image = grim(output=output.name) if output else grim(geometry=(*origin, *size))
+        image = self.desk.grab(output=output) if output else self.desk.grab(geometry=(*origin, *size))
+        # Un diálogo de clave pudo salir mientras se capturaba.
+        check_privacy(self.desk, outputs=outputs)
         if image.size != tuple(size):   # grim -s 1 ya da píxeles lógicos; por si acaso
             from PIL import Image
             image = image.resize(size, Image.Resampling.LANCZOS)
@@ -481,7 +581,7 @@ class Screen:
         output = next((o for o in outputs if o.name == name), None)
         if output is None:
             raise ScreenError("La ventana enfocada no está en ningún monitor encendido.")
-        return window, output, window_rect(window, output)
+        return window, output, self.desk.rect(window, output)
 
     def _register(self, kind, origin, factor, size):
         identifier = f"c{next(self.counter)}"
@@ -549,35 +649,57 @@ class Screen:
         return found
 
     def _check_typing(self):
+        check_control(self.desk)
         window = next((w for w in self.desk.windows() if w.get("is_focused")), None)
+        if window and own_window(window):
+            raise ScreenError("La ventana enfocada es la de Torvis y ahí no escribo. Enfoca antes la otra ventana.")
         if window and (sensitive_window(window) or PASSWORD_TITLE.search(str(window.get("title") or ""))):
             raise ScreenError("La ventana enfocada pide una contraseña o es de claves; ahí no escribo. "
                               "Escríbelo tú.")
         return window
 
+    def _same_window(self, window):
+        """Una comprobación para repetir mientras se escribe."""
+        def check():
+            now = self._check_typing()
+            if (now or {}).get("id") != (window or {}).get("id"):
+                raise ScreenError("Cambió la ventana enfocada mientras escribía; paré ahí.")
+        return check
+
+    def _check_point(self, x, y):
+        check_control(self.desk)
+        window = self.desk.window_at(x, y)
+        if window and own_window(window):
+            raise ScreenError("Ahí está la ventana de Torvis y no hago clic en ella. Pulsa tú.")
+        if window and sensitive_window(window):
+            raise ScreenError("Ahí hay una ventana de contraseñas o claves; no hago clic en ella.")
+
     def click(self, captura, x, y, boton="izquierdo", doble=False):
-        button = BUTTONS.get(boton)
-        if button is None:
+        if boton not in BUTTONS:
             raise ScreenError("boton debe ser izquierdo, derecho o medio.")
+        self.desk.prepare()
         found = self._fresh(captura)
         gx, gy = found.to_global(int(x), int(y))
-        move_pointer(self.desk.outputs(), gx, gy)
-        run(["ydotool", "click"] + (["-r", "2", "-D", "60"] if doble else []) + [button])
+        self._check_point(gx, gy)
+        self.desk.move(gx, gy)
+        self._fresh(captura)
+        self._check_point(gx, gy)
+        self.desk.press_button(boton, doble)
         return {"hecho": True, "clic": boton + (" doble" if doble else ""), "pantalla": [gx, gy],
                 "nota": "Mira de nuevo si necesitas comprobar el resultado; la captura anterior ya no vale."}
 
     def scroll(self, direccion="abajo", cantidad=3, captura=None, x=None, y=None):
         amount = max(1, min(int(cantidad), 30))
+        if direccion not in {"abajo", "arriba", "izquierda", "derecha"}:
+            raise ScreenError("direccion debe ser arriba, abajo, izquierda o derecha.")
+        self.desk.prepare()
         if captura is not None and x is not None and y is not None:
             found = self._fresh(captura)
-            move_pointer(self.desk.outputs(), *found.to_global(int(x), int(y)))
-        if direccion in {"abajo", "arriba"}:
-            argv = ["-x", "0", "-y", str(-amount if direccion == "abajo" else amount)]
-        elif direccion in {"izquierda", "derecha"}:
-            argv = ["-x", str(-amount if direccion == "izquierda" else amount), "-y", "0"]
-        else:
-            raise ScreenError("direccion debe ser arriba, abajo, izquierda o derecha.")
-        run(["ydotool", "mousemove", "--wheel"] + argv)
+            point = found.to_global(int(x), int(y))
+            self._check_point(*point)
+            self.desk.move(*point)
+        check_control(self.desk)
+        self.desk.wheel(direccion, amount)
         return {"hecho": True, "desplazado": direccion, "pasos": amount}
 
     def type_text(self, texto, intro=False):
@@ -587,49 +709,36 @@ class Screen:
             raise ScreenError(f"El texto es demasiado largo (máximo {MAX_TEXT} caracteres).")
         if looks_secret(texto):
             raise ScreenError("Eso parece una contraseña o una clave; no la tecleo. Escríbela tú.")
+        self.desk.prepare()
         window = self._check_typing()
-        run(["wtype", "-"], data=texto.encode(), timeout=60)
+        check = self._same_window(window)
+        self.desk.type_text(texto, check)
         if intro:
-            run(["wtype", "-k", "Return"])
+            self.desk.press([([], "Return")], check)
         return {"hecho": True, "caracteres": len(texto), "intro": bool(intro),
                 "ventana": window.get("app_id") if window else None}
 
     def press(self, teclas):
         combos = key_sequence(str(teclas))
+        self.desk.prepare()
         window = self._check_typing()
-        for argv in combos:
-            run(["wtype", *argv])
+        # Un atajo puede cambiar de ventana («alt+tab»): la nueva también se mira.
+        self.desk.press(combos, self._check_typing)
         return {"hecho": True, "teclas": teclas, "ventana": window.get("app_id") if window else None}
 
     def windows_action(self, accion, id=None, destino=None):
         windows = {w["id"]: w for w in self.desk.windows()}
         if id is not None and int(id) not in windows:
             raise ScreenError(f"No hay una ventana con id {id}.")
-        ident = [] if id is None else [str(int(id))]
-        if accion == "enfocar":
-            if id is None:
-                raise ScreenError("Para enfocar indica el id de la ventana.")
-            self.desk.action("focus-window", "--id", *ident)
-        elif accion == "a_escritorio":
-            reference = workspace_reference(destino)
-            self.desk.action("move-window-to-workspace", *(["--window-id", *ident] if ident else []), reference)
-        elif accion == "a_monitor":
-            output = self._output_name(destino)
-            self.desk.action("move-window-to-monitor", *(["--id", *ident] if ident else []), output)
-        elif accion == "flotar":
-            self.desk.action("toggle-window-floating", *(["--id", *ident] if ident else []))
-        elif accion == "pantalla_completa":
-            self.desk.action("fullscreen-window", *(["--id", *ident] if ident else []))
-        elif accion == "maximizar":
-            if ident:
-                self.desk.action("focus-window", "--id", *ident)
-            self.desk.action("maximize-column")
-        elif accion == "ir_escritorio":
-            self.desk.action("focus-workspace", workspace_reference(destino))
-        elif accion == "ir_monitor":
-            self.desk.action("focus-monitor", self._output_name(destino))
-        else:
+        if accion not in WINDOW_ACTIONS:
             raise ScreenError("accion no válida: " + ", ".join(WINDOW_ACTIONS) + ".")
+        if accion == "enfocar" and id is None:
+            raise ScreenError("Para enfocar indica el id de la ventana.")
+        if accion in {"a_escritorio", "ir_escritorio"}:
+            destino = workspace_reference(destino)
+        elif accion in {"a_monitor", "ir_monitor"}:
+            destino = self._output_name(destino)
+        self.desk.act(accion, None if id is None else windows[int(id)], destino)
         return {"hecho": True, "accion": accion}
 
     def _output_name(self, destino):
@@ -686,7 +795,8 @@ def ocr_lines(table):
 
 
 def available():
-    """Si el conector puede arrancar: el SDK de MCP, Pillow y niri."""
+    """Si el conector puede arrancar: el SDK de MCP, Pillow y un escritorio
+    que Torvis sepa manejar."""
     import importlib.util
     return (importlib.util.find_spec("mcp") is not None and importlib.util.find_spec("PIL") is not None
-            and shutil.which("niri") is not None)
+            and supported() is not None)

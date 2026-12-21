@@ -182,7 +182,7 @@ que se cargan cuando hacen falta:
 """
 
 
-# Solo si el conector de pantalla puede arrancar (mcp, Pillow y niri).
+# Solo si el conector de pantalla puede arrancar (mcp, Pillow y Niri o KDE).
 # Una sola línea: va dentro de SYSTEM, en el sitio de {admin}.
 ADMIN = ("Para lo que necesite administrador (instalar o quitar programas, servicios o ajustes del "
          "sistema) usa ejecutar_como_admin\n(conector torvis-admin), una orden por llamada: abre una "

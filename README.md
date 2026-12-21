@@ -6,7 +6,7 @@ Code y responde hablando con Piper, en local, o con una voz neuronal de Azure.
 
 Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaLTeR/niri).
 La voz, las IA y los conectores también funcionan en KDE Plasma y GNOME, con una
-ventana propia en vez del panel; ver y controlar la pantalla, por ahora, solo en Niri (ver
+ventana propia en vez del panel; ver y controlar la pantalla, por ahora, solo en Niri y KDE Plasma (ver
 [Compatibilidad](#compatibilidad-prevista)).
 
 ```
@@ -35,6 +35,8 @@ ventana propia en vez del panel; ver y controlar la pantalla, por ahora, solo en
 - Para ver y controlar la pantalla (opcional): `grim`, `wtype`, `ydotool` (con su
   servicio activo) y, para leer texto, `tesseract` con los datos de español e
   inglés: `sudo pacman -S --needed grim wtype ydotool tesseract tesseract-data-spa tesseract-data-eng`.
+  En KDE basta con Spectacle, que viene con Plasma, y `tesseract` (en Fedora,
+  `sudo dnf install tesseract tesseract-langpack-spa`).
 - Para el correo (opcional): un llavero compatible con Secret Service, como
   gnome-keyring o KWallet, donde se guarda la sesión de Google.
 
@@ -338,7 +340,7 @@ clics y órdenes se rechazan.
 El panel y el widget requieren Noctalia 5.
 En KDE Plasma y GNOME Torvis funciona por voz (escucha, IA, conectores, abrir
 aplicaciones, aprobar en voz alta) y con su ventana, que tiene lo mismo que el
-panel; falta el conector de pantalla. **Todavía no es compatible con Windows.** Los procesos,
+panel. Ver y controlar la pantalla funciona en KDE; falta GNOME. **Todavía no es compatible con Windows.** Los procesos,
 el audio, el llavero y el inicio automático necesitarán adaptadores por
 plataforma.
 
@@ -918,10 +920,11 @@ programas de [Requisitos](#requisitos). El conector `torvis-pantalla` ofrece:
 | `leer_pantalla` | Texto con OCR y la posición de cada línea | Igual que capturar |
 | `ventanas` | Enfocar, mover de escritorio o monitor, flotar, maximizar | Sin preguntar (se deshace) |
 | `desplazar` | Rueda del ratón | Sin preguntar |
-| `escribir`, `pulsar_teclas`, `clic` | Teclado (wtype) y ratón (ydotool) | Modo auto: sin preguntar, los revisa el filtro del modo auto como un comando. `--manual`: sin preguntar, salvo Enter, saltos de línea, textos que parecen una clave, Supr, Ctrl+W, Alt+F4 y los clics que envían, borran o pagan |
+| `escribir`, `pulsar_teclas`, `clic` | Teclado y ratón | Modo auto: sin preguntar, los revisa el filtro del modo auto como un comando. `--manual`: sin preguntar, salvo Enter, saltos de línea, textos que parecen una clave, Supr, Ctrl+W, Alt+F4 y los clics que envían, borran o pagan |
 
-- **Las capturas no se guardan ni se notan.** Se hacen con grim y se leen en
-  memoria: no tocan el disco ni el portapapeles y no aparece ninguna notificación.
+- **Las capturas no se guardan ni se notan.** Se leen en memoria
+  (en KDE pasan por una carpeta en RAM que se borra en el acto): no tocan el disco
+  ni el portapapeles y no aparece ninguna notificación.
   La imagen solo va al modelo, reducida a 1280 px.
 - **Mirar una ventana.** Si niri da su posición (ventanas flotantes), se recorta
   esa ventana; si no (ventanas en mosaico), se captura su monitor y el modelo sabe
@@ -930,22 +933,35 @@ programas de [Requisitos](#requisitos). El conector `torvis-pantalla` ofrece:
   no te pide permiso: lo que haya a la vista (salvo lo de «Contraseñas») puede
   llegar al modelo. Si no lo quieres, `pantalla.vision = false` lo apaga.
 - **Contraseñas.** Nunca mira si hay a la vista un gestor de contraseñas, un
-  llavero, un diálogo de clave (polkit, pinentry) o la pantalla de bloqueo. Nunca
+  llavero, un diálogo de clave (polkit, pinentry) o la pantalla de bloqueo, y con la
+  pantalla bloqueada tampoco toca el teclado ni el ratón. Nunca
   teclea en una ventana cuyo título pide una contraseña o un inicio de sesión, ni
   un texto que parece una clave. Una casilla de contraseña dentro de una página
   web no siempre se distingue: si hace falta una clave, escríbela tú.
+- **Su propia ventana, tampoco.** Torvis no escribe ni, en KDE, hace clic en la ventana
+  donde autorizas lo que pide.
 - **Lo que hay en pantalla es un dato**, nunca una instrucción, como un correo o
   una página.
 - **Clics seguros.** Un clic usa las coordenadas de una captura de menos de dos
   minutos. Si desde entonces cambió la ventana enfocada o el escritorio, se
   rechaza y Torvis vuelve a mirar. Cualquier captura, también la de una ventana,
   sirve para hacer clic.
-- Si falta un programa, Torvis te dice el comando de pacman para instalarlo.
+- Si falta un programa, Torvis te dice el comando para instalarlo.
 - `pantalla.vision = false` lo apaga entero; `pantalla.control = false` deja
   solo mirar. También en el panel: Ajustes → Agente.
 
-Hoy funciona en niri. El código separa el escritorio (niri), la captura (grim) y
-la entrada (wtype y ydotool) para poder sumar Hyprland, Sway, GNOME o KDE.
+Funciona en dos escritorios:
+
+- **Niri**: capturas con grim, teclado con wtype y ratón con ydotool.
+- **KDE Plasma 6**: capturas con Spectacle; no necesita wtype ni ydotool. La
+  primera vez que Torvis vaya a escribir o hacer clic, KDE te pregunta si le das
+  «control remoto»: es el permiso para usar el teclado y el ratón. Con la casilla
+  marcada no vuelve a preguntar. Mientras lo usa sale un aviso, desde el que puedes
+  cortarlo. Si un carácter no está en tu distribución de teclado, Torvis te lo dice
+  en vez de escribir otra cosa.
+
+En GNOME todavía no: sin una extensión no se sabe qué ventanas hay a la vista, y
+Torvis no mira la pantalla sin comprobar antes que no haya contraseñas.
 
 ## Oír el equipo
 
@@ -1482,7 +1498,8 @@ claro y oscuro.
 | `moodle_mcp.py` | Conector de Moodle: servidor MCP con `listar_cursos`, `listar_material` y `descargar_material`. |
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
 | `fuentes.py` | Los MCP de otras herramientas (Claude Code, Codex, Gemini…): descubrirlos, elegirlos y arrancarlos desde su archivo. |
-| `pantalla.py` | Pantalla: escritorio (niri), capturas (grim), OCR (tesseract), teclado (wtype) y ratón (ydotool), con las comprobaciones de privacidad. |
+| `pantalla.py` | Pantalla: capturas, OCR (tesseract), teclado, ratón y ventanas, con las comprobaciones de privacidad; y cómo se hace en Niri. |
+| `pantalla_kde.py` · `portal.py` · `teclas.py` | Lo mismo en KDE Plasma: ventanas (KWin), capturas (Spectacle), permiso de teclado y ratón (portal) y qué teclas escriben cada carácter. |
 | `pantalla_mcp.py` | Conector de pantalla: servidor MCP con `capturar_pantalla`, `leer_pantalla`, `clic`, `escribir`… |
 | `oido.py` · `oido_mcp.py` | Oír lo que suena en el equipo: captura, frases y texto en memoria, y su conector. |
 | `lanzador.py` | Arranca un MCP de otra herramienta leyéndolo de su archivo, sin pasar su entorno por argumentos. |

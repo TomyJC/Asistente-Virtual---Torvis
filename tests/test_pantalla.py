@@ -24,7 +24,7 @@ CLICK = "mcp__torvis-pantalla__clic"
 LAYOUT = [Output("DP-3", 0, 0, 1920, 1080), Output("HDMI-A-1", -1920, 0, 1920, 1080)]
 
 
-class FakeDesk:
+class FakeDesk(pantalla.Niri):
     def __init__(self, windows=None, layers=None, focused=7):
         self.focused = focused
         self._windows = windows if windows is not None else [
@@ -53,9 +53,6 @@ class FakeDesk:
 
     def action(self, *args):
         self.actions.append(tuple(map(str, args)))
-
-    visible_windows = pantalla.Niri.visible_windows
-    snapshot = pantalla.Niri.snapshot
 
 
 class PolicyTests(unittest.TestCase):
@@ -397,17 +394,17 @@ class CoordinateTests(unittest.TestCase):
 
 class KeyTests(unittest.TestCase):
     def test_combinations_become_wtype_arguments(self):
-        self.assertEqual(pantalla.key_combo("ctrl+shift+t"),
+        self.assertEqual(pantalla.wtype_combo(*pantalla.parse_combo("ctrl+shift+t")),
                          ["-M", "ctrl", "-M", "shift", "-k", "t", "-m", "shift", "-m", "ctrl"])
-        self.assertEqual(pantalla.key_combo("enter"), ["-k", "Return"])
-        self.assertEqual(pantalla.key_combo("F5"), ["-k", "F5"])
+        self.assertEqual(pantalla.parse_combo("enter"), ([], "Return"))
+        self.assertEqual(pantalla.parse_combo("F5"), ([], "F5"))
         self.assertEqual(pantalla.key_sequence("tab, tab ctrl + l"),
-                         [["-k", "Tab"], ["-k", "Tab"], ["-M", "ctrl", "-k", "l", "-m", "ctrl"]])
+                         [([], "Tab"), ([], "Tab"), (["ctrl"], "l")])
 
     def test_unknown_keys_and_option_lookalikes_are_refused(self):
         for text in ("hiper+a", "ctrl+--help", "-k", "tecla"):
             with self.assertRaises(ScreenError):
-                pantalla.key_combo(text)
+                pantalla.parse_combo(text)
         with self.assertRaises(ScreenError):
             pantalla.key_sequence(" ".join(["tab"] * (pantalla.MAX_KEYS + 1)))
 
