@@ -12,7 +12,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .. import admin, config, credentials
+from .. import admin, config, credentials, sistema
 from ..storage import atomic_json
 from . import acp, antigravity, codex
 from .proveedores import MODEL, NEEDS_KEY, PROVIDERS, Client, ProviderError
@@ -149,7 +149,7 @@ def in_terminal(arguments, title, path=None, choice="auto", popen=subprocess.Pop
     if terminal is None:
         raise ValueError("No encontré ninguna terminal. Abre una y escribe: torvis " + " ".join(arguments))
     popen(admin.TERMINALS[terminal](command, title), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-          stderr=subprocess.DEVNULL, start_new_session=True)
+          stderr=subprocess.DEVNULL, **sistema.apart())
 
 
 def ask_key(provider, path=None, echo=print, reader=input, secret_reader=None, attempts=3):

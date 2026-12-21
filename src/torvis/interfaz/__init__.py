@@ -13,6 +13,7 @@ import sys
 import threading
 from pathlib import Path
 
+from .. import sistema
 from ..events import socket_path
 
 # Variables que cambiarían el código que ejecuta la interfaz. «-I» ya ignora
@@ -75,7 +76,7 @@ class Launcher:
                 self.process = None
             try:
                 self.process = self.popen(self.argv(hidden, self.config), env=clean_env(), stdin=subprocess.DEVNULL,
-                                          start_new_session=True)
+                                          **sistema.apart())
             except OSError as exc:
                 return {"ok": False, "error": f"No pude abrir la interfaz: {exc}"}
             self.bus.trust_frontend(self.process.pid)

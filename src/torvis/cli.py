@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, catalogo, config, events, huella, lanzador, memory, oido, resumen, service
+from . import __version__, catalogo, config, events, huella, lanzador, memory, oido, resumen, service, sistema
 from . import history as history_module
 from .agent import Agent, check_version
 from .app import Assistant, echo
@@ -246,7 +246,7 @@ def parse_args(argv=None, environ=None):
 
 
 def state_dir():
-    return Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "torvis"
+    return sistema.state_home() / "torvis"
 
 
 def print_json(value):
@@ -765,7 +765,7 @@ def engine_changer(agent, argv, publish):
 
 
 def data_dir():
-    return Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "torvis"
+    return sistema.data_home() / "torvis"
 
 
 def find_voice(explicit=None):
@@ -1206,7 +1206,7 @@ def engine_disconnect(provider, path=None):
         return 1
 
 
-def voice_download_in_background(identifier, fork=os.fork):
+def voice_download_in_background(identifier, fork=sistema.fork):
     """Descarga una voz del catálogo sin esperar: Noctalia corta las órdenes
     largas. El panel sigue el progreso con las opciones (voces.status)."""
     from . import mcp_propios, voces
@@ -1220,10 +1220,7 @@ def voice_download_in_background(identifier, fork=os.fork):
     if pid:
         print_json({"ok": True, "started": True})
         return 0
-    os.setsid()
-    null = os.open(os.devnull, os.O_RDWR)
-    for fd in (0, 1, 2):
-        os.dup2(null, fd)
+    sistema.go_background()
     try:
         voces.download(identifier)
     except Exception:
@@ -1252,15 +1249,12 @@ def login_in_background(key, login):
 
     from . import catalogo_estado, mcp_oauth
     attempt = secrets.token_hex(8)
-    pid = os.fork()
+    pid = sistema.fork()
     if pid:
         catalogo_estado.save_login(key, {"estado": "en curso", "intento": attempt, "pid": pid})
         print_json({"ok": True, "started": True})
         return 0
-    os.setsid()
-    null = os.open(os.devnull, os.O_RDWR)
-    for fd in (0, 1, 2):
-        os.dup2(null, fd)
+    sistema.go_background()
 
     def current():
         # Espera un momento a que el padre anote el intento (corre a la vez).
@@ -1450,13 +1444,10 @@ def connect_google_in_background(early, values, level):
     catalogo_estado.LOGIN_FILE; el panel vuelve a pedir el estado."""
     from . import catalogo_estado, google_cuenta
     catalogo_estado.save_login("google", {"estado": "en curso", "nivel": level})
-    if os.fork():
+    if sistema.fork():
         print_json({"ok": True, "started": True})
         raise SystemExit(0)
-    os.setsid()
-    null = os.open(os.devnull, os.O_RDWR)
-    for fd in (0, 1, 2):
-        os.dup2(null, fd)
+    sistema.go_background()
     try:
         account = google_cuenta.login(level)
         forget_old_mail_quietly()
@@ -1580,7 +1571,7 @@ def connector_warnings(connectors):
 def run(argv=None):
     # Por defecto SIGUSR1 mata el proceso: una pulsación de la tecla de pausa
     # mientras carga Whisper lo tumbaría. Se ignora hasta que haya micrófono.
-    signal.signal(signal.SIGUSR1, signal.SIG_IGN)
+    sistema.on_pause_signal(signal.SIG_IGN)
     args = parse_args(argv)
     if not args.text and args.whisper_device != "cpu":
         if os.environ.get("TORVIS_CUDA_READY") != "1":
@@ -1631,7 +1622,7 @@ def run(argv=None):
     # Claude en curso (Agent.run la mata en su finally).
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if ears.is_voice:
-        signal.signal(signal.SIGUSR1, lambda *_: ears.pause.toggle())
+        sistema.on_pause_signal(lambda *_: ears.pause.toggle())
     # El frontend: estado en vivo y aprobación con clic. El proceso de Claude
     # en curso, ni el de una tarea en segundo plano, puede aprobar (Agent.running).
     bus = events.EventBus(pause=getattr(ears, "pause", None),

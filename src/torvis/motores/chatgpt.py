@@ -14,7 +14,6 @@ no hay una clave de Torvis que repartir.
   procesos (el panel lista modelos mientras Torvis trabaja).
 """
 import base64
-import fcntl
 import hashlib
 import hmac
 import http.client
@@ -25,7 +24,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-from .. import catalogo_estado, config, credentials
+from .. import catalogo_estado, config, credentials, sistema
 from ..mcp_oauth import Callback, LoginError
 from .proveedores import ProviderError, decode
 
@@ -122,7 +121,7 @@ class Session:
             return self.data["access_token"]
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         with open(self.folder / "chatgpt.lock", "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            sistema.lock(lock)
             self.data = self.read()   # otro proceso pudo renovarla mientras se esperaba
             if not self.fresh():
                 self.refresh()

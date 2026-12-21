@@ -10,7 +10,6 @@ import http.client
 import ipaddress
 import os
 import re
-import signal
 import socket
 import ssl
 import subprocess
@@ -20,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+from .. import sistema
 from ..catalogo_estado import state_dir
 from ..cotidiano import COPY_LIMIT
 from . import Interrupted, busqueda
@@ -144,7 +144,7 @@ def bash(data, context):
     with tempfile.TemporaryFile() as out:
         process = subprocess.Popen(["bash", "-c", command], cwd=context.workdir, env=context.env,
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                                   start_new_session=True)
+                                   **sistema.apart())
         # El grupo de la orden (y lo que lance) no puede aprobar nada mientras
         # dure la orden del usuario: el motor lo quita al terminarla.
         context.running.add(process.pid)
@@ -180,10 +180,10 @@ def bash(data, context):
 
 def stop(process):
     try:
-        os.killpg(process.pid, signal.SIGTERM)
+        sistema.stop_group(process.pid)
         process.wait(timeout=3)
     except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
+        sistema.stop_group(process.pid, force=True)
         process.wait()
     except ProcessLookupError:
         pass

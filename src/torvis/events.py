@@ -34,6 +34,7 @@ import uuid
 from functools import partial
 from pathlib import Path
 
+from . import sistema
 from .policy import preview
 
 MAX_LINE = 64 * 1024
@@ -42,8 +43,7 @@ TRUSTED_FRONTENDS = {"noctalia"}
 
 
 def socket_path():
-    base = os.environ.get("XDG_RUNTIME_DIR") or str(Path.home() / ".cache")
-    return Path(base) / "torvis" / "events.sock"
+    return sistema.runtime_home() / "torvis" / "events.sock"
 
 
 # --- Origen de una petición -------------------------------------------------
@@ -77,7 +77,7 @@ def exe_of(pid):
         return None
 
 
-def approval_allowed(peer_pid, forbidden, parent=parent_of, exe=exe_of, session=os.getsid,
+def approval_allowed(peer_pid, forbidden, parent=parent_of, exe=exe_of, session=sistema.session_of,
                      own=(), start=start_of):
     """True si el proceso desciende de un frontend de confianza y de ningún
     proceso prohibido (el de Claude). Se mira también la sesión: Claude corre en
@@ -103,7 +103,7 @@ def approval_allowed(peer_pid, forbidden, parent=parent_of, exe=exe_of, session=
     return trusted
 
 
-def from_engine(peer_pid, forbidden, parent=parent_of, session=os.getsid):
+def from_engine(peer_pid, forbidden, parent=parent_of, session=sistema.session_of):
     """True si la petición viene del proceso de Claude o de uno de sus hijos."""
     forbidden = {p for p in forbidden if p}
     if not forbidden:
@@ -294,7 +294,7 @@ class EventBus(NullBus):
             self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             os.chmod(self.path.parent, 0o700)
             self.path.unlink(missing_ok=True)   # el cerrojo garantiza que no es de otra instancia viva
-            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            server = sistema.local_socket()
             server.bind(str(self.path))
             os.chmod(self.path, 0o600)
             server.listen(8)
@@ -680,7 +680,7 @@ class EventBus(NullBus):
 # --- Cliente (lo usa el plugin a través de la línea de órdenes) ---------------
 
 def connect(path=None, timeout=2):
-    conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    conn = sistema.local_socket()
     try:
         conn.settimeout(timeout)
         conn.connect(str(path or socket_path()))

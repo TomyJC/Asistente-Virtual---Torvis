@@ -8,7 +8,6 @@ ventanas). Los permisos los deciden el hook de Torvis y el modo de permisos
 el control tampoco. Las claves y las ventanas de contraseñas se rechazan aquí.
 """
 import argparse
-import fcntl
 import json
 import os
 import tempfile
@@ -19,7 +18,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.utilities.types import Image
 from mcp.types import ToolAnnotations
 
-from . import pantalla
+from . import pantalla, sistema
 
 SERVER_NAME = "torvis-pantalla"
 
@@ -53,7 +52,7 @@ class Turn:
         while True:
             fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
             with os.fdopen(fd, "r+") as file:
-                fcntl.flock(file, fcntl.LOCK_EX)
+                sistema.lock(file)
                 try:
                     holder = json.loads(file.read() or "{}")
                 except ValueError:

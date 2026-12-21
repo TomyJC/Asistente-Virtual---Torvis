@@ -2,10 +2,8 @@
 activo, qué le falta para arrancar y su sesión (cuenta y nivel, nunca un
 token)."""
 import json
-import os
-from pathlib import Path
 
-from . import catalogo, lanzador
+from . import catalogo, lanzador, sistema
 from .storage import atomic_json
 
 LOGIN_FILE = "catalogo-login.json"   # el último inicio de sesión lanzado desde el panel
@@ -15,7 +13,7 @@ PANEL_CONNECTS = {"google"}
 
 
 def state_dir():
-    return Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "torvis"
+    return sistema.state_home() / "torvis"
 
 
 def read_login():

@@ -10,16 +10,15 @@ encendidos entre órdenes: arrancar siete procesos de Python en cada orden
 costaría segundos. Al cerrar Torvis se les cierra la entrada y terminan.
 """
 import json
-import os
 import queue
 import re
-import signal
 import subprocess
 import tempfile
 import threading
 import time
 import unicodedata
 
+from .. import sistema
 from . import Interrupted
 
 PROTOCOL = "2025-06-18"
@@ -53,7 +52,7 @@ class Server:
         self.error_log = tempfile.TemporaryFile()
         self.process = subprocess.Popen(
             [self.spec["command"], *self.spec.get("args", [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=self.error_log, cwd=self.cwd, env=self.env, start_new_session=True)
+            stderr=self.error_log, cwd=self.cwd, env=self.env, **sistema.apart())
         self.running.add(self.process.pid)
         threading.Thread(target=self.read, daemon=True).start()
         deadline = time.monotonic() + START_SECONDS
@@ -153,11 +152,11 @@ class Server:
             self.process.wait(timeout=2)
         except subprocess.TimeoutExpired:
             try:
-                os.killpg(self.process.pid, signal.SIGTERM)
+                sistema.stop_group(self.process.pid)
                 self.process.wait(timeout=3)
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 try:
-                    os.killpg(self.process.pid, signal.SIGKILL)
+                    sistema.stop_group(self.process.pid, force=True)
                 except ProcessLookupError:
                     pass
         self.running.discard(self.process.pid)

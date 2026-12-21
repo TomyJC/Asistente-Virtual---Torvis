@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import sistema
 from .storage import atomic_json
 
 FILENAME = "huella.json"
@@ -60,7 +61,7 @@ def available():
 
 
 def data_dir():
-    return Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "torvis"
+    return sistema.data_home() / "torvis"
 
 
 def model_path():

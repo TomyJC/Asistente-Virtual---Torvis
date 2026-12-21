@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import catalogo
+from . import catalogo, sistema
 from .policy import (
     ADMIN_FORBIDDEN,
     ADMIN_NORMAL,
@@ -70,6 +70,9 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
     """La decisión del portero sobre una llamada a herramienta, sin efectos:
     (ALLOW | DENY | ASK | ENGINE, motivo). La usan el hook de Claude Code y
     cualquier otro motor de Torvis."""
+    if sistema.WINDOWS:
+        # Las reglas de aquí abajo solo entienden rutas y órdenes de Linux.
+        return DENY, "En Windows, Torvis de momento solo conversa: no puede usar herramientas. Díselo al usuario."
     # Las herramientas de un conector externo activo siguen el camino de
     # Bash: en modo auto decide el clasificador del motor y en modo manual se
     # pregunta. Nunca se aprueban aquí sin más.

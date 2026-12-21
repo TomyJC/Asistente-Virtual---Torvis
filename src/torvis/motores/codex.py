@@ -19,13 +19,12 @@ import json
 import os
 import queue
 import shutil
-import signal
 import subprocess
 import threading
 import time
 from pathlib import Path
 
-from .. import catalogo_estado
+from .. import catalogo_estado, sistema
 from ..mcp_oauth import LoginError
 from . import Interrupted, programas
 from .proveedores import MODEL, MODELS_LIMIT, ProviderError, Reply
@@ -111,7 +110,7 @@ class Server:
         try:
             self.process = popen([*base, "app-server", *options], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
-                                 cwd=self.work, env={**env, "CODEX_HOME": str(path)}, start_new_session=True)
+                                 cwd=self.work, env={**env, "CODEX_HOME": str(path)}, **sistema.apart())
         except OSError as exc:
             raise ProviderError(MISSING) from exc
         self.messages, self.count = queue.Queue(), 0
@@ -194,9 +193,9 @@ class Server:
 
     def close(self):
         """Termina el programa y lo que haya arrancado."""
-        for number in (signal.SIGTERM, signal.SIGKILL):
+        for force in (False, True):
             try:
-                os.killpg(self.process.pid, number)
+                sistema.stop_group(self.process.pid, force)
             except (OSError, AttributeError):
                 pass
             try:

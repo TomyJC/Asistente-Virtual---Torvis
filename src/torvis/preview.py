@@ -3,7 +3,7 @@ import io
 import os
 import wave
 
-from . import config
+from . import config, sistema
 from .tts import AzureSpeaker, ElevenLabsSpeaker, PiperSpeaker
 
 VOICE_KEYS = frozenset({"voice.engine", "voice.piper_model", "azure.voice", "azure.region",
@@ -50,13 +50,10 @@ def play_detached(audio):
     Noctalia no espere a que termine de sonar, y abre el audio después del
     fork, nunca antes.
     """
-    if os.fork():
+    if sistema.fork():
         return
     try:
-        os.setsid()
-        null = os.open(os.devnull, os.O_RDWR)
-        for fd in (0, 1, 2):
-            os.dup2(null, fd)
+        sistema.go_background()
         play(audio)
         code = 0
     except BaseException:

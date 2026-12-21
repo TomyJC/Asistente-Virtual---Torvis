@@ -13,14 +13,13 @@ import hashlib
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import uuid
 import zipfile
 from pathlib import Path
 
-from . import escritorio
+from . import escritorio, sistema
 
 HOST = "torvis.navegador"
 FIREFOX_ID = "navegador@torvis"
@@ -47,11 +46,11 @@ def source():
 
 
 def data_dir():
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "torvis"
+    return sistema.data_home() / "torvis"
 
 
 def config_home():
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return sistema.config_home()
 
 
 def launcher():
@@ -136,7 +135,7 @@ def add_to_firefox():
     if signed() is None:
         raise BrowserError("Esta versión de la extensión aún no está firmada: hay que cargarla a mano.")
     subprocess.Popen(escritorio.aparte([browser[0], "--new-tab", str(package)]), stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **sistema.apart())
     return browser[1]
 
 
@@ -189,7 +188,7 @@ def installed():
 
 def ask(path, op, timeout=30, **data):
     """Una petición a la extensión de un navegador y su respuesta."""
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as link:
+    with sistema.local_socket() as link:
         link.settimeout(timeout)
         try:
             link.connect(str(path))

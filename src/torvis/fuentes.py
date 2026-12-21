@@ -18,7 +18,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import policy
+from . import policy, sistema
 
 # Sin dependencias de config ni del resto de Torvis: lanzador.py la importa
 # en cada arranque de un conector.
@@ -33,7 +33,7 @@ def home():
 
 
 def xdg_config():
-    return Path(os.environ.get("XDG_CONFIG_HOME") or home() / ".config")
+    return sistema.config_home()
 
 
 def slug(raw):

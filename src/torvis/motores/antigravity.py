@@ -29,7 +29,7 @@ import threading
 import time
 from pathlib import Path
 
-from .. import catalogo_estado
+from .. import catalogo_estado, sistema
 from ..events import parent_of
 from ..mcp_oauth import LoginError
 from . import Interrupted, codex, programas
@@ -125,7 +125,7 @@ class Server(codex.Server):
                 self.process = popen(
                     [*command, *self.arguments()],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                    encoding="utf-8", errors="replace", cwd=self.work, start_new_session=True,
+                    encoding="utf-8", errors="replace", cwd=self.work, **sistema.apart(),
                     env={**{name: os.environ[name] for name in names if name in os.environ}, **self.variables()})
             except OSError as exc:
                 raise ProviderError(self.missing) from exc
@@ -172,7 +172,7 @@ class Server(codex.Server):
     def bridge(self):
         """Abre el socket del conector y devuelve cómo se arranca."""
         address = self.runtime / "herramientas"
-        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.socket = sistema.local_socket()
         self.socket.bind(str(address))
         self.socket.listen(4)
         return {"command": sys.executable, "args": ["-I", str(Path(__file__).with_name("puente.py")), str(address)]}

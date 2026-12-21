@@ -19,7 +19,7 @@ import time
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
-from . import admin
+from . import admin, sistema
 from .policy import ADMIN_FORBIDDEN, admin_level
 
 SERVER_NAME = "torvis-admin"
@@ -42,7 +42,7 @@ def launch(terminal, job_id, popen=subprocess.Popen, python=None):
     la orden sigue hasta terminar (cortar pacman a medias lo dejaría bloqueado)."""
     inner = [python or sys.executable, "-I", "-m", "torvis.admin_run", job_id]
     return popen(admin.TERMINALS[terminal](inner), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                 stderr=subprocess.DEVNULL, start_new_session=True)
+                 stderr=subprocess.DEVNULL, **sistema.apart())
 
 
 def alive(pid):

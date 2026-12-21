@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from . import catalogo, fuentes
+from . import catalogo, fuentes, sistema
 
 
 def _usable(identifier):
@@ -87,9 +87,7 @@ def imported(identifier):
 
 def data_dir(environ=None):
     """Donde Torvis instala lo que necesitan los paquetes (respeta XDG_DATA_HOME)."""
-    environ = os.environ if environ is None else environ
-    base = environ.get("XDG_DATA_HOME") or os.path.join(environ.get("HOME") or str(Path.home()), ".local/share")
-    return Path(base) / "torvis"
+    return sistema.data_home(environ) / "torvis"
 
 
 def program(name, environ=None):

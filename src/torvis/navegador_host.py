@@ -13,7 +13,7 @@ import struct
 import sys
 import threading
 
-from . import navegador
+from . import navegador, sistema
 
 LIMIT = 1024 * 1024      # lo que acepta el navegador por mensaje
 
@@ -107,7 +107,7 @@ def main():
     path = folder / f"{os.getpid()}.sock"
     path.unlink(missing_ok=True)
     host = Host(sys.stdin.buffer, sys.stdout.buffer)
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+    with sistema.local_socket() as server:
         server.bind(str(path))
         path.chmod(0o600)
         server.listen(8)

@@ -24,6 +24,8 @@ import re
 import tempfile
 from pathlib import Path
 
+from . import sistema
+
 FILENAME = "mcp-propios.json"
 SECRETS = "torvis-mcp"          # llavero: «<id>:<VARIABLE>» -> valor
 SEALS = "torvis-mcp-sello"      # llavero: «<id>» -> huella aprobada
@@ -54,9 +56,7 @@ class McpError(ValueError):
 
 
 def config_dir(environ=None):
-    environ = os.environ if environ is None else environ
-    base = environ.get("XDG_CONFIG_HOME") or os.path.join(environ.get("HOME") or str(Path.home()), ".config")
-    return Path(base) / "torvis"
+    return sistema.config_home(environ) / "torvis"
 
 
 def file_path(environ=None):

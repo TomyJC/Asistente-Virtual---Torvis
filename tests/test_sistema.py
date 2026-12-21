@@ -1,0 +1,138 @@
+"""La capa de sistema. Se ejecuta igual en Linux y con un Python de Windows."""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from torvis import events, hook, policy, sistema
+
+SRC = Path(sistema.__file__).resolve().parents[1]
+CHILD = """
+import sys, time
+sys.path.insert(0, sys.argv[1])
+from torvis import sistema
+file = open(sys.argv[2], "a+")
+sistema.lock(file)
+print("tomado", flush=True)
+time.sleep(60)
+"""
+
+
+class FolderTests(unittest.TestCase):
+    def test_the_variables_win_on_every_system(self):
+        for windows in (False, True):
+            with patch.object(sistema, "WINDOWS", windows):
+                for name, get in (("XDG_CONFIG_HOME", sistema.config_home), ("XDG_DATA_HOME", sistema.data_home),
+                                  ("XDG_STATE_HOME", sistema.state_home), ("XDG_RUNTIME_DIR", sistema.runtime_home)):
+                    self.assertEqual(get({name: "/otra", "APPDATA": "mal", "LOCALAPPDATA": "mal"}), Path("/otra"))
+
+    def test_the_usual_places(self):
+        with patch.object(sistema, "WINDOWS", False):
+            env = {"HOME": "/home/ana", "XDG_CONFIG_HOME": ""}
+            self.assertEqual(sistema.config_home(env), Path("/home/ana/.config"))
+            self.assertEqual(sistema.data_home(env), Path("/home/ana/.local/share"))
+            self.assertEqual(sistema.state_home(env), Path("/home/ana/.local/state"))
+        with patch.object(sistema, "WINDOWS", True):
+            env = {"APPDATA": "C:/r", "LOCALAPPDATA": "C:/l"}
+            self.assertEqual(sistema.config_home(env), Path("C:/r"))
+            self.assertEqual(sistema.data_home(env), Path("C:/l"))
+
+
+class LockTests(unittest.TestCase):
+    def test_another_process_waits_and_death_frees_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cerrojo"
+            path.write_text("1234")
+            child = subprocess.Popen([sys.executable, "-c", CHILD, str(SRC), str(path)], stdout=subprocess.PIPE,
+                                     text=True)
+            try:
+                self.assertEqual(child.stdout.readline().strip(), "tomado")
+                with open(path, "a+") as file:
+                    with self.assertRaises(BlockingIOError):
+                        sistema.lock(file, wait=False)
+                    file.seek(0)
+                    self.assertEqual(file.read(), "1234")   # --toggle-pause lee el PID del que lo tiene
+                    child.kill()
+                    child.wait()
+                    end = time.monotonic() + 5
+                    while True:
+                        try:
+                            sistema.lock(file, wait=False)
+                            break
+                        except BlockingIOError:
+                            self.assertLess(time.monotonic(), end)
+                            time.sleep(0.05)
+                    sistema.unlock(file)
+            finally:
+                child.kill()
+                child.wait()
+                child.stdout.close()
+
+
+class ProcessTests(unittest.TestCase):
+    def test_stopping_takes_the_children_too(self):
+        with tempfile.TemporaryDirectory() as folder:
+            beat = Path(folder) / "latido"
+            nested = f"import time\nwhile True:\n open({str(beat)!r}, 'a').write('x'); time.sleep(.05)"
+            parent = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {nested!r}])"
+            process = subprocess.Popen([sys.executable, "-c", parent], **sistema.apart())
+            end = time.monotonic() + 15
+            while not beat.exists() and time.monotonic() < end:
+                time.sleep(0.05)
+            self.assertTrue(beat.exists())
+            sistema.stop_group(process.pid)
+            process.wait(timeout=10)
+            time.sleep(0.3)
+            size = beat.stat().st_size
+            time.sleep(0.4)
+            self.assertEqual(beat.stat().st_size, size)
+
+    def test_names_of_the_machine(self):
+        for said, name in (("AMD64", "x86_64"), ("x86_64", "x86_64"), ("ARM64", "aarch64")):
+            with patch.object(sistema.platform, "machine", return_value=said):
+                self.assertEqual(sistema.machine(), name)
+
+    def test_unknown_origin_is_never_trusted(self):
+        """Sin sesiones con que comprobar quién llama, ni se aprueba ni se deja pasar por ajeno a la IA."""
+        with patch.object(sistema, "WINDOWS", True):
+            self.assertFalse(events.approval_allowed(os.getpid(), {1}, own=((os.getpid(), 1),)))
+            self.assertTrue(events.from_engine(os.getpid(), {1}))
+
+
+    def test_without_a_channel_torvis_goes_on(self):
+        said = []
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(sistema, "local_socket", side_effect=sistema.Unsupported("no hay canal")):
+            bus = events.EventBus(path=Path(folder) / "x" / "s", out=said.append).start()
+            bus.publish({"event": "state", "state": "listening"})
+            with self.assertRaises(OSError):
+                events.request({"cmd": "interrupt"}, Path(folder) / "x" / "s")
+        self.assertIn("no hay canal", said[0])
+
+
+class PermissionTests(unittest.TestCase):
+    def test_on_windows_no_tool_is_allowed_yet(self):
+        """Hasta que las reglas entiendan sus rutas y órdenes, ni leer."""
+        with patch.object(sistema, "WINDOWS", True):
+            for tool in policy.ALLOWED:
+                for mode in ("manual", "auto"):
+                    self.assertEqual(hook.decide(tool, {"command": "date"}, mode)[0], hook.DENY, tool)
+
+
+class ImportTests(unittest.TestCase):
+    def test_only_this_layer_uses_what_windows_lacks(self):
+        """Si no, Torvis ni arrancaría en Windows. admin_run es solo de Linux y puente.py corre aislado."""
+        bad = re.compile(r"^\s*(?:import|from) (?:fcntl|pwd|grp|pty|termios|resource)\b"
+                         r"|os\.(?:killpg|getsid|setsid|fork)\b|start_new_session=|SIGKILL|socket\.AF_UNIX", re.M)
+        for path in sorted((SRC / "torvis").rglob("*.py")):
+            if path.name not in ("sistema.py", "admin_run.py", "puente.py"):
+                self.assertIsNone(bad.search(path.read_text(encoding="utf-8")), path)
+
+
+if __name__ == "__main__":
+    unittest.main()

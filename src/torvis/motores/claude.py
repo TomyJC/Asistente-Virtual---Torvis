@@ -9,13 +9,13 @@ import os
 import re
 import select
 import shlex
-import signal
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
+from .. import sistema
 from ..policy import CONNECTOR_OPT_IN, EXTERNAL_PREFIX, TOOL_SEARCH, TOOLS, describe
 from ..storage import atomic_json
 from . import MAX_STEPS, Interrupted, Resultado
@@ -211,7 +211,7 @@ class ClaudeEngine:
             seen_requests, seen_events, granted = set(), set(), set()
             with tempfile.TemporaryFile(mode="w+t") as err:
                 process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
-                    text=True, cwd=agent.workdir, env=self.env(), start_new_session=True)
+                    text=True, cwd=agent.workdir, env=self.env(), **sistema.apart())
                 agent.running.add(process.pid)
                 reader = StreamReader(process.stdout, turn.on_text)
                 last_progress = time.monotonic()
@@ -251,11 +251,11 @@ class ClaudeEngine:
                         pass
                 finally:
                     if process.poll() is None:
-                        os.killpg(process.pid, signal.SIGTERM)
+                        sistema.stop_group(process.pid)
                         try:
                             process.wait(timeout=3)
                         except subprocess.TimeoutExpired:
-                            os.killpg(process.pid, signal.SIGKILL)
+                            sistema.stop_group(process.pid, force=True)
                             process.wait()
                     if process.stdin and not process.stdin.closed:
                         process.stdin.close()

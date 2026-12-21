@@ -10,7 +10,7 @@ sería una voz que no cambia sin que nadie sepa por qué.
 """
 import json
 import os
-import pwd
+import platform
 import re
 import shutil
 import tempfile
@@ -18,7 +18,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import credentials, policy
+from . import credentials, policy, sistema
 from .motores.proveedores import ADDRESS, MODEL
 
 FILENAME = "config.toml"
@@ -30,21 +30,18 @@ class ConfigError(ValueError):
 
 
 def config_path():
-    base = os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))
-    return Path(base) / "torvis" / FILENAME
+    return sistema.config_home() / "torvis" / FILENAME
 
 
 def default_name():
     """El nombre de pila de la cuenta (campo GECOS), o el usuario con mayúscula."""
-    try:
-        entry = pwd.getpwuid(os.getuid())
-        full = entry.pw_gecos.split(",")[0].strip()
-        return full.split()[0] if full else entry.pw_name.capitalize()
-    except (KeyError, IndexError):
-        return "usuario"
+    full, user = sistema.account_names()
+    return full.split()[0] if full else user.capitalize() or "usuario"
 
 
 def default_system():
+    if sistema.WINDOWS:
+        return f"Windows {platform.release()}"
     try:
         for line in Path("/etc/os-release").read_text().splitlines():
             if line.startswith("PRETTY_NAME="):

@@ -24,6 +24,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import sistema
+
 REVISION = "8906ee338f2b6ae9049217f711d93875525f4eb6"
 BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/" + REVISION + "/"
 
@@ -125,7 +127,7 @@ def elevenlabs(key, opener=urllib.request.urlopen):
 
 def folder():
     """La carpeta de voces de Torvis (la misma que lee discovery.piper_models)."""
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "torvis"
+    return sistema.data_home() / "torvis"
 
 
 def _alive(pid):

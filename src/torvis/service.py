@@ -5,7 +5,6 @@ activa) y se para con ella. La tecla de pausa ejecuta `torvis --toggle-pause`,
 que manda SIGUSR1 a la instancia en marcha: su PID está en el cerrojo.
 """
 import ast
-import fcntl
 import json
 import os
 import shlex
@@ -15,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import atajos
+from . import atajos, sistema
 
 MARKER = "# Generado por torvis --install-service."
 UNIT_NAME = "torvis.service"
@@ -26,8 +25,7 @@ class ServiceError(RuntimeError):
 
 
 def lock_path():
-    base = os.environ.get("XDG_RUNTIME_DIR", str(Path.home() / ".cache"))
-    return Path(base) / "torvis-voice.lock"
+    return sistema.runtime_home() / "torvis-voice.lock"
 
 
 def single_instance(path=None):
@@ -41,7 +39,7 @@ def single_instance(path=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     lock = open(path, "a+")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        sistema.lock(lock, wait=False)
     except BlockingIOError:
         lock.close()
         raise SystemExit("Torvis ya está en marcha. Si es el servicio, detenlo con: "
@@ -60,13 +58,13 @@ def running_pid(path=None):
         return None
     with open(path, "a+") as probe:
         try:
-            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            sistema.lock(probe, wait=False)
         except BlockingIOError:
             probe.seek(0)
             text = probe.read().strip()
             return int(text) if text.isdigit() else None
         # Lo hemos podido tomar: nadie lo tenía.
-        fcntl.flock(probe, fcntl.LOCK_UN)
+        sistema.unlock(probe)
         return None
 
 
@@ -74,13 +72,14 @@ def toggle_pause(path=None):
     pid = running_pid(path)
     if pid is None:
         raise ServiceError("Torvis no está en marcha.")
+    if sistema.WINDOWS:
+        raise ServiceError("En Windows, pausa Torvis desde su ventana.")
     os.kill(pid, signal.SIGUSR1)
     return pid
 
 
 def unit_path():
-    base = os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))
-    return Path(base) / "systemd" / "user" / UNIT_NAME
+    return sistema.config_home() / "systemd" / "user" / UNIT_NAME
 
 
 # --- Instalado con pacman o apt ----------------------------------------------------
@@ -92,8 +91,7 @@ PACKAGE_COMMAND = Path("/usr/bin/torvis")
 
 def environment_dir():
     """Donde instalar.sh pone el entorno cuando Torvis viene de un paquete."""
-    base = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
-    return Path(base) / "torvis" / "entorno"
+    return sistema.data_home() / "torvis" / "entorno"
 
 
 def packaged():
@@ -162,8 +160,7 @@ DESKTOP_MARKER = "X-Torvis-Generado=true"
 
 
 def desktop_path():
-    base = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
-    return Path(base) / "applications" / DESKTOP_NAME
+    return sistema.data_home() / "applications" / DESKTOP_NAME
 
 
 def desktop_quote(arg):
@@ -264,9 +261,8 @@ def robot_lua():
 
 
 def noctalia_plugin_dir():
-    base = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
     # Noctalia busca <plugin> = la parte del id tras la barra.
-    return Path(base) / "noctalia" / "plugins" / PLUGIN_ID.split("/")[1]
+    return sistema.data_home() / "noctalia" / "plugins" / PLUGIN_ID.split("/")[1]
 
 
 def _is_our_plugin(path):
@@ -347,8 +343,7 @@ GNOME_UUID = "torvis@tomyjc"
 
 
 def gnome_extension_dir():
-    base = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
-    return Path(base) / "gnome-shell" / "extensions" / GNOME_UUID
+    return sistema.data_home() / "gnome-shell" / "extensions" / GNOME_UUID
 
 
 def _is_our_extension(path):

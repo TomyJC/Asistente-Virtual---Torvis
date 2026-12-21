@@ -4,7 +4,7 @@ import re
 import shlex
 import unicodedata
 
-from . import catalogo
+from . import catalogo, sistema
 
 # Única fuente de verdad: agent.py construye --tools a partir de este conjunto
 # y el hook deniega cualquier herramienta que no esté aquí.
@@ -539,9 +539,7 @@ PROTECTED_BASH = re.compile(r"mcp-propios|torvis-mcp|--mcp-(?:guardar|borrar|com
 
 def config_dir(environ=None):
     import os
-    environ = os.environ if environ is None else environ
-    base = environ.get("XDG_CONFIG_HOME") or os.path.join(environ.get("HOME") or os.path.expanduser("~"), ".config")
-    return os.path.normpath(os.path.join(base, "torvis"))
+    return os.path.normpath(sistema.config_home(environ) / "torvis")
 
 
 def touches_config(tool, data, environ=None):

@@ -12,6 +12,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from . import sistema
+
 # Catálogo de sugerencias, no una comprobación de disponibilidad en Azure.
 # https://learn.microsoft.com/azure/ai-services/speech-service/language-support?tabs=tts
 AZURE_VOICES = (
@@ -113,7 +115,7 @@ def microphones():
 
 def piper_models():
     """Modelos locales con su configuración; no se cargan ni se descargan."""
-    roots = [Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "torvis",
+    roots = [sistema.data_home() / "torvis",
              Path.cwd(), Path(__file__).resolve().parents[2]]
     items, seen = [], set()
     for root in roots:
@@ -153,6 +155,6 @@ def options():
 def voiceprint_status():
     """Si la huella de voz se puede usar y si ya está configurada."""
     from . import huella
-    state = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "torvis"
+    state = sistema.state_home() / "torvis"
     vector = huella.load(state / huella.FILENAME) if huella.available() else None
     return {"available": huella.available(), "configured": vector is not None}
