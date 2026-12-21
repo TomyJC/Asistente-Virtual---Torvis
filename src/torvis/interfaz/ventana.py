@@ -10,6 +10,8 @@ Si Torvis se cierra, la ventana también: la siguiente la abre el nuevo Torvis.
 import argparse
 import json
 import os
+import shutil
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -21,6 +23,8 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .. import events
+from . import ajustes as opciones
+from . import ask_reopen
 from .estado import Estado, tr, translations
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +37,7 @@ class Puente(QObject):
     changed = Signal()
     show_requested = Signal()
     notice = Signal(str)
+    engine_changed = Signal()
     _incoming = Signal(str)      # del hilo lector al hilo de Qt
     _lost = Signal()
 
@@ -65,6 +70,12 @@ class Puente(QObject):
             return
         if event.get("event") == "show_interface":
             self.show_requested.emit()
+            return
+        if event.get("event") == "engine":
+            # El cambio de IA pedido en Ajustes acabó, bien o mal.
+            self.notice.emit(tr(self.table, "window.ai_changed", name=event.get("name") or "") if event.get("ok")
+                             else str(event.get("error") or self.tr("notify.failed")))
+            self.engine_changed.emit()
             return
         had_approval = self.estado.approval is not None
         if self.estado.apply(event):
@@ -152,6 +163,124 @@ class Puente(QObject):
         self._send({"cmd": "reset_conversation"})
 
 
+class Ajustes(QObject):
+    """La página de ajustes. Lee y guarda con las mismas órdenes de «torvis»
+    que el panel de Noctalia, cada una en su hilo: la ventana no espera."""
+
+    changed = Signal()
+    _loaded = Signal(str, object)
+    _saved = Signal(object, str)
+
+    def __init__(self, puente, config=None, run=subprocess.run):
+        super().__init__()
+        self.puente = puente
+        self.base = [sys.executable, "-I", "-m", "torvis"] + (["--config", str(config)] if config else [])
+        self.run = run
+        self.saving = threading.Lock()      # dos --set a la vez se pisarían
+        self.data = {}                      # config, options, modelos, eleven
+        self.pending = 0
+        self.restart = False
+        self._loaded.connect(self._on_loaded)
+        self._saved.connect(self._on_saved)
+        puente.engine_changed.connect(self._reload_config)
+
+    def _torvis(self, *args):
+        """La respuesta JSON de una orden, o {"error": …}."""
+        try:
+            done = self.run([*self.base, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+            return json.loads(done.stdout)
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            return {"error": self.puente.tr("notify.failed")}
+
+    def _load(self, name, *args):
+        self.pending += 1
+        threading.Thread(target=lambda: self._loaded.emit(name, self._torvis(*args)), daemon=True).start()
+
+    @Slot(str, object)
+    def _on_loaded(self, name, reply):
+        self.pending -= 1
+        if "error" in reply:
+            self.puente.notice.emit(str(reply["error"]))
+        else:
+            first = name == "config" and "config" not in self.data
+            self.data[name] = reply
+            if first and reply.get("elevenlabs_key_set"):
+                self._load("eleven", "--voces-elevenlabs")
+        self.changed.emit()
+
+    def _reload_config(self):
+        if "config" in self.data:       # si no se abrió la página, no hay nada que refrescar
+            self._load("config", "--get-config")
+
+    @Slot()
+    def cargar(self):
+        """Al abrir la página: puede haber otro micrófono u otra IA conectada."""
+        if not self.pending:
+            self._load("config", "--get-config")
+            self._load("options", "--get-options")
+            self._load("modelos", "--modelos-motor")
+            self.changed.emit()
+
+    @Property("QVariant", notify=changed)
+    def filas(self):
+        return opciones.filas(*(self.data.get(k) for k in ("config", "options", "modelos", "eleven")), self.puente.tr)
+
+    @Property(bool, notify=changed)
+    def cargando(self):
+        return self.pending > 0
+
+    @Property(bool, notify=changed)
+    def reiniciar(self):
+        return self.restart
+
+    @Slot(str, int)
+    def elegir(self, fila, index):
+        config = self.data.get("config") or {}
+        try:
+            value = self.filas[fila]["opciones"][index]["value"]
+        except (KeyError, IndexError):
+            return
+        changes = opciones.cambios(fila, value, config, self.data.get("modelos"))
+        if not changes:
+            return
+        self.data["config"] = {**config, **changes}     # se ve ya; si falla, se vuelve a leer
+        self.changed.emit()
+
+        def work():
+            with self.saving:
+                reply = self._torvis(*(part for k, v in changes.items() for part in ("--set", k, v)))
+            self._saved.emit(fila, "" if reply.get("ok") else str(reply.get("error") or "")
+                             or self.puente.tr("settings.failed"))
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot(object, str)
+    def _on_saved(self, fila, error):
+        if error:
+            self.puente.notice.emit(error)
+            self._reload_config()
+        elif fila in opciones.AL_MOMENTO:
+            self.puente._send({"cmd": "change_engine"})
+        else:
+            self.restart = True
+            self.changed.emit()
+
+    @Slot()
+    def reiniciarTorvis(self):
+        """Reinicia el servicio. Esta ventana se cierra con él y el nuevo
+        Torvis la vuelve a mostrar."""
+        def systemctl(*args):
+            return self.run(["systemctl", "--user", *args], stdin=subprocess.DEVNULL, capture_output=True,
+                            timeout=10).returncode == 0
+        try:
+            if shutil.which("systemctl") and systemctl("is-active", "--quiet", "torvis"):
+                ask_reopen()
+                if systemctl("--no-block", "restart", "torvis"):
+                    return
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        self.puente.notice.emit(self.puente.tr("window.restart_by_hand"))
+
+
 def tray(app, puente, window):
     """Icono en la bandeja si el escritorio la tiene (GNOME, solo con una
     extensión de AppIndicator). Sin bandeja, la ventana se reabre con
@@ -181,6 +310,7 @@ def main(argv=None):
     parser.add_argument("--oculta", action="store_true", help="Arrancar solo en la bandeja")
     # Para probar la ventana contra un Torvis de pruebas. Conectarse a otro
     # socket no da permisos: aprobar depende de quién arrancó este proceso.
+    parser.add_argument("--config", type=Path, help="El config.toml del Torvis que abre la ventana")
     parser.add_argument("--socket", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
 
@@ -194,7 +324,9 @@ def main(argv=None):
 
     puente = Puente(args.socket)
     engine = QQmlApplicationEngine()
+    ajustes = Ajustes(puente, args.config)
     engine.rootContext().setContextProperty("torvis", puente)
+    engine.rootContext().setContextProperty("ajustes", ajustes)
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Main.qml")))
     if not engine.rootObjects():
         return 1

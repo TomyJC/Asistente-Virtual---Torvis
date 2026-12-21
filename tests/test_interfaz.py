@@ -1,4 +1,5 @@
 """La interfaz propia: solo la copia que arranca Torvis puede aprobar."""
+import json
 import os
 import re
 import subprocess
@@ -11,6 +12,7 @@ from unittest.mock import patch
 
 from torvis import cli, events, interfaz
 from torvis.events import EventBus, approval_allowed
+from torvis.interfaz import ajustes
 from torvis.interfaz.estado import Estado, language, tr, translations
 
 
@@ -221,14 +223,92 @@ class EstadoTests(unittest.TestCase):
         self.assertEqual(tr(es, "clave.que.no.existe"), "clave.que.no.existe")
 
     def test_every_key_the_window_uses_is_translated(self):
-        qml = (Path(interfaz.__file__).parent / "qml" / "Main.qml").read_text(encoding="utf-8")
-        python = (Path(interfaz.__file__).parent / "ventana.py").read_text(encoding="utf-8")
-        used = {k for k in re.findall(r'tr\("([a-z_.]+)"', qml + python) if not k.endswith(".")}
+        qml = "".join(p.read_text(encoding="utf-8") for p in (Path(interfaz.__file__).parent / "qml").glob("*.qml"))
+        python = "".join(p.read_text(encoding="utf-8") for p in Path(interfaz.__file__).parent.glob("*.py"))
+        used = {k for k in re.findall(r'tr\((?:self\.table, )?"([a-z_.]+)"', qml + python) if not k.endswith(".")}
         keys = used | {f"state.{s}" for s in (
             "offline", "starting", "listening", "paused", "thinking", "speaking", "approval", "hearing", "enrolling")}
         for lang in ("es", "en"):
             table = translations(lang)
             self.assertEqual({k for k in keys if k not in table}, set(), lang)
+
+
+CONFIG = {"motor.tipo": "claude", "model": "sonnet", "motor.proveedor": "codex", "motor.modelo": "gpt-a",
+          "audio.device": None, "whisper.model": "auto", "voice.engine": "auto", "voice.piper_model": None,
+          "azure_key_set": False, "elevenlabs_key_set": False}
+MODELOS = {"grupos": [
+    {"id": "claude", "nombre": "Claude", "modelos": [{"value": "sonnet", "label": "Claude Sonnet"}]},
+    {"id": "codex", "nombre": "ChatGPT", "modelos": [{"value": "gpt-a", "label": "A"},
+                                                     {"value": "gpt-b", "label": "B", "recomendado": True}]},
+    {"id": "ollama", "nombre": "Ollama", "modelos": []}], "recientes": ["claude/sonnet"]}
+OPTIONS = {"microphones": {"items": [{"value": "USB", "label": "USB"}]},
+           "voces": [{"nombre": "Sharvard", "pais": "España", "estado": "instalada", "ruta": "/v/s.onnx"},
+                     {"nombre": "Otra", "pais": "México", "estado": "disponible"}],
+           "piper": [{"value": "/v/s.onnx", "label": "s"}, {"value": "/v/mia.onnx", "label": "mia"}],
+           "azure_voices": [{"value": "es-X", "label": "Equis"}]}
+
+
+class AjustesTests(unittest.TestCase):
+    def filas(self, config=None, options=OPTIONS, modelos=MODELOS, eleven=None):
+        return ajustes.filas({**CONFIG, **(config or {})}, options, modelos, eleven, lambda key: key)
+
+    def chosen(self, fila):
+        return fila["opciones"][fila["actual"]]["value"] if fila["actual"] >= 0 else None
+
+    def test_the_lists_show_what_is_in_use(self):
+        filas = self.filas()
+        self.assertEqual({k: self.chosen(v) for k, v in filas.items()}, {
+            "servicio": "claude", "modelo": "sonnet", "microfono": "", "transcripcion": "", "voz": "piper:/v/s.onnx"})
+        self.assertEqual([o["value"] for o in filas["servicio"]["opciones"]], ["claude", "codex"])
+        self.assertEqual(len(filas["voz"]["opciones"]), 2)      # sin repetir ni ofrecer la que no está instalada
+
+    def test_a_value_set_by_hand_is_kept_in_the_list(self):
+        filas = self.filas({"whisper.model": "tiny", "audio.device": "3", "model": "opus"})
+        self.assertEqual([self.chosen(filas[k]) for k in ("transcripcion", "microfono", "modelo")],
+                         ["tiny", "3", "opus"])
+
+    def test_nothing_is_offered_until_its_data_arrives(self):
+        self.assertEqual(self.filas(options=None, modelos=None)["voz"], {"opciones": [], "actual": -1})
+        self.assertEqual(set(ajustes.filas(None, None, None, None, str)), set(ajustes.FILAS))
+
+    def test_paid_voices_need_their_key(self):
+        self.assertFalse([o for o in self.filas()["voz"]["opciones"] if o["value"].startswith("azure")])
+        filas = self.filas({"azure_key_set": True, "azure.voice": "es-X"})
+        self.assertEqual(self.chosen(filas["voz"]), "azure:es-X")
+
+    def test_each_choice_changes_only_its_keys(self):
+        def change(fila, value, **config):
+            return ajustes.cambios(fila, value, {**CONFIG, **config}, MODELOS)
+        self.assertEqual(change("servicio", "claude"), {})
+        self.assertEqual(change("servicio", "codex"), {"motor.tipo": "abierto", "motor.modelo": "gpt-b"})
+        self.assertEqual(change("modelo", "opus"), {"model": "opus"})
+        self.assertEqual(change("microfono", "USB"), {"audio.device": "USB"})
+        self.assertEqual(change("microfono", "", **{"audio.device": "USB"}), {"audio.device": ""})
+        self.assertEqual(change("transcripcion", "small"), {"whisper.model": "small"})
+        self.assertEqual(change("voz", "piper:/v/mia.onnx"), {"voice.piper_model": "/v/mia.onnx"})
+        self.assertEqual(change("voz", "azure:es-X"), {"azure.voice": "es-X", "voice.engine": "azure"})
+
+    def test_a_service_returns_to_its_last_model(self):
+        self.assertEqual(ajustes.modelo_de_partida("codex", {**MODELOS, "recientes": ["codex/gpt-a"]}), "gpt-a")
+
+    def test_every_key_it_saves_exists(self):
+        from torvis import config
+        keys = {"motor.tipo", "motor.proveedor", "motor.modelo", "model", "audio.device", "whisper.model",
+                "voice.engine", *ajustes.VOZ.values()}
+        self.assertEqual(keys - set(config.BY_KEY), set())
+
+
+class ReopenTests(unittest.TestCase):
+    def test_the_window_asks_once_to_be_shown_again(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"XDG_RUNTIME_DIR": directory}):
+            (Path(directory) / "torvis").mkdir()
+            self.assertFalse(interfaz.reopen())
+            interfaz.ask_reopen()
+            self.assertTrue(interfaz.reopen())
+            self.assertFalse(interfaz.reopen())
+
+    def test_the_window_edits_the_file_of_its_torvis(self):
+        self.assertEqual(interfaz.command(config="/a/c.toml")[-2:], ["--config", "/a/c.toml"])
 
 
 class OpenAtStartTests(unittest.TestCase):
@@ -308,6 +388,48 @@ class WindowTests(unittest.TestCase):
         puente.answer(False)
         self.assertTrue(approval.done.wait(5))
         self.assertFalse(approval.answer)
+
+    def test_settings_are_read_saved_and_applied(self):
+        from PySide6.QtWidgets import QApplication
+
+        from torvis.interfaz.ventana import Ajustes, Puente
+        app = QApplication.instance() or QApplication([])
+        self.assertIsNotNone(app)
+        calls, sent, notices = [], [], []
+        replies = {"--get-config": CONFIG, "--get-options": OPTIONS, "--modelos-motor": MODELOS}
+
+        def run(argv, **kwargs):
+            args = argv[4:]
+            calls.append(args)
+            reply = replies.get(args[0]) or {"ok": "mal" not in args, "error": "valor no válido"}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(reply), "")
+        puente = Puente(request=lambda payload, path: sent.append(payload) or {"ok": True})
+        puente.notice.connect(notices.append)
+        page = Ajustes(puente, run=run)
+        page.cargar()
+        self.assertTrue(wait(lambda: not page.cargando))
+        page.elegir("servicio", 1)
+        self.assertTrue(wait(lambda: sent))
+        self.assertEqual(sent, [{"cmd": "change_engine"}])
+        self.assertIn(["--set", "motor.tipo", "abierto", "--set", "motor.modelo", "gpt-b"], calls)
+        self.assertFalse(page.reiniciar)
+        page.elegir("transcripcion", 1)
+        self.assertTrue(wait(lambda: page.reiniciar))
+        page.elegir("voz", 99)      # fuera de la lista: nada
+        page.data["options"] = {"microphones": {"items": [{"value": "mal", "label": "mal"}]}}
+        page.elegir("microfono", 1)
+        self.assertTrue(wait(lambda: notices))
+        self.assertEqual(notices, ["valor no válido"])
+
+    def test_the_settings_page_loads_without_qml_errors(self):
+        env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_FORCE_STDERR_LOGGING": "1"}
+        process = subprocess.Popen(interfaz.command(), env=env, stderr=subprocess.PIPE, text=True)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and not self.bus.subscribers:
+            time.sleep(0.1)
+        time.sleep(0.5)
+        process.terminate()
+        self.assertNotIn(".qml", process.communicate(timeout=10)[1])
 
 
 if __name__ == "__main__":

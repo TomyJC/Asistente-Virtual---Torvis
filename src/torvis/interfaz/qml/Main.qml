@@ -17,6 +17,7 @@ ApplicationWindow {
 
     readonly property bool active: ["hearing", "thinking", "speaking", "approval", "enrolling"].indexOf(torvis.state) >= 0
     readonly property int gap: 12
+    property bool settings: false
 
     // Cerrar la oculta: Torvis sigue escuchando.
     onClosing: (close) => { close.accepted = false; root.hide() }
@@ -54,6 +55,11 @@ ApplicationWindow {
                 elide: Text.ElideRight
             }
             ToolButton {
+                visible: root.settings
+                text: torvis.tr("window.back")
+                onClicked: root.settings = false
+            }
+            ToolButton {
                 text: torvis.tr("action.interrupt")
                 visible: torvis.busy
                 onClicked: torvis.interrupt()
@@ -62,11 +68,13 @@ ApplicationWindow {
             }
             ToolButton {
                 text: torvis.tr(torvis.paused ? "action.resume" : "action.pause")
+                visible: !root.settings
                 enabled: torvis.connected
                 onClicked: torvis.togglePause()
             }
             ToolButton {
                 text: "⋯"
+                visible: !root.settings
                 onClicked: more.open()
                 Menu {
                     id: more
@@ -75,6 +83,10 @@ ApplicationWindow {
                         text: torvis.tr("chat.new")
                         enabled: torvis.canAsk && !torvis.paused
                         onTriggered: torvis.newConversation()
+                    }
+                    MenuItem {
+                        text: torvis.tr("tab.settings")
+                        onTriggered: { root.settings = true; ajustes.cargar() }
                     }
                 }
             }
@@ -134,8 +146,15 @@ ApplicationWindow {
             }
         }
 
+        Ajustes {
+            visible: root.settings
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+        }
+
         ListView {
             id: list
+            visible: !root.settings
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -211,6 +230,7 @@ ApplicationWindow {
         }
 
         RowLayout {
+            visible: !root.settings
             Layout.fillWidth: true
             spacing: 8
             TextField {

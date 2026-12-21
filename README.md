@@ -322,7 +322,9 @@ Torvis la abre al arrancar, en la bandeja del sistema, si no tienes Noctalia
 pulsa el icono de la bandeja, ábrela desde el menú de aplicaciones (la entrada la
 crea `torvis --install-service`; si Torvis está parado, lo arranca) o ejecuta
 `torvis --interfaz`. Cerrarla solo la
-oculta. En GNOME la bandeja necesita la extensión AppIndicator; sin ella, la
+oculta. En **⋯ → Ajustes** se eligen la IA y su modelo (cambian al momento), el
+micrófono, la calidad de transcripción y la voz (al reiniciar, con un botón).
+En GNOME la bandeja necesita la extensión AppIndicator; sin ella, la
 ventana se queda abierta.
 
 Solo puede aprobar la ventana que abrió el propio Torvis: él guarda qué
@@ -333,8 +335,8 @@ clics y órdenes se rechazan.
 
 La interfaz completa (ajustes, integraciones, robot) requiere hoy Noctalia 5.
 En KDE Plasma y GNOME Torvis funciona por voz (escucha, IA, conectores, abrir
-aplicaciones, aprobar en voz alta) y con su ventana, aún sin ajustes ni
-conector de pantalla. **Todavía no es compatible con Windows.** Los procesos,
+aplicaciones, aprobar en voz alta) y con su ventana, con los ajustes básicos, aún sin
+integraciones ni conector de pantalla. **Todavía no es compatible con Windows.** Los procesos,
 el audio, el llavero y el inicio automático necesitarán adaptadores por
 plataforma.
 

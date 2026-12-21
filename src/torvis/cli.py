@@ -1529,10 +1529,13 @@ def run(argv=None):
     bus.on_change_engine(engine_changer(agent, argv, lambda result: bus.publish({"event": "engine", **result})))
     if hear:
         bus.listener = build_listener(args, ears, bus)
-    window = interface_launcher(bus)
+    window = interface_launcher(bus, args.config)
     bus.start()
-    if window and open_interface(args.interface):
-        window.show(hidden=True)
+    if window:
+        from .interfaz import reopen
+        asked = reopen()
+        if asked or open_interface(args.interface):
+            window.show(hidden=not asked)
     history = History(agent.state_dir / history_module.FILENAME, enabled=args.history)
     try:
         Assistant(agent, ears, args.name, verbose=args.verbose,
@@ -1580,12 +1583,12 @@ def show_interface(wait=60, sleep=time.sleep):
     return None if reply.get("ok") else reply.get("error") or "No pude abrir la interfaz."
 
 
-def interface_launcher(bus):
+def interface_launcher(bus, config_file=None):
     """La interfaz propia, si está instalada (el extra «interfaz», con PySide6)."""
     if importlib.util.find_spec("PySide6") is None:
         return None
     from .interfaz import Launcher
-    window = Launcher(bus)
+    window = Launcher(bus, config=config_file)
     bus.show_interface = window.show
     return window
 

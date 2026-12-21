@@ -26,7 +26,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   Noctalia (`desktop.interfaz`), y `torvis --interfaz` la muestra. Solo la copia
   que arranca Torvis puede aprobar acciones o escribir órdenes. Con
   `--install-service` aparece en el menú de aplicaciones, que arranca Torvis si
-  estaba parado.
+  estaba parado. En **⋯ → Ajustes** se eligen la IA, el micrófono, la calidad de
+  transcripción y la voz.
 - **KDE Plasma y GNOME**: Torvis detecta el escritorio y deja de dar por hecho
   Niri. La IA abre las aplicaciones con la orden de cada escritorio, y las de tu
   lista se abren sin preguntar también fuera de Niri. El panel y la pantalla

@@ -11,6 +11,9 @@ import os
 import subprocess
 import sys
 import threading
+from pathlib import Path
+
+from ..events import socket_path
 
 # Variables que cambiarían el código que ejecuta la interfaz. «-I» ya ignora
 # las de Python; se quitan igualmente, y también las del cargador.
@@ -18,9 +21,28 @@ UNSAFE_ENV = ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "PYTHONPATH", "PYTHON
               "PYTHONINSPECT", "PYTHONUSERBASE")
 
 
-def command(hidden=False):
+def _reopen_mark():
+    return Path(socket_path()).with_name("mostrar-ventana")
+
+
+def ask_reopen():
+    """La ventana reinicia Torvis: que el nuevo la muestre, y no solo en la bandeja."""
+    _reopen_mark().touch()
+
+
+def reopen():
+    """Si la ventana pidió volver a abrirse. Vale una vez."""
+    try:
+        _reopen_mark().unlink()
+    except OSError:
+        return False
+    return True
+
+
+def command(hidden=False, config=None):
     """La orden fija de la interfaz: el Python de Torvis, aislado (-I)."""
-    return [sys.executable, "-I", "-m", "torvis.interfaz"] + (["--oculta"] if hidden else [])
+    return [sys.executable, "-I", "-m", "torvis.interfaz"] + (["--oculta"] if hidden else []) + (
+        ["--config", os.path.abspath(config)] if config else [])
 
 
 def clean_env(env=None):
@@ -31,10 +53,11 @@ def clean_env(env=None):
 class Launcher:
     """Abre la interfaz o, si ya está abierta, le pide que se muestre."""
 
-    def __init__(self, bus, popen=subprocess.Popen, argv=command):
+    def __init__(self, bus, popen=subprocess.Popen, argv=command, config=None):
         self.bus = bus
         self.popen = popen
         self.argv = argv
+        self.config = config
         self.process = None
         self.lock = threading.Lock()
 
@@ -51,7 +74,7 @@ class Launcher:
                 self.bus.forget_frontend(self.process.pid)
                 self.process = None
             try:
-                self.process = self.popen(self.argv(hidden), env=clean_env(), stdin=subprocess.DEVNULL,
+                self.process = self.popen(self.argv(hidden, self.config), env=clean_env(), stdin=subprocess.DEVNULL,
                                           start_new_session=True)
             except OSError as exc:
                 return {"ok": False, "error": f"No pude abrir la interfaz: {exc}"}
