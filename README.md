@@ -27,7 +27,7 @@ y la pantalla, por ahora, solo en Niri con Noctalia (ver
   [motor abierto](#motor-abierto-otra-ia-en-pruebas)). Las versiones
   anteriores no bloquean una herramienta cuando falla un hook, que es la base del
   control de permisos de Torvis. Actualiza con `~/.local/bin/claude update`.
-- GPU NVIDIA con CUDA para transcribir rápido. Sin ella, `whisper.device = "cpu"`
+- GPU NVIDIA con CUDA para transcribir rápido. Sin ella, Torvis usa la CPU
   (más lento) o `--text`.
 - Niri, KDE Plasma o GNOME. Torvis detecta el escritorio y abre las aplicaciones
   con su orden (`niri msg action spawn` en Niri, `setsid -f` en los demás,
@@ -79,7 +79,7 @@ system = "CachyOS"
 browser = "Zen"
 
 [whisper]
-device = "cpu"        # sin GPU NVIDIA
+device = "cpu"        # por defecto, "auto": la GPU si se puede
 
 [azure]
 region = "eastus"
@@ -1180,7 +1180,7 @@ Cada capa se desactiva en el panel, en Ajustes → Escucha.
 | `--threshold 0.004` | Mayor sensibilidad de micrófono (predeterminado `0.008`). |
 | `--threshold 0.015` | Menor sensibilidad si hay ruido. |
 | `--device 3` | Entrada de sounddevice número 3. |
-| `--whisper-device cpu` | Transcribir sin GPU NVIDIA, más despacio. |
+| `--whisper-device cpu` | Transcribir en la CPU aunque haya GPU NVIDIA (por defecto, `auto`: la GPU si se puede). |
 | `--whisper-model base` | Modelo de Whisper más ligero (o `medium`, más preciso). Por defecto, `auto`: `medium` con GPU NVIDIA de 6 GB o más, `small` si no. |
 | `--show-transcripts` | Mostrar también las frases locales que no activan Torvis. |
 | `--timeout 900` | Parar una tarea que lleve quince minutos sin avanzar (predeterminado, diez). Mientras avance, sigue hasta terminar. |

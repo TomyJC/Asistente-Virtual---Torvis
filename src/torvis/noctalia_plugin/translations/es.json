@@ -67,6 +67,7 @@
   "section.listen": "Escucha",
   "section.agent": "Asistente",
   "section.privacy": "Privacidad",
+  "device.auto": "Automático (GPU si se puede)",
   "device.cuda": "GPU NVIDIA (CUDA)",
   "device.cpu": "Procesador (CPU)",
   "settings.modified": " · modificado",

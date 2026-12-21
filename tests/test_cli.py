@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import ModuleType as types_module
 from unittest.mock import patch
 
 from torvis import cli
@@ -14,7 +15,7 @@ class ArgumentTests(unittest.TestCase):
             args = cli.parse_args([])
         self.assertEqual(args.name, "Ana")
         self.assertEqual(args.timeout, 600)
-        self.assertEqual(args.whisper_device, "cuda")
+        self.assertEqual(args.whisper_device, "auto")
         self.assertEqual(args.whisper_model, "auto")
 
     def test_rejects_out_of_range_values(self):
@@ -57,6 +58,36 @@ class VoiceLookupTests(unittest.TestCase):
     def test_an_explicit_path_must_exist(self):
         with self.assertRaises(SystemExit):
             cli.find_voice(str(self.root / "no-existe.onnx"))
+
+
+class AutoWhisperDeviceTests(unittest.TestCase):
+    def ready(self, count=1, types=("float16", "int8"), missing=()):
+        def load(name):
+            if name in missing:
+                raise OSError(name)
+        fake = types_module("ctranslate2")
+        fake.get_cuda_device_count = count if callable(count) else lambda: count
+        fake.get_supported_compute_types = lambda device: set(types)
+        with patch.dict("sys.modules", {"ctranslate2": fake}), patch("ctypes.CDLL", load):
+            return cli.gpu_ready()
+
+    def test_auto_takes_the_gpu_only_if_it_works(self):
+        with patch("torvis.cli.echo"):
+            self.assertEqual(cli.whisper_device("auto", ready=lambda: True), "cuda")
+            self.assertEqual(cli.whisper_device("auto", ready=lambda: False), "cpu")
+
+    def test_a_chosen_device_is_not_checked(self):
+        for name in ("cuda", "cpu"):
+            self.assertEqual(cli.whisper_device(name, ready=self.fail), name)
+
+    def test_what_makes_a_gpu_usable(self):
+        def old_driver():
+            raise RuntimeError("CUDA driver version is insufficient")
+        self.assertTrue(self.ready())
+        self.assertFalse(self.ready(count=0))
+        self.assertFalse(self.ready(count=old_driver))
+        self.assertFalse(self.ready(types=("int8",)))
+        self.assertFalse(self.ready(missing=("libcudnn.so.9",)))
 
 
 class AutoWhisperModelTests(unittest.TestCase):

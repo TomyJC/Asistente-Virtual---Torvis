@@ -14,6 +14,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - La instalación funciona en sistemas con Python 3.15, como Fedora 45: `uv sync`
   descarga por su cuenta un Python compatible (de 3.12 a 3.14).
 
+- Torvis arranca de fábrica sin GPU NVIDIA: `whisper.device` es ahora `auto`, que
+  usa la GPU si puede y, si no, la CPU. Antes había que escribir `cpu` a mano.
+  Quien tenga `cuda` o `cpu` en su configuración lo conserva.
+
 - Reiniciar o parar Torvis ya no cierra las aplicaciones que abrió él en KDE y
   GNOME, ni, en cualquier escritorio, el reproductor de música o el navegador
   que abre para instalar la extensión.

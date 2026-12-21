@@ -34,7 +34,7 @@ class ReadTests(ConfigTestCase):
     def test_no_file_means_defaults(self):
         with patch("torvis.config.default_name", return_value="Ana"):
             values, warnings = self.resolve()
-        self.assertEqual((values["name"], values["model"], values["whisper_device"]), ("Ana", "sonnet", "cuda"))
+        self.assertEqual((values["name"], values["model"], values["whisper_device"]), ("Ana", "sonnet", "auto"))
         self.assertIsNone(values["browser"])
         self.assertEqual(warnings, [])
 

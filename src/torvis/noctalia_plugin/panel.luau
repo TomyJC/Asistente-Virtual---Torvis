@@ -2,7 +2,7 @@
 -- Interfaz de Noctalia. La configuración y las acciones pertenecen al núcleo
 -- de Torvis; este panel solo presenta datos y envía peticiones al servicio.
 
-local DEVICES = { "cuda", "cpu" }
+local DEVICES = { "auto", "cuda", "cpu" }
 -- config.admin_terminal: las terminales que sabe abrir Torvis (admin.TERMINALS).
 local ADMIN_TERMINALS = { "auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm" }
 local SECTIONS = { "personal", "voice", "listen", "agent", "connectors", "privacy" }
@@ -2507,7 +2507,7 @@ local function listenSection()
       { value = "small", label = tr("whisper.balanced") },
       { value = "medium", label = tr("whisper.precise") },
     }),
-    selectField("whisper.device", "settings.whisper", DEVICES, { tr("device.cuda"), tr("device.cpu") }),
+    selectField("whisper.device", "settings.whisper", DEVICES, { tr("device.auto"), tr("device.cuda"), tr("device.cpu") }),
   })
 end
 

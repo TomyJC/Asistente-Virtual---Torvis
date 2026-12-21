@@ -199,7 +199,7 @@ def parse_args(argv=None, environ=None):
     parser.add_argument("--device")
     parser.add_argument("--whisper-model", help="Modelo de Whisper: tiny, base, small, medium… o auto "
                                                "(medium con GPU NVIDIA de 6 GB o más; si no, small)")
-    parser.add_argument("--whisper-device", choices=("cuda", "cpu"),
+    parser.add_argument("--whisper-device", choices=("auto", "cuda", "cpu"),
                         help="cpu transcribe sin GPU NVIDIA, más despacio")
     parser.add_argument("--voice", help=f"Ruta del modelo de Piper; por defecto, {VOICE_MODEL} "
                                         "en ~/.local/share/torvis")
@@ -765,6 +765,32 @@ def gpu_memory_mib(run=subprocess.run):
         return max(int(line) for line in result.stdout.split()) if result.returncode == 0 else None
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
+
+
+def gpu_ready():
+    """Si Whisper puede usar la GPU. No basta con que haya una: sin las
+    bibliotecas del extra «cuda» el modelo carga y falla en la primera frase, y
+    una tarjeta antigua no admite float16."""
+    try:
+        import ctypes
+
+        import ctranslate2
+        if not ctranslate2.get_cuda_device_count() or "float16" not in ctranslate2.get_supported_compute_types("cuda"):
+            return False
+        for library in ("libcublas.so.12", "libcudnn.so.9"):
+            ctypes.CDLL(library)
+    except Exception:       # controlador ausente o antiguo, bibliotecas que faltan…
+        return False
+    return True
+
+
+def whisper_device(name, ready=gpu_ready):
+    """«auto»: la GPU si se puede usar; si no, la CPU."""
+    if name != "auto":
+        return name
+    chosen = "cuda" if ready() else "cpu"
+    echo("Whisper usa " + ("la GPU." if chosen == "cuda" else "la CPU: no hay una GPU NVIDIA que pueda usar."))
+    return chosen
 
 
 def whisper_model(name, device, memory=gpu_memory_mib):
@@ -1464,8 +1490,10 @@ def run(argv=None):
     # mientras carga Whisper lo tumbaría. Se ignora hasta que haya micrófono.
     signal.signal(signal.SIGUSR1, signal.SIG_IGN)
     args = parse_args(argv)
-    if not args.text and args.whisper_device == "cuda" and os.environ.get("TORVIS_CUDA_READY") != "1":
-        reexec_with_cuda()
+    if not args.text and args.whisper_device != "cpu":
+        if os.environ.get("TORVIS_CUDA_READY") != "1":
+            reexec_with_cuda()
+        args.whisper_device = whisper_device(args.whisper_device)
     for warning in args.config_warnings:
         echo(warning)
 
