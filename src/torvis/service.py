@@ -15,6 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import atajos
+
 MARKER = "# Generado por torvis --install-service."
 UNIT_NAME = "torvis.service"
 
@@ -81,10 +83,35 @@ def unit_path():
     return Path(base) / "systemd" / "user" / UNIT_NAME
 
 
+# --- Instalado con pacman o apt ----------------------------------------------------
+# El paquete deja el código en /usr/share/torvis y el comando en /usr/bin; el
+# entorno de Python, que lleva lo que pip descarga, es de cada usuario.
+
+PACKAGE_COMMAND = Path("/usr/bin/torvis")
+
+
+def environment_dir():
+    """Donde instalar.sh pone el entorno cuando Torvis viene de un paquete."""
+    base = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
+    return Path(base) / "torvis" / "entorno"
+
+
+def packaged():
+    return Path(sys.prefix) == environment_dir()
+
+
+def extra_command(name):
+    """La orden que añade una parte opcional (moodle, correo…)."""
+    return f"torvis --instalar --con {name}" if packaged() else f"uv sync --inexact --extra {name}"
+
+
 def unit_text(python=None, extra_args=()):
     # sys.executable sin resolver: es el python del entorno virtual, y
     # resolver el enlace saldría de él y perdería las dependencias.
     command = shlex.join([python or sys.executable, "-m", "torvis", *extra_args])
+    # Tras actualizar el paquete, el entorno se pone al día en el primer
+    # arranque. Si se desinstaló, esto falla y Torvis deja de arrancar.
+    update = f"ExecStartPre={PACKAGE_COMMAND} --poner-al-dia\nTimeoutStartSec=30min\n" if packaged() else ""
     return f"""{MARKER}
 # Para quitarlo: systemctl --user disable --now torvis y borra este archivo.
 [Unit]
@@ -98,7 +125,7 @@ StartLimitBurst=3
 
 [Service]
 Type=simple
-ExecStart={command}
+{update}ExecStart={command}
 WorkingDirectory=%h
 Environment=PYTHONUNBUFFERED=1
 # «Torvis, apágate» sale con 0 y no se reinicia; un fallo, sí.
@@ -164,7 +191,15 @@ Terminal=false
 Categories=Utility;
 StartupWMClass=torvis
 {DESKTOP_MARKER}
-"""
+""" + atajos.desktop_actions(desktop_quote, python)
+
+
+def desktop_changed():
+    """Si había una entrada del menú distinta de la que se va a escribir."""
+    try:
+        return desktop_path().read_text(errors="replace") != desktop_text()
+    except OSError:
+        return False
 
 
 def install_desktop(path=None, python=None):

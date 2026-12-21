@@ -1,0 +1,13 @@
+#!/bin/sh
+# El comando «torvis» de los paquetes de pacman y apt. El código está en
+# /usr/share/torvis; lo de Python se prepara una vez por usuario.
+programa=/usr/share/torvis
+entorno=${XDG_DATA_HOME:-$HOME/.local/share}/torvis/entorno
+case ${1:-} in
+    --instalar) shift; exec "$programa/instalar.sh" "$@" ;;
+    --desinstalar|--poner-al-dia) exec "$programa/instalar.sh" "$1" ;;
+esac
+if [ -x "$entorno/bin/torvis" ]; then exec "$entorno/bin/torvis" "$@"; fi
+if [ -t 0 ] && [ $# = 0 ]; then exec "$programa/instalar.sh"; fi
+echo "Falta preparar Torvis para tu usuario. En una terminal, escribe: torvis" >&2
+exit 1

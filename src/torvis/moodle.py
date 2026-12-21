@@ -39,6 +39,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import threading
 import time
 import unicodedata
@@ -1540,7 +1541,8 @@ def login(base, wait=LOGIN_WAIT):
     try:
         from playwright.sync_api import Error, sync_playwright
     except ImportError:
-        raise MoodleError("Falta el extra de Moodle. Instálalo con: uv sync --inexact --extra moodle") from None
+        from .service import extra_command
+        raise MoodleError(f"Falta el extra de Moodle. Instálalo con: {extra_command('moodle')}") from None
     host = urllib.parse.urlsplit(base).netloc
     try:
         with sync_playwright() as p:
@@ -1581,7 +1583,7 @@ def login(base, wait=LOGIN_WAIT):
     except Error as exc:
         if "Executable doesn't exist" in str(exc):
             raise MoodleError("Falta el navegador para iniciar sesión. Instálalo con: "
-                              ".venv/bin/playwright install chromium") from None
+                              f"{Path(sys.executable).with_name('playwright')} install chromium") from None
         raise MoodleError("Se cerró la ventana o falló el navegador.") from None
     if not cookies:
         raise MoodleError("Moodle no entregó la sesión; vuelve a intentarlo.")

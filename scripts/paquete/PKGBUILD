@@ -1,0 +1,22 @@
+# Lo usa scripts/paquetes.py, que rellena la versión y la suma.
+pkgname=torvis
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Asistente de voz en español para el escritorio"
+arch=(any)
+url="https://github.com/TomyJC/Asistente-Virtual---Torvis"
+license=(custom)
+depends=(git libnotify libpulse portaudio systemd tesseract tesseract-data-eng tesseract-data-spa uv)
+optdepends=('grim: ver la pantalla en Niri'
+            'wtype: escribir en Niri'
+            'ydotool: usar el ratón en Niri'
+            'spectacle: ver la pantalla en KDE Plasma'
+            'gst-plugin-pipewire: ver la pantalla en GNOME'
+            'gst-plugins-good: ver la pantalla en GNOME')
+install=avisos.sh
+source=("torvis-$pkgver.tar.gz")
+sha256sums=(@SUMA@)
+
+package() {
+    cp -a "$srcdir/usr" "$pkgdir/usr"
+}

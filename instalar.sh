@@ -4,28 +4,75 @@
 #   ./instalar.sh                   instalar, o poner al día tras un «git pull»
 #   ./instalar.sh --si              sin preguntas
 #   ./instalar.sh --sin-paquetes    sin instalar paquetes del sistema
+#   ./instalar.sh --con moodle      añadir una parte opcional
 #   ./instalar.sh --desinstalar     quitar Torvis; tus datos y ajustes se quedan
 #
 # Solo usa sudo para los paquetes del sistema. Lo demás queda en esta carpeta y en tu
-# usuario: src/torvis/instalador.py.
+# usuario: src/torvis/instalador.py. Si Torvis viene de un paquete (pacman, apt), su
+# comando «torvis» llama a este guion y lo de Python va a ~/.local/share/torvis/entorno.
 set -eu
 cd "$(dirname "$0")"
 
-si=no paquetes=si
-for opcion in "$@"; do
-    case $opcion in
-        --si) si=si ;;
-        --sin-paquetes) paquetes=no ;;
-        --desinstalar)
-            [ -x .venv/bin/python ] || { echo "Torvis no está instalado en esta carpeta."; exit 1; }
-            exec .venv/bin/python -m torvis --desinstalar ;;
-        -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 0 ;;
-        *) echo "No conozco la opción $opcion. Mira ./instalar.sh --help" >&2; exit 2 ;;
-    esac
-done
-
 error() { echo "Error: $*" >&2; exit 1; }
 tiene() { command -v "$1" >/dev/null 2>&1; }
+
+# Un paquete deja aquí su versión; la carpeta es de root y no se escribe en ella.
+if [ -f .paquete ]; then
+    paquete=$(cat .paquete)
+    entorno=${XDG_DATA_HOME:-$HOME/.local/share}/torvis/entorno
+else
+    paquete=
+    entorno=$(pwd)/.venv
+fi
+anotado=$entorno/torvis-paquete     # versión y partes con que se creó el entorno
+
+# Lo de Python, con las partes que se pidan.
+python_al_dia() {
+    if [ -n "$paquete" ]; then
+        # shellcheck disable=SC2086
+        UV_PROJECT_ENVIRONMENT=$entorno uv sync --no-dev --frozen --no-editable --reinstall-package torvis $1 || return 1
+        printf '%s\n%s\n' "$paquete" "$1" > "$anotado"
+    else
+        # --inexact: no quita partes que hayas añadido tú (Moodle, por ejemplo).
+        # shellcheck disable=SC2086
+        uv sync --no-dev --inexact $1
+    fi
+}
+
+# Ahí deja uv su instalador, y no todas las terminales lo miran.
+tiene uv || PATH="$PATH:$HOME/.local/bin"
+
+# Por SSH o desde otra consola, lo sabe la sesión gráfica.
+if [ -z "${XDG_CURRENT_DESKTOP:-}" ]; then
+    XDG_CURRENT_DESKTOP=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_CURRENT_DESKTOP=//p')
+    export XDG_CURRENT_DESKTOP
+fi
+
+si=no paquetes=si extra=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --si) si=si ;;
+        --sin-paquetes) paquetes=no ;;
+        --con)
+            case ${2:-} in ''|*[!a-z]*) error "di qué parte: --con moodle" ;; esac
+            grep -q "^$2 = \[" pyproject.toml || error "no hay ninguna parte llamada $2."
+            extra="$extra --extra $2"; shift ;;
+        --desinstalar)
+            [ -x "$entorno/bin/python" ] || { echo "Torvis no está instalado para tu usuario."; exit 1; }
+            "$entorno/bin/python" -m torvis --desinstalar
+            [ -z "$paquete" ] || rm -rf "$entorno"
+            exit 0 ;;
+        --poner-al-dia)
+            # Lo llama el servicio antes de arrancar, tras actualizar el paquete.
+            [ -n "$paquete" ] && [ -f "$anotado" ] || exit 0
+            [ "$(sed -n 1p "$anotado")" != "$paquete" ] || exit 0
+            python_al_dia "$(sed -n 2p "$anotado")" || echo "No pude poner al día lo de Python; sigo con la versión anterior."
+            exit 0 ;;
+        -h|--help) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 0 ;;
+        *) echo "No conozco la opción $1. Mira ./instalar.sh --help" >&2; exit 2 ;;
+    esac
+    shift
+done
 
 pregunta() {
     [ $si = no ] || return 0
@@ -35,9 +82,6 @@ pregunta() {
     case $respuesta in ''|[sSyY]*) return 0 ;; *) return 1 ;; esac
 }
 
-# Ahí deja uv su instalador, y no todas las terminales lo miran.
-tiene uv || PATH="$PATH:$HOME/.local/bin"
-
 [ "$(uname -s)" = Linux ] || error "Torvis solo funciona en Linux por ahora."
 [ "$(id -u)" != 0 ] || error "ejecútalo con tu usuario, sin sudo."
 case $(uname -m) in x86_64|aarch64) ;; *) error "no hay versión para $(uname -m)." ;; esac
@@ -45,11 +89,6 @@ case $(uname -m) in x86_64|aarch64) ;; *) error "no hay versión para $(uname -m
 
 # --- Paquetes del sistema
 
-# Por SSH o desde otra consola, lo sabe la sesión gráfica.
-if [ -z "${XDG_CURRENT_DESKTOP:-}" ]; then
-    XDG_CURRENT_DESKTOP=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_CURRENT_DESKTOP=//p')
-    export XDG_CURRENT_DESKTOP
-fi
 case ":$XDG_CURRENT_DESKTOP:" in
     *:niri:*) escritorio=niri ;;
     *:KDE:*) escritorio=kde ;;
@@ -112,14 +151,20 @@ fi
 
 # --- Qué partes de Torvis
 
-partes="--extra correo --extra huella --extra pantalla"
+partes="--extra correo --extra huella --extra pantalla$extra"
+# Un paquete recuerda las que ya tenías.
+if [ -n "$paquete" ] && [ -f "$anotado" ]; then partes="$(sed -n 2p "$anotado")$extra"; fi
 # Con Noctalia, la interfaz es su panel; sin él, la ventana de Torvis.
-tiene noctalia || partes="$partes --extra interfaz"
+case $partes in *interfaz*) ;; *) tiene noctalia || partes="$partes --extra interfaz" ;; esac
 gpu=no
 if tiene nvidia-smi && nvidia-smi -L 2>/dev/null | grep -q GPU; then gpu=si; fi
 
-echo "Torvis se instalará en esta carpeta: $(pwd)"
-echo "No la muevas ni la borres después: Torvis se ejecuta desde aquí."
+if [ -n "$paquete" ]; then
+    echo "Preparo Torvis para tu usuario."
+else
+    echo "Torvis se instalará en esta carpeta: $(pwd)"
+    echo "No la muevas ni la borres después: Torvis se ejecuta desde aquí."
+fi
 echo
 echo "Voy a:"
 [ -z "$falta" ] || echo "  · instalar paquetes del sistema (te pedirá la contraseña): $falta"
@@ -127,9 +172,11 @@ echo "Voy a:"
 echo "  · descargar lo de Python, una voz en español y Whisper, que entiende lo que dices (cerca de 1,5 GB)"
 echo "  · crear su configuración y ponerlo en el menú y al iniciar sesión"
 [ $escritorio != gnome ] || echo "  · instalar su extensión de GNOME, para que pueda ver la pantalla"
+case $escritorio in kde|gnome) echo "  · poner atajos de teclado (Super+Alt+letra), sin tocar los que ya uses" ;; esac
 [ $escritorio != otro ] || echo "Aviso: no conozco tu escritorio; Torvis no podrá ver ni controlar la pantalla."
 echo
 pregunta "¿Seguimos?" || { echo "No he cambiado nada."; exit 0; }
+case $partes in *cuda*) gpu=no ;; esac
 if [ $gpu = si ]; then
     if pregunta "Tienes una GPU NVIDIA: entenderte irá más rápido con ella. ¿Descargo lo que necesita (más de 1 GB)?"; then
         partes="$partes --extra cuda"
@@ -156,8 +203,6 @@ if ! tiene uv; then
 fi
 tiene uv || error "no encuentro uv después de instalarlo."
 
-# --inexact: no quita partes que hayas añadido tú (Moodle, por ejemplo).
-# shellcheck disable=SC2086
-uv sync --no-dev --inexact $partes || error "no se pudo descargar lo de Python. Revisa la conexión y repite."
+python_al_dia "$partes" || error "no se pudo descargar lo de Python. Revisa la conexión y repite."
 
-exec .venv/bin/python -m torvis --instalar
+exec "$entorno/bin/python" -m torvis --instalar

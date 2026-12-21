@@ -162,7 +162,8 @@ def build(path, config, grades, now_text=""):
         from openpyxl.styles import Alignment, Font, PatternFill
         from openpyxl.worksheet.datavalidation import DataValidation
     except ImportError:
-        raise NotesError("Falta el extra de Moodle. Instálalo con: uv sync --inexact --extra moodle") from None
+        from .service import extra_command
+        raise NotesError(f"Falta el extra de Moodle. Instálalo con: {extra_command('moodle')}") from None
     path = Path(path)
     if path.with_name(f".~lock.{path.name}#").exists():
         raise NotesError(LOCKED)

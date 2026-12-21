@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import catalogo_estado, config, escritorio, service, voces
+from . import atajos, catalogo_estado, config, escritorio, service, voces
 
 VOICE = "es_ES-sharvard-medium"
 SIZES = {"small": "unos 500 MB", "medium": "unos 1,5 GB"}
@@ -62,7 +62,12 @@ def ensure_config(echo):
 
 
 def ensure_link(echo, target=None):
-    """El comando «torvis» en ~/.local/bin."""
+    """El comando «torvis» en ~/.local/bin. Un paquete ya trae el suyo, y un
+    enlace nuestro anterior lo taparía."""
+    if service.packaged():
+        if _ours(link_path()):
+            link_path().unlink()
+        return
     link, target = link_path(), Path(target or Path(sys.executable).with_name("torvis"))
     if link.is_symlink() and os.readlink(link) == str(target):
         pass
@@ -110,6 +115,7 @@ def install(echo=print, desktop=None, ctl=systemctl, noctalia=None):
     desktop = desktop or escritorio.detect()
     noctalia = shutil.which("noctalia") if noctalia is None else noctalia
     pending = []
+    first = not service.unit_path().exists()
     ensure_voice(echo)
     ensure_config(echo)
     ensure_whisper(echo)
@@ -123,9 +129,16 @@ def install(echo=print, desktop=None, ctl=systemctl, noctalia=None):
             echo(f"Aviso: no pude instalar el panel de Noctalia: {exc}")
     else:
         try:
+            moved = service.desktop_changed()
             service.install_desktop()
+            if moved and not first:
+                atajos.refresh(desktop)
         except (service.ServiceError, OSError) as exc:
             echo(f"Aviso: no pude añadir Torvis al menú de aplicaciones: {exc}")
+    # Solo la primera vez: después, el usuario pudo quitarlos a propósito.
+    shortcuts = atajos.install(desktop) if first else None
+    if shortcuts:
+        echo("\n".join(atajos.describe(shortcuts)))
     if desktop is escritorio.GNOME:
         try:
             before = service.gnome_extension_files()
@@ -149,6 +162,7 @@ def install(echo=print, desktop=None, ctl=systemctl, noctalia=None):
 def uninstall(echo=print, ctl=systemctl):
     """Quita lo que puso install(). Los datos, los ajustes y las claves se quedan."""
     ctl("disable", "--now", service.UNIT_NAME)
+    atajos.uninstall()
     unit, entry, link = service.unit_path(), service.desktop_path(), link_path()
     for path, marker in ((unit, service.MARKER), (entry, service.DESKTOP_MARKER)):
         if path.is_file() and marker in path.read_text(errors="replace"):
@@ -163,5 +177,5 @@ def uninstall(echo=print, ctl=systemctl):
          f"  {config.config_path().parent}  tus ajustes\n"
          f"  {voces.folder()}  tus voces y datos\n"
          f"  {catalogo_estado.state_dir()}  tu historial\n"
-         f"  {Path(__file__).resolve().parents[2]}  el programa\n"
+         + (f"  {Path(__file__).resolve().parents[2]}  el programa\n" if not service.packaged() else "") +
          "y las cuentas y claves guardadas en tu llavero.")

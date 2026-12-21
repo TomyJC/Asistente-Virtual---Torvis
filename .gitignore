@@ -23,3 +23,6 @@ AGENTS.md
 /docs/**
 !/docs/**/
 !/docs/**/README.md
+
+# Paquetes creados por scripts/paquetes.py
+/dist/

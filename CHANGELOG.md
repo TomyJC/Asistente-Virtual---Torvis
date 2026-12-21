@@ -24,6 +24,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Paquetes para pacman y apt**: `python3 scripts/paquetes.py` los crea. Se instalan con
+  `sudo pacman -U` o `sudo apt install ./…`, y `torvis` lo prepara para cada usuario.
+
+- **Atajos de teclado en KDE Plasma y GNOME**: abrir la ventana, pausar, callar y
+  escuchar el equipo. Los pone el instalador o `torvis --atajos`, sin quitar los tuyos.
+
 - **Instalador**: `./instalar.sh` prepara Torvis en Arch, Fedora, Debian y Ubuntu:
   paquetes del sistema, dependencias, voz, menú e inicio de sesión. Repetirlo tras un
   `git pull` lo actualiza, y `--desinstalar` lo quita sin borrar tus datos.

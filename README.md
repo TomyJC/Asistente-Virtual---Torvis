@@ -70,6 +70,29 @@ Al terminar se abre la ventana de Torvis, donde eliges la IA, el micrófono y la
 - Torvis se ejecuta desde esa carpeta: no la muevas ni la borres.
 - `--si` no pregunta; `--sin-paquetes` no toca los paquetes del sistema.
 
+### Con pacman o apt
+
+Con el paquete de Torvis descargado:
+
+```sh
+sudo pacman -U ./torvis-2.1.0-1-any.pkg.tar.zst     # Arch y derivadas
+sudo apt install ./torvis_2.1.0_all.deb             # Debian, Ubuntu y derivadas
+torvis                                              # con tu usuario: lo deja listo
+```
+
+El paquete instala el programa y lo que necesita del sistema. La primera vez, `torvis`
+descarga lo de Python y las voces para tu usuario (cerca de 1,5 GB) y hace lo mismo que
+el instalador.
+
+- **Actualizar:** instala el paquete nuevo igual. Torvis se pone al día al arrancar.
+- **Añadir Moodle:** `torvis --instalar --con moodle`.
+- **Quitar:** `torvis --desinstalar` y después `sudo pacman -R torvis` o
+  `sudo apt remove torvis`.
+
+Torvis no está en los repositorios de las distribuciones: `pacman -S torvis` y
+`apt install torvis`, sin el archivo, no lo encuentran. Los paquetes se crean desde el
+código con `python3 scripts/paquetes.py` y quedan en `dist/` (el de pacman, solo en Arch).
+
 ### A mano
 
 ```sh
@@ -158,7 +181,6 @@ Cuatro órdenes controlan a Torvis mientras corre:
   se cierra**, no solo se ignora, y una notificación avisa de cada cambio. Una
   autorización pendiente durante la pausa se rechaza.
 - `torvis --interrupt` lo calla mientras habla.
-- `torvis --reset-conversation` empieza una conversación nueva.
 - `torvis --escuchar-equipo` empieza o deja de [oír lo que suena](#oír-el-equipo).
 
 Para tenerlas a una tecla en Niri, añade a `~/.config/niri/cfg/keybinds.kdl`
@@ -167,17 +189,23 @@ dentro de `binds { … }`, con la ruta de tu instalación:
 ```kdl
 Mod+Z hotkey-overlay-title="Torvis: pausar/reanudar escucha" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--toggle-pause"; }
 Mod+X hotkey-overlay-title="Torvis: callar" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--interrupt"; }
-Mod+U hotkey-overlay-title="Torvis: conversación nueva" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--reset-conversation"; }
 Mod+A hotkey-overlay-title="Torvis: escuchar el equipo" { spawn "/ruta/a/Torvis/.venv/bin/torvis" "--escuchar-equipo"; }
 ```
 
 Son una sugerencia: si tu configuración ya usa alguna de esas combinaciones,
 elige otra; `niri validate` avisa de los choques.
 
-En KDE Plasma, añádelas en Preferencias del sistema → Teclado → Atajos →
-Añadir nuevo → Orden o script. En GNOME, en Configuración → Teclado → Ver y
-personalizar atajos → Atajos personalizados. En ambos casos la orden es la ruta
-completa de `torvis` seguida de la opción (`--toggle-pause`, `--interrupt`…).
+En **KDE Plasma y GNOME** los pone el instalador, o `torvis --atajos` cuando quieras:
+
+| Atajo | Qué hace |
+|---|---|
+| Super+Alt+T | Abrir la ventana |
+| Super+Alt+Z | Pausar o reanudar la escucha |
+| Super+Alt+X | Callar |
+| Super+Alt+A | Escuchar el equipo |
+
+Si ya usas alguna de esas combinaciones, la deja como está y lo dice. Se cambian en
+las Preferencias del sistema, con los demás atajos, y `torvis --quitar-atajos` los quita.
 
 Para quitar el servicio: `systemctl --user disable --now torvis` y borra
 `~/.config/systemd/user/torvis.service`.
@@ -1520,6 +1548,8 @@ claro y oscuro.
 | `catalogo_estado.py` | Estado de cada paquete (activo, sesión, lo que falta) para la terminal y el panel. |
 | `google_cuenta.py` · `spotify_cuenta.py` | Sesión de cada paquete, solo en el llavero. |
 | `instalar.py` | Instala Node y los servidores del catálogo en su carpeta, con versión y SHA-256 fijados. |
+| `atajos.py` | Atajos de teclado en KDE Plasma y GNOME: solo combinaciones libres, y se pueden quitar. |
+| `scripts/paquetes.py` | Crea los paquetes de pacman y apt con lo que está en git (`scripts/paquete/`). |
 | `instalador.py` · `instalar.sh` | Instalar y quitar Torvis: el guion prepara el sistema y Python; el módulo, la voz, la configuración, el menú y el servicio. |
 | `moodle.py` | Moodle con la sesión del usuario: inicio de sesión, cursos, material y descargas incrementales. |
 | `agenda.py` | Agenda: Google Calendar y Moodle juntos, el bloque de la semana para el prompt y la caché de entregas de Moodle. |

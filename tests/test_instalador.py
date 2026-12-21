@@ -21,10 +21,16 @@ class Base(unittest.TestCase):
         env = {"HOME": temp.name, "PATH": "/nada", **{f"XDG_{k}_HOME": str(self.home / v) for k, v in (
             ("CONFIG", ".config"), ("DATA", ".local/share"), ("STATE", ".local/state"))}}
         for patcher in (patch.dict(os.environ, env), patch.object(instalador, "ensure_whisper"),
+                        patch.object(instalador.atajos, "uninstall"),
+                        patch.object(instalador.atajos, "refresh"),
+                        patch.object(instalador.atajos, "install", side_effect=lambda desktop: self.shortcuts()),
                         patch.object(service.subprocess, "run")):
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.said, self.ctl = [], []
+        self.said, self.ctl, self.asked = [], [], 0
+
+    def shortcuts(self):
+        self.asked += 1
 
     def install(self, desktop=escritorio.KDE, works=True, **kwargs):
         def ctl(*args):
@@ -53,6 +59,7 @@ class InstallTests(Base):
         service.install(["--verbose", "--config", "/un sitio/c.toml"])
         self.install()
         self.assertEqual(config.config_path().read_text(), 'name = "Ana"\n')
+        self.assertEqual(self.asked, 1)     # los atajos, solo la primera vez
         self.assertEqual(instalador.service_args(), ["--verbose", "--config", "/un sitio/c.toml"])
 
     def test_gnome_asks_to_log_in_again_only_when_the_extension_changes(self):

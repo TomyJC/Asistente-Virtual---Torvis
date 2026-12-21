@@ -43,6 +43,9 @@ def parse_args(argv=None, environ=None):
                           "instalar.sh)")
     pre.add_argument("--desinstalar", action="store_true",
                      help="Quitar Torvis del menú y del inicio de sesión, sin borrar tus datos")
+    pre.add_argument("--atajos", action="store_true",
+                     help="Poner los atajos de teclado de Torvis en KDE Plasma o GNOME (Super+Alt+letra)")
+    pre.add_argument("--quitar-atajos", action="store_true", help="Quitar los atajos de teclado de Torvis")
     pre.add_argument("--toggle-pause", action="store_true",
                      help="Pausar o reanudar la escucha del Torvis en marcha (para un atajo de teclado)")
     pre.add_argument("--escuchar-equipo", nargs="?", const="toggle", choices=("toggle", "empezar", "parar", "borrar"),
@@ -182,6 +185,8 @@ def parse_args(argv=None, environ=None):
         except service.ServiceError as exc:
             raise SystemExit(str(exc)) from None
         raise SystemExit(0)
+    if early.atajos or early.quitar_atajos:
+        shortcuts_command(early.atajos)
     if early.instalar or early.desinstalar:
         install_command(early.instalar)
     if early.install_service:
@@ -500,6 +505,27 @@ def startup_notices(args):
 
 def print_json_line(line):
     print(line, flush=True)
+
+
+def shortcuts_command(add):
+    from . import atajos
+    if not add:
+        done = atajos.uninstall()
+    else:
+        if atajos.backend() is not None:
+            try:
+                moved = service.desktop_changed()
+                service.install_desktop()       # KDE lanza las acciones de esa entrada
+                if moved:
+                    atajos.refresh()
+            except (service.ServiceError, OSError) as exc:
+                raise SystemExit(str(exc)) from None
+        done = atajos.install()
+    if not done:
+        raise SystemExit("Torvis solo gestiona los atajos en KDE Plasma y GNOME. En Niri, ponlos en su "
+                         "configuración: el README trae un ejemplo.")
+    echo("\n".join(atajos.describe(done)) if add else "Quité los atajos de Torvis.")
+    raise SystemExit(0)
 
 
 def install_command(add):
