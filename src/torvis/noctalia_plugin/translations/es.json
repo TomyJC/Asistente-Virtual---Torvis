@@ -50,6 +50,7 @@
   "action.discard": "Descartar",
   "approval.tool": "Herramienta: {tool}",
   "approval.details": "Ver detalle de la solicitud",
+  "approval.more": "Hay más: míralo entero en Conversación.",
   "home.title": "¿Qué hacemos hoy?",
   "home.body": "Habla con Torvis para moverte por tu escritorio, escuchar música o encontrar lo que necesitas.",
   "home.hint.offline": "Arranca el asistente para comenzar. Puedes ajustar tus preferencias mientras está apagado.",

@@ -980,7 +980,15 @@ assert(last().changes[1].value == "zen, kitty")
 result("save", true)
 
 -- Autorización visible incluso en ajustes, doble clic bloqueado y reintento.
+-- La tarjeta enseña la operación recortada y avisa; la entera, en Conversación.
+send({ connected = true, state = "approval", approval = { id = "a0", tool = "Bash", summary = "Ordenar",
+  detail = "rm a\nrm b", preview = "rm a ⏎ …", more = true } })
+assert(text("rm a ⏎ …") and text("approval.more") and not text("rm a\nrm b"))
+click("approval.details")
+assert(text("rm a\nrm b"))
+click("tab.home")
 send({ connected = true, state = "approval", approval = { id = "a1", tool = "Read", summary = "detalle completo" } })
+assert(not text("approval.more"))
 assert(text("approval.title"))
 click("approval.yes")
 assert(last().action == "approve" and last().id == "a1" and last().answer == true)
@@ -1599,7 +1607,9 @@ assert(state.openPanel == "tomyjc/torvis:compact")
 panel.render = function(t) tree = t end
 dofile(plugin .. "/compact.luau")
 onOpen()
-send({ connected = true, state = "approval", approval = { id = "compact-a", summary = "operación" } })
+send({ connected = true, state = "approval", approval = { id = "compact-a", summary = "operación",
+  preview = "rm a …", more = true } })
+assert(text("rm a …") and text("approval.more"))
 assert(text("approval.title"))
 click("approval.no")
 assert(last().answer == false and last().id == "compact-a")

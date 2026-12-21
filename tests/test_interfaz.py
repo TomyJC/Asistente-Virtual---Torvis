@@ -219,8 +219,8 @@ class EstadoTests(unittest.TestCase):
 
     def test_an_approval_comes_and_goes_by_its_id(self):
         self.feed({"event": "snapshot", "state": "approval"},
-                  {"event": "approval", "id": "a1", "tool": "Bash", "summary": "Borrar x"})
-        self.assertEqual(self.estado.approval, {"id": "a1", "tool": "Bash", "summary": "Borrar x"})
+                  {"event": "approval", "id": "a1", "tool": "Bash", "summary": "Borrar x", "detail": "rm x"})
+        self.assertEqual(self.estado.approval, {"id": "a1", "tool": "Bash", "summary": "Borrar x", "detail": "rm x"})
         self.feed({"event": "approval_done", "id": "otra", "answer": True})
         self.assertIsNotNone(self.estado.approval)
         self.feed({"event": "approval_done", "id": "a1", "answer": True})

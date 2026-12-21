@@ -60,6 +60,7 @@ ApplicationWindow {
             Etiqueta { text: torvis.tr("approval.title"); font.bold: true; color: Tema.error }
             Etiqueta { text: torvis.approval ? torvis.tr("approval.tool").replace("{tool}", torvis.approval.tool) : ""; size: 12; color: Tema.muted }
             Etiqueta { text: torvis.approval ? torvis.approval.summary : ""; Layout.fillWidth: true }
+            Operacion { text: torvis.approval ? torvis.approval.detail : "" }
             RowLayout {
                 spacing: 8
                 Boton { variant: "outline"; text: torvis.tr("approval.no"); Layout.fillWidth: true; Layout.preferredWidth: 1; onClicked: torvis.answer(false) }

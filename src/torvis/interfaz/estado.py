@@ -160,7 +160,8 @@ class Estado:
     def _approval(data):
         if not isinstance(data, dict) or not data.get("id"):
             return None
-        return {"id": str(data["id"]), "tool": str(data.get("tool") or ""), "summary": str(data.get("summary") or "")}
+        return {"id": str(data["id"]), "tool": str(data.get("tool") or ""), "summary": str(data.get("summary") or ""),
+                "detail": str(data.get("detail") or "")}
 
 
 def language(env=None):

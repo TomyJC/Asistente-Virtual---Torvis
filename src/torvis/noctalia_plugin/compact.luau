@@ -105,6 +105,12 @@ render = function()
     table.insert(children, ui.separator({ color = "error" }))
     table.insert(children, ui.label({ text = tr("approval.title"), color = "error", fontWeight = "bold" }))
     table.insert(children, ui.label({ text = approval.summary or "", maxWidth = 366, maxLines = 4 }))
+    if (approval.preview or "") ~= "" then
+      table.insert(children, ui.label({ text = approval.preview, fontFamily = "monospace", fontSize = 11, maxWidth = 366 }))
+    end
+    if approval.more then
+      table.insert(children, ui.label({ text = tr("approval.more"), fontSize = 11, color = "on_surface_variant", maxWidth = 366 }))
+    end
     table.insert(children, ui.row({ gap = 8 }, {
       ui.button({ text = tr("approval.no"), variant = "outline", flexGrow = 1,
         enabled = answeredId ~= approval.id, onClick = function() answer(false) end }),

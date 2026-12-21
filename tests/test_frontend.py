@@ -40,8 +40,8 @@ class RecordingBus(NullBus):
     def say(self, text, gap=" "):
         self.events.append(("say", text))
 
-    def request_approval(self, tool, summary):
-        approval = Approval(tool, summary)
+    def request_approval(self, tool, summary, detail=""):
+        approval = self.approval = Approval(tool, summary, detail)
         if self.click is not None:
             threading.Timer(self.delay, approval.resolve, args=(self.click,)).start()
         return approval
@@ -82,6 +82,12 @@ class ClickApprovalTests(unittest.TestCase):
             self.assertIs(self.assistant(WaitingEars([]), bus).approve("Bash", {"command": "x"}), click)
             self.assertLess(time.monotonic() - started, 2, "el clic debe cortar la escucha")
             self.assertEqual(bus.finished, [click])
+
+    def test_the_exact_operation_is_shown_but_not_read_aloud(self):
+        bus, ears = RecordingBus(click=True), WaitingEars([])
+        self.assistant(ears, bus).approve("Bash", {"command": "rm -r ~/viejo", "description": "Ordenar"})
+        self.assertEqual((bus.approval.summary, bus.approval.detail), ("Ordenar", "rm -r ~/viejo"))
+        self.assertNotIn("viejo", " ".join(text for kind, text in bus.events if kind == "say"))
 
     def test_voice_still_works_with_a_frontend(self):
         bus = RecordingBus()

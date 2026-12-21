@@ -351,6 +351,11 @@ local function tabs()
   return ui.row({ gap = 4 }, buttons)
 end
 
+-- La operación exacta: el resumen lo escribe la IA, esto no.
+local function operation(text)
+  return ui.label({ text = text, fontFamily = "monospace", fontSize = 12, maxWidth = TEXT_WIDTH })
+end
+
 local function approvalCard()
   local approval = snap.approval
   local answered = answeredId == approval.id
@@ -359,19 +364,22 @@ local function approvalCard()
     request({ action = "approve", id = approval.id, answer = yes })
     render()
   end
-  return card({ border = "error", borderWidth = 1 }, {
+  local rows = {
     ui.label({ text = tr("approval.title"), fontWeight = "bold", color = "error" }),
     note(tr("approval.tool", { tool = approval.tool or tr("app.name") })),
     ui.label({ text = approval.summary or "", maxWidth = TEXT_WIDTH, maxLines = 3 }),
-    ui.row({ gap = 8 }, {
+  }
+  if (approval.preview or "") ~= "" then table.insert(rows, operation(approval.preview)) end
+  if approval.more then table.insert(rows, note(tr("approval.more"))) end
+  table.insert(rows, ui.row({ gap = 8 }, {
       button({ text = tr("approval.no"), variant = "outline", flexGrow = 1,
         enabled = not answered, onClick = function() answer(false) end }),
       button({ text = tr("approval.yes"), variant = "primary", flexGrow = 1,
         enabled = not answered, onClick = function() answer(true) end }),
       ui.button({ glyph = "message-circle", variant = "ghost", tooltip = tr("approval.details"),
         onClick = function() tab = "chat"; render() end }),
-    }),
-  })
+    }))
+  return card({ border = "error", borderWidth = 1 }, rows)
 end
 
 -- Medidor del micrófono en decibelios: de -60 dB (silencio) a 0 dB. La marca es
@@ -1158,6 +1166,8 @@ local function chatTab()
     table.insert(rows, card({ border = "error", borderWidth = 1 }, {
       ui.label({ text = tr("approval.details"), fontWeight = "bold" }),
       ui.label({ text = snap.approval.summary or "", maxWidth = TEXT_WIDTH }),
+      (snap.approval.detail or "") ~= "" and operation(snap.approval.detail)
+        or note(tr("approval.tool", { tool = snap.approval.tool or tr("app.name") })),
       note(tr("approval.hint")),
     }))
   end

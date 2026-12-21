@@ -219,7 +219,7 @@ noctalia msg config-set bar.default.end "['torvis', 'tray', 'volume']"   # tu li
   Los cambios se guardan conservando los comentarios y se aplican al reiniciar.
   Correo consulta la sesión de Google y permite conectar o desconectar desde el
   panel. La clave de Azure sigue configurándose fuera de la interfaz.
-- **Autorizaciones**: visibles desde cualquier pestaña, con descripción, aprobación
+- **Autorizaciones**: visibles desde cualquier pestaña, con descripción, la operación exacta, aprobación
   y rechazo; un fallo permite reintentar y una desconexión retira la solicitud.
 - **Modo compacto**: botón de contraer en la cabecera; muestra mascota, estado,
   inicio/pausa/reanudación y vuelta al panel completo. Crece cuando hay una
@@ -237,8 +237,8 @@ siguen teniendo su indicación propia; una autorización permanece visible aunqu
 Torvis pronuncie la pregunta.
 
 No se añaden medidores de micrófono ficticios, diagnósticos de GPU, portapapeles,
-Outlook ni una aplicación independiente. El detalle exacto y la cuenta atrás de
-las autorizaciones siguen pendientes: se muestra la descripción que publica el núcleo.
+Outlook ni una aplicación independiente. La cuenta atrás de las
+autorizaciones sigue pendiente.
 
 Después de actualizar, reinicia Torvis desde el panel para cargar los cambios del
 núcleo y habilitar la nueva acción de conversación. Instalar el plugin solo recarga
@@ -1279,7 +1279,8 @@ dice. **La contraseña la pide sudo en la terminal: Torvis nunca la ve.**
 - `admin.terminal` elige la terminal (por defecto, la primera instalada).
   Sin ninguna, Torvis te da la orden como antes.
 
-En una autorización excepcional se lee una descripción breve. La operación exacta
+En una autorización excepcional se lee una descripción breve, que en los
+comandos escribe la IA. La operación exacta se ve en el panel o en la ventana,
 queda en `~/.local/state/torvis/ultima-operacion.json` y se muestra con
 `--verbose`. Si la descripción te resulta ambigua, responde «no» y pide que se
 aclare el alcance.

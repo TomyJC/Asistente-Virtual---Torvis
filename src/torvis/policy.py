@@ -639,6 +639,51 @@ def describe(tool, data):
     return "Usar herramienta " + tool, str(data)
 
 
+EXACT_LIMIT = 6000    # caracteres; más no cabe leerlo, y se dice cuánto falta
+PREVIEW_LIMIT = 240
+
+
+def exact(tool, data, limit=EXACT_LIMIT):
+    """Lo que se va a ejecutar, tal cual, para verlo antes de autorizar. El
+    resumen de Bash lo escribe la IA; esto no."""
+    data = data if isinstance(data, dict) else {}
+    if tool == "Bash":
+        text = str(data.get("command", ""))
+    elif tool == ADMIN_TOOL and isinstance(data.get("comando"), list):
+        text = "sudo " + shlex.join(map(str, data["comando"]))
+    elif tool == "Write":
+        text = f"{data.get('file_path', '')}\n\n{data.get('content', '')}"
+    elif tool == "Edit":
+        text = (f"{data.get('file_path', '')}\n\nQuitar:\n{data.get('old_string', '')}"
+                f"\n\nPoner:\n{data.get('new_string', '')}")
+        if data.get("replace_all"):
+            text += "\n\nEn todo el archivo"
+    else:
+        text = "\n".join(f"{key}: {value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"
+                         for key, value in data.items())
+    text = visible(text).strip()
+    if len(text) <= limit:
+        return text
+    # Se ven el principio y el final: lo peligroso no se puede esconder al fondo.
+    tail = limit // 4
+    head = limit - tail
+    return f"{text[:head]}\n[… faltan {len(text) - limit} caracteres …]\n{text[-tail:]}"
+
+
+def visible(text):
+    """Los caracteres invisibles o que cambian el orden del texto, a la vista:
+    con ellos una orden podría parecer otra."""
+    return "".join(f"\\u{ord(c):04x}" if c not in "\n\t" and unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"}
+                   else c for c in text)
+
+
+def preview(text, limit=PREVIEW_LIMIT):
+    """La operación en un párrafo, para las tarjetas pequeñas, y si se quedó
+    corta. Los saltos de línea se marcan: en una orden separan comandos."""
+    text = " ⏎ ".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
+    return (text, False) if len(text) <= limit else (text[:limit].rstrip() + "…", True)
+
+
 def describe_browser(name, data):
     if name == "leer_pagina":
         return "Leer la página que tienes abierta", "El texto de esa pestaña, sin claves"

@@ -34,6 +34,8 @@ import uuid
 from functools import partial
 from pathlib import Path
 
+from .policy import preview
+
 MAX_LINE = 64 * 1024
 MAX_ASK = 2000   # caracteres de una orden escrita; una orden por voz rara vez pasa de 300
 TRUSTED_FRONTENDS = {"noctalia"}
@@ -132,10 +134,11 @@ def peer_credentials(conn):
 # --- Autorizaciones pendientes ----------------------------------------------
 
 class Approval:
-    def __init__(self, tool, summary):
+    def __init__(self, tool, summary, detail=""):
         self.id = uuid.uuid4().hex
         self.tool = tool
         self.summary = summary
+        self.detail = detail        # la operación exacta: se ve, no se lee en voz alta
         self.answer = None
         self.done = threading.Event()
 
@@ -148,7 +151,9 @@ class Approval:
         return True
 
     def public(self):
-        return {"id": self.id, "tool": self.tool, "summary": self.summary}
+        short, more = preview(self.detail)
+        return {"id": self.id, "tool": self.tool, "summary": self.summary, "detail": self.detail,
+                "preview": short, "more": more}
 
 
 class NullBus:
@@ -175,7 +180,7 @@ class NullBus:
     def error(self, text):
         pass
 
-    def request_approval(self, tool, summary):
+    def request_approval(self, tool, summary, detail=""):
         return None
 
     def finish_approval(self, approval, answer):
@@ -443,8 +448,8 @@ class EventBus(NullBus):
             self.last_error = None
         self.publish({"event": "session_reset", "ok": error is None, "error": error})
 
-    def request_approval(self, tool, summary):
-        approval = Approval(tool, summary)
+    def request_approval(self, tool, summary, detail=""):
+        approval = Approval(tool, summary, detail)
         self.approval = approval
         self.publish({"event": "approval", **approval.public()})
         return approval

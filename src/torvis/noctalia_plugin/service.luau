@@ -198,7 +198,8 @@ local function onLine(line)
     snap.answer = snap.answer == "" and text or (snap.answer .. (event.gap or " ") .. text)
     snap.answer = answerTail(snap.answer)
   elseif kind == "approval" then
-    snap.approval = { id = event.id, summary = event.summary, tool = event.tool }
+    snap.approval = { id = event.id, summary = event.summary, tool = event.tool,
+      detail = event.detail, preview = event.preview, more = event.more }
     noctalia.notify(noctalia.tr("notify.approval"), event.summary or "")
   elseif kind == "approval_done" then
     if snap.approval and snap.approval.id == event.id then

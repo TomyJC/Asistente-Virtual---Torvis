@@ -212,11 +212,13 @@ class ApprovalOverSocketTests(BusTests):
 
     def test_approval_events_are_published(self):
         reader = self.subscriber()
-        approval = self.bus.request_approval("Bash", "Borrar x")
+        approval = self.bus.request_approval("Bash", "Borrar x", "cd /tmp\nrm x")
         self.bus.finish_approval(approval, True)
         reader.wait_for(lambda e: e["event"] == "approval_done")
         approval_event = next(e for e in reader.events() if e["event"] == "approval")
         self.assertEqual(approval_event["summary"], "Borrar x")
+        self.assertEqual((approval_event["detail"], approval_event["preview"], approval_event["more"]),
+                         ("cd /tmp\nrm x", "cd /tmp ⏎ rm x", False))
         self.assertIsNone(self.bus.approval)
 
 

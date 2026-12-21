@@ -17,6 +17,7 @@ from .policy import (
     describe,
     end_requested,
     enroll_requested,
+    exact,
     extract_command,
     extract_interruption,
     hallucinated,
@@ -174,7 +175,7 @@ class Assistant:
         # La respuesta puede llegar por voz o con un clic en el panel; la
         # primera gana. hear() deja de escuchar en cuanto llega el clic.
         # Interrumpir a Torvis también la responde: con un «no».
-        request = self.bus.request_approval(tool, summary)
+        request = self.bus.request_approval(tool, summary, exact(tool, data))
         done = request.done.is_set if request else (lambda: False)
         def clicked():
             return done() or self.interrupt.is_set()

@@ -24,6 +24,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Al pedir autorización se ve la operación exacta** (el comando, el archivo y su
+  contenido o los datos que recibe el conector), en el panel, en el modo compacto y
+  en la ventana. Antes solo salía la descripción, que en los comandos escribe la IA.
+  En voz alta se sigue leyendo solo la descripción.
+
 - **Ventana de Torvis** para escritorios sin Noctalia (KDE, GNOME…), con el extra
   `interfaz` (Qt): estado, conversación, órdenes escritas y autorizaciones, en la
   bandeja. Tiene el diseño del panel de Noctalia (robot, tareas en curso, tu día y

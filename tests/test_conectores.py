@@ -109,6 +109,36 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(decision.get("permissionDecision") or decision["decision"]["behavior"], "deny")
 
 
+class ExactTests(unittest.TestCase):
+    """Lo que se enseña antes de autorizar es lo que se ejecuta, no un resumen."""
+
+    def test_each_tool_shows_what_it_will_do(self):
+        self.assertEqual(policy.exact("Bash", {"command": "rm x", "description": "Ordenar"}), "rm x")
+        self.assertEqual(policy.exact(policy.ADMIN_TOOL, {"comando": ["rm", "a b"]}), "sudo rm 'a b'")
+        self.assertEqual(policy.exact("Write", {"file_path": "/a", "content": "hola"}), "/a\n\nhola")
+        edit = policy.exact("Edit", {"file_path": "/a", "old_string": "uno", "new_string": "dos", "replace_all": True})
+        for part in ("/a", "uno", "dos", "En todo el archivo"):
+            self.assertIn(part, edit)
+        data = {f"campo{n}": "x" * 100 for n in range(6)}       # summarize() lo recortaría
+        shown = policy.exact("mcp__ext-correo__enviar", data)
+        self.assertTrue(all(f"{key}: {value}" in shown for key, value in data.items()))
+        self.assertEqual(policy.exact("mcp__ext-x__y", None), "")
+
+    def test_a_long_operation_says_what_is_missing_and_keeps_the_end(self):
+        shown = policy.exact("Bash", {"command": "echo " + "a" * 9000 + "; rm -r ~"})
+        self.assertIn("faltan 3014 caracteres", shown)
+        self.assertTrue(shown.endswith("; rm -r ~"))
+
+    def test_invisible_characters_are_seen(self):
+        self.assertEqual(policy.exact("Bash", {"command": "ls \u202eabc\u200b\x1b[2K\r"}),
+                         "ls \\u202eabc\\u200b\\u001b[2K\\u000d")
+
+    def test_the_preview_marks_line_breaks_and_says_if_there_is_more(self):
+        self.assertEqual(policy.preview("cd a\n\n  rm   b"), ("cd a ⏎ rm b", False))
+        text, more = policy.preview("x" * 500)
+        self.assertEqual((len(text), more), (policy.PREVIEW_LIMIT + 1, True))
+
+
 class WarningTests(unittest.TestCase):
     def test_a_missing_command_is_reported(self):
         warnings = list(cli.connector_warnings({

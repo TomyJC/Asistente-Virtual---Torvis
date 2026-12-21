@@ -50,6 +50,7 @@
   "action.discard": "Discard",
   "approval.tool": "Tool: {tool}",
   "approval.details": "View request details",
+  "approval.more": "There is more: see all of it in Conversation.",
   "home.title": "What shall we do today?",
   "home.body": "Talk to Torvis to navigate your desktop, listen to music or find what you need.",
   "home.hint.offline": "Start the assistant to begin. You can edit preferences while it is off.",
