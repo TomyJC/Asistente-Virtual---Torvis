@@ -39,8 +39,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   ventana.
 - **KDE Plasma y GNOME**: Torvis detecta el escritorio y deja de dar por hecho
   Niri. La IA abre las aplicaciones con la orden de cada escritorio, y las de tu
-  lista se abren sin preguntar también fuera de Niri. El panel y la pantalla
-  siguen siendo, por ahora, solo de Niri con Noctalia.
+  lista se abren sin preguntar también fuera de Niri. El panel sigue
+  siendo de Noctalia, y ver y controlar la pantalla, por ahora, solo de Niri.
+  Para escribir claves y para las tareas de administrador, Torvis también usa las
+  terminales de GNOME (Ptyxis y la Consola).
 - **Torvis oye lo que suena en el equipo** (un vídeo, un ejercicio con audio, una
   reunión) y lo transcribe mientras suena. Se enciende en Inicio, con una tecla
   (`torvis --escuchar-equipo`) o solo, cuando la orden lo necesita. No guarda el

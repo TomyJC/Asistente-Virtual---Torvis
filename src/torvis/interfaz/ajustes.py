@@ -6,7 +6,8 @@ Los datos son los que ya usa el panel: --get-config, --get-options y
 siempre «torvis --set». La IA (sección Asistente) está en ia.py.
 """
 
-ADMIN_TERMINALS = ("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm")
+ADMIN_TERMINALS = ("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "ptyxis",
+                   "kgx", "xterm")
 VOICE_KEYS = ("voice.engine", "voice.piper_model", "azure.voice", "azure.region", "azure.language", "azure.rate",
               "azure.pitch", "elevenlabs.voice", "elevenlabs.model")
 VOZ = {"piper": "voice.piper_model", "azure": "azure.voice", "elevenlabs": "elevenlabs.voice"}

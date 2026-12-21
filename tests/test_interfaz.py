@@ -644,6 +644,36 @@ class LookTests(unittest.TestCase):
                 self.assertIn(f'{name} = "{colors[0]}"', dark)
                 self.assertIn(f'{name} = "{colors[1]}"', light)
 
+    def test_the_theme_follows_the_desktop_even_if_the_palette_does_not(self):
+        # En GNOME el modo oscuro llega por colorScheme y la paleta sigue clara.
+        code = """
+import sys
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QColor, QGuiApplication, QPalette
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+app = QGuiApplication([])
+app.setPalette(QPalette(QColor("#faf9f8")))
+engine = QQmlEngine()
+component = QQmlComponent(engine)
+component.setData(b"import QtQuick; QtObject { property int scheme; onSchemeChanged: Tema.scheme = scheme;"
+                  b"property bool dark: Tema.dark }", QUrl.fromLocalFile(sys.argv[1]))
+item = component.create()
+for scheme in (2, 1, 0):    # Qt.ColorScheme: Dark, Light, Unknown
+    item.setProperty("scheme", scheme)
+    print(item.property("dark"))
+"""
+        done = subprocess.run([sys.executable, "-c", code, str(self.QML / "Prueba.qml")], capture_output=True,
+                              text=True, timeout=30, env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
+        self.assertEqual(done.stdout.splitlines(), ["True", "False", "False"], done.stderr)
+
+    def test_changing_desktop_is_only_suggested_in_niri(self):
+        source = (self.QML / "Inicio.qml").read_text()
+        self.assertIn('integraciones.niri ? ["layout", "home.example.desktop"] : ["world", "home.example.browser"]',
+                      source)
+        texts = json.loads((self.PLUGIN / "translations/es.json").read_text())
+        self.assertIn("home.example.browser", texts)
+        self.assertIn('"world": "', (self.QML / "Tema.qml").read_text())
+
     def test_every_text_and_icon_exists(self):
         from torvis import config
         texts = json.loads((self.PLUGIN / "translations/es.json").read_text())

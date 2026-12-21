@@ -128,7 +128,7 @@ SETTINGS = [
     # Terminal para las tareas de administrador (admin.TERMINALS); auto: la primera instalada.
     Setting("admin_terminal", "admin.terminal", str, "auto",
             choices=("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal",
-                     "xterm")),
+                     "ptyxis", "kgx", "xterm")),
     # MCP de otras herramientas que usa Torvis: «<fuente>.<nombre>» (fuentes.py).
     Setting("imported", "importar.usar", list, []),
     # El panel ya mostró la bienvenida: se marca sola al terminarla o cerrarla.

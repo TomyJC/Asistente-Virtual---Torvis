@@ -5,8 +5,8 @@ Transcribe tu orden en local con Whisper, la ejecuta a través de la CLI de Clau
 Code y responde hablando con Piper, en local, o con una voz neuronal de Azure.
 
 Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaLTeR/niri).
-La voz, las IA y los conectores también funcionan en KDE Plasma y GNOME; el panel
-y la pantalla, por ahora, solo en Niri con Noctalia (ver
+La voz, las IA y los conectores también funcionan en KDE Plasma y GNOME, con una
+ventana propia en vez del panel; ver y controlar la pantalla, por ahora, solo en Niri (ver
 [Compatibilidad](#compatibilidad-prevista)).
 
 ```
@@ -335,10 +335,10 @@ clics y órdenes se rechazan.
 
 ### Compatibilidad prevista
 
-La interfaz completa (ajustes, integraciones, robot) requiere hoy Noctalia 5.
+El panel y el widget requieren Noctalia 5.
 En KDE Plasma y GNOME Torvis funciona por voz (escucha, IA, conectores, abrir
-aplicaciones, aprobar en voz alta) y con su ventana, con los ajustes básicos, aún sin
-integraciones ni conector de pantalla. **Todavía no es compatible con Windows.** Los procesos,
+aplicaciones, aprobar en voz alta) y con su ventana, que tiene lo mismo que el
+panel; falta el conector de pantalla. **Todavía no es compatible con Windows.** Los procesos,
 el audio, el llavero y el inicio automático necesitarán adaptadores por
 plataforma.
 

@@ -4,7 +4,8 @@
 
 local DEVICES = { "auto", "cuda", "cpu" }
 -- config.admin_terminal: las terminales que sabe abrir Torvis (admin.TERMINALS).
-local ADMIN_TERMINALS = { "auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm" }
+local ADMIN_TERMINALS = { "auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal",
+  "ptyxis", "kgx", "xterm" }
 local SECTIONS = { "personal", "voice", "listen", "agent", "connectors", "privacy" }
 local TEXT_WIDTH = 448
 local tab = "home"

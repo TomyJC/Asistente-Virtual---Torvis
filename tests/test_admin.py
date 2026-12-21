@@ -1,6 +1,7 @@
 """Tareas de administrador: la terminal, sudo y el resultado, todo simulado."""
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -62,6 +63,20 @@ class ProgramTests(Base):
         self.assertEqual(admin.pick_terminal("auto", which_system), "alacritty")
         self.assertIsNone(admin.pick_terminal("kitty", which_system))   # elegida pero no instalada
         self.assertIsNone(admin.pick_terminal("auto", lambda n: None))
+
+    def test_the_default_terminal_of_gnome_is_found(self):
+        for name in ("ptyxis", "kgx"):
+            self.assertEqual(admin.pick_terminal("auto", {name: "/usr/bin/" + name}.get), name)
+
+    def test_every_list_of_terminals_is_the_same(self):
+        from torvis import config
+        from torvis.interfaz import ajustes
+        known = ("auto", *admin.TERMINALS)
+        self.assertEqual(config.BY_KEY["admin.terminal"].choices, known)
+        self.assertEqual(ajustes.ADMIN_TERMINALS, known)
+        panel = (Path(admin.__file__).parent / "noctalia_plugin/panel.luau").read_text()
+        block = re.search(r"ADMIN_TERMINALS = \{(.*?)\}", panel, re.S)[1]
+        self.assertEqual(tuple(re.findall(r'"([\w-]+)"', block)), known)
 
     def test_terminals_get_separate_arguments(self):
         for name, build in admin.TERMINALS.items():

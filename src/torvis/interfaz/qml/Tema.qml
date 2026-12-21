@@ -6,7 +6,10 @@ import QtQuick
 QtObject {
     id: tema
     property SystemPalette sys: SystemPalette { colorGroup: SystemPalette.Active }
-    readonly property bool dark: sys.window.hslLightness < 0.5
+    // Lo que pide el escritorio; si no lo dice, lo que se deduce de su paleta
+    // (en GNOME sigue clara aunque el modo oscuro esté puesto).
+    property int scheme: Application.styleHints.colorScheme
+    readonly property bool dark: scheme === Qt.ColorScheme.Unknown ? sys.window.hslLightness < 0.5 : scheme === Qt.ColorScheme.Dark
 
     readonly property color accent: dark ? "#58e0d2" : "#006b65"
     readonly property color backdrop: dark ? "#111c28" : "#edf5f8"

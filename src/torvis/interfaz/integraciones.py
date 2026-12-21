@@ -20,7 +20,7 @@ class Integraciones(QObject):
         super().__init__()
         self.ajustes = ajustes
         self.t = ajustes.t
-        self.niri, self.screen = escritorio.detect() is escritorio.NIRI, pantalla.available()
+        self.in_niri, self.screen = escritorio.detect() is escritorio.NIRI, pantalla.available()
         self.view = ""              # "", cuenta, navegador, moodle, elegir o mcp
         self.opened = 0             # cambia al abrir o cerrar: una respuesta tardía no toca otro diálogo
         self.busy = False
@@ -355,7 +355,7 @@ class Integraciones(QObject):
 
     @Property("QVariantList", notify=changed)
     def incluido(self):
-        return conectores.incluido(self.config, self.niri, self.screen, self.t)
+        return conectores.incluido(self.config, self.in_niri, self.screen, self.t)
 
     @Property("QVariantList", notify=changed)
     def importados(self):
@@ -377,6 +377,11 @@ class Integraciones(QObject):
     def esperando(self):
         """Si hay un inicio de sesión a medias en el navegador."""
         return bool(self.waiting)
+
+    @Property(bool, constant=True)
+    def niri(self):
+        """Si es Niri: cambiar de escritorio o mover ventanas solo es seguro ahí."""
+        return self.in_niri
 
     @Property(bool, constant=True)
     def pantallaDisponible(self):

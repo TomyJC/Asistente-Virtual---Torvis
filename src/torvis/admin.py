@@ -38,6 +38,9 @@ TERMINALS = {
     "wezterm": lambda cmd, title=TITLE: ["wezterm", "start", "--", *cmd],
     "konsole": lambda cmd, title=TITLE: ["konsole", "-e", *cmd],
     "gnome-terminal": lambda cmd, title=TITLE: ["gnome-terminal", f"--title={title}", "--", *cmd],
+    # Las de GNOME: Ptyxis en Fedora y Ubuntu, y la Consola (kgx) en otras.
+    "ptyxis": lambda cmd, title=TITLE: ["ptyxis", "-T", title, "--", *cmd],
+    "kgx": lambda cmd, title=TITLE: ["kgx", "-T", title, "--", *cmd],
     "xterm": lambda cmd, title=TITLE: ["xterm", "-T", title, "-e", *cmd],
 }
 

@@ -175,7 +175,7 @@ Flickable {
                 }
 
                 Repeater {
-                    model: page.hasDay ? [] : [["layout", "home.example.desktop"], ["music", "home.example.music"], ["mail", "home.example.mail"]]
+                    model: page.hasDay ? [] : [integraciones.niri ? ["layout", "home.example.desktop"] : ["world", "home.example.browser"], ["music", "home.example.music"], ["mail", "home.example.mail"]]
                     ColumnLayout {
                         id: example
                         required property var modelData

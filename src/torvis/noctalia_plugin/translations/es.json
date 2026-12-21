@@ -56,6 +56,7 @@
   "home.hint.paused": "La escucha está en pausa y el micrófono, cerrado.",
   "home.hint.ready": "Micrófono activo. Di «Torvis» para empezar.",
   "home.example.desktop": "«Torvis, cambia al escritorio dos.»",
+  "home.example.browser": "«Torvis, abre el navegador.»",
   "home.privacy": "Privacidad",
   "chat.code": "código",
   "chat.current": "Ahora",
