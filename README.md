@@ -30,7 +30,8 @@ y la pantalla, por ahora, solo en Niri con Noctalia (ver
 - GPU NVIDIA con CUDA para transcribir rápido. Sin ella, `whisper.device = "cpu"`
   (más lento) o `--text`.
 - Niri, KDE Plasma o GNOME. Torvis detecta el escritorio y abre las aplicaciones
-  con su orden (`niri msg action spawn` en Niri, `setsid -f` en los demás).
+  con su orden (`niri msg action spawn` en Niri, `setsid -f` en los demás,
+  en su propio grupo de systemd para que sigan abiertas si Torvis se reinicia).
 - Para ver y controlar la pantalla (opcional): `grim`, `wtype`, `ydotool` (con su
   servicio activo) y, para leer texto, `tesseract` con los datos de español e
   inglés: `sudo pacman -S --needed grim wtype ydotool tesseract tesseract-data-spa tesseract-data-eng`.

@@ -20,6 +20,8 @@ import uuid
 import zipfile
 from pathlib import Path
 
+from . import escritorio
+
 HOST = "torvis.navegador"
 FIREFOX_ID = "navegador@torvis"
 MAX_REPLY = 8 * 1024 * 1024
@@ -133,8 +135,8 @@ def add_to_firefox():
                            f"Si lo tienes, abre con él este archivo: {package}")
     if signed() is None:
         raise BrowserError("Esta versión de la extensión aún no está firmada: hay que cargarla a mano.")
-    subprocess.Popen([browser[0], "--new-tab", str(package)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    subprocess.Popen(escritorio.aparte([browser[0], "--new-tab", str(package)]), stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return browser[1]
 
 

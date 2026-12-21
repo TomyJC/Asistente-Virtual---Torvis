@@ -56,11 +56,16 @@ class CotidianoTests(unittest.TestCase):
 
     def test_setsid_opens_an_app_but_never_a_command(self):
         """Fuera de niri, una app se abre con setsid (escritorio.py)."""
+        apart = "setsid -f systemd-run --user --scope -q --"
         for command in ("setsid -f kitty", "setsid -f /opt/zen/zen-bin https://www.cambridgeone.org",
-                        "setsid -f thunar ~/Documentos"):
+                        "setsid -f thunar ~/Documentos", f"{apart} kitty", f"{apart} thunar ~/Documentos",
+                        f"{apart} xdg-open https://youtube.com"):
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
-        for command in ("setsid -f kitty -e rm x", "setsid -f bash -c 'rm x'", "setsid -f rm ~/Documentos/nota.txt"):
+        for command in ("setsid -f kitty -e rm x", "setsid -f bash -c 'rm x'", "setsid -f rm ~/Documentos/nota.txt",
+                        f"{apart} kitty -e rm x", f"{apart} bash -c 'rm x'", f"{apart} rm ~/Documentos/nota.txt",
+                        "systemd-run --user kitty",
+                        "setsid -f systemd-run --user --scope -q --uid=0 -- kitty"):
             with self.subTest(command):
                 self.assertFalse(self.bash(command))
 

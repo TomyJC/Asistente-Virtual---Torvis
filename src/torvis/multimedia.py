@@ -15,6 +15,8 @@ import shutil
 import subprocess
 import time
 
+from . import escritorio
+
 PREFIX = "org.mpris.MediaPlayer2."
 PATH = "/org/mpris/MediaPlayer2"
 PLAYER = "org.mpris.MediaPlayer2.Player"
@@ -211,7 +213,7 @@ class Media:
         if not (adapter and adapter.launch and (adapter.installed() or wanted not in self.adapters)):
             return None
         try:
-            subprocess.Popen(adapter.launch, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            subprocess.Popen(escritorio.aparte(adapter.launch), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True, env=session_env())
         except OSError:
             raise MediaError(f"No pude abrir {adapter.name}.") from None

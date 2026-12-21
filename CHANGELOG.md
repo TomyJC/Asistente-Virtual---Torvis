@@ -14,6 +14,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - La instalación funciona en sistemas con Python 3.15, como Fedora 45: `uv sync`
   descarga por su cuenta un Python compatible (de 3.12 a 3.14).
 
+- Reiniciar o parar Torvis ya no cierra las aplicaciones que abrió él en KDE y
+  GNOME, ni, en cualquier escritorio, el reproductor de música o el navegador
+  que abre para instalar la extensión.
+
 ### Añadido
 
 - **Ventana de Torvis** para escritorios sin Noctalia (KDE, GNOME…), con el extra

@@ -111,7 +111,7 @@ class PlayTests(unittest.TestCase):
         m = media(players, adapters={"spotifast": self.adapter()})
 
         def popen(cmd, **kw):
-            self.assertEqual(cmd, ["spotifast", "--start-hidden"])
+            self.assertEqual(cmd[-2:], ["spotifast", "--start-hidden"])
             players[SPOT] = {"status": "Stopped"}
 
         ok = type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()

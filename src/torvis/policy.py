@@ -355,8 +355,10 @@ def automatic(tool, data, apps=DEFAULT_APPS):
         return True
     # Comparación exacta contra la lista, no una expresión construida con ella:
     # un nombre raro en la configuración no puede ampliar lo que se aprueba.
-    # «setsid -f» es como se abre una app fuera de niri (escritorio.py).
-    spawn = re.fullmatch(r"(?:niri msg action spawn (?:-- )?|setsid -f )([A-Za-z0-9_.+-]+)", command)
+    # «setsid -f», con o sin systemd-run, es como se abre una app fuera de niri
+    # (escritorio.ABRIR). Solo esas opciones: systemd-run admite otras peligrosas.
+    spawn = re.fullmatch(r"(?:niri msg action spawn (?:-- )?|setsid -f (?:systemd-run --user --scope -q -- )?)"
+                         r"([A-Za-z0-9_.+-]+)", command)
     if spawn and spawn.group(1) in apps and APP_NAME.fullmatch(spawn.group(1)):
         return True
     return re.fullmatch(r"niri msg action focus-workspace [1-9][0-9]?", command) is not None

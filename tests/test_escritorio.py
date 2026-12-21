@@ -1,10 +1,13 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from torvis import escritorio, learned
 from torvis.agent import Agent
 from torvis.policy import automatic
+
+APART = "setsid -f systemd-run --user --scope -q --"
 
 
 class DetectTests(unittest.TestCase):
@@ -41,12 +44,12 @@ class PromptTests(unittest.TestCase):
                 prompt = self.prompt(desktop)
                 self.assertNotIn("niri", prompt.lower())
                 self.assertIn(desktop.nombre, prompt)
-                self.assertIn("setsid -f <programa>", prompt)
+                self.assertIn(f"{escritorio.ABRIR} <programa>", prompt)
 
     def test_installed_apps_use_the_desktop_launcher(self):
         path = learned.ensure(self.root / learned.FILENAME)
         text = learned.section(path, "- Navegador: Firefox (firefox)", escritorio.GNOME.abrir)
-        self.assertIn("Ábrelas con setsid -f seguido", text)
+        self.assertIn(f"Ábrelas con {escritorio.ABRIR} seguido", text)
 
 
 class LaunchTests(unittest.TestCase):
@@ -56,6 +59,28 @@ class LaunchTests(unittest.TestCase):
                 command = f"{desktop.abrir} firefox"
                 self.assertTrue(automatic("Bash", {"command": command}, apps=("firefox",)))
                 self.assertFalse(automatic("Bash", {"command": command}, apps=("kitty",)))
+
+    def test_both_launchers_open_a_listed_app(self):
+        for launcher in ("setsid -f", APART):
+            with self.subTest(launcher=launcher):
+                self.assertTrue(automatic("Bash", {"command": f"{launcher} firefox"}, apps=("firefox",)))
+
+    def test_systemd_run_only_with_the_exact_options(self):
+        for command in (f"{APART} firefox --new-tab x", f"{APART} sh -c x", f"{APART} firefox; rm x",
+                        "systemd-run --user --scope -q -- firefox", "setsid -f systemd-run --user firefox",
+                        "setsid -f systemd-run --scope -q -- firefox",
+                        "setsid -f systemd-run --user --scope -q -p ExecStartPre=x -- firefox",
+                        "setsid -f systemd-run --user --scope -q -E LD_PRELOAD=x -- firefox"):
+            with self.subTest(command=command):
+                self.assertFalse(automatic("Bash", {"command": command}, apps=("firefox",)))
+
+    def test_programs_torvis_opens_leave_its_group(self):
+        with patch.object(escritorio, "systemd", return_value=True):
+            self.assertEqual(escritorio.aparte(["sh", "x"]),
+                             ["systemd-run", "--user", "--scope", "-q", "--", "sh", "x"])
+            self.assertEqual(escritorio.aparte(["no-existe-torvis"]), ["no-existe-torvis"])
+        with patch.object(escritorio, "systemd", return_value=False):
+            self.assertEqual(escritorio.aparte(["sh", "x"]), ["sh", "x"])
 
     def test_setsid_cannot_carry_more_than_the_program(self):
         for command in ("setsid -f firefox --new-tab x", "setsid -f sh -c x", "setsid firefox",

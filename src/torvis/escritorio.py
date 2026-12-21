@@ -9,7 +9,28 @@ Se detecta con $XDG_CURRENT_DESKTOP, que GNOME, Plasma y niri pasan a los
 servicios de usuario de systemd, y con $NIRI_SOCKET por si acaso.
 """
 import os
+import shutil
 from dataclasses import dataclass
+
+# Como servicio, Torvis se para con todo su grupo de procesos
+# (KillMode=control-group), y «setsid» no saca de él: una app abierta así se
+# cerraría al reiniciar Torvis, con lo que tuviera sin guardar. En su propio
+# «scope» de systemd sigue abierta. policy.py y cotidiano.py aprueban esta
+# orden exacta, sin más opciones.
+APARTE = ("systemd-run", "--user", "--scope", "-q", "--")
+
+
+def systemd():
+    return os.path.isdir("/run/systemd/system") and shutil.which(APARTE[0]) is not None
+
+
+def aparte(argv):
+    """La orden para que un programa que abre Torvis siga vivo sin él. Uno que
+    no existe se deja igual, para que falle al arrancarlo y no después."""
+    return [*APARTE, *argv] if systemd() and shutil.which(argv[0]) else list(argv)
+
+
+ABRIR = "setsid -f " + " ".join(APARTE) if systemd() else "setsid -f"
 
 
 @dataclass(frozen=True)
@@ -29,9 +50,9 @@ class Escritorio:
 NIRI = Escritorio("niri", "el compositor Niri", "niri msg action spawn --",
                   "Usa niri msg para el escritorio. No confundas un escritorio de Niri con una "
                   "pestaña del navegador.")
-KDE = Escritorio("kde", "el escritorio KDE Plasma", "setsid -f")
-GNOME = Escritorio("gnome", "el escritorio GNOME", "setsid -f")
-OTRO = Escritorio("otro", "un escritorio de Linux", "setsid -f")
+KDE = Escritorio("kde", "el escritorio KDE Plasma", ABRIR)
+GNOME = Escritorio("gnome", "el escritorio GNOME", ABRIR)
+OTRO = Escritorio("otro", "un escritorio de Linux", ABRIR)
 
 TODOS = {e.id: e for e in (NIRI, KDE, GNOME, OTRO)}
 

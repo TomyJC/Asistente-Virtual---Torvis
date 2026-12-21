@@ -22,7 +22,7 @@ import types
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import apps, catalogo
+from . import apps, catalogo, escritorio
 from .policy import ADMIN_WRAPPERS, config_dir, read_only_command, shell_tokens
 
 COPY_LIMIT = 5 * 1024 * 1024      # de un archivo más grande no se guarda copia: se pregunta
@@ -219,6 +219,11 @@ class Cotidiano:
         return path is not None and path.parent.is_dir() and (not path.exists() or token == ">>" and path.is_file())
 
     def command(self, words, cwd):
+        # Abrir una app en su propio grupo (escritorio.ABRIR), con esas opciones
+        # y ninguna más; lo que abre se juzga igual que sin ellas.
+        launcher = ["setsid", "-f", *escritorio.APARTE]
+        if words[:len(launcher)] == launcher:
+            return self.command(words[len(launcher):], cwd)
         while words[:1] in (["nohup"], ["setsid"]):
             words = words[2:] if words[:2] in (["setsid", "-f"], ["setsid", "--fork"]) else words[1:]
         if not words:
