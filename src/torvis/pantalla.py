@@ -6,6 +6,8 @@ captura, teclado y ratón); las reglas de privacidad están en Screen, comunes:
 - Niri (aquí): «niri msg -j»; grim para capturar, que no avisa ni toca el
   portapapeles; wtype para el teclado y ydotool para el ratón.
 - KDE Plasma (pantalla_kde.py): KWin, Spectacle y el portal RemoteDesktop.
+- GNOME (pantalla_gnome.py): una extensión propia y el portal RemoteDesktop,
+  que además da la imagen.
 
 Las imágenes se leen en memoria y, cuando un programa exige un archivo, van a
 una carpeta propia en $XDG_RUNTIME_DIR (RAM, 0700) que se vacía en el acto y
@@ -40,10 +42,13 @@ CROSS = 20
 
 # Paquete de Arch para cada programa que falte.
 PACKAGES = {"grim": "grim", "wtype": "wtype", "ydotool": "ydotool", "spectacle": "spectacle",
-            "tesseract": "tesseract tesseract-data-spa tesseract-data-eng", "niri": "niri"}
+            "tesseract": "tesseract tesseract-data-spa tesseract-data-eng", "niri": "niri",
+            "gst-launch-1.0": "gstreamer gst-plugins-base gst-plugins-good gst-plugin-pipewire"}
 # Lo mismo en Fedora y en Debian o Ubuntu, donde el nombre cambia.
-PACKAGES_DNF = {"tesseract": "tesseract tesseract-langpack-spa"}
-PACKAGES_APT = {"tesseract": "tesseract-ocr tesseract-ocr-spa", "spectacle": "kde-spectacle"}
+PACKAGES_DNF = {"tesseract": "tesseract tesseract-langpack-spa",
+                "gst-launch-1.0": "gstreamer1 gstreamer1-plugins-good pipewire-gstreamer"}
+PACKAGES_APT = {"tesseract": "tesseract-ocr tesseract-ocr-spa", "spectacle": "kde-spectacle",
+                "gst-launch-1.0": "gstreamer1.0-tools gstreamer1.0-plugins-good gstreamer1.0-pipewire"}
 
 # Ventanas que muestran secretos en claro o los piden: nunca se miran ni se
 # teclea en ellas. Gestores de contraseñas, llaveros, pinentry, polkit,
@@ -80,17 +85,21 @@ class ScreenError(Exception):
 
 
 def require(program):
-    if shutil.which(program):
-        return
+    if not shutil.which(program):
+        raise missing(program)
+
+
+def missing(program):
+    """El error que dice cómo instalar un programa."""
     package = PACKAGES.get(program, program)
     if shutil.which("pacman"):
-        raise ScreenError(f"Falta el programa {program}. Instálalo en una terminal con: "
+        return ScreenError(f"Falta el programa {program}. Instálalo en una terminal con: "
                           f"sudo pacman -S --needed {package}")
     for manager, names in (("dnf", PACKAGES_DNF), ("apt", PACKAGES_APT)):
         if shutil.which(manager):
-            raise ScreenError(f"Falta el programa {program}. Instálalo en una terminal con: "
+            return ScreenError(f"Falta el programa {program}. Instálalo en una terminal con: "
                               f"sudo {manager} install {names.get(program, program)}")
-    raise ScreenError(f"Falta el programa {program}. Instala el paquete {package} con el gestor de "
+    return ScreenError(f"Falta el programa {program}. Instala el paquete {package} con el gestor de "
                       "paquetes de tu distribución.")
 
 
@@ -242,6 +251,9 @@ def supported(env=None):
         return found
     if found is escritorio.KDE and shutil.which("spectacle"):
         return found
+    if found is escritorio.GNOME and shutil.which("gst-launch-1.0"):
+        from .service import gnome_extension_dir
+        return found if gnome_extension_dir().is_dir() else None
     return None
 
 
@@ -252,9 +264,16 @@ def desktop():
     if found is escritorio.KDE:
         from .pantalla_kde import Kde
         return Kde()
+    if found is escritorio.GNOME:
+        from .pantalla_gnome import Gnome
+        return Gnome()
     if escritorio.detect() is escritorio.KDE:
         require("spectacle")
-    raise ScreenError("Por ahora Torvis solo ve y controla la pantalla en Niri y en KDE Plasma.")
+    if escritorio.detect() is escritorio.GNOME:
+        require("gst-launch-1.0")
+        raise ScreenError("Para ver la pantalla en GNOME falta la extensión de Torvis. Instálala en una "
+                          "terminal con: torvis --install-gnome")
+    raise ScreenError("Por ahora Torvis solo ve y controla la pantalla en Niri, KDE Plasma y GNOME.")
 
 
 def sensitive_window(window):

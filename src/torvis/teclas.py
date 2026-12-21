@@ -17,6 +17,9 @@ NAMED = {"Return": 28, "Escape": 1, "Tab": 15, "space": 57, "BackSpace": 14, "De
 DEAD = {0xfe50: "\u0300", 0xfe51: "\u0301", 0xfe52: "\u0302", 0xfe53: "\u0303", 0xfe57: "\u0308", 0xfe58: "\u030a",
         0xfe5b: "\u0327"}
 
+# Signos que muchos teclados solo dan con la tecla muerta y un espacio.
+ALONE = {"^": "\u0302", "`": "\u0300", "~": "\u0303"}
+
 
 class _Names(ctypes.Structure):
     _fields_ = [(name, ctypes.c_char_p) for name in ("rules", "model", "layout", "variant", "options")]
@@ -76,6 +79,8 @@ def strokes(text, keys):
             result.append((NAMED["Return" if char == "\n" else "Tab"], ()))
         elif char in keys:
             result.append(keys[char])
+        elif ALONE.get(char) in keys:
+            result += [keys[ALONE[char]], (NAMED["space"], ())]
         else:
             base, *marks = unicodedata.normalize("NFD", char)
             if len(marks) == 1 and marks[0] in keys and base in keys:

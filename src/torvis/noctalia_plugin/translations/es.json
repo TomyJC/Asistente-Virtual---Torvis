@@ -214,7 +214,7 @@
   "settings.screen_vision_hint": "Torvis mira o lee tu pantalla cuando se lo pides («¿qué ves?», «lee esto»). La captura va solo al modelo y se borra al terminar la orden. Nunca mira gestores de contraseñas ni diálogos de clave.",
   "settings.screen_control": "Controlar la pantalla",
   "settings.screen_control_hint": "Escribir, pulsar teclas, hacer clic y ordenar ventanas. En modo automático lo revisa el filtro de seguridad, sin preguntar; con --manual se confirma la primera vez en cada orden, y Enter, Supr y los clics que envían, borran o pagan, siempre. Nunca teclea contraseñas.",
-  "settings.screen_unavailable": "Por ahora, Torvis solo puede ver y controlar la pantalla en Niri y en KDE Plasma (con Spectacle).",
+  "settings.screen_unavailable": "Torvis solo puede ver y controlar la pantalla en Niri, en KDE Plasma (con Spectacle) y en GNOME (con su extensión: torvis --install-gnome).",
   "settings.briefing": "Resumen del día",
   "settings.briefing_on": "Decir lo que viene al arrancar",
   "settings.briefing_hint": "La primera vez de cada día, Torvis te dice lo de hoy, los exámenes, laboratorios y entregas de la semana y tus tareas a medias. «¿Qué tengo hoy?» lo repite. Con Google conectado, Haiku elige los correos importantes entre los no leídos (solo remitente, asunto y un fragmento).",

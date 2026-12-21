@@ -48,7 +48,7 @@ class FakeControl:
     def __init__(self, kwin):
         self.kwin, self.done = kwin, []
 
-    def open(self):
+    def open_input(self):
         pass
 
     def motion(self, dx, dy):
@@ -148,10 +148,11 @@ class DesktopTests(unittest.TestCase):
 
     def test_typing_uses_the_active_layout_and_stops_if_the_window_changes(self):
         view, kwin, control = screen(window(1, "kwrite", activa=True), window(2, "firefox"))
-        with patch("torvis.pantalla_kde.teclas.keyboard", return_value=KEYS) as keyboard:
+        with patch("torvis.teclas.keyboard", return_value=KEYS) as keyboard:
             view.type_text("Holá", intro=True)
             self.assertEqual(keyboard.call_args.args[:2], ("latam", ""))
-            self.assertEqual(control.done, [("stroke", 35, (42,)), ("stroke", 24, ()), ("stroke", 38, ()),
+            self.assertEqual([d[:3] for d in control.done], [
+                                            ("stroke", 35, (42,)), ("stroke", 24, ()), ("stroke", 38, ()),
                                             ("stroke", 26, ()), ("stroke", 30, ()), ("stroke", 28, ())])
             control.done.clear()
             with self.assertRaisesRegex(ScreenError, "日"):
@@ -236,6 +237,7 @@ class LayoutTests(unittest.TestCase):
                          ((30, ()), (30, (42,)), (39, ()), (3, (100,))))
         self.assertEqual(teclas.strokes("á\n", keys), ([(26, ()), (30, ()), (28, ())], []))
         self.assertEqual(teclas.strokes("¿Qué? «ÑANDÚ» {x} \\ ~ ü", keys)[1], [])
+        self.assertEqual(teclas.strokes("^`", keys), ([(40, (100,)), (57, ()), (43, (100,)), (57, ())], []))
         self.assertEqual(teclas.strokes("日 ✓日", keys)[1], ["日", "✓"])
         self.assertEqual(teclas.keyboard("us")["@"], (3, (42,)))
 

@@ -24,6 +24,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Ver y controlar la pantalla en GNOME**, con un solo permiso para la imagen, el
+  teclado y el ratón. Necesita una extensión que le dice a Torvis qué ventanas y
+  diálogos hay: `torvis --install-gnome` y volver a entrar en la sesión.
+
 - **Ver y controlar la pantalla en KDE Plasma 6**: capturas, lectura con OCR,
   ventanas, teclado y ratón. KDE pide permiso para el teclado y el ratón la primera
   vez; no hace falta ydotool. En cualquier escritorio, Torvis ya no escribe en su

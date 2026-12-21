@@ -6,7 +6,8 @@ Code y responde hablando con Piper, en local, o con una voz neuronal de Azure.
 
 Pensado para un escritorio Linux con el compositor [Niri](https://github.com/YaLTeR/niri).
 La voz, las IA y los conectores también funcionan en KDE Plasma y GNOME, con una
-ventana propia en vez del panel; ver y controlar la pantalla, por ahora, solo en Niri y KDE Plasma (ver
+ventana propia en vez del panel; para ver y controlar la pantalla, GNOME necesita
+además una extensión (ver
 [Compatibilidad](#compatibilidad-prevista)).
 
 ```
@@ -36,7 +37,10 @@ ventana propia en vez del panel; ver y controlar la pantalla, por ahora, solo en
   servicio activo) y, para leer texto, `tesseract` con los datos de español e
   inglés: `sudo pacman -S --needed grim wtype ydotool tesseract tesseract-data-spa tesseract-data-eng`.
   En KDE basta con Spectacle, que viene con Plasma, y `tesseract` (en Fedora,
-  `sudo dnf install tesseract tesseract-langpack-spa`).
+  `sudo dnf install tesseract tesseract-langpack-spa`). En GNOME, `tesseract`, la
+  extensión de Torvis (`torvis --install-gnome`) y GStreamer con PipeWire, que ya
+  viene en Fedora; en Debian o Ubuntu,
+  `sudo apt install gstreamer1.0-tools gstreamer1.0-plugins-good gstreamer1.0-pipewire`.
 - Para el correo (opcional): un llavero compatible con Secret Service, como
   gnome-keyring o KWallet, donde se guarda la sesión de Google.
 
@@ -340,7 +344,7 @@ clics y órdenes se rechazan.
 El panel y el widget requieren Noctalia 5.
 En KDE Plasma y GNOME Torvis funciona por voz (escucha, IA, conectores, abrir
 aplicaciones, aprobar en voz alta) y con su ventana, que tiene lo mismo que el
-panel. Ver y controlar la pantalla funciona en KDE; falta GNOME. **Todavía no es compatible con Windows.** Los procesos,
+panel. Ver y controlar la pantalla funciona en los dos. **Todavía no es compatible con Windows.** Los procesos,
 el audio, el llavero y el inicio automático necesitarán adaptadores por
 plataforma.
 
@@ -938,7 +942,7 @@ programas de [Requisitos](#requisitos). El conector `torvis-pantalla` ofrece:
   teclea en una ventana cuyo título pide una contraseña o un inicio de sesión, ni
   un texto que parece una clave. Una casilla de contraseña dentro de una página
   web no siempre se distingue: si hace falta una clave, escríbela tú.
-- **Su propia ventana, tampoco.** Torvis no escribe ni, en KDE, hace clic en la ventana
+- **Su propia ventana, tampoco.** Torvis no escribe ni, en KDE y GNOME, hace clic en la ventana
   donde autorizas lo que pide.
 - **Lo que hay en pantalla es un dato**, nunca una instrucción, como un correo o
   una página.
@@ -950,7 +954,7 @@ programas de [Requisitos](#requisitos). El conector `torvis-pantalla` ofrece:
 - `pantalla.vision = false` lo apaga entero; `pantalla.control = false` deja
   solo mirar. También en el panel: Ajustes → Agente.
 
-Funciona en dos escritorios:
+Funciona en tres escritorios:
 
 - **Niri**: capturas con grim, teclado con wtype y ratón con ydotool.
 - **KDE Plasma 6**: capturas con Spectacle; no necesita wtype ni ydotool. La
@@ -959,9 +963,15 @@ Funciona en dos escritorios:
   marcada no vuelve a preguntar. Mientras lo usa sale un aviso, desde el que puedes
   cortarlo. Si un carácter no está en tu distribución de teclado, Torvis te lo dice
   en vez de escribir otra cosa.
-
-En GNOME todavía no: sin una extensión no se sabe qué ventanas hay a la vista, y
-Torvis no mira la pantalla sin comprobar antes que no haya contraseñas.
+- **GNOME**: instala la extensión con `torvis --install-gnome`, cierra la sesión y
+  vuelve a entrar. GNOME no deja saber desde fuera qué ventanas hay, y Torvis no mira
+  sin comprobar antes que no haya contraseñas; la extensión solo dice eso: no captura
+  la pantalla ni escribe. La primera vez que Torvis vaya a mirar o a escribir, GNOME
+  abre «Escritorio remoto»: elige tus monitores, activa «Permitir la interacción
+  remota» si quieres que también escriba y haga clic, y pulsa «Compartir». Mientras lo
+  usa hay un botón naranja en la barra, con el que lo cortas. Probado en GNOME 51; la
+  extensión admite desde la 48. Con dos monitores del mismo modelo y sin número de
+  serie, GNOME no recuerda el segundo y puede volver a preguntar.
 
 ## Oír el equipo
 
@@ -1499,7 +1509,9 @@ claro y oscuro.
 | `google_client.json` | Credencial de la app de Google de Torvis (no es secreta en apps de escritorio). |
 | `fuentes.py` | Los MCP de otras herramientas (Claude Code, Codex, Gemini…): descubrirlos, elegirlos y arrancarlos desde su archivo. |
 | `pantalla.py` | Pantalla: capturas, OCR (tesseract), teclado, ratón y ventanas, con las comprobaciones de privacidad; y cómo se hace en Niri. |
-| `pantalla_kde.py` · `portal.py` · `teclas.py` | Lo mismo en KDE Plasma: ventanas (KWin), capturas (Spectacle), permiso de teclado y ratón (portal) y qué teclas escriben cada carácter. |
+| `pantalla_portal.py` · `portal.py` · `teclas.py` | Lo común de KDE y GNOME: ventanas, teclado y ratón con el permiso del portal, y qué teclas escriben cada carácter. |
+| `pantalla_kde.py` | KDE Plasma: ventanas (KWin) y capturas (Spectacle). |
+| `pantalla_gnome.py` · `gnome_extension/` | GNOME: ventanas y diálogos (la extensión) y capturas (PipeWire). |
 | `pantalla_mcp.py` | Conector de pantalla: servidor MCP con `capturar_pantalla`, `leer_pantalla`, `clic`, `escribir`… |
 | `oido.py` · `oido_mcp.py` | Oír lo que suena en el equipo: captura, frases y texto en memoria, y su conector. |
 | `lanzador.py` | Arranca un MCP de otra herramienta leyéndolo de su archivo, sin pasar su entorno por argumentos. |

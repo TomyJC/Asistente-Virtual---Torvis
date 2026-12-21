@@ -4,9 +4,14 @@ El escritorio pregunta al usuario, una vez, si Torvis puede manejar el teclado
 y el ratón; con la casilla de recordarlo, las siguientes no pregunta. No hace
 falta ydotool ni acceso a /dev/uinput, y el usuario ve cuándo está en uso y
 puede cortarlo.
+
+En GNOME la misma sesión da además la imagen de los monitores (ScreenCast): su
+portal de capturas solo atiende a la aplicación enfocada, y por voz no lo es
+Torvis.
 """
 import secrets
 import time
+from functools import partial
 
 APP = "torvis"            # torvis.desktop: el diálogo dice «Torvis» y enseña su icono
 WAIT_USER = 90            # segundos para contestar al permiso
@@ -17,6 +22,10 @@ BUTTONS = {"izquierdo": 0x110, "derecho": 0x111, "medio": 0x112}
 
 BUS = "org.freedesktop.portal.Desktop"
 PATH = "/org/freedesktop/portal/desktop"
+
+
+CUT = "Se cortó el permiso de usar la pantalla. No sigo en esta orden."
+BOTH = KEYBOARD | POINTER
 
 
 class PortalError(Exception):
@@ -43,13 +52,23 @@ class Llavero:
         except Exception:
             pass
 
+    def forget(self):
+        from . import credentials
+        try:
+            credentials.backend().delete_password(SERVICE, self.account)
+        except Exception:
+            pass
+
 
 class Control:
-    """Una sesión de teclado y ratón. Se abre con la primera acción y dura lo
-    que el proceso."""
+    """Una sesión de teclado y ratón, y con «screen», también de imagen. Se abre
+    con la primera acción y dura lo que el proceso."""
 
-    def __init__(self, store, connect=None):
+    def __init__(self, store, connect=None, screen=False):
         self.store = store
+        self.screen = screen
+        self.devices = 0
+        self.streams = []       # (nodo de PipeWire, (x, y), (ancho, alto)) de cada monitor
         self.connect = connect
         self.conn = None
         self.session = None
@@ -65,7 +84,7 @@ class Control:
             raise PortalError(str(reply.body[0] if reply.body else "error")[:200])
         return reply.body
 
-    def _request(self, method, signature, *args, timeout=10):
+    def _request(self, method, signature, *args, timeout=10, interface="RemoteDesktop"):
         """Un método que responde con una señal Response: (código, datos)."""
         from jeepney import MatchRule, message_bus
         token = "torvis" + secrets.token_hex(8)
@@ -75,14 +94,14 @@ class Control:
         self.conn.send_and_get_reply(message_bus.AddMatch(rule), timeout=10)
         *rest, options = args
         with self.conn.filter(rule) as queue:
-            self._call("org.freedesktop.portal.RemoteDesktop", method, signature,
+            self._call(f"org.freedesktop.portal.{interface}", method, signature,
                        (*rest, {**options, "handle_token": ("s", token)}))
             code, data = self.conn.recv_until_filtered(queue, timeout=timeout).body
         return code, {key: value[1] for key, value in data.items()}
 
     def open(self):
         if self.cut:
-            raise PortalError("Se cortó el permiso de teclado y ratón. No sigo en esta orden.")
+            raise PortalError(CUT)
         if self.session:
             return
         try:
@@ -101,7 +120,7 @@ class Control:
     def _open(self):
         if self.connect is None:
             from jeepney.io.blocking import open_dbus_connection
-            self.connect = open_dbus_connection
+            self.connect = partial(open_dbus_connection, enable_fds=self.screen)
         self.conn = self.connect()
         try:    # tiene que ser lo primero que se le pide al portal
             self._call("org.freedesktop.host.portal.Registry", "Register", "sa{sv}", (APP, {}))
@@ -112,18 +131,54 @@ class Control:
         if code:
             raise PortalError("El escritorio no deja controlar el teclado y el ratón.")
         session = data["session_handle"]
-        options = {"types": ("u", KEYBOARD | POINTER), "persist_mode": ("u", UNTIL_REVOKED)}
+        options = {"types": ("u", BOTH), "persist_mode": ("u", UNTIL_REVOKED)}
         saved = self.store.read()
         if saved:
             options["restore_token"] = ("s", saved)
         self._request("SelectDevices", "oa{sv}", session, options)
+        if self.screen:     # todos los monitores (1) que elija, sin el puntero (1)
+            self._request("SelectSources", "oa{sv}", session, {
+                "types": ("u", 1), "multiple": ("b", True), "cursor_mode": ("u", 1)}, interface="ScreenCast")
         code, data = self._request("Start", "osa{sv}", session, "", {}, timeout=WAIT_USER)
-        if code or data.get("devices", 0) & (KEYBOARD | POINTER) != KEYBOARD | POINTER:
+        self.devices = data.get("devices", 0)
+        self.streams = [(node, props["position"][1] if "position" in props else (0, 0), props["size"][1])
+                        for node, props in data.get("streams", ())]
+        if self.screen and (code or not self.streams):
+            raise PortalError("No diste permiso para ver la pantalla.")
+        if code or not self.screen and not self.controls():
             raise PortalError("No diste permiso para usar el teclado y el ratón.")
         token = data.get("restore_token")
         if token and token != saved:
             self.store.save(token)
         self.session = session
+
+    def controls(self):
+        return self.devices & BOTH == BOTH
+
+    def reset(self):
+        """Olvida la decisión guardada: si no, no volvería a preguntar nunca."""
+        self.store.forget()
+        self.close()
+
+    def open_input(self):
+        """Como open(), pero con teclado y ratón: en GNOME se puede compartir
+        la pantalla sin ellos, y esa decisión también se recuerda."""
+        self.open()
+        if not self.controls():
+            self.reset()
+            raise PortalError("Compartiste la pantalla sin teclado ni ratón. Pídemelo otra vez y activa "
+                              "«Permitir la interacción remota» en el diálogo.")
+
+    def remote(self):
+        """Un descriptor de PipeWire para leer la imagen. Lo cierra quien llama."""
+        self.open()
+        try:
+            return self._call("org.freedesktop.portal.ScreenCast", "OpenPipeWireRemote", "oa{sv}",
+                              (self.session, {}))[0].to_raw_fd()
+        except (PortalError, OSError) as exc:
+            self.cut = True
+            self.close()
+            raise PortalError(CUT) from exc
 
     def close(self):
         conn, self.conn, self.session = self.conn, None, None
@@ -131,7 +186,7 @@ class Control:
             conn.close()
 
     def _notify(self, method, signature, *args):
-        self.open()
+        self.open_input()
         try:
             self._call("org.freedesktop.portal.RemoteDesktop", method, "oa{sv}" + signature,
                        (self.session, {}, *args))
@@ -139,7 +194,7 @@ class Control:
             # El usuario lo cortó desde el escritorio: no volver a abrirlo solo.
             self.cut = True
             self.close()
-            raise PortalError("Se cortó el permiso de teclado y ratón. No sigo en esta orden.") from exc
+            raise PortalError(CUT) from exc
 
     # --- acciones
 

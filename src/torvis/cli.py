@@ -117,6 +117,8 @@ def parse_args(argv=None, environ=None):
                                "estándar: azure.key se guarda en el llavero")
     frontend.add_argument("--install-noctalia", action="store_true",
                           help="Instalar el plugin de Noctalia y salir")
+    frontend.add_argument("--install-gnome", action="store_true",
+                          help="Instalar la extensión de GNOME que Torvis necesita para ver la pantalla y salir")
     # El antiguo conector de correo (torvis-correo) se retiró: el correo va con
     # el paquete Google. Las órdenes siguen para explicarlo y para limpiar su
     # sesión del llavero, sin aparecer en la ayuda.
@@ -391,6 +393,17 @@ def frontend_command(early):
                 print_json({"ok": False, "key": key, "error": str(exc)})
                 raise SystemExit(1) from None
         print_json({"ok": True})
+        raise SystemExit(0)
+    if early.install_gnome:
+        try:
+            path = service.install_gnome()
+        except (service.ServiceError, OSError) as exc:
+            raise SystemExit(str(exc)) from None
+        echo(f"Extensión instalada en {path}.")
+        if not service.enable_gnome():
+            echo("No pude activarla. Hazlo tú después de volver a entrar, con:\n"
+                 f"  gnome-extensions enable {service.GNOME_UUID}")
+        echo("Cierra la sesión y vuelve a entrar: GNOME solo carga las extensiones al empezar.")
         raise SystemExit(0)
     if early.install_noctalia:
         try:
