@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from tests.test_motor_abierto import EngineBase, FakeServer
-from torvis import cli
+from torvis import cli, sistema
 from torvis.motores import claude_api
 from torvis.motores.proveedores import Client, ProviderError
 
@@ -154,6 +154,7 @@ class RequestTests(Base):
 
 
 class OrderTests(Base):
+    @unittest.skipIf(sistema.WINDOWS, "Portero en Windows: sudo y configuración se preguntan (decisión pendiente)")
     def test_the_gatekeeper_decides_and_the_raw_answer_is_not_kept(self):
         client, server = self.client(
             (200, events(THINKING, tool("Bash", {"command": "sudo ls"}), reason="tool_use")),

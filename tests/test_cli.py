@@ -6,7 +6,7 @@ from pathlib import Path
 from types import ModuleType as types_module
 from unittest.mock import patch
 
-from torvis import cli
+from torvis import cli, sistema
 
 
 class ArgumentTests(unittest.TestCase):
@@ -87,7 +87,8 @@ class AutoWhisperDeviceTests(unittest.TestCase):
         self.assertFalse(self.ready(count=0))
         self.assertFalse(self.ready(count=old_driver))
         self.assertFalse(self.ready(types=("int8",)))
-        self.assertFalse(self.ready(missing=("libcudnn.so.9",)))
+        cudnn = "cudnn64_9.dll" if sistema.WINDOWS else "libcudnn.so.9"
+        self.assertFalse(self.ready(missing=(cudnn,)))
 
 
 class AutoWhisperModelTests(unittest.TestCase):
