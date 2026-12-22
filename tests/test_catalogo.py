@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from torvis import catalogo, config, lanzador
+from torvis import catalogo, config, lanzador, sistema
 from torvis.agent import Agent
 from torvis.policy import describe
 
@@ -153,6 +153,7 @@ class LauncherTests(unittest.TestCase):
         path.chmod(0o755)
         return path
 
+    @unittest.skipIf(sistema.WINDOWS, "Requiere uvx en el PATH (el instalador de Windows debe dejarlo)")
     def test_google_runs_the_pinned_version(self):
         uvx = self.install("uvx")
         command, _ = lanzador.catalog("google", "enviar", self.environ)

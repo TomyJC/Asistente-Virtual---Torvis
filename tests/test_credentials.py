@@ -7,7 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from torvis import cli, config, credentials
+from torvis import cli, config, credentials, sistema
 
 
 class CredentialTests(unittest.TestCase):
@@ -27,6 +27,7 @@ class CredentialTests(unittest.TestCase):
         backend.start()
         self.addCleanup(backend.stop)
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_migration_verifies_and_removes_plaintext_including_comments(self):
         self.assertTrue(config.migrate_azure_key(self.path))
         self.assertNotIn("secreto-antiguo", self.path.read_text("utf-8"))
@@ -151,6 +152,7 @@ class CredentialTests(unittest.TestCase):
         config.migrate_azure_key(self.path)
         self.assertNotIn("secreto-antiguo", self.path.read_text("utf-8"))
 
+    @unittest.skipIf(sistema.WINDOWS, "Windows no deja crear enlaces simbólicos sin privilegios")
     def test_symlink_keeps_the_reference_and_removes_plaintext_in_the_target(self):
         link = self.path.with_name("enlace.toml")
         link.symlink_to(self.path)

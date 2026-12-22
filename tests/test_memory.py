@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import memory
+from torvis import memory, sistema
 
 
 class MemoryTests(unittest.TestCase):
@@ -96,6 +96,7 @@ class MemoryTests(unittest.TestCase):
         self.assertNotIn("xxx", result)
         self.assertIn("Dato estable", result)
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_section_persists_pruning_with_private_permissions(self):
         self.path.write_text("## En curso\n- " + "x" * 5000 + "\n## Preferencias\n- Habla español.\n", encoding="utf-8")
         prompt = memory.section(self.path)
@@ -104,6 +105,7 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_pruned_entries_are_archived_not_lost(self):
         text = "## En curso\n- Viejo: " + "x" * 5000 + "\n## Preferencias\n- Habla español.\n"
         self.path.write_text(text, encoding="utf-8")

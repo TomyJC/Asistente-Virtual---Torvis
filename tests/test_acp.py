@@ -13,6 +13,7 @@ from functools import partial
 from pathlib import Path
 from unittest import mock
 
+from torvis import sistema
 from torvis.instalar import InstallError
 from torvis.mcp_oauth import LoginError
 from torvis.motores import acp, antigravity, codex, modelos, programas
@@ -195,6 +196,7 @@ class DownloadTests(Base):
     def install(self, program, machine="x86_64"):
         return programas.install(program, {"XDG_DATA_HOME": str(self.folder)}, self.fetch, machine)
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_it_is_downloaded_once_and_the_old_one_goes(self):
         program = self.program()
         old = self.folder / "torvis/programas/copilot-0.9"

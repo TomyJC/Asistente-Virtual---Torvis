@@ -1,7 +1,7 @@
 """Activación por palabra clave, confirmaciones y política de modo manual."""
 import unittest
 
-from torvis import policy
+from torvis import policy, sistema
 from torvis.policy import TOOLS, automatic, confirmation, describe, extract_command, reset_requested
 
 
@@ -73,6 +73,7 @@ class PolicyTests(unittest.TestCase):
 
 
 class ReadOnlyBashTests(unittest.TestCase):
+    @unittest.skipIf(sistema.WINDOWS, "Windows pregunta awk a propósito: puede armar rutas dentro")
     def test_commands_that_only_look_pass(self):
         for command in ("df -h /", "free -h | grep Mem", "uname -r", "command -v htop", "wc -l /tmp/a.csv",
                         "which htop || echo 'no está'", "tail -n +2 a.csv | cut -d',' -f2 | sort -n | head -1",

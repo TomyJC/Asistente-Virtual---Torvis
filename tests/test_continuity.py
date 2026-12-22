@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import continuity
+from torvis import continuity, sistema
 
 
 class ContinuityTests(unittest.TestCase):
@@ -25,6 +25,7 @@ class ContinuityTests(unittest.TestCase):
     def load(self):
         return continuity.load(self.path, today=self.today)
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_creation_is_private_and_preserves_existing_data(self):
         continuity.ensure(self.path)
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)

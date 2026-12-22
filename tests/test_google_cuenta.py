@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from torvis import catalogo, cli, config, google_cuenta, lanzador
+from torvis import catalogo, cli, config, google_cuenta, lanzador, sistema
 from torvis.agent import Agent
 
 LEVEL_SCOPES = list(catalogo.GOOGLE.scopes["leer"])
@@ -131,6 +131,7 @@ class RuntimeTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "XDG_RUNTIME_DIR"):
             lanzador.runtime_folder("google", {})
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: el bus de sesión de D-Bus")
     def test_the_session_bus_falls_back_to_the_standard_socket(self):
         (self.runtime / "bus").write_text("", encoding="utf-8")
         environ = dict(self.environ)
@@ -145,6 +146,7 @@ class RuntimeTests(unittest.TestCase):
             folder = lanzador.runtime_folder("google", {})
         self.assertEqual(folder.parent, self.runtime / "torvis" / "conectores")
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_folders_of_dead_launches_are_removed(self):
         dead = subprocess.Popen([sys.executable, "-c", "pass"])
         dead.wait()
@@ -155,6 +157,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(stale.exists())
         self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_session_copy_is_private_and_checked(self):
         folder = lanzador.runtime_folder("google", self.environ)
         with self.assertRaisesRegex(ValueError, "--conectar google"):
@@ -168,6 +171,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(extra["WORKSPACE_MCP_CREDENTIALS_DIR"], str(folder))
         self.assertEqual(extra["USER_GOOGLE_EMAIL"], "ana@ejemplo.com")
 
+    @unittest.skipIf(sistema.WINDOWS, "Requiere uvx en el PATH (el instalador de Windows debe dejarlo)")
     def test_a_renewed_token_reaches_the_keyring_and_the_copy_is_removed(self):
         """De punta a punta: un «uvx» falso reescribe su archivo como haría
         workspace-mcp al renovar el token y sale con un código propio."""

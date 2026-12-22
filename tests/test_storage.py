@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from torvis import sistema
 from torvis.storage import atomic_json
 
 
@@ -18,6 +19,7 @@ class StorageTests(unittest.TestCase):
             atomic_json(target, {"session_id": "y"})
             self.assertEqual(json.loads(target.read_text("utf-8")), {"session_id": "y"})
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_atomic_json_is_private(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "session.json"

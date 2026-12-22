@@ -14,7 +14,7 @@ from unittest.mock import patch
 import numpy as np
 
 from tests.test_app import FakeAgent, FakeEars
-from torvis import events, huella
+from torvis import events, huella, sistema
 from torvis.app import Assistant
 
 ME = huella.unit(np.r_[np.ones(128), np.zeros(128)])
@@ -48,6 +48,7 @@ class EnrollTests(unittest.TestCase):
         _, odd = huella.enroll([near(ME, seed=0), near(ME, seed=1), OTHER, near(ME, seed=3), near(ME, seed=4)])
         self.assertEqual(odd, 2)
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_save_and_load_keep_only_the_vector_privately(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / huella.FILENAME

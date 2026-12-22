@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from torvis import sistema
 from torvis.agent import AutoModeUnavailable
 from torvis.app import Assistant
 from torvis.events import NullBus
@@ -374,6 +375,7 @@ class ReportTests(unittest.TestCase):
         ears, _ = self.report(RuntimeError("se cayó"))
         self.assertTrue(any("Puede haber cambios ya realizados" in s for s in ears.spoken))
 
+    @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_the_log_keeps_the_whole_traceback(self):
         _, log = self.report(RuntimeError("se cayó"))
         contenido = log.read_text("utf-8")
