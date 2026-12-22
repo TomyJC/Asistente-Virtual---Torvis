@@ -91,7 +91,7 @@ def launch(terminal, job_id, popen=subprocess.Popen, python=None):
         return launch_uac(job_id, python)
     inner = [python or sys.executable, "-I", "-m", "torvis.admin_run", job_id]
     return popen(admin.TERMINALS[terminal](inner), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                 stderr=subprocess.DEVNULL, **sistema.apart())
+                 stderr=subprocess.DEVNULL, **admin.popen_options(terminal))
 
 
 def alive(pid):
@@ -137,7 +137,7 @@ def run(comando, motivo, terminal_choice="auto", directory=None, popen=subproces
         program = admin.trusted_program(comando[0], stat=stat, **kwargs)
     except (admin.AdminError, OSError) as exc:
         return {"resultado": "no_valido", "motivo": str(exc)}
-    terminal = admin.pick_terminal(terminal_choice, **kwargs)
+    terminal = "uac" if sistema.WINDOWS else admin.pick_terminal(terminal_choice, **kwargs)
     command = [program, *comando[1:]]
     if terminal is None:
         return {"resultado": "sin_terminal", "orden": command,

@@ -959,15 +959,22 @@ class PickerTests(unittest.TestCase):
 
     def test_the_terminal_gets_the_service_and_no_key(self):
         opened = []
-        modelos.open_terminal("groq", choice="kitty", which=lambda name: name,
+        choice = "auto" if sistema.WINDOWS else "kitty"     # en Windows la terminal es una consola nueva
+        modelos.open_terminal("groq", choice=choice, which=lambda name: name,
                               popen=lambda command, **kwargs: opened.append((command, kwargs)))
         command, kwargs = opened[0]
         self.assertEqual(command[-5:], ["-I", "-m", "torvis", "--conectar-ia", "groq"])
         self.assertTrue(kwargs.get("start_new_session") or kwargs.get("creationflags"))
-        from torvis.pantalla import PASSWORD_TITLE
-        self.assertRegex(command[2], PASSWORD_TITLE, "la pantalla no captura esa ventana")
-        with self.assertRaisesRegex(ValueError, "--conectar-ia groq"):
-            modelos.open_terminal("groq", which=lambda name: None)
+        if sistema.WINDOWS:
+            # Consola nueva que se ve; el título lo pone el propio programa (cli.run).
+            import subprocess
+            self.assertTrue(kwargs["creationflags"] & subprocess.CREATE_NEW_CONSOLE)
+        else:
+            from torvis.pantalla import PASSWORD_TITLE
+            self.assertRegex(command[2], PASSWORD_TITLE, "la pantalla no captura esa ventana")
+        if not sistema.WINDOWS:     # en Windows siempre hay consola
+            with self.assertRaisesRegex(ValueError, "--conectar-ia groq"):
+                modelos.open_terminal("groq", which=lambda name: None)
         with self.assertRaises(ValueError):
             modelos.open_terminal("ollama")
 

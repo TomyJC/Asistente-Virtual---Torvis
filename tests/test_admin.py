@@ -243,8 +243,23 @@ class AdminWindowsTests(unittest.TestCase):
         self.assertEqual(folder, self.home / "AppData" / "Local" / "torvis" / "admin")
         self.assertTrue(folder.is_dir())
 
-    def test_the_terminal_is_the_windows_prompt(self):
-        self.assertEqual(admin.pick_terminal("auto", lambda name: None), "uac")
+    def test_the_terminal_is_a_new_console_on_windows(self):
+        self.assertEqual(admin.pick_terminal("auto", lambda name: None), admin.WINDOWS_CONSOLE)
+        self.assertIsNone(admin.pick_terminal("kitty", lambda name: None))
+
+    def test_admin_orders_ask_with_the_windows_prompt(self):
+        from torvis import admin_mcp
+        launched = []
+        def fake_launch(terminal, job_id, popen=None, python=None):
+            launched.append(terminal)
+            raise OSError(1223, "cancelado")
+        directory = self.home / "jobs"
+        directory.mkdir()
+        with patch.object(admin_mcp, "launch", side_effect=fake_launch):
+            outcome = admin_mcp.run([str(self.system / "System32" / "sc.exe"), "query"], "Mirar servicios",
+                                    directory=directory, which=lambda name, path=None: None)
+        self.assertEqual(launched, ["uac"])
+        self.assertEqual(outcome["resultado"], "cancelado")
 
     def test_a_program_of_windows_is_trusted(self):
         program = self.system / "System32" / "sc.exe"

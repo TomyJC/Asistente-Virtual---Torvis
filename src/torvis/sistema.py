@@ -232,6 +232,14 @@ def parent_of(pid):
         kernel.CloseHandle(handle)
 
 
+def set_console_title(text):
+    """El título de la consola de este proceso (Windows). Sin consola, no hace nada."""
+    if not WINDOWS:
+        return
+    import ctypes
+    ctypes.windll.kernel32.SetConsoleTitleW(text)
+
+
 def prepare_output(log=None):
     """En Windows, salidas en UTF-8. Sin consola (pythonw) no hay salidas: lo
     que Torvis diga va a log(), un archivo abierto."""

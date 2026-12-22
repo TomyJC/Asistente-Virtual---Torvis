@@ -283,6 +283,9 @@ def frontend_command(early):
     if early.modelo_favorito:
         raise SystemExit(engine_favorite(early.modelo_favorito))
     if early.conectar_ia:
+        if sistema.WINDOWS:
+            from .motores import modelos
+            sistema.set_console_title(modelos.TITLE)     # la pantalla reconoce esta ventana y no escribe en ella
         raise SystemExit(engine_connect(early.conectar_ia, early.config))
     if early.cancelar_ia:
         raise SystemExit(account_cancel())

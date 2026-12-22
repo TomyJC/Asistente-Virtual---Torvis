@@ -98,10 +98,24 @@ def trusted_program(name, which=shutil.which, stat=os.stat):
     return real
 
 
+# En Windows no hay un programa de terminal que elegir: una consola nueva. Su título lo pone
+# el propio programa (sistema.set_console_title), porque es lo que la pantalla reconoce.
+WINDOWS_CONSOLE = "consola"
+TERMINALS[WINDOWS_CONSOLE] = lambda cmd, title=TITLE: list(cmd)
+
+
+def popen_options(terminal):
+    """Cómo abrir la terminal: en Windows, una consola nueva que el usuario ve."""
+    if terminal == WINDOWS_CONSOLE:
+        import subprocess
+        return {"creationflags": subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP}
+    return sistema.apart()
+
+
 def pick_terminal(choice="auto", which=shutil.which):
     """El nombre de la terminal elegida o de la primera instalada, o None."""
     if sistema.WINDOWS:
-        return "uac"       # Windows abre su propia consola y pide el permiso (UAC)
+        return WINDOWS_CONSOLE if choice in ("auto", WINDOWS_CONSOLE) else None
     if choice and choice != "auto":
         return choice if choice in TERMINALS and which(choice) else None
     return next((name for name in TERMINALS if which(name)), None)
