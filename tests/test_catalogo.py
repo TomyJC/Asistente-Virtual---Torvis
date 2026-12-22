@@ -200,7 +200,6 @@ class AgentTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    @unittest.skipIf(sistema.WINDOWS, "Claude en Windows no tiene herramientas (ClaudeEngine.tools)")
     def test_active_packages_reach_the_engine(self):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "inventado"],
                       catalog_levels={"google": "borradores"})
@@ -244,8 +243,7 @@ class BudgetTests(unittest.TestCase):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
         for name, server in agent.servers().items():
             self.assertEqual(server.get("alwaysLoad"), True if name in ALWAYS_LOADED else None, name)
-        # En Windows el motor Claude no tiene herramientas (motores/claude.py): nada que cargar bajo demanda.
-        self.assertEqual(agent.engine.on_demand(), not sistema.WINDOWS)
+        self.assertTrue(agent.engine.on_demand())
 
     def test_the_prompt_does_not_grow_unnoticed(self):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "spotify"])

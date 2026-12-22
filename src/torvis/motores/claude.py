@@ -189,17 +189,13 @@ class ClaudeEngine:
         """--tools: con conectores importados, también ToolSearch, para que
         sus herramientas (un servidor puede traer cien) se carguen solo
         cuando hagan falta en vez de ocupar contexto en cada orden."""
-        if sistema.WINDOWS:
-            # Con Claude, el portero es un hook que lanza él. Hasta comprobar en
-            # un Windows real que sin hook no hay herramienta, ninguna.
-            return ""
         return TOOL_ARGUMENT + ("," + TOOL_SEARCH if self.on_demand() else "")
 
     def on_demand(self):
         """Hay herramientas que se cargan bajo demanda: las de los MCP
         importados, las del catálogo y las de los conectores propios que no
         están en ALWAYS_LOADED."""
-        return not sistema.WINDOWS and any(not server.get("alwaysLoad") for server in self.agent.servers().values())
+        return any(not server.get("alwaysLoad") for server in self.agent.servers().values())
 
     def env(self):
         if not self.on_demand():
@@ -232,7 +228,7 @@ class ClaudeEngine:
                    "--permission-mode", "manual" if agent.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
                    "--strict-mcp-config", "--mcp-config",
-                   json.dumps({"mcpServers": {}}) if sistema.WINDOWS else agent.mcp_config(),
+                   agent.mcp_config(),
                    "--append-system-prompt", turn.instructions,
                    "--system-prompt-snapshot", "off",
                    "--max-turns", str(MAX_STEPS)]
