@@ -125,15 +125,16 @@ def windows_menu_path():
     return base / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Torvis.lnk"
 
 
-def make_shortcut(path, target, arguments, workdir, run=subprocess.run):
+def make_shortcut(path, target, arguments, workdir, run=subprocess.run, minimized=False):
     """Un acceso directo con el COM de Windows (WScript.Shell). Los valores van
     en variables de entorno: así ninguna ruta con comillas o espacios rompe el guion."""
     script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:TORVIS_LNK); "
               "$s.TargetPath = $env:TORVIS_TARGET; $s.Arguments = $env:TORVIS_ARGS; "
-              "$s.WorkingDirectory = $env:TORVIS_DIR; $s.Description = 'Torvis'; $s.Save()")
+              "$s.WorkingDirectory = $env:TORVIS_DIR; $s.Description = 'Torvis'; "
+              "$s.WindowStyle = $(if ($env:TORVIS_MIN -eq '1') { 7 } else { 1 }); $s.Save()")
     path.parent.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "TORVIS_LNK": str(path), "TORVIS_TARGET": str(target),
-           "TORVIS_ARGS": arguments, "TORVIS_DIR": str(workdir)}
+           "TORVIS_ARGS": arguments, "TORVIS_DIR": str(workdir), "TORVIS_MIN": "1" if minimized else "0"}
     run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], env=env, check=True,
         capture_output=True, timeout=60)
 
@@ -174,8 +175,7 @@ def install_windows(echo, pending, environ=None):
     ensure_whisper(echo)
     ensure_windows_command(echo)
     try:
-        make_shortcut(windows_menu_path(), Path(sys.executable).with_name("pythonw.exe"), "-m torvis",
-                      Path.home())
+        make_shortcut(windows_menu_path(), Path(sys.executable), "-m torvis", Path.home(), minimized=True)
     except (OSError, subprocess.SubprocessError) as exc:
         echo(f"Aviso: no pude poner Torvis en el menú Inicio ({exc}).")
     try:

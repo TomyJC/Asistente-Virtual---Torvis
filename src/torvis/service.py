@@ -252,9 +252,9 @@ def by_hand(verb):
 
 
 def windows_command(args=()):
-    """Torvis sin consola. pythonw no tiene salidas: lo que dice, al registro."""
-    quiet = Path(sys.executable).with_name("pythonw.exe")
-    return [str(quiet if quiet.exists() else sys.executable), "-m", "torvis", *args]
+    """Torvis con python.exe. pythonw (sin consola) no deja abrir la ventana: al
+    lanzar la interfaz, Windows rechaza el proceso con «Solicitud no compatible»."""
+    return [sys.executable, "-m", "torvis", *args]
 
 
 def relaunch():
@@ -271,7 +271,9 @@ def start_with_windows(on=True, args=()):
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
         if on:
-            winreg.SetValueEx(key, "Torvis", 0, winreg.REG_SZ, subprocess.list2cmdline(windows_command(args)))
+            # cmd lo deja minimizado: la consola no estorba al iniciar sesión.
+            command = ["cmd", "/c", "start", "", "/min", *windows_command(args)]
+            winreg.SetValueEx(key, "Torvis", 0, winreg.REG_SZ, subprocess.list2cmdline(command))
             return
         try:
             winreg.DeleteValue(key, "Torvis")

@@ -195,6 +195,9 @@ class ShortcutTests(unittest.TestCase):
         done = threading.Event()
         keys = escritorio_windows.Hotkeys({"pausa": done.set}, out=print).start()
         self.addCleanup(keys.stop)
+        if not keys.taken:
+            # Otro programa, o un Torvis ya en marcha, tiene la tecla: no se puede probar aquí.
+            self.skipTest("Windows + Alt + Z ya lo usa otro programa (¿hay un Torvis en marcha?)")
         self.assertEqual([s.id for s in keys.taken], ["pausa"])
         number = [s.id for s in atajos.SHORTCUTS].index("pausa") + 1
         ctypes.WinDLL("user32").PostThreadMessageW(keys.thread_id, escritorio_windows.WM_HOTKEY, number, 0)
