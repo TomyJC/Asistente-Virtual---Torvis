@@ -450,7 +450,7 @@ class EngineTests(EngineBase):
         run("¿dónde estoy?")
         self.assertEqual(self.asked, ["Bash"])
 
-    @unittest.skipIf(sistema.WINDOWS, "Portero en Windows: sudo y configuración se preguntan (decisión pendiente)")
+    @unittest.skipIf(sistema.WINDOWS, "Decidido por el dueño: en Windows sudo y la configuración se preguntan, no se rechazan (test_permisos_windows)")
     def test_the_gatekeeper_refuses_without_asking(self):
         config_file = str(Path(policy.config_dir()) / "config.toml")
         run, _ = self.agent(FakeClient(call("Write", file_path=config_file, content="x"),
@@ -735,7 +735,6 @@ class ConnectorTests(EngineBase):
         self.assertEqual(self.asked, [])
         self.assertIn("Informe de redes", self.last_result())
 
-    @unittest.skipIf(sistema.WINDOWS, "Pantalla todavía no funciona en Windows")
     def test_images_reach_the_model(self):
         captured = []
 

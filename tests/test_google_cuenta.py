@@ -171,7 +171,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(extra["WORKSPACE_MCP_CREDENTIALS_DIR"], str(folder))
         self.assertEqual(extra["USER_GOOGLE_EMAIL"], "ana@ejemplo.com")
 
-    @unittest.skipIf(sistema.WINDOWS, "Requiere uvx en el PATH (el instalador de Windows debe dejarlo)")
+    @unittest.skipIf(sistema.WINDOWS, "El uvx falso es un script con #!: Windows no lo ejecuta")
     def test_a_renewed_token_reaches_the_keyring_and_the_copy_is_removed(self):
         """De punta a punta: un «uvx» falso reescribe su archivo como haría
         workspace-mcp al renovar el token y sale con un código propio."""

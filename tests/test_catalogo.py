@@ -155,11 +155,11 @@ class LauncherTests(unittest.TestCase):
         path.chmod(0o755)
         return path
 
-    @unittest.skipIf(sistema.WINDOWS, "Requiere uvx en el PATH (el instalador de Windows debe dejarlo)")
     def test_google_runs_the_pinned_version(self):
-        uvx = self.install("uvx")
+        uvx = self.install("uvx.exe" if sistema.WINDOWS else "uvx")
         command, _ = lanzador.catalog("google", "enviar", self.environ)
-        self.assertEqual(command[:2], [str(uvx), "workspace-mcp@2.5.0"])
+        self.assertEqual([os.path.normcase(command[0]), command[1]],
+                         [os.path.normcase(str(uvx)), "workspace-mcp@2.5.0"])
         self.assertIn("gmail:send", command)
 
     def test_a_missing_requirement_is_explained(self):

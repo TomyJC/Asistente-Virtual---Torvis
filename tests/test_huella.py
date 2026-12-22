@@ -2,12 +2,8 @@
 import io
 import json
 import os
-import sys as _sys
 import tempfile
 import unittest
-
-if _sys.platform == "win32":
-    raise unittest.SkipTest("Solo Linux: usa os.getuid en la petición del panel")
 from pathlib import Path
 from unittest.mock import patch
 
@@ -184,7 +180,7 @@ class PanelRequestTests(unittest.TestCase):
         conn = type("C", (), {"sent": b"", "sendall": lambda self, d: setattr(self, "sent", self.sent + d),
                               "settimeout": lambda self, t: None, "close": lambda self: None})()
         for allowed in (False, True):
-            with patch("torvis.canal.caller", return_value=(1, os.getuid())), \
+            with patch("torvis.canal.caller", return_value=(1, getattr(os, "getuid", lambda: 0)())), \
                     patch.object(bus, "_read_request", return_value={"cmd": "enroll"}), \
                     patch("torvis.events.approval_allowed", return_value=allowed):
                 bus._handle(conn)

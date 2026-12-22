@@ -154,7 +154,7 @@ class RequestTests(Base):
 
 
 class OrderTests(Base):
-    @unittest.skipIf(sistema.WINDOWS, "Portero en Windows: sudo y configuración se preguntan (decisión pendiente)")
+    @unittest.skipIf(sistema.WINDOWS, "Decidido por el dueño: en Windows sudo y la configuración se preguntan, no se rechazan (test_permisos_windows)")
     def test_the_gatekeeper_decides_and_the_raw_answer_is_not_kept(self):
         client, server = self.client(
             (200, events(THINKING, tool("Bash", {"command": "sudo ls"}), reason="tool_use")),

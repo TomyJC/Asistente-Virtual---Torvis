@@ -156,7 +156,7 @@ class CalendarHookTests(unittest.TestCase):
             self.assertTrue(list(Path(directory).glob("*.request")))
 
 
-@unittest.skipIf(sistema.WINDOWS, "Decisiones del portero con rutas de Linux: pendiente para Windows")
+@unittest.skipIf(sistema.WINDOWS, "Expectativas de Linux (rutas /etc, sudo): en Windows se preguntan, como decidió el dueño (test_permisos_windows)")
 class DecideTests(unittest.TestCase):
     """El portero como función: lo que usará cualquier motor de Torvis."""
 
