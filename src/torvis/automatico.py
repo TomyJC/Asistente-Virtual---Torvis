@@ -12,6 +12,7 @@ orden actual no requiere otra confirmación (requested_deletion).
 No es una barrera perfecta: una lista de órdenes peligrosas no puede verlo
 todo, por ejemplo lo que hace por dentro un programa. Por eso es una elección.
 """
+import ntpath
 import os
 import re
 import shlex
@@ -120,6 +121,19 @@ def consults(found):
     return "true " if GIT_QUERY.fullmatch(" ".join(words)) or read_only_command(words) else found[0]
 
 
+def windows_own(word, workdir):
+    """Un archivo del usuario nombrado en Windows: relativo a la carpeta de
+    trabajo (como en Linux) o con su ruta completa. Nada con ~, $, / ni \\."""
+    if not isinstance(word, str) or not word or word[0] in "~$/\\":
+        return False
+    if re.search(r"[*?\[\]{}%^!<>|&;()`\"']", word):
+        return False     # comodines, variables y órdenes encadenadas
+    if ":" in word and not re.match(r"[a-z]:/", word, re.I):
+        return False     # Git Bash se come las barras de C:\\... : solo se acepta C:/ticket
+    target = word if re.match(r"[a-z]:/", word, re.I) else ntpath.join(workdir, word)
+    return permisos_windows.personal(target)
+
+
 def requested_deletion(command, judge):
     """Borrado local pedido ahora por el usuario; nunca una orden de un texto leído."""
     said = re.sub(r"^\[Ahora:[^\n]*\]\s*", "", judge.said).strip()
@@ -145,7 +159,7 @@ def requested_deletion(command, judge):
                 return False
         else:
             # Sin comodines, sustituciones, redirecciones ni órdenes encadenadas.
-            mine = permisos_windows.personal(word) if sistema.WINDOWS else own_path(word, judge.workdir)
+            mine = windows_own(word, judge.workdir) if sistema.WINDOWS else own_path(word, judge.workdir)
             if not word or set(word) <= set("();<>&|") or not mine:
                 return False
             paths.append(word)

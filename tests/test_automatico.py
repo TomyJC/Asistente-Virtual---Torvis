@@ -19,7 +19,7 @@ class AutomaticTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.home = Path(os.path.realpath(temp.name))
         (self.home / "nota.txt").write_text("hola", encoding="utf-8")
-        environ = patch.dict(os.environ, {"HOME": str(self.home)})
+        environ = patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)})
         environ.start()
         self.addCleanup(environ.stop)
 
@@ -37,10 +37,14 @@ class AutomaticTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
 
-    @unittest.skipIf(sistema.WINDOWS, "Borrado automático: en Windows hoy pregunta (decisión pendiente)")
     def test_requested_local_deletion(self):
+        # Los archivos del usuario viven en una subcarpeta (Documentos), como en la práctica.
+        folder = self.home / "Documentos"
+        folder.mkdir()
+        (folder / "nota.txt").write_text("hola", encoding="utf-8")
+
         def accepts(command, said="borra definitivamente nota.txt", **context):
-            return automatico.requested_deletion(command, Cotidiano(said, workdir=self.home, **context))
+            return automatico.requested_deletion(command, Cotidiano(said, workdir=folder, **context))
         for command in ("rm nota.txt", "rm -rf carpeta", "/usr/bin/rm -- nota.txt", "unlink nota.txt",
                         "rmdir carpeta"):
             self.assertTrue(accepts(command), command)
@@ -136,17 +140,24 @@ class AutomaticTests(unittest.TestCase):
 
 
 class EngineTests(EngineBase):
-    @unittest.skipIf(sistema.WINDOWS, "Borrado automático: en Windows hoy pregunta (decisión pendiente)")
+    def setUp(self):
+        super().setUp()
+        # Los archivos de la prueba son «del usuario»: su carpeta personal es la temporal.
+        home = patch.dict(os.environ, {"HOME": str(self.root), "USERPROFILE": str(self.root)})
+        home.start()
+        self.addCleanup(home.stop)
+
     def test_explicit_deletion_needs_no_second_approval_in_auto(self):
         for automatic, manual in ((True, False), (False, False), (True, True)):
             with self.subTest(automatic=automatic, manual=manual):
                 self.asked.clear()
-                note = self.root / "borrar.txt"
+                (self.root / "Documentos").mkdir(exist_ok=True)
+                note = self.root / "Documentos" / "borrar.txt"
                 note.write_text("archivo de prueba", encoding="utf-8")
-                run, agent = self.agent(FakeClient(call("Bash", command=f"rm -- {note}"), Reply("Hecho.")),
+                run, agent = self.agent(FakeClient(call("Bash", command=f"rm -- {note.as_posix()}"), Reply("Hecho.")),
                                         answer=False)
                 agent.engine.automatic, agent.manual = automatic, manual
-                run(f"borra definitivamente {note}")
+                run(f"borra definitivamente {note.as_posix()}")
                 allowed = automatic and not manual
                 self.assertEqual(self.asked, [] if allowed else ["Bash"])
                 self.assertEqual(note.exists(), not allowed)
@@ -169,9 +180,10 @@ class EngineTests(EngineBase):
         run("haz lo que te pedí")
         return self.asked
 
-    @unittest.skipIf(sistema.WINDOWS, "Borrado automático: en Windows hoy pregunta (decisión pendiente)")
+    @unittest.skipIf(sistema.WINDOWS, "Windows: la carpeta temporal está en AppData (ruta privada por diseño)")
     def test_only_with_the_mode_on_and_never_with_manual(self):
-        script = self.root / "hola.sh"
+        (self.root / "Documentos").mkdir(exist_ok=True)
+        script = self.root / "Documentos" / "hola.sh"
         script.write_text("echo hola", encoding="utf-8")
         step = call("Bash", command=f"bash {script}")
         self.assertEqual(self.order(False, step), ["Bash"])
@@ -180,7 +192,7 @@ class EngineTests(EngineBase):
         self.assertIn("hola", self.last_result())
         self.assertEqual(self.order(True, step, manual=True), ["Bash"])
 
-    @unittest.skipIf(sistema.WINDOWS, "Borrado automático: en Windows hoy pregunta (decisión pendiente)")
+    @unittest.skipIf(sistema.WINDOWS, "Windows: sudo se pregunta (administrador siempre preguntado)")
     def test_deleting_is_asked_and_the_gate_still_forbids(self):
         self.assertEqual(self.order(True, call("Bash", command="rm a")), ["Bash"])
         self.asked.clear()
