@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import events
+from torvis import events, sistema
 from torvis.audio import PauseSwitch
 from torvis.events import EventBus, approval_allowed
 
@@ -66,6 +66,7 @@ class BusTests(unittest.TestCase):
         reader.wait_for(lambda e: e["event"] == "snapshot")
         return reader
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_the_socket_is_private(self):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o700)
@@ -107,6 +108,7 @@ class BusTests(unittest.TestCase):
         reader.wait_for(lambda e: e["event"] == "tasks" and e["order"] == "pon música")
         self.assertEqual(self.subscriber().events()[0]["order"], "pon música")
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_a_task_is_cancelled_from_outside_claude(self):
         cancelled = []
         self.bus.on_cancel_task(lambda number: cancelled.append(number) or number == 2)
@@ -165,6 +167,7 @@ class BusTests(unittest.TestCase):
         self.bus.set_microphone("Audio interno")
         self.assertEqual(self.subscriber().events()[0]["microphone"], "Audio interno")
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_a_dead_subscriber_is_dropped(self):
         reader = self.subscriber()
         reader.close()
@@ -177,6 +180,7 @@ class ApprovalOverSocketTests(BusTests):
     def approve(self, approval_id, answer=True):
         return events.request({"cmd": "approve", "id": approval_id, "answer": answer}, self.path)
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_a_trusted_click_resolves_the_approval(self):
         approval = self.bus.request_approval("Bash", "Borrar la carpeta Viaje")
         with patch("torvis.events.approval_allowed", return_value=True):
@@ -229,6 +233,7 @@ class AskOverSocketTests(BusTests):
         with patch("torvis.events.approval_allowed", return_value=trusted):
             return events.request({"cmd": "ask", "text": text}, self.path)
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_a_typed_order_is_queued_once_and_trimmed(self):
         self.bus.set_state("listening")
         self.assertEqual(self.ask("  abre el navegador \n"), {"ok": True})
@@ -263,12 +268,14 @@ class AskOverSocketTests(BusTests):
         self.assertFalse(self.ask("abre Zen")["ok"])
         self.assertIsNone(self.bus.take_ask())
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_only_one_typed_order_waits_at_a_time(self):
         self.bus.set_state("listening")
         self.assertTrue(self.ask("primera")["ok"])
         self.assertFalse(self.ask("segunda")["ok"])
         self.assertEqual(self.bus.take_ask(), "primera")
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_a_paused_torvis_still_takes_typed_orders(self):
         """La pausa cierra el micrófono, no el asistente."""
         self.bus.set_state("listening")
@@ -321,6 +328,7 @@ class TrustTests(unittest.TestCase):
         self.assertFalse(approval_allowed(10, set(), parent=lambda p: loop[p][0],
                                           exe=lambda p: loop[p][1], session=lambda p: p))
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_the_real_proc_parser(self):
         self.assertEqual(events.parent_of(os.getpid()), os.getppid())
         self.assertIsNone(events.parent_of(2 ** 22 + 12345))
@@ -347,6 +355,7 @@ class ClientTests(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             self.assertEqual(json.loads(lines[0])["event"], "snapshot")
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_a_socket_of_another_user_would_be_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "t" / "events.sock"

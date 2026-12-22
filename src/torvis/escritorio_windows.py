@@ -14,8 +14,10 @@ entradas .desktop. En Windows:
 Solo biblioteca estándar. Lo que llama a Windows se importa dentro de cada
 función, para poder probar el resto en Linux.
 """
+import json
 import os
 import re
+import subprocess
 import threading
 from pathlib import Path
 
@@ -130,6 +132,40 @@ def launch_command(path):
     return f'start "" "{str(path).replace(os.sep, "/")}"'
 
 
+_store = None
+_store_lock = threading.Lock()
+
+
+def store_apps():
+    """Las apps de la tienda (Calculadora, Fotos, Configuración…): no tienen
+    acceso directo en el menú Inicio, así que se piden a Windows una vez y se
+    guardan. Lista vacía si PowerShell no responde."""
+    global _store
+    with _store_lock:
+        if _store is None:
+            _store = _read_store_apps()
+        return _store
+
+
+def _read_store_apps():
+    script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress"
+    try:
+        done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                              capture_output=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+        data = json.loads(done.stdout.decode("utf-8-sig", errors="replace") or "[]")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+    if isinstance(data, dict):
+        data = [data]
+    apps = []
+    for app in data if isinstance(data, list) else []:
+        name = str(app.get("Name") or "").strip()
+        app_id = str(app.get("AppID") or "").strip()
+        if name and app_id:
+            apps.append({"name": name, "path": "shell:AppsFolder\\" + app_id})
+    return apps
+
+
 def installed(environ=None):
     """Como apps.installed: un acceso directo por nombre; el del usuario gana."""
     items, seen = [], set()
@@ -141,4 +177,10 @@ def installed(environ=None):
             seen.add(name.casefold())
             items.append({"id": name, "name": name, "kind": shortcut_kind(name), "command": launch_command(path),
                           "schemes": [], "path": str(path)})
+    if environ is None:
+        for app in store_apps():
+            if app["name"].casefold() not in seen:
+                seen.add(app["name"].casefold())
+                items.append({"id": app["name"], "name": app["name"], "kind": shortcut_kind(app["name"]),
+                              "command": f'start "" "{app["path"]}"', "schemes": [], "path": app["path"]})
     return sorted(items, key=lambda item: item["name"].casefold())

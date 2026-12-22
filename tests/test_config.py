@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import cli, config
+from torvis import cli, config, sistema
 from torvis.agent import SYSTEM, Agent
 from torvis.policy import automatic
 
@@ -120,6 +120,7 @@ class PriorityTests(ConfigTestCase):
 
 
 class SecretTests(ConfigTestCase):
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_a_key_in_a_readable_file_warns(self):
         self.write('[azure]\nkey = "secreta"\n', mode=0o644)
         values, warnings = self.resolve()
@@ -133,6 +134,7 @@ class SecretTests(ConfigTestCase):
 
 
 class TemplateTests(ConfigTestCase):
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_the_template_is_private_and_valid(self):
         config.write_template(self.path)
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)

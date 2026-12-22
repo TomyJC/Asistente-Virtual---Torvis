@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_app import FakeAgent, FakeEars
-from torvis import cli, config, service
+from torvis import cli, config, service, sistema
 from torvis.app import Assistant
 from torvis.events import Approval, NullBus
 from torvis.history import History
@@ -141,6 +141,7 @@ class HistoryTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_entries_are_private_and_in_order(self):
         history = History(self.path)
         history.append("uno", "1", now=10)
@@ -229,6 +230,7 @@ class SetValueTests(unittest.TestCase):
         with self.assertRaises(config.ConfigError):
             config.set_value("azure.key", "secreta", self.path)
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_the_key_can_come_from_stdin(self):
         with patch("torvis.credentials.save") as save:
             config.set_value("azure.key", "secreta", self.path, from_stdin=True)
@@ -241,6 +243,7 @@ class SetValueTests(unittest.TestCase):
         config.set_value("name", 'Ana "la jefa" \\ López', self.path)
         self.assertEqual(self.values()["name"], 'Ana "la jefa" \\ López')
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_permissions_are_kept(self):
         config.set_value("name", "Luis", self.path)
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)

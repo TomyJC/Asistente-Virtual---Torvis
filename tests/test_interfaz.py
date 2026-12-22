@@ -101,6 +101,9 @@ class FakeBus:
     def publish(self, event):
         self.events.append(event)
 
+    def serve_window(self, source, sink):
+        self.served = (source, sink)
+
 
 class LauncherTests(unittest.TestCase):
     def setUp(self):
@@ -424,7 +427,8 @@ class ReopenTests(unittest.TestCase):
             self.assertFalse(interfaz.reopen())
 
     def test_the_window_edits_the_file_of_its_torvis(self):
-        self.assertEqual(interfaz.command(config="/a/c.toml")[-2:], ["--config", "/a/c.toml"])
+        resolved = str(Path("/a/c.toml").resolve())
+        self.assertEqual(interfaz.command(config="/a/c.toml")[-2:], ["--config", resolved])
 
 
 class OpenAtStartTests(unittest.TestCase):
@@ -532,7 +536,7 @@ def google(**changes):
             "activo": False, "sesion": {}, "login": {}, **changes}
 
 
-OWN = {"id": "notas", "nombre": "Mis notas", "transporte": "local", "comando": "/usr/bin/cat",
+OWN = {"id": "notas", "nombre": "Mis notas", "transporte": "local", "comando": sys.executable,
        "args": ["--dir", "/n"], "variables": ["API_KEY"], "desactivadas": ["borrar"]}
 OWN_ROW = {"id": "torvis.notas", "fuente": "torvis", "fuente_nombre": "Torvis", "nombre": "Mis notas",
            "detalle": "/usr/bin/notas", "motivo": None, "propio": OWN}

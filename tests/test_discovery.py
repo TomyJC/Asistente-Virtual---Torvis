@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from torvis import discovery
+from torvis import discovery, sistema
 
 
 class BrowserDiscoveryTests(unittest.TestCase):
@@ -34,6 +34,7 @@ class BrowserDiscoveryTests(unittest.TestCase):
         path.write_text(f"[Desktop Entry]\nType=Application\nName={label}\n"
                         "MimeType=x-scheme-handler/https;\nExec=do-not-run %U\n" + extra)
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_uncommon_and_flatpak_entries_are_listed_without_executing_them(self):
         self.entry(self.system, "rare.desktop", label="Navegador poco común")
         self.entry(self.system, "org.example.Browser.desktop", "Exec=flatpak run org.example.Browser %U\n")
@@ -64,6 +65,7 @@ class BrowserDiscoveryTests(unittest.TestCase):
         self.assertEqual(data["default"], "")
         self.assertEqual(len(data["items"]), 1)
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX, sockets Unix, proc o XDG")
     def test_xdg_precedence_and_flatpak_export_paths(self):
         with patch.dict(os.environ, {"XDG_DATA_HOME": str(self.root / "data"),
                                     "XDG_DATA_DIRS": str(self.root / "share")}):
