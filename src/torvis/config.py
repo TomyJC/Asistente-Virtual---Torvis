@@ -240,7 +240,10 @@ def read_file(path):
             raise ConfigError(f"{path}: clave desconocida «{key}». Las válidas están en "
                               f"«torvis --init-config».")
         values[setting.dest] = check(setting, value, str(path))
-        if setting.secret and value != credentials.REFERENCE and path.stat().st_mode & 0o077:
+        # En Windows los bits de modo no dicen quién puede leer: lo decide la
+        # ACL de la carpeta del usuario, así que el aviso (y su «chmod») sobra.
+        if setting.secret and value != credentials.REFERENCE and not sistema.WINDOWS \
+                and path.stat().st_mode & 0o077:
             warnings.append(f"Aviso: {path} guarda «{key}» y otros usuarios pueden leerlo. "
                             f"Ejecuta: chmod 600 {path}")
     return values, warnings

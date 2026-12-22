@@ -46,7 +46,7 @@ class Base(unittest.TestCase):
         return codex.Server(folder, FAKE)
 
     def seen(self, method=None):
-        lines = [json.loads(line) for line in (self.home / "visto.jsonl").read_text().splitlines()]
+        lines = [json.loads(line) for line in (self.home / "visto.jsonl").read_text(encoding="utf-8").splitlines()]
         return [m for m in lines if m.get("method") == method] if method else lines
 
 

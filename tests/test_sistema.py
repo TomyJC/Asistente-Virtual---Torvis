@@ -47,7 +47,7 @@ class LockTests(unittest.TestCase):
     def test_another_process_waits_and_death_frees_it(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "cerrojo"
-            path.write_text("1234")
+            path.write_text("1234", encoding="utf-8")
             child = subprocess.Popen([sys.executable, "-c", CHILD, str(SRC), str(path)], stdout=subprocess.PIPE,
                                      text=True)
             try:

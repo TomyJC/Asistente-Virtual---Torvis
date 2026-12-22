@@ -18,7 +18,7 @@ class AutomaticTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(os.path.realpath(temp.name))
-        (self.home / "nota.txt").write_text("hola")
+        (self.home / "nota.txt").write_text("hola", encoding="utf-8")
         environ = patch.dict(os.environ, {"HOME": str(self.home)})
         environ.start()
         self.addCleanup(environ.stop)
@@ -139,7 +139,7 @@ class EngineTests(EngineBase):
             with self.subTest(automatic=automatic, manual=manual):
                 self.asked.clear()
                 note = self.root / "borrar.txt"
-                note.write_text("archivo de prueba")
+                note.write_text("archivo de prueba", encoding="utf-8")
                 run, agent = self.agent(FakeClient(call("Bash", command=f"rm -- {note}"), Reply("Hecho.")),
                                         answer=False)
                 agent.engine.automatic, agent.manual = automatic, manual
@@ -150,7 +150,7 @@ class EngineTests(EngineBase):
 
     def test_an_old_deletion_request_does_not_authorize_the_next_order(self):
         note = self.root / "conservar.txt"
-        note.write_text("conservar")
+        note.write_text("conservar", encoding="utf-8")
         client = FakeClient(Reply("Hecho."))
         run, agent = self.agent(client, answer=False)
         agent.engine.automatic = True
@@ -168,7 +168,7 @@ class EngineTests(EngineBase):
 
     def test_only_with_the_mode_on_and_never_with_manual(self):
         script = self.root / "hola.sh"
-        script.write_text("echo hola")
+        script.write_text("echo hola", encoding="utf-8")
         step = call("Bash", command=f"bash {script}")
         self.assertEqual(self.order(False, step), ["Bash"])
         self.asked.clear()

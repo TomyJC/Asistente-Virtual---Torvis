@@ -46,7 +46,7 @@ class StatusTests(unittest.TestCase):
 
     def test_public_config_includes_the_catalog(self):
         path = self.root / "config.toml"
-        path.write_text('[catalogo]\nactivos = ["google"]\n')
+        path.write_text('[catalogo]\nactivos = ["google"]\n', encoding="utf-8")
         os.chmod(path, 0o600)
         with mock.patch.object(catalogo_estado, "session", return_value={"connected": False}):
             values = config.public_values(path)
@@ -58,7 +58,7 @@ class BackgroundLoginTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.path = self.root / "config.toml"
-        self.path.write_text("")
+        self.path.write_text("", encoding="utf-8")
         os.chmod(self.path, 0o600)
         patcher = mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(self.root / "state")})
         patcher.start()

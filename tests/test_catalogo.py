@@ -32,7 +32,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(set(TOOL_LISTS), set(catalogo.PAQUETES))
         for identifier, path in TOOL_LISTS.items():
             package = catalogo.PAQUETES[identifier]
-            tools = set(json.loads(path.read_text()))
+            tools = set(json.loads(path.read_text(encoding="utf-8")))
             profile = package.auto | package.preguntar | package.siempre | package.nunca
             with self.subTest(identifier):
                 self.assertEqual(tools - profile, set(), "sin clasificar")
@@ -149,7 +149,7 @@ class LauncherTests(unittest.TestCase):
     def install(self, name, folder=None):
         path = (folder or self.bin) / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("#!/bin/sh\n")
+        path.write_text("#!/bin/sh\n", encoding="utf-8")
         path.chmod(0o755)
         return path
 
@@ -169,7 +169,7 @@ class LauncherTests(unittest.TestCase):
             lanzador.catalog("spotify", None, self.environ)
         entry = self.root / "data/torvis/paquetes/spotify" / catalogo.SPOTIFY.origen.commit / "build/index.js"
         entry.parent.mkdir(parents=True)
-        entry.write_text("")
+        entry.write_text("", encoding="utf-8")
         with mock.patch.object(instalar, "find_node", return_value=None), \
                 self.assertRaisesRegex(ValueError, "Node.js 26.8.1"):
             lanzador.catalog("spotify", None, self.environ)
@@ -191,7 +191,7 @@ class AgentTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.cli = self.root / "claude"
-        self.cli.write_text("#!/bin/sh\n")
+        self.cli.write_text("#!/bin/sh\n", encoding="utf-8")
         self.cli.chmod(0o700)
 
     def tearDown(self):
@@ -224,7 +224,7 @@ class BudgetTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.cli = self.root / "claude"
-        self.cli.write_text("#!/bin/sh\n")
+        self.cli.write_text("#!/bin/sh\n", encoding="utf-8")
         self.cli.chmod(0o700)
 
     def tearDown(self):
@@ -257,7 +257,7 @@ class ConfigTests(unittest.TestCase):
         self.temp.cleanup()
 
     def resolve(self, text):
-        self.path.write_text(text)
+        self.path.write_text(text, encoding="utf-8")
         os.chmod(self.path, 0o600)
         return config.resolve(self.path, {})[0]
 

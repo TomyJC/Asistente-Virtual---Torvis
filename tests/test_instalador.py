@@ -49,16 +49,16 @@ class InstallTests(Base):
         self.assertTrue(config.config_path().exists())
         self.assertTrue(instalador.link_path().is_symlink())
         self.assertTrue(service.desktop_path().exists())
-        self.assertIn(service.MARKER, service.unit_path().read_text())
+        self.assertIn(service.MARKER, service.unit_path().read_text(encoding="utf-8"))
         self.assertEqual(self.ctl, [("enable", "torvis.service"), ("restart", "torvis.service")])
         self.assertFalse(service.gnome_extension_dir().exists())
 
     def test_repeating_keeps_the_settings_and_the_service_options(self):
         self.install()
-        config.config_path().write_text('name = "Ana"\n')
+        config.config_path().write_text('name = "Ana"\n', encoding="utf-8")
         service.install(["--verbose", "--config", "/un sitio/c.toml"])
         self.install()
-        self.assertEqual(config.config_path().read_text(), 'name = "Ana"\n')
+        self.assertEqual(config.config_path().read_text(encoding="utf-8"), 'name = "Ana"\n')
         self.assertEqual(self.asked, 1)     # los atajos, solo la primera vez
         self.assertEqual(instalador.service_args(), ["--verbose", "--config", "/un sitio/c.toml"])
 
@@ -73,9 +73,9 @@ class InstallTests(Base):
     def test_a_foreign_command_is_not_replaced(self):
         link = instalador.link_path()
         link.parent.mkdir(parents=True)
-        link.write_text("otro programa")
+        link.write_text("otro programa", encoding="utf-8")
         self.install()
-        self.assertEqual(link.read_text(), "otro programa")
+        self.assertEqual(link.read_text(encoding="utf-8"), "otro programa")
         instalador.uninstall(self.said.append, lambda *a: True)
         self.assertTrue(link.exists())
 
@@ -106,7 +106,7 @@ class WhisperTests(unittest.TestCase):
                 raise OSError("no está")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "config.toml"
-            path.write_text(text)
+            path.write_text(text, encoding="utf-8")
             with patch.object(config, "config_path", return_value=path), patch.object(cli, "echo"), \
                     patch.object(cli, "whisper_model", lambda name, device: "medium" if name == "auto" and
                                  device == "cuda" else "small" if name == "auto" else name):
@@ -132,7 +132,7 @@ class ScriptTests(unittest.TestCase):
             root = Path(folder)
             script = root / "torvis" / "instalar.sh"
             script.parent.mkdir()
-            script.write_text(SCRIPT.read_text())
+            script.write_text(SCRIPT.read_text(encoding="utf-8"))
             python = script.parent / ".venv/bin/python"
             python.parent.mkdir(parents=True)
             fakes = root / "bin"
@@ -143,16 +143,16 @@ class ScriptTests(unittest.TestCase):
                     "uname": '[ "$1" = -s ] && echo Linux || echo x86_64'}
             for name, body in {**base, **programs}.items():
                 if body is not None:
-                    (fakes / name).write_text(f"#!/bin/sh\n{body}\n")
+                    (fakes / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
                     (fakes / name).chmod(0o755)
-            python.write_text(f'#!/bin/sh\necho "python $*" >> {log}\n')
+            python.write_text(f'#!/bin/sh\necho "python $*" >> {log}\n', encoding="utf-8")
             python.chmod(0o755)
             for tool in ("sh", "dirname", "tr", "cat", "grep", "mktemp", "rm", "sed"):
                 (fakes / tool).symlink_to(Path("/usr/bin") / tool)
             result = subprocess.run(["/bin/sh", str(script), *args], capture_output=True, text=True, timeout=20,
                                     input=answer, env={"PATH": str(fakes), "HOME": folder,
                                                        "XDG_CURRENT_DESKTOP": desktop})
-            return result, log.read_text().splitlines() if log.exists() else []
+            return result, log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
     @unittest.skipUnless(Path("/run/systemd/system").is_dir(), "Requiere systemd")
     def test_each_family_gets_its_packages(self):

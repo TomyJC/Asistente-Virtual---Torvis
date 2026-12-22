@@ -22,7 +22,7 @@ SCOPES = " ".join(catalogo.SPOTIFY_SCOPES)
 
 def script(path, body):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!{sys.executable}\n" + body)
+    path.write_text(f"#!{sys.executable}\n" + body, encoding="utf-8")
     path.chmod(0o755)
     return path
 
@@ -252,7 +252,7 @@ class LaunchTests(Temp):
         install = instalar.package_dir(catalogo.SPOTIFY, self.environ)
         for name in ("build/index.js", "node_modules/x.js", "package.json"):
             (install / name).parent.mkdir(parents=True, exist_ok=True)
-            (install / name).write_text("")
+            (install / name).write_text("", encoding="utf-8")
         seen = self.root / "seen.json"
         # Un «node» falso: comprueba que arranca desde la carpeta en memoria y
         # reescribe su configuración como al renovar el token.
@@ -274,7 +274,7 @@ import time; time.sleep(0.3)
         self.assertEqual(code, 0)
         self.assertEqual(store.value["accessToken"], "renovado")
         self.assertEqual(store.value["refreshToken"], "renovar")
-        info = json.loads(seen.read_text())
+        info = json.loads(seen.read_text(encoding="utf-8"))
         self.assertTrue(info["folder"].startswith(str(runtime)))
         self.assertEqual(info["links"], sorted(str(install / n) for n in ("build", "node_modules", "package.json")))
         self.assertFalse(Path(info["folder"]).exists())
@@ -284,7 +284,7 @@ import time; time.sleep(0.3)
         runtime = self.root / "run"
         runtime.mkdir(mode=0o700)
         (instalar.package_dir(catalogo.SPOTIFY, self.environ) / "build").mkdir(parents=True)
-        (instalar.package_dir(catalogo.SPOTIFY, self.environ) / "build/index.js").write_text("")
+        (instalar.package_dir(catalogo.SPOTIFY, self.environ) / "build/index.js").write_text("", encoding="utf-8")
         with mock.patch.object(instalar, "find_node", return_value="/opt/node"), \
                 self.assertRaisesRegex(ValueError, "--conectar spotify"):
             lanzador.run_catalog("spotify", None, {**self.environ, "XDG_RUNTIME_DIR": str(runtime)},
@@ -296,7 +296,7 @@ class CliTests(Temp):
     def setUp(self):
         super().setUp()
         self.path = self.root / "config.toml"
-        self.path.write_text("")
+        self.path.write_text("", encoding="utf-8")
         os.chmod(self.path, 0o600)
 
     def early(self, **changes):

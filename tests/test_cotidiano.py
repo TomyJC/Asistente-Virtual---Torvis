@@ -26,7 +26,7 @@ class CotidianoTests(unittest.TestCase):
         (self.home / "Documentos").mkdir(parents=True)
         (self.home / ".config").mkdir()
         self.note = self.home / "Documentos" / "nota.txt"
-        self.note.write_text("hola")
+        self.note.write_text("hola", encoding="utf-8")
         for patcher in (patch.dict(os.environ, {"HOME": str(self.home)}),
                         patch.object(cotidiano, "OTHER_ROOTS", ()),
                         patch.object(cotidiano, "programs", lambda: PROGRAMS),
@@ -82,7 +82,7 @@ class CotidianoTests(unittest.TestCase):
                 self.assertFalse(self.bash(command))
 
     def test_what_deletes_overwrites_or_runs_code_is_asked(self):
-        (self.home / "Documentos" / "guion.sh").write_text("rm x")
+        (self.home / "Documentos" / "guion.sh").write_text("rm x", encoding="utf-8")
         for command in (
                 "rm ~/Documentos/nota.txt", "gio trash --empty", "gio trash ~", "echo x > ~/Documentos/nota.txt",
                 "cp ~/Documentos/guion.sh ~/Documentos/nota.txt", "mv -f ~/Documentos/guion.sh ~/Documentos/nota.txt",
@@ -107,7 +107,7 @@ class CotidianoTests(unittest.TestCase):
                      "match 1:\n  case int(real=r): pass"):
             with self.subTest(code):
                 self.assertFalse(cotidiano.calculation(code, self.home))
-        (self.home / "json.py").write_text("")
+        (self.home / "json.py").write_text("", encoding="utf-8")
         self.assertFalse(cotidiano.calculation("import json", self.home), "se cargaría el de la carpeta")
 
     def test_a_script_of_several_lines_that_only_reads_does_not_ask(self):
@@ -186,12 +186,12 @@ class EngineFreedomTests(EngineBase):
 
     def test_changing_a_file_keeps_a_copy_and_does_not_ask(self):
         note = self.root / "nota.txt"
-        note.write_text("antes")
+        note.write_text("antes", encoding="utf-8")
         run, _ = self.agent(FakeClient(call("Write", file_path=str(note), content="después"), Reply("Hecho.")))
         run("cambia la nota")
-        self.assertEqual((self.asked, note.read_text()), ([], "después"))
+        self.assertEqual((self.asked, note.read_text(encoding="utf-8")), ([], "después"))
         copies = list((self.root / "xdg" / "torvis" / "copias").iterdir())
-        self.assertEqual([c.read_text() for c in copies], ["antes"])
+        self.assertEqual([c.read_text(encoding="utf-8") for c in copies], ["antes"])
         self.assertEqual(copies[0].stat().st_mode & 0o777, 0o600)
         os.utime(copies[0], (0, 0))
         herramientas.keep_copy(note)
@@ -210,17 +210,17 @@ class EngineFreedomTests(EngineBase):
         hidden.mkdir()
         run, agent = self.agent(FakeClient(), answer=False)
         agent.memory_file = hidden / "memoria.md"
-        agent.memory_file.write_text("- Se llama Ana.\n")
+        agent.memory_file.write_text("- Se llama Ana.\n", encoding="utf-8")
         other = hidden / "otro.md"
-        other.write_text("x")
+        other.write_text("x", encoding="utf-8")
         path = str(agent.memory_file)
         self.client.replies = [
             call("Read", file_path=path),
             call("Edit", file_path=path, old_string="Ana.\n", new_string="Ana.\n- Clase los martes.\n"),
             call("Write", file_path=str(other), content="y"), Reply("Listo.")]
         run("recuerda que tengo clase los martes")
-        self.assertIn("martes", agent.memory_file.read_text())
-        self.assertEqual((self.asked, other.read_text()), (["Write"], "x"), "solo la memoria, no otros archivos")
+        self.assertIn("martes", agent.memory_file.read_text(encoding="utf-8"))
+        self.assertEqual((self.asked, other.read_text(encoding="utf-8")), (["Write"], "x"), "solo la memoria, no otros archivos")
 
     def test_something_read_cannot_slip_into_the_memory(self):
         _, agent = self.agent(FakeClient())

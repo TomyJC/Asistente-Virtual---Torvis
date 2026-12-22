@@ -22,7 +22,7 @@ class SessionRotationTests(unittest.TestCase):
 
     def saved(self, context, ago):
         self.agent.remember(SESSION, context)
-        value = json.loads(self.agent.session_file.read_text())
+        value = json.loads(self.agent.session_file.read_text(encoding="utf-8"))
         value["updated"] -= ago
         self.agent.session_file.write_text(json.dumps(value))
 
@@ -104,7 +104,7 @@ class RecapTests(unittest.TestCase):
 
     def test_a_lunch_break_does_not_end_the_conversation(self):
         self.agent.remember(SESSION, 10_000)
-        value = json.loads(self.agent.session_file.read_text())
+        value = json.loads(self.agent.session_file.read_text(encoding="utf-8"))
         value["updated"] -= 90 * 60
         self.agent.session_file.write_text(json.dumps(value))
         self.assertEqual(self.agent.session(), SESSION)
@@ -120,14 +120,14 @@ class RecapTests(unittest.TestCase):
         self.assertIn("Una orden reciente", prompt)
 
     def test_manual_reset_clears_pending_summary_but_keeps_personal_memory(self):
-        self.agent.memory_file.write_text("Prefiere ejemplos.")
+        self.agent.memory_file.write_text("Prefiere ejemplos.", encoding="utf-8")
         self.agent.pending_file.write_text(json.dumps([
             {"fecha": date.today().isoformat(), "resumen": "Exposición pendiente."},
         ]))
         self.agent.reset()
-        self.assertEqual(json.loads(self.agent.pending_file.read_text()), [])
+        self.assertEqual(json.loads(self.agent.pending_file.read_text(encoding="utf-8")), [])
         self.assertNotIn("Exposición pendiente", self.agent.continuity_prompt(None))
-        self.assertEqual(self.agent.memory_file.read_text(), "Prefiere ejemplos.")
+        self.assertEqual(self.agent.memory_file.read_text(encoding="utf-8"), "Prefiere ejemplos.")
 
     def test_the_recap_stays_for_the_whole_renewed_session(self):
         """Lo que pasó al volver de una pausa: a la segunda orden el modelo ya no

@@ -206,9 +206,9 @@ class CapsLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             led = Path(folder) / "input3::capslock"
             led.mkdir()
-            (led / "brightness").write_text("0\n")
+            (led / "brightness").write_text("0\n", encoding="utf-8")
             Kde._no_caps(Path(folder))
-            (led / "brightness").write_text("1\n")
+            (led / "brightness").write_text("1\n", encoding="utf-8")
             with self.assertRaises(ScreenError):
                 Kde._no_caps(Path(folder))
 

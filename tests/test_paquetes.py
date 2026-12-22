@@ -67,7 +67,7 @@ class PerUserTests(unittest.TestCase):
         self.program.mkdir()
         for name in ("instalar.sh", "pyproject.toml"):
             (self.program / name).write_bytes((ROOT / name).read_bytes())
-        (self.program / ".paquete").write_text("1.0-aaa\n")
+        (self.program / ".paquete").write_text("1.0-aaa\n", encoding="utf-8")
         fakes = self.root / "bin"
         fakes.mkdir()
         bodies = {"uv": f'echo "uv $UV_PROJECT_ENVIRONMENT $*" >> {self.log}; [ ! -f {self.root}/sinred ] || exit 1\n'
@@ -76,7 +76,7 @@ class PerUserTests(unittest.TestCase):
                   "systemctl": "", "id": "echo 1000", "noctalia": "", "pacman": "",
                   "uname": '[ "$1" = -s ] && echo Linux || echo x86_64'}
         for name, body in bodies.items():
-            (fakes / name).write_text(f"#!/bin/sh\n{body}\n")
+            (fakes / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
             (fakes / name).chmod(0o755)
         for tool in ("sh", "dirname", "tr", "cat", "grep", "mktemp", "rm", "sed", "mkdir", "chmod"):
             (fakes / tool).symlink_to(Path("/usr/bin") / tool)
@@ -84,11 +84,11 @@ class PerUserTests(unittest.TestCase):
                     "XDG_CURRENT_DESKTOP": "niri"}
 
     def script(self, *args):
-        self.log.write_text("")
+        self.log.write_text("", encoding="utf-8")
         done = subprocess.run(["/bin/sh", str(self.program / "instalar.sh"), *args], capture_output=True, text=True,
                               env=self.env, timeout=20)
         self.assertEqual(done.returncode, 0, done.stderr)
-        return self.log.read_text().splitlines()
+        return self.log.read_text(encoding="utf-8").splitlines()
 
     @unittest.skipUnless(Path("/run/systemd/system").is_dir(), "Requiere systemd")
     def test_the_environment_belongs_to_the_user_and_follows_the_package(self):
@@ -98,7 +98,7 @@ class PerUserTests(unittest.TestCase):
         self.assertEqual(log[1], "python -m torvis --instalar")
         self.assertFalse((self.program / ".venv").exists())
         self.assertEqual(self.script("--poner-al-dia"), [])
-        (self.program / ".paquete").write_text("1.1-bbb\n")
+        (self.program / ".paquete").write_text("1.1-bbb\n", encoding="utf-8")
         (self.root / "sinred").touch()
         self.assertEqual(len(self.script("--poner-al-dia")), 1)     # sin red arranca con lo anterior…
         (self.root / "sinred").unlink()

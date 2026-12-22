@@ -63,6 +63,8 @@ def parent_of(pid):
 def start_of(pid):
     """Hora de inicio del proceso (en tics desde el arranque): con el PID,
     lo identifica aunque el PID se reutilice."""
+    if sistema.WINDOWS:
+        return sistema.started_at(pid)
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except OSError:

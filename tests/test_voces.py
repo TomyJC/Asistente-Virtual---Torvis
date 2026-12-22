@@ -95,7 +95,7 @@ class VoiceDownloadTests(unittest.TestCase):
         self.assertEqual((self.root / "es_ES-prueba-medium.onnx").read_bytes(), b"la del usuario")
 
     def test_progress_while_downloading(self):
-        (self.root / "es_ES-prueba-medium.descarga").write_text("1234")
+        (self.root / "es_ES-prueba-medium.descarga").write_text("1234", encoding="utf-8")
         (self.root / "es_ES-prueba-medium.onnx.part").write_bytes(MODEL[: len(MODEL) // 2])
         state = voces.status(voces.CATALOG[0], self.root, alive=lambda pid: True)
         self.assertEqual((state["estado"], state["porcentaje"]), ("descargando", 50))

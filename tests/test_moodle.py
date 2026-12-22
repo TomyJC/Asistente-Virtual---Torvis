@@ -206,17 +206,17 @@ class MoodleTests(unittest.TestCase):
         report = self.download()
         self.assertEqual((self.week1 / "apuntes tema1.pdf").read_bytes(), b"%PDF apuntes")
         self.assertEqual((self.week1 / "Laboratorio 1" / "codigo" / "main.c").read_bytes(), b"int main(){}")
-        self.assertIn("https://videos.example.com/watch?v=clase1", (self.course / moodle.LINKS_FILE).read_text())
-        self.assertIn("Semana 02", (self.course / moodle.LINKS_FILE).read_text())
+        self.assertIn("https://videos.example.com/watch?v=clase1", (self.course / moodle.LINKS_FILE).read_text(encoding="utf-8"))
+        self.assertIn("Semana 02", (self.course / moodle.LINKS_FILE).read_text(encoding="utf-8"))
         self.assertEqual(report["cursos"][0]["nuevos"], 4)
         self.assertFalse(report["pendiente"])
-        news = (self.root / "2026-1" / moodle.NEWS_FILE).read_text()
+        news = (self.root / "2026-1" / moodle.NEWS_FILE).read_text(encoding="utf-8")
         self.assertIn("INF238-Redes de Computadoras**: 4 nuevos", news)
 
     def test_both_versions_of_a_course_share_its_folder(self):
         report = self.download((5, 6))
         self.assertEqual(len(report["cursos"]), 1)
-        self.assertIn("## General", (self.course / moodle.LINKS_FILE).read_text())
+        self.assertIn("## General", (self.course / moodle.LINKS_FILE).read_text(encoding="utf-8"))
         self.assertEqual([p.name for p in (self.root / "2026-1").iterdir() if p.is_dir()],
                          ["INF238-Redes de Computadoras"])
 
@@ -237,13 +237,13 @@ class MoodleTests(unittest.TestCase):
             self.download((5, 6))
         self.assertTrue((self.week1 / "apuntes tema1.pdf").exists())
         self.assertFalse(list(self.week1.glob("apuntes tema1 (*")))
-        manifest = json.loads((self.course / moodle.MANIFEST).read_text())
+        manifest = json.loads((self.course / moodle.MANIFEST).read_text(encoding="utf-8"))
         self.assertTrue(all("(" not in e["ruta"] for e in manifest["archivos"].values()))
 
     def test_files_move_when_the_naming_changes_unless_touched(self):
         self.download()
         manifest_path = self.course / moodle.MANIFEST
-        manifest = json.loads(manifest_path.read_text())
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         old = self.course / "Viejo"
         old.mkdir()
         for name in ("apuntes tema1.pdf", "Laboratorio 1"):
@@ -251,11 +251,11 @@ class MoodleTests(unittest.TestCase):
         for entry in manifest["archivos"].values():
             entry["ruta"] = entry["ruta"].replace("Clases/Semana 01 - Introducción", "Viejo")
         manifest_path.write_text(json.dumps(manifest))
-        (old / "Laboratorio 1" / "codigo" / "main.c").write_text("lo edité")
+        (old / "Laboratorio 1" / "codigo" / "main.c").write_text("lo edité", encoding="utf-8")
         self.download()
         self.assertTrue((self.week1 / "apuntes tema1.pdf").exists())
         self.assertTrue((self.week1 / "Laboratorio 1" / "enunciado.pdf").exists())
-        self.assertEqual((old / "Laboratorio 1" / "codigo" / "main.c").read_text(), "lo edité")
+        self.assertEqual((old / "Laboratorio 1" / "codigo" / "main.c").read_text(encoding="utf-8"), "lo edité")
         self.assertFalse((old / "apuntes tema1.pdf").exists())
 
     def test_accents_are_stored_the_way_syncthing_leaves_them(self):
@@ -263,22 +263,22 @@ class MoodleTests(unittest.TestCase):
         self.assertEqual(moodle.safe_name(decomposed), "R\u00fabrica.pdf")
         self.download()
         manifest_path = self.course / moodle.MANIFEST
-        manifest = json.loads(manifest_path.read_text())
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         for entry in manifest["archivos"].values():
             entry["ruta"] = entry["ruta"].replace("ó", "o\u0301")   # como lo guardaba antes
         manifest_path.write_text(json.dumps(manifest))
         report = self.download()
         self.assertEqual(report["cursos"][0]["sin_cambios"], 4)
         self.assertTrue(all("o\u0301" not in e["ruta"] for e in
-                            json.loads(manifest_path.read_text())["archivos"].values()))
+                            json.loads(manifest_path.read_text(encoding="utf-8"))["archivos"].values()))
 
     def test_the_users_own_course_folder_is_used(self):
         mine = self.root / "2026-1" / "INF238-Redes (mis cosas)"
         mine.mkdir(parents=True)
-        (mine / "notas.md").write_text("mías")
+        (mine / "notas.md").write_text("mías", encoding="utf-8")
         self.download()
         self.assertTrue((mine / "Clases" / "Semana 01 - Introducción" / "apuntes tema1.pdf").exists())
-        self.assertEqual((mine / "notas.md").read_text(), "mías")
+        self.assertEqual((mine / "notas.md").read_text(encoding="utf-8"), "mías")
 
     def test_a_file_of_the_user_is_never_overwritten(self):
         self.week1.mkdir(parents=True)
@@ -294,7 +294,7 @@ class MoodleTests(unittest.TestCase):
         self.assertEqual((self.week1 / "apuntes tema1.pdf").read_bytes(), b"%PDF corregido")
         self.assertEqual(report["cursos"][0]["actualizados"], 1)
         self.assertFalse(list(self.week1.glob("*(actualizado)*")))
-        self.assertIn("actualizado: apuntes tema1.pdf", (self.root / "2026-1" / moodle.NEWS_FILE).read_text())
+        self.assertIn("actualizado: apuntes tema1.pdf", (self.root / "2026-1" / moodle.NEWS_FILE).read_text(encoding="utf-8"))
 
     def test_an_update_never_overwrites_what_the_user_edited(self):
         self.download()
@@ -311,7 +311,7 @@ class MoodleTests(unittest.TestCase):
         report = self.download()
         self.assertTrue((self.week1 / "Laboratorio 1" / "enunciado.pdf").exists())
         self.assertEqual(report["cursos"][0]["retirados"], 1)
-        self.assertIn("retirado de Moodle: enunciado.pdf", (self.root / "2026-1" / moodle.NEWS_FILE).read_text())
+        self.assertIn("retirado de Moodle: enunciado.pdf", (self.root / "2026-1" / moodle.NEWS_FILE).read_text(encoding="utf-8"))
 
     def test_a_file_the_user_deleted_does_not_come_back(self):
         self.download()
@@ -483,7 +483,7 @@ class OrderPlanTests(unittest.TestCase):
         return moodle.download(self.session, self.root, (5,), **kwargs)
 
     def manifest(self):
-        return json.loads((self.course / moodle.MANIFEST).read_text())
+        return json.loads((self.course / moodle.MANIFEST).read_text(encoding="utf-8"))
 
     def test_a_new_course_lists_everything_as_new_without_touching_the_disk(self):
         result = moodle.pending_order(self.session, self.root, (5,))
@@ -502,7 +502,7 @@ class OrderPlanTests(unittest.TestCase):
         self.assertEqual((unit / "Teoría" / "apuntes tema1.pdf").read_bytes(), b"%PDF apuntes")
         self.assertTrue((unit / "Lab 01" / "codigo" / "main.c").exists())
         self.assertFalse((self.course / "Clases").exists())
-        self.assertIn("## Unidad 1 - Fundamentos", (self.course / moodle.LINKS_FILE).read_text())
+        self.assertIn("## Unidad 1 - Fundamentos", (self.course / moodle.LINKS_FILE).read_text(encoding="utf-8"))
         self.assertEqual(report["orden"], {"aplicado": 3})
         self.assertEqual(self.manifest()["orden"]["12"], "Unidad 1 - Fundamentos/Lab 01")
         self.assertEqual(self.manifest()["vistos"], ["11", "12", "13"])
@@ -535,12 +535,12 @@ class OrderPlanTests(unittest.TestCase):
     def test_reordering_moves_only_untouched_files_and_can_go_back(self):
         self.download()
         week1 = self.course / "Clases" / "Semana 01 - Introducción"
-        (week1 / "Laboratorio 1" / "codigo" / "main.c").write_text("lo edité")
+        (week1 / "Laboratorio 1" / "codigo" / "main.c").write_text("lo edité", encoding="utf-8")
         report = self.download(orden={"11": "Unidad 1", "12": "Unidad 1/Lab 01"}, replan=True)
         self.assertEqual(report["orden"], {"aplicado": 2})
         self.assertTrue((self.course / "Unidad 1" / "apuntes tema1.pdf").exists())
         self.assertTrue((self.course / "Unidad 1" / "Lab 01" / "enunciado.pdf").exists())
-        self.assertEqual((week1 / "Laboratorio 1" / "codigo" / "main.c").read_text(), "lo edité")
+        self.assertEqual((week1 / "Laboratorio 1" / "codigo" / "main.c").read_text(encoding="utf-8"), "lo edité")
         self.assertFalse((week1 / "apuntes tema1.pdf").exists())
         self.download(orden={"11": ""}, replan=True)
         self.assertTrue((week1 / "apuntes tema1.pdf").exists())
@@ -549,7 +549,7 @@ class OrderPlanTests(unittest.TestCase):
     def test_new_material_without_a_folder_is_reported(self):
         report = self.download(orden={"11": "Teoría"})
         self.assertEqual(report["cursos"][0]["sin_ordenar"], 2)
-        self.assertIn("sin ordenar: 2", (self.root / "2026-1" / moodle.NEWS_FILE).read_text())
+        self.assertIn("sin ordenar: 2", (self.root / "2026-1" / moodle.NEWS_FILE).read_text(encoding="utf-8"))
 
     def test_a_course_never_ordered_comes_whole_until_it_has_a_plan(self):
         self.download()
@@ -629,7 +629,7 @@ class UnzipTests(unittest.TestCase):
     def test_a_zip_becomes_a_ready_folder(self):
         report = self.download()
         folder = self.lab / "codigo"
-        self.assertEqual((folder / "src" / "Main.java").read_text(), "class Main {}")
+        self.assertEqual((folder / "src" / "Main.java").read_text(encoding="utf-8"), "class Main {}")
         self.assertTrue((folder / ".mvn" / "wrapper.properties").exists(), "los .mvn y .idea se conservan")
         self.assertFalse((folder / "__MACOSX").exists())
         self.assertFalse((self.lab / "codigo.zip").exists())
@@ -646,16 +646,16 @@ class UnzipTests(unittest.TestCase):
         self.download()
         self.serve({"proyecto/src/Main.java": "class Main { int v2; }"}, revision=4)
         self.download()
-        self.assertEqual((self.lab / "codigo" / "src" / "Main.java").read_text(), "class Main { int v2; }")
+        self.assertEqual((self.lab / "codigo" / "src" / "Main.java").read_text(encoding="utf-8"), "class Main { int v2; }")
         self.assertFalse((self.lab / "codigo" / "README.md").exists())
 
     def test_an_edited_folder_is_kept_and_the_update_arrives_beside_it(self):
         self.download()
-        (self.lab / "codigo" / "src" / "Main.java").write_text("mi solución")
+        (self.lab / "codigo" / "src" / "Main.java").write_text("mi solución", encoding="utf-8")
         self.serve({"proyecto/src/Main.java": "v2"}, revision=4)
         self.download()
-        self.assertEqual((self.lab / "codigo" / "src" / "Main.java").read_text(), "mi solución")
-        self.assertEqual((self.lab / "codigo (actualizado)" / "src" / "Main.java").read_text(), "v2")
+        self.assertEqual((self.lab / "codigo" / "src" / "Main.java").read_text(encoding="utf-8"), "mi solución")
+        self.assertEqual((self.lab / "codigo (actualizado)" / "src" / "Main.java").read_text(encoding="utf-8"), "v2")
 
     def test_a_folder_unzipped_by_hand_is_reused(self):
         moodle.download(self.session, self.root, (5,))
@@ -663,14 +663,14 @@ class UnzipTests(unittest.TestCase):
             if not name.startswith("__MACOSX"):
                 target = self.lab / "codigo" / name.removeprefix("proyecto/")
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(data)
-        (self.lab / "codigo" / "target.class").write_text("mío")
+                target.write_text(data, encoding="utf-8")
+        (self.lab / "codigo" / "target.class").write_text("mío", encoding="utf-8")
         self.download()
         self.assertFalse((self.lab / "codigo.zip").exists())
         self.assertFalse((self.lab / "codigo (Moodle)").exists())
         self.serve({"proyecto/src/Main.java": "v2"}, revision=4)
         self.download()
-        self.assertEqual((self.lab / "codigo" / "target.class").read_text(), "mío", "lo adoptado nunca se borra")
+        self.assertEqual((self.lab / "codigo" / "target.class").read_text(encoding="utf-8"), "mío", "lo adoptado nunca se borra")
         self.assertTrue((self.lab / "codigo (actualizado)").is_dir())
 
     def test_a_planned_folder_moves_with_its_unzipped_content(self):
@@ -695,7 +695,7 @@ class UnzipTests(unittest.TestCase):
         import re as regex
         self.download()
         course = self.root / "2026-1" / "INF238-Redes de Computadoras"
-        note = (course / "INF238-Redes de Computadoras.md").read_text()
+        note = (course / "INF238-Redes de Computadoras.md").read_text(encoding="utf-8")
         self.assertTrue(note.startswith("---\n" + moodle.INDEX_MARK))
         self.assertIn("## Lo último", note)
         self.assertIn("## Clases", note)
@@ -706,9 +706,9 @@ class UnzipTests(unittest.TestCase):
         self.assertTrue(targets)
         for target in targets:
             self.assertTrue((course / target).exists(), target)
-        (course / "INF238-Redes de Computadoras.md").write_text("# Mis apuntes del curso")
+        (course / "INF238-Redes de Computadoras.md").write_text("# Mis apuntes del curso", encoding="utf-8")
         self.download()
-        self.assertEqual((course / "INF238-Redes de Computadoras.md").read_text(), "# Mis apuntes del curso")
+        self.assertEqual((course / "INF238-Redes de Computadoras.md").read_text(encoding="utf-8"), "# Mis apuntes del curso")
 
     def test_windows_zips_keep_their_accents(self):
         import zipfile
@@ -945,10 +945,10 @@ class MoodleWiringTests(unittest.TestCase):
 
     def test_the_address_must_be_https(self):
         path = self.root / "config.toml"
-        path.write_text('[moodle]\nurl = "http://aula.example.edu"\n')
+        path.write_text('[moodle]\nurl = "http://aula.example.edu"\n', encoding="utf-8")
         with self.assertRaises(config.ConfigError):
             config.resolve(path, {})
-        path.write_text('[moodle]\nurl = "https://aula.example.edu/moodle"\nfolder = "~/Aula"\n')
+        path.write_text('[moodle]\nurl = "https://aula.example.edu/moodle"\nfolder = "~/Aula"\n', encoding="utf-8")
         values = config.resolve(path, {})[0]
         self.assertEqual((values["moodle_url"], values["moodle_folder"]), ("https://aula.example.edu/moodle", "~/Aula"))
 

@@ -40,19 +40,19 @@ class UnitTests(unittest.TestCase):
 
     def test_install_writes_the_unit(self):
         service.install(path=self.path, python="/venv/bin/python")
-        self.assertIn(service.MARKER, self.path.read_text())
+        self.assertIn(service.MARKER, self.path.read_text(encoding="utf-8"))
 
     def test_a_unit_generated_by_torvis_can_be_replaced(self):
         service.install(path=self.path, python="/old/python")
         service.install(path=self.path, python="/new/python")
-        self.assertIn("/new/python", self.path.read_text())
+        self.assertIn("/new/python", self.path.read_text(encoding="utf-8"))
 
     def test_a_foreign_unit_is_never_overwritten(self):
         self.path.parent.mkdir(parents=True)
-        self.path.write_text("[Service]\nExecStart=/usr/bin/otra-cosa\n")
+        self.path.write_text("[Service]\nExecStart=/usr/bin/otra-cosa\n", encoding="utf-8")
         with self.assertRaises(service.ServiceError):
             service.install(path=self.path)
-        self.assertIn("otra-cosa", self.path.read_text())
+        self.assertIn("otra-cosa", self.path.read_text(encoding="utf-8"))
 
 
 class PreflightTests(unittest.TestCase):
@@ -103,7 +103,7 @@ class LockTests(unittest.TestCase):
             from pathlib import Path
             from torvis import service
             lock = service.single_instance({str(self.path)!r})
-            signal.signal(signal.SIGUSR1, lambda *_: Path({str(received)!r}).write_text("ok"))
+            signal.signal(signal.SIGUSR1, lambda *_: Path({str(received)!r}).write_text("ok", encoding="utf-8"))
             print("ready", flush=True)
             time.sleep(10)
         """)
@@ -164,7 +164,7 @@ class CommandLineTests(unittest.TestCase):
             cli.parse_args(["--install-service", "--verbose"])
         self.assertEqual(done.exception.code, 0)
         unit = Path(self.temp.name) / "systemd" / "user" / "torvis.service"
-        self.assertIn("-m torvis --verbose", unit.read_text())
+        self.assertIn("-m torvis --verbose", unit.read_text(encoding="utf-8"))
         self.assertTrue(any("systemctl --user enable --now torvis" in p for p in printed))
 
     def test_install_service_lists_what_the_service_will_not_see(self):
@@ -189,7 +189,7 @@ class DesktopEntryTests(unittest.TestCase):
         self.path = Path(self.temp.name) / "applications" / "torvis.desktop"
 
     def test_it_opens_the_window_with_an_existing_icon(self):
-        text = service.install_desktop(self.path, "/a b/python").read_text()
+        text = service.install_desktop(self.path, "/a b/python").read_text(encoding="utf-8")
         self.assertIn('Exec="/a b/python" "-m" "torvis" "--interfaz"\n', text)
         icon = next(line for line in text.splitlines() if line.startswith("Icon="))
         self.assertTrue(Path(icon.removeprefix("Icon=")).is_file())
@@ -200,10 +200,10 @@ class DesktopEntryTests(unittest.TestCase):
     def test_it_replaces_its_own_entry_but_never_another(self):
         service.install_desktop(self.path)
         service.install_desktop(self.path)
-        self.path.write_text("[Desktop Entry]\nName=Otro\n")
+        self.path.write_text("[Desktop Entry]\nName=Otro\n", encoding="utf-8")
         with self.assertRaisesRegex(service.ServiceError, "no lo sobrescribo"):
             service.install_desktop(self.path)
-        self.assertIn("Otro", self.path.read_text())
+        self.assertIn("Otro", self.path.read_text(encoding="utf-8"))
 
 
 class ShowInterfaceTests(unittest.TestCase):

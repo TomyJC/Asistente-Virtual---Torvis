@@ -74,7 +74,7 @@ class ProgramTests(Base):
         known = ("auto", *admin.TERMINALS)
         self.assertEqual(config.BY_KEY["admin.terminal"].choices, known)
         self.assertEqual(ajustes.ADMIN_TERMINALS, known)
-        panel = (Path(admin.__file__).parent / "noctalia_plugin/panel.luau").read_text()
+        panel = (Path(admin.__file__).parent / "noctalia_plugin/panel.luau").read_text(encoding="utf-8")
         block = re.search(r"ADMIN_TERMINALS = \{(.*?)\}", panel, re.S)[1]
         self.assertEqual(tuple(re.findall(r'"([\w-]+)"', block)), known)
 
@@ -112,8 +112,8 @@ class RunInTerminalTests(Base):
         self.assertIn("/usr/bin/pacman -S discord", shown)
         self.assertIn("Instalar Discord", shown)
         self.assertEqual((waited, slept), ([], [admin_run.CLOSE_AFTER]))
-        self.assertEqual(json.loads((self.dir / f"{job_id}.resultado").read_text())["codigo"], 0)
-        self.assertEqual(int((self.dir / f"{job_id}.pid").read_text()), os.getpid())
+        self.assertEqual(json.loads((self.dir / f"{job_id}.resultado").read_text(encoding="utf-8"))["codigo"], 0)
+        self.assertEqual(int((self.dir / f"{job_id}.pid").read_text(encoding="utf-8")), os.getpid())
 
     def test_a_failure_waits_for_enter(self):
         code, _, waited, slept, _ = self.run_main(self.job(), 1 << 8)   # salida 1
@@ -142,7 +142,7 @@ class RunInTerminalTests(Base):
             return 0
         admin_run.main([job_id], spawn=spawn, wait_key=lambda: None, sleep=lambda s: None, out=StringIO())
         log = self.dir / f"{job_id}.log"
-        self.assertEqual(log.read_text(), "instalando\n")
+        self.assertEqual(log.read_text(encoding="utf-8"), "instalando\n")
         self.assertEqual(log.stat().st_mode & 0o777, 0o600)
 
 

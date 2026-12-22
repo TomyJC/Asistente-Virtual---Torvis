@@ -97,7 +97,7 @@ class LoginTests(Base):
         form = self.sent[0][1]
         self.assertEqual((form["client_id"], form["redirect_uri"]), ("oaiapp_1", query["redirect_uri"]))
         self.assertEqual((self.stored["client_id"], self.stored["sub"], self.stored["vence"]), ("oaiapp_1", "u1", 4600))
-        text = self.path.read_text()
+        text = self.path.read_text(encoding="utf-8")
         self.assertIn('clave_chatgpt = "@keyring"', text)
         for secret in ("a1", "r1", "oaiapp_1"):
             self.assertNotIn(secret, text)

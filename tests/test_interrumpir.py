@@ -305,15 +305,15 @@ class SettingTests(unittest.TestCase):
         self.path = Path(self.temp.name) / "config.toml"
 
     def test_interrupt_is_on_by_default_and_can_be_turned_off(self):
-        self.path.write_text("")
+        self.path.write_text("", encoding="utf-8")
         values, _ = config.resolve(self.path, {})
         self.assertIs(values.get("interrupt_voice", True), True)
-        self.path.write_text("[audio]\ninterrupt = false\n")
+        self.path.write_text("[audio]\ninterrupt = false\n", encoding="utf-8")
         values, _ = config.resolve(self.path, {})
         self.assertIs(values["interrupt_voice"], False)
 
     def test_the_old_quick_setting_warns_but_does_not_stop_torvis(self):
-        self.path.write_text("[quick]\nenabled = true\n")
+        self.path.write_text("[quick]\nenabled = true\n", encoding="utf-8")
         values, warnings = config.resolve(self.path, {})
         self.assertNotIn("quick", values)
         self.assertTrue(any("quick.enabled" in w for w in warnings))

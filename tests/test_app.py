@@ -325,7 +325,7 @@ class ApprovalTests(unittest.TestCase):
         import json
         assistant, _ = self.build(["cancelar"])
         assistant.approve("Bash", {"command": "rm -rf /tmp/x", "description": "Borrar"})
-        saved = json.loads((Path(self.temp.name) / "ultima-operacion.json").read_text())
+        saved = json.loads((Path(self.temp.name) / "ultima-operacion.json").read_text(encoding="utf-8"))
         self.assertEqual(saved, {"tool": "Bash", "input": {"command": "rm -rf /tmp/x",
                                                            "description": "Borrar"}})
 
@@ -376,7 +376,7 @@ class ReportTests(unittest.TestCase):
 
     def test_the_log_keeps_the_whole_traceback(self):
         _, log = self.report(RuntimeError("se cayó"))
-        contenido = log.read_text()
+        contenido = log.read_text(encoding="utf-8")
         self.assertIn("Traceback", contenido)
         self.assertIn("RuntimeError: se cayó", contenido)
         self.assertEqual(log.stat().st_mode & 0o777, 0o600)

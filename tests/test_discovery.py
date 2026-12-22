@@ -54,7 +54,7 @@ class BrowserDiscoveryTests(unittest.TestCase):
         self.entry(self.system, "hidden.desktop", "NoDisplay=true\n")
         self.entry(self.system, "editor.desktop", "MimeType=text/plain;\n")
         self.entry(self.system, "bad.desktop", label="Bad\nName[en]=x")
-        (self.system / "bad.desktop").write_text("not a desktop entry")
+        (self.system / "bad.desktop").write_text("not a desktop entry", encoding="utf-8")
         self.assertEqual(discovery.linux_browsers()["items"], [])
 
     def test_missing_default_lookup_does_not_hide_other_browsers(self):
@@ -120,7 +120,7 @@ class VoiceDiscoveryTests(unittest.TestCase):
             model = root / "torvis/voz.onnx"
             model.parent.mkdir()
             model.touch()
-            Path(str(model) + ".json").write_text("{}")
+            Path(str(model) + ".json").write_text("{}", encoding="utf-8")
             (model.parent / "incompleta.onnx").touch()
             with patch.dict(os.environ, XDG_DATA_HOME=directory), patch.object(Path, "cwd", return_value=model.parent):
                 items = discovery.piper_models()

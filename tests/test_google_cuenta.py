@@ -132,7 +132,7 @@ class RuntimeTests(unittest.TestCase):
             lanzador.runtime_folder("google", {})
 
     def test_the_session_bus_falls_back_to_the_standard_socket(self):
-        (self.runtime / "bus").write_text("")
+        (self.runtime / "bus").write_text("", encoding="utf-8")
         environ = dict(self.environ)
         lanzador.session_bus(environ)
         self.assertEqual(environ["DBUS_SESSION_BUS_ADDRESS"], f"unix:path={self.runtime}/bus")
@@ -150,7 +150,7 @@ class RuntimeTests(unittest.TestCase):
         dead.wait()
         stale = self.runtime / "torvis" / "conectores" / f"google-{dead.pid}"
         stale.mkdir(parents=True)
-        (stale / "x.json").write_text("{}")
+        (stale / "x.json").write_text("{}", encoding="utf-8")
         folder = lanzador.runtime_folder("google", self.environ)
         self.assertFalse(stale.exists())
         self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
@@ -164,7 +164,7 @@ class RuntimeTests(unittest.TestCase):
         path, _, extra = lanzador.google_session(None, folder, FakeStore(session()))
         self.assertEqual(path, folder / "ana@ejemplo.com.json")
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-        self.assertEqual(json.loads(path.read_text())["refresh_token"], "renovar")
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["refresh_token"], "renovar")
         self.assertEqual(extra["WORKSPACE_MCP_CREDENTIALS_DIR"], str(folder))
         self.assertEqual(extra["USER_GOOGLE_EMAIL"], "ana@ejemplo.com")
 
@@ -178,7 +178,7 @@ class RuntimeTests(unittest.TestCase):
                        "import json, os, pathlib, sys, time\n"
                        "assert sys.argv[1] == 'workspace-mcp@2.5.0'\n"
                        "path = next(pathlib.Path(os.environ['WORKSPACE_MCP_CREDENTIALS_DIR']).glob('*.json'))\n"
-                       "data = json.loads(path.read_text()); data['token'] = 'renovado'\n"
+                       "data = json.loads(path.read_text(encoding='utf-8')); data['token'] = 'renovado'\n"
                        "path.write_text(json.dumps(data))\n"
                        "time.sleep(0.3)\n"
                        "sys.exit(3)\n")
@@ -200,7 +200,7 @@ class CliTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "config.toml"
-        self.path.write_text("")
+        self.path.write_text("", encoding="utf-8")
         os.chmod(self.path, 0o600)
 
     def tearDown(self):
@@ -249,7 +249,7 @@ class AgentTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.cli = self.root / "claude"
-        self.cli.write_text("#!/bin/sh\n")
+        self.cli.write_text("#!/bin/sh\n", encoding="utf-8")
         self.cli.chmod(0o700)
 
     def tearDown(self):
@@ -307,7 +307,7 @@ class RetiredMailTests(unittest.TestCase):
         return types.SimpleNamespace(**values)
 
     def test_old_mail_domains_warn_but_do_not_stop_torvis(self):
-        self.path.write_text('[mail]\ndomains = ["uni.edu"]\n')
+        self.path.write_text('[mail]\ndomains = ["uni.edu"]\n', encoding="utf-8")
         os.chmod(self.path, 0o600)
         values, warnings = config.resolve(self.path, {})
         self.assertNotIn("mail_domains", values)

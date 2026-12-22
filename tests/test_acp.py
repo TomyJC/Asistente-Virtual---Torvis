@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
         (self.home / "guion.json").write_text(json.dumps({"session/new": SESSION, "turno": list(turn), **rest}))
 
     def seen(self):
-        return [json.loads(line) for line in (self.home / "visto.jsonl").read_text().splitlines()]
+        return [json.loads(line) for line in (self.home / "visto.jsonl").read_text(encoding="utf-8").splitlines()]
 
     def order(self, server, running=None):
         client = acp.AcpClient(partial(server, command=FAKE), "m-1", self.folder)
@@ -97,7 +97,7 @@ class OrderTests(Base):
                 else:
                     self.assertIn("tools:\n  - search_tool\n  - use_tool\npromptMode", start["agente"])
                     self.assertIn("torvis__Bash: Ejecuta.", start["agente"])
-                    self.assertIn('deny = ["Bash", "Read", "Edit", "Write"', (self.home / "config.toml").read_text())
+                    self.assertIn('deny = ["Bash", "Read", "Edit", "Write"', (self.home / "config.toml").read_text(encoding="utf-8"))
                     self.assertEqual((start["env"]["GROK_SUBAGENTS"], start["env"]["GROK_CLAUDE_HOOKS_ENABLED"]),
                                      ("0", "0"))
                     self.assertNotIn("--always-approve", start["args"])

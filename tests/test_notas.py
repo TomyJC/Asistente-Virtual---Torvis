@@ -80,7 +80,7 @@ class ConfigTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         path = Path(temp.name) / notas.CONFIG
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
         return path
 
     def test_a_valid_system_is_loaded(self):
@@ -119,7 +119,7 @@ class WorkbookTests(unittest.TestCase):
 
     def _config(self):
         path = Path(tempfile.mkdtemp()) / notas.CONFIG
-        path.write_text(CONFIG)
+        path.write_text(CONFIG, encoding="utf-8")
         return path
 
     def sheet(self):
@@ -152,7 +152,7 @@ class WorkbookTests(unittest.TestCase):
 
     def test_an_open_workbook_is_not_touched(self):
         notas.build(self.path, self.config, self.grades)
-        self.path.with_name(f".~lock.{self.path.name}#").write_text("x")
+        self.path.with_name(f".~lock.{self.path.name}#").write_text("x", encoding="utf-8")
         with self.assertRaises(notas.NotesError) as error:
             notas.build(self.path, self.config, self.grades)
         self.assertEqual(str(error.exception), notas.LOCKED)

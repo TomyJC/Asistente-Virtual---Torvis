@@ -29,7 +29,7 @@ class InstalledTests(unittest.TestCase):
         root = Path(self.temp.name) / "applications"
         root.mkdir()
         for name, body in ENTRIES.items():
-            (root / name).write_text("[Desktop Entry]\nType=Application\n" + body + "\n")
+            (root / name).write_text("[Desktop Entry]\nType=Application\n" + body + "\n", encoding="utf-8")
         patcher = patch("torvis.apps.application_dirs", return_value=[root])
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -71,7 +71,7 @@ class LearnedTests(unittest.TestCase):
 
     def test_skills_and_installed_apps_reach_the_prompt(self):
         path = learned.ensure(self.root / learned.FILENAME)
-        path.write_text(path.read_text() + "\n## Spotifast\n- Poner: spotifast play-search <texto>\n")
+        path.write_text(path.read_text(encoding="utf-8") + "\n## Spotifast\n- Poner: spotifast play-search <texto>\n")
         text = learned.section(path, "- Juegos: Steam (steam)")
         self.assertIn("spotifast play-search", text)
         self.assertIn("- Juegos: Steam (steam)", text)
@@ -80,9 +80,9 @@ class LearnedTests(unittest.TestCase):
     def test_the_skills_file_survives_a_new_conversation(self):
         with patch("torvis.agent.installed_apps.summary", return_value=""):
             agent = Agent("claude", self.root, self.root / "s")
-        agent.skills_file.write_text("## App\n- truco\n")
+        agent.skills_file.write_text("## App\n- truco\n", encoding="utf-8")
         agent.reset()
-        self.assertIn("truco", agent.skills_file.read_text())
+        self.assertIn("truco", agent.skills_file.read_text(encoding="utf-8"))
 
     def test_the_skills_are_bounded(self):
         path = self.root / learned.FILENAME

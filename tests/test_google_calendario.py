@@ -95,7 +95,7 @@ class CacheTests(unittest.TestCase):
             return [self.event]
         events = gcal.cached(self.dir, lambda: {"token": "t"}, wait=5, fetcher=fetcher)
         self.assertEqual([e["curso"] for e in events], ["Redes"])
-        saved = json.loads((self.dir / gcal.CACHE).read_text())
+        saved = json.loads((self.dir / gcal.CACHE).read_text(encoding="utf-8"))
         self.assertEqual(len(saved["eventos"]), 1)
         # Fresca: no se vuelve a pedir.
         gcal.cached(self.dir, lambda: {"token": "t"}, wait=5, fetcher=fetcher)
@@ -111,7 +111,7 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_a_damaged_cache_is_ignored(self):
-        (self.dir / gcal.CACHE).write_text("no es json")
+        (self.dir / gcal.CACHE).write_text("no es json", encoding="utf-8")
         self.assertEqual(gcal.load_cache(self.dir), [])
 
 

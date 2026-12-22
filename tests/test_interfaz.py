@@ -329,7 +329,7 @@ class AjustesTests(unittest.TestCase):
 
     def test_every_key_on_the_page_exists(self):
         from torvis import config
-        source = "".join(p.read_text() for p in LookTests.QML.glob("*.qml"))
+        source = "".join(p.read_text(encoding="utf-8") for p in LookTests.QML.glob("*.qml"))
         keys = set(re.findall(r'\bkey: "([\w.]+)"', source)) | set(ajustes.VOICE_KEYS)
         keys |= set(ia.elegir("ollama", "x")) | set(ia.elegir("claude", "x"))
         self.assertGreater(len(keys), 30)
@@ -401,14 +401,14 @@ class IaTests(unittest.TestCase):
         self.assertEqual(ia.espera("codex-codigo", True, config, self.t)["codigo"], "AB-12")
 
     def test_the_services_are_those_of_the_panel_and_the_command_line(self):
-        panel = (LookTests.PLUGIN / "panel.luau").read_text()
+        panel = (LookTests.PLUGIN / "panel.luau").read_text(encoding="utf-8")
         self.assertEqual(tuple(re.findall(r'"([\w-]+)"', re.search(r"motor.CLOUD = \{(.*?)\}", panel)[1])), ia.CLOUD)
         block = re.search(r"motor.MENUS = \{(.*?)\n\}", panel, re.S)[1]
         menus = {name: tuple(re.findall(r'"([\w-]+)"', ways)) for name, ways in
                  re.findall(r'\["([\w-]+)"\] = \{(.*?)\}', block)}
         self.assertEqual(menus, ia.MENUS)
         for provider in {*ia.CLOUD, *sum(ia.MENUS.values(), ())} - set(ia.MENUS):
-            self.assertIn(f'"{provider}"', (LookTests.QML.parent.parent / "cli.py").read_text())
+            self.assertIn(f'"{provider}"', (LookTests.QML.parent.parent / "cli.py").read_text(encoding="utf-8"))
             for row in ia.conectar({}, None, self.t, next((m for m, w in ia.MENUS.items() if provider in w), "")):
                 self.assertNotIn("engine.", row["pista"] + row["nombre"] + row["boton"])
             self.assertNotIn("engine.", json.dumps(ia.espera(provider, True, {}, self.t)))
@@ -438,9 +438,9 @@ class OpenAtStartTests(unittest.TestCase):
         from torvis import config
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.toml"
-            path.write_text('[desktop]\ninterfaz = "nunca"\n')
+            path.write_text('[desktop]\ninterfaz = "nunca"\n', encoding="utf-8")
             self.assertEqual(config.resolve(path, {})[0]["interface"], "nunca")
-            path.write_text('[desktop]\ninterfaz = "a veces"\n')
+            path.write_text('[desktop]\ninterfaz = "a veces"\n', encoding="utf-8")
             with self.assertRaises(config.ConfigError):
                 config.resolve(path, {})
         self.assertEqual(config.resolve(Path(directory) / "no-existe.toml", {})[0]["interface"], "auto")
@@ -616,7 +616,7 @@ class ConectoresTests(unittest.TestCase):
 
     def test_the_levels_and_capabilities_are_those_of_the_panel(self):
         from torvis import catalogo
-        panel = (LookTests.PLUGIN / "panel.luau").read_text()
+        panel = (LookTests.PLUGIN / "panel.luau").read_text(encoding="utf-8")
         block = re.search(r"local CAPABILITIES = \{(.*?)\n\}", panel, re.S)[1]
         for level, keys in conectores.CAPABILITIES["google"].items():
             found = re.search(level + r" = \{(.*?)\}", block)[1]
@@ -630,14 +630,14 @@ class LookTests(unittest.TestCase):
     PLUGIN = QML.parent.parent / "noctalia_plugin"
 
     def test_the_colours_are_those_of_the_panel(self):
-        theme, panel = (self.QML / "Tema.qml").read_text(), (self.PLUGIN / "panel.luau").read_text()
+        theme, panel = (self.QML / "Tema.qml").read_text(encoding="utf-8"), (self.PLUGIN / "panel.luau").read_text(encoding="utf-8")
         for name in ("accent", "backdrop", "surface", "surfaceAccent"):
             dark, light = re.search(rf'function {name}\(\) return noctalia.isDarkMode\(\) and "(#\w+)" or "(#\w+)"',
                                     panel).groups()
             self.assertIn(f'color {name}: dark ? "{dark}" : "{light}"', theme)
 
     def test_the_code_colours_are_those_of_the_panel(self):
-        panel = (self.PLUGIN / "panel.luau").read_text()
+        panel = (self.PLUGIN / "panel.luau").read_text(encoding="utf-8")
         dark, light = re.search(r"function chat.palette.*?and \{(.*?)\}.*?or \{(.*?)\}", panel, re.S).groups()
         for name, colors in mensajes.COLORS.items():
             if name != "accent":
@@ -667,23 +667,23 @@ for scheme in (2, 1, 0):    # Qt.ColorScheme: Dark, Light, Unknown
         self.assertEqual(done.stdout.splitlines(), ["True", "False", "False"], done.stderr)
 
     def test_changing_desktop_is_only_suggested_in_niri(self):
-        source = (self.QML / "Inicio.qml").read_text()
+        source = (self.QML / "Inicio.qml").read_text(encoding="utf-8")
         self.assertIn('integraciones.niri ? ["layout", "home.example.desktop"] : ["world", "home.example.browser"]',
                       source)
-        texts = json.loads((self.PLUGIN / "translations/es.json").read_text())
+        texts = json.loads((self.PLUGIN / "translations/es.json").read_text(encoding="utf-8"))
         self.assertIn("home.example.browser", texts)
-        self.assertIn('"world": "', (self.QML / "Tema.qml").read_text())
+        self.assertIn('"world": "', (self.QML / "Tema.qml").read_text(encoding="utf-8"))
 
     def test_every_text_and_icon_exists(self):
         from torvis import config
-        texts = json.loads((self.PLUGIN / "translations/es.json").read_text())
-        source = "".join(path.read_text() for path in self.QML.glob("*.qml"))
+        texts = json.loads((self.PLUGIN / "translations/es.json").read_text(encoding="utf-8"))
+        source = "".join(path.read_text(encoding="utf-8") for path in self.QML.glob("*.qml"))
         groups = "welcome|catalog|mcp|browser|connectors|settings|voices|voice|engine|integ|listen|discovery|window|" \
                  "choice|copy|home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
         keys = set(re.findall(rf'"((?:{groups})\.\w[\w.]*)"', source))
         self.assertGreater(len(keys), 40)
         self.assertEqual({key for key in keys if key not in texts and key not in config.BY_KEY}, set())
-        glyphs = set(re.findall(r'^ +"([\w-]+)": "', (self.QML / "Tema.qml").read_text(), re.M))
+        glyphs = set(re.findall(r'^ +"([\w-]+)": "', (self.QML / "Tema.qml").read_text(encoding="utf-8"), re.M))
         self.assertEqual(set(re.findall(r'glyph: "([\w-]+)"', source)) - glyphs, set())
 
 
@@ -956,7 +956,7 @@ class WindowTests(unittest.TestCase):
 
     def test_the_steps_are_those_of_the_panel(self):
         from torvis.interfaz import bienvenida
-        block = re.search(r"local WELCOME = \{\n(.*?)\n\}", (LookTests.PLUGIN / "panel.luau").read_text(), re.S)[1]
+        block = re.search(r"local WELCOME = \{\n(.*?)\n\}", (LookTests.PLUGIN / "panel.luau").read_text(encoding="utf-8"), re.S)[1]
         steps = tuple((name, tuple(re.findall(r'"([\w.]+)"', keys)))
                       for name, keys in re.findall(r'id = "(\w+)", keys = \{(.*?)\}', block))
         self.assertEqual(steps, bienvenida.STEPS)

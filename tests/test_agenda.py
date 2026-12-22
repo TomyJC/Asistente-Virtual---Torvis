@@ -78,7 +78,7 @@ class CacheTests(unittest.TestCase):
                 calls.append(1)
                 return DEADLINES
             self.assertEqual(agenda.cached_deadlines(state, refresh, now=10_000, background=False), DEADLINES)
-            saved = json.loads(Path(state, agenda.CACHE).read_text())
+            saved = json.loads(Path(state, agenda.CACHE).read_text(encoding="utf-8"))
             agenda.cached_deadlines(state, refresh, now=saved["pedido"] + 60, background=False)
             self.assertEqual(len(calls), 1)
 
@@ -152,7 +152,7 @@ class RetiredFolderTests(unittest.TestCase):
         from torvis import config
         with tempfile.TemporaryDirectory() as root:
             path = Path(root, "config.toml")
-            path.write_text('[agenda]\nfolder = "~/Calendario"\n')
+            path.write_text('[agenda]\nfolder = "~/Calendario"\n', encoding="utf-8")
             values, warnings = config.read_file(path)
             self.assertNotIn("agenda_folder", values)
             self.assertIn("Google Calendar", warnings[0])
