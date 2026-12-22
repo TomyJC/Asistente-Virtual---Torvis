@@ -22,8 +22,8 @@ import types
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import apps, catalogo, escritorio
-from .policy import ADMIN_WRAPPERS, config_dir, read_only_command, shell_tokens
+from . import apps, catalogo, escritorio, permisos_windows, sistema
+from .policy import ADMIN_WRAPPERS, config_dir, read_only_command, reads_file, shell_tokens
 
 COPY_LIMIT = 5 * 1024 * 1024      # de un archivo más grande no se guarda copia: se pregunta
 WINDOW_ACTIONS = re.compile(r"(?:focus|move|set|switch|toggle|fullscreen|maximize|center|consume|expel|swap|reset|"
@@ -119,7 +119,15 @@ class Cotidiano:
         if not isinstance(data, dict) or data.get("run_in_background"):
             return False
         if tool == "Bash":
-            return self.bash(data.get("command"))
+            # own_path solo entiende carpetas de Linux: en Windows, lo que no
+            # es solo mirar (policy.read_only_bash) se pregunta.
+            return not sistema.WINDOWS and self.bash(data.get("command"))
+        if sistema.WINDOWS and tool in ("Write", "Edit"):
+            path = data.get("file_path")
+            if permisos_windows.path_problem(path):
+                return False
+            return os.path.realpath(path) in self.notes or permisos_windows.personal(path) and (
+                not os.path.exists(path) or os.path.isfile(path) and os.path.getsize(path) <= COPY_LIMIT)
         if tool in ("Write", "Edit"):
             path = data.get("file_path")
             return isinstance(path, str) and path.startswith("/") \
@@ -210,7 +218,9 @@ class Cotidiano:
     def redirect(self, token, target, cwd):
         if target is None or set(target) <= set("();<>&|"):
             return False
-        if token == "<" or target == "/dev/null":
+        if token == "<":
+            return reads_file(target)
+        if target == "/dev/null":
             return True
         if token == ">&":
             return target in ("1", "2")

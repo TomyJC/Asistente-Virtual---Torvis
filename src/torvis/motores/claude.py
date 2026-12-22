@@ -6,12 +6,14 @@ contesta Agent.decide.
 """
 import json
 import os
+import queue
 import re
 import select
 import shlex
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -60,7 +62,13 @@ class StreamReader:
 
     def __init__(self, pipe, on_text=None):
         self.fd = pipe.fileno()
-        os.set_blocking(self.fd, False)
+        self.chunks = None
+        if sistema.WINDOWS:
+            # select no sirve con tuberías: las lee un hilo.
+            self.chunks = queue.Queue()
+            threading.Thread(target=self._pump, daemon=True).start()
+        else:
+            os.set_blocking(self.fd, False)
         self.on_text = on_text
         self.partial = b""
         self.result = None
@@ -69,11 +77,27 @@ class StreamReader:
         self.raw = ""        # líneas que no son JSON, para el mensaje de error
         self.eof = False
 
+    def _pump(self):
+        while True:
+            try:
+                chunk = os.read(self.fd, 65536)
+            except OSError:
+                chunk = b""
+            self.chunks.put(chunk)
+            if not chunk:
+                return
+
     def poll(self, timeout):
         """Espera datos hasta timeout segundos y procesa lo que haya. False al
         llegar al final de la salida."""
         if self.eof:
             return False
+        if self.chunks is not None:
+            try:
+                chunk = self.chunks.get(timeout=timeout)
+            except queue.Empty:
+                return True
+            return self._feed(chunk)
         ready, _, _ = select.select([self.fd], [], [], timeout)
         if not ready:
             return True
@@ -82,14 +106,19 @@ class StreamReader:
                 chunk = os.read(self.fd, 65536)
             except BlockingIOError:
                 return True
-            if not chunk:
-                self.eof = True
-                if self.partial.strip():
-                    self._line(self.partial)
+            if not self._feed(chunk):
                 return False
-            *lines, self.partial = (self.partial + chunk).split(b"\n")
-            for line in lines:
-                self._line(line)
+
+    def _feed(self, chunk):
+        if not chunk:
+            self.eof = True
+            if self.partial.strip():
+                self._line(self.partial)
+            return False
+        *lines, self.partial = (self.partial + chunk).split(b"\n")
+        for line in lines:
+            self._line(line)
+        return True
 
     def _line(self, line):
         text = line.decode("utf-8", errors="replace").strip()
@@ -160,13 +189,17 @@ class ClaudeEngine:
         """--tools: con conectores importados, también ToolSearch, para que
         sus herramientas (un servidor puede traer cien) se carguen solo
         cuando hagan falta en vez de ocupar contexto en cada orden."""
+        if sistema.WINDOWS:
+            # Con Claude, el portero es un hook que lanza él. Hasta comprobar en
+            # un Windows real que sin hook no hay herramienta, ninguna.
+            return ""
         return TOOL_ARGUMENT + ("," + TOOL_SEARCH if self.on_demand() else "")
 
     def on_demand(self):
         """Hay herramientas que se cargan bajo demanda: las de los MCP
         importados, las del catálogo y las de los conectores propios que no
         están en ALWAYS_LOADED."""
-        return any(not server.get("alwaysLoad") for server in self.agent.servers().values())
+        return not sistema.WINDOWS and any(not server.get("alwaysLoad") for server in self.agent.servers().values())
 
     def env(self):
         if not self.on_demand():
@@ -198,7 +231,8 @@ class ClaudeEngine:
                    *self.disallowed(),
                    "--permission-mode", "manual" if agent.manual else "auto", "--setting-sources", "",
                    "--settings", json.dumps(settings),
-                   "--strict-mcp-config", "--mcp-config", agent.mcp_config(),
+                   "--strict-mcp-config", "--mcp-config",
+                   json.dumps({"mcpServers": {}}) if sistema.WINDOWS else agent.mcp_config(),
                    "--append-system-prompt", turn.instructions,
                    "--system-prompt-snapshot", "off",
                    "--max-turns", str(MAX_STEPS)]
@@ -211,7 +245,7 @@ class ClaudeEngine:
             seen_requests, seen_events, granted = set(), set(), set()
             with tempfile.TemporaryFile(encoding="utf-8", mode="w+t") as err:
                 process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
-                    text=True, cwd=agent.workdir, env=self.env(), **sistema.apart())
+                    text=True, encoding="utf-8", errors="replace", cwd=agent.workdir, env=self.env(), **sistema.apart())
                 agent.running.add(process.pid)
                 reader = StreamReader(process.stdout, turn.on_text)
                 last_progress = time.monotonic()

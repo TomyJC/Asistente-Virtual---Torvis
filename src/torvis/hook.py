@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import catalogo, sistema
+from . import catalogo, permisos_windows, sistema
 from .policy import (
     ADMIN_FORBIDDEN,
     ADMIN_NORMAL,
@@ -55,6 +55,8 @@ def output(decision, reason, event="PreToolUse"):
 # pregunta; lo juzga el clasificador del motor (Claude Code). Un motor sin
 # clasificador debe tratarlo como «ask».
 ALLOW, DENY, ASK, ENGINE = "allow", "deny", "ask", "engine"
+# El motivo de un ASK que ningún modo convierte en ALLOW (motores/abierto.py).
+ALWAYS = "Torvis pregunta esto siempre."
 NOT_ENABLED = "Herramienta no habilitada por Torvis."
 
 
@@ -70,20 +72,27 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
     """La decisión del portero sobre una llamada a herramienta, sin efectos:
     (ALLOW | DENY | ASK | ENGINE, motivo). La usan el hook de Claude Code y
     cualquier otro motor de Torvis."""
-    if sistema.WINDOWS:
-        # Las reglas de aquí abajo solo entienden rutas y órdenes de Linux.
-        return DENY, "En Windows, Torvis de momento solo conversa: no puede usar herramientas. Díselo al usuario."
     # Las herramientas de un conector externo activo siguen el camino de
     # Bash: en modo auto decide el clasificador del motor y en modo manual se
     # pregunta. Nunca se aprueban aquí sin más.
     if not enabled(tool, params, servers, packages):
         return DENY, NOT_ENABLED
+    # En Windows, lo que las reglas de abajo no ven se pregunta siempre (permisos_windows.py).
+    forced = False
+    if sistema.WINDOWS:
+        why = permisos_windows.unavailable(tool)
+        if why:
+            return DENY, why
+        forced = permisos_windows.always_ask(tool, params) is not None
     # Las de un paquete del catálogo siguen su perfil (catalogo.py).
     group = catalogo.grupo(tool, packages, params)
     if touches_config(tool, params):
-        return DENY, ("La configuración de Torvis y sus MCP propios solo se cambian desde su panel. "
+        if sistema.WINDOWS:
+            forced = True
+        else:
+            return DENY, ("La configuración de Torvis y sus MCP propios solo se cambian desde su panel. "
                       "Dile al usuario dónde hacerlo (Ajustes de Torvis), sin intentarlo por otra vía.")
-    if tool == "Bash" and elevates(params.get("command")):
+    if tool == "Bash" and not sistema.WINDOWS and elevates(params.get("command")):
         return DENY, ("En Torvis no se usa sudo, su ni pkexec en Bash. Para lo que necesite administrador "
                       "usa ejecutar_como_admin (conector torvis-admin): abre una terminal donde el usuario ve la "
                       "orden y pone su contraseña.")
@@ -98,6 +107,9 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
             return ALLOW, ("Orden de administrador habitual: la confirmación es la contraseña que el "
                            "usuario escribe en la terminal.")
         ask_always = True   # aviso: se pregunta antes, también en modo auto
+    if forced:
+        return (DENY, "Torvis no permite esta acción de este conector. Díselo al usuario.") if group == "nunca" \
+            else (ASK, ALWAYS)
     if tool in unattended:
         # El usuario eligió en su configuración no confirmar esta acción.
         return ALLOW, "Acción de conector que el usuario dejó sin confirmación."

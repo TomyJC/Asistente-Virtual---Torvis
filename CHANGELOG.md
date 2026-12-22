@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- Una orden que lee de `/dev/tcp` o `/dev/udp` (`cat < /dev/tcp/equipo/80`) ya no pasa
+  sin preguntar con el motor abierto: abre una conexión, no lee un archivo.
+
 - En modo automático, una orden explícita de borrar archivos locales o vaciar
   la papelera se ejecuta sin confirmación adicional, incluido el borrado definitivo.
 

@@ -16,7 +16,7 @@ import os
 import re
 import shlex
 
-from . import catalogo
+from . import catalogo, permisos_windows, sistema
 from .cotidiano import COPY_LIMIT, own_path
 from .policy import ADMIN_TOOL, SCREEN_CONTROL, elevates, external, looks_secret, read_only_command, shell_tokens
 
@@ -42,6 +42,22 @@ BASH_ASK = re.compile(
     r"|/dev/(?:tcp|udp|sd|nvme)"
     # una orden disfrazada: «r''m», «r\\m», «$x»
     r"|(?:^|[;&|(\n])\s*[^\s=]*[\\'\"$`]", re.I | re.S)
+# Lo mismo en Windows: cmd, PowerShell y sus alias, que Git Bash también puede llamar.
+WINDOWS_ASK = re.compile(
+    r"(?<![\w.-])(?:del|erase|rd|format|cipher|robocopy|xcopy|copy|move|ren|rename|attrib|icacls|takeown|cacls|"
+    r"reg|regedit|schtasks|sc|net|netsh|bcdedit|diskpart|vssadmin|wmic|wbadmin|wevtutil|taskkill|shutdown|"
+    r"certutil|bitsadmin|mshta|rundll32|regsvr32|msiexec|winget|choco|scoop|setx|cmdkey|vaultcmd|ri|rni|mi|cpi|"
+    r"si|sc|iex|iwr|irm|ni|start-process|stop-process|restart-computer|stop-computer|"
+    r"(?:remove|move|copy|rename|set|new|clear|out|add)-(?:item|itemproperty|content|file|acl|mppreference)|"
+    r"invoke-(?:expression|webrequest|restmethod|command|item)|start-bitstransfer|send-mailmessage|"
+    r"set-executionpolicy|new-object|add-type|enable-psremoting|new-scheduledtask\w*|register-scheduledtask)"
+    r"(?:\.exe)?(?![\w-])"
+    r"|\s-(?:e|ec|en|enc|encodedcommand)\b|::(?:delete|move|copy|write\w*|create\w*|start)\b|\[(?:system\.)?"
+    r"(?:io|net|diagnostics|reflection|convert)\.", re.I)
+# Claves, cuentas e inicio automático de Windows.
+WINDOWS_PRIVATE = re.compile(r"appdata|start menu|men[uú] inicio|startup|currentversion[\\/]+run|"
+                             r"powershell[\\/]|login data|cookies|credentials|[\\/]protect[\\/]|ntuser|"
+                             r"[\\/]system32[\\/]|[\\/]windows[\\/]|program ?files|programdata", re.I)
 # Programas que están arriba pero que muchas veces solo consultan.
 QUERY = re.compile(r"(?<![^\s;&|(])(?:pacman|paru|yay|flatpak|snap|pip3?|npm|apt|dnf|systemctl|git|command|which|type)"
                    r"[ \t]+[^;&|\n<>()`]*")
@@ -127,7 +143,8 @@ def requested_deletion(command, judge):
                 return False
         else:
             # Sin comodines, sustituciones, redirecciones ni órdenes encadenadas.
-            if not word or set(word) <= set("();<>&|") or not own_path(word, judge.workdir):
+            mine = permisos_windows.personal(word) if sistema.WINDOWS else own_path(word, judge.workdir)
+            if not word or set(word) <= set("();<>&|") or not mine:
                 return False
             paths.append(word)
     return bool(paths) and (name != "unlink" or len(paths) == 1)
@@ -136,6 +153,9 @@ def requested_deletion(command, judge):
 def bash(command, judge):
     if not isinstance(command, str) or BASH_ASK.search(QUERY.sub(consults, command)) \
             or PRIVATE.search(command) or elevates(command):
+        return False
+    if sistema.WINDOWS and (WINDOWS_ASK.search(command) or WINDOWS_PRIVATE.search(command)
+                            or re.search(r"(?<![A-Za-z]{2}:)[\\/]{2}|[\\/]\?\?[\\/]", command)):
         return False
     urls = URL.findall(command)
     if urls or FETCH.search(command):
@@ -159,7 +179,10 @@ def bash(command, judge):
 
 def file(path):
     """Crear o cambiar un archivo: de lo que había queda copia (herramientas.keep_copy)."""
-    if not isinstance(path, str) or not path.startswith("/"):
+    if sistema.WINDOWS:
+        if permisos_windows.path_problem(path) or WINDOWS_PRIVATE.search(path) or PRIVATE.search(path):
+            return False
+    elif not isinstance(path, str) or not path.startswith("/"):
         return False
     real = os.path.realpath(path)
     if PRIVATE.search(path) or PRIVATE.search(real):

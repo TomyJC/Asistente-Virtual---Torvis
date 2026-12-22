@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import canal, events, hook, policy, sistema
+from torvis import canal, events, sistema
 
 SRC = Path(sistema.__file__).resolve().parents[1]
 CHILD = """
@@ -113,15 +113,6 @@ class ProcessTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 events.request({"cmd": "interrupt"}, Path(folder) / "x" / "s")
         self.assertIn("no hay canal", said[0])
-
-
-class PermissionTests(unittest.TestCase):
-    def test_on_windows_no_tool_is_allowed_yet(self):
-        """Hasta que las reglas entiendan sus rutas y órdenes, ni leer."""
-        with patch.object(sistema, "WINDOWS", True):
-            for tool in policy.ALLOWED:
-                for mode in ("manual", "auto"):
-                    self.assertEqual(hook.decide(tool, {"command": "date"}, mode)[0], hook.DENY, tool)
 
 
 class ImportTests(unittest.TestCase):

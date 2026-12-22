@@ -211,6 +211,22 @@ def local_socket():
     return socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 
 
+def git_bash(environ=None):
+    """El bash.exe de Git para Windows, o None."""
+    environ = os.environ if environ is None else environ
+    folders = [Path(environ[name]) / rest for name, rest in (
+        ("ProgramFiles", "Git"), ("ProgramW6432", "Git"), ("LOCALAPPDATA", "Programs/Git")) if environ.get(name)]
+    if WINDOWS:
+        import winreg
+        for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                with winreg.OpenKey(root, r"SOFTWARE\GitForWindows") as key:
+                    folders.append(Path(winreg.QueryValueEx(key, "InstallPath")[0]))
+            except OSError:
+                pass
+    return next((str(f / "bin" / "bash.exe") for f in folders if (f / "bin" / "bash.exe").is_file()), None)
+
+
 CHILD_VARIABLE = "TORVIS_SEGUNDO_PLANO"
 PASS_VARIABLE = "TORVIS_PASE"
 # Solo para este proceso: se quitan del entorno para que no los hereden los

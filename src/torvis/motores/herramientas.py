@@ -137,12 +137,23 @@ def path_of(data, key="file_path", required=True):
 
 # --- Bash -------------------------------------------------------------------------
 
+def shell():
+    """En Windows, el Bash de Git y ningún otro: «bash» a secas puede ser el de
+    WSL, que ve otras carpetas que las que juzgó el portero."""
+    if not sistema.WINDOWS:
+        return "bash"
+    found = sistema.git_bash()
+    if found is None:
+        raise ToolError("falta Git para Windows (git-scm.com). Dile al usuario que lo instale para usar órdenes.")
+    return found
+
+
 def bash(data, context):
     command = _text(data, "command")
     timeout = data.get("timeout")
     seconds = min(max(timeout / 1000, 1), 600) if isinstance(timeout, int | float) else 120
     with tempfile.TemporaryFile() as out:
-        process = subprocess.Popen(["bash", "-c", command], cwd=context.workdir, env=context.env,
+        process = subprocess.Popen([shell(), "-c", command], cwd=context.workdir, env=context.env,
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                                    **sistema.apart())
         # El grupo de la orden (y lo que lance) no puede aprobar nada mientras

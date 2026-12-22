@@ -12,6 +12,8 @@ import os
 import shutil
 from dataclasses import dataclass
 
+from . import sistema
+
 # Como servicio, Torvis se para con todo su grupo de procesos
 # (KillMode=control-group), y «setsid» no saca de él: una app abierta así se
 # cerraría al reiniciar Torvis, con lo que tuviera sin guardar. En su propio
@@ -42,6 +44,8 @@ class Escritorio:
 
     def prompt(self):
         """Cómo abrir aplicaciones y manejar el escritorio, en una o dos frases."""
+        if not self.abrir:
+            return self.extra
         text = (f"Para abrir aplicaciones usa {self.abrir} <programa> con el ejecutable "
                 "instalado; comprueba primero con command -v que existe.")
         return f"{self.extra} {text}" if self.extra else text
@@ -54,12 +58,20 @@ KDE = Escritorio("kde", "el escritorio KDE Plasma", ABRIR)
 GNOME = Escritorio("gnome", "el escritorio GNOME", ABRIR)
 OTRO = Escritorio("otro", "un escritorio de Linux", ABRIR)
 
-TODOS = {e.id: e for e in (NIRI, KDE, GNOME, OTRO)}
+WINDOWS = Escritorio("windows", "Windows", "",
+                     "Bash es Git Bash: ahí escribe las rutas entre comillas y con barras normales "
+                     "(\"C:/Users/…\"). En Read, Write, Edit, Glob y Grep usa C:\\Users\\…. No uses rutas de red. "
+                     "Para abrir un programa o un archivo usa start. No hay gio: para borrar, usa rm solo si el "
+                     "usuario pidió borrarlo.")
+
+TODOS = {e.id: e for e in (NIRI, KDE, GNOME, OTRO)}      # los de Linux
 
 
 def detect(env=None):
     """El escritorio de esta sesión. $XDG_CURRENT_DESKTOP puede traer varios
     nombres separados por «:» («ubuntu:GNOME», «KDE»)."""
+    if env is None and sistema.WINDOWS:
+        return WINDOWS
     env = os.environ if env is None else env
     names = {n.strip().lower() for n in env.get("XDG_CURRENT_DESKTOP", "").split(":") if n.strip()}
     if "niri" in names or env.get("NIRI_SOCKET"):

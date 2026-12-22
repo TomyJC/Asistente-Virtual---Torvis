@@ -4,7 +4,7 @@ import re
 import shlex
 import unicodedata
 
-from . import catalogo, sistema
+from . import catalogo, permisos_windows, sistema
 
 # Única fuente de verdad: agent.py construye --tools a partir de este conjunto
 # y el hook deniega cualquier herramienta que no esté aquí.
@@ -412,12 +412,21 @@ def shell_tokens(command):
         return None
 
 
+def reads_file(target):
+    """Si «< target» lee un archivo. Para bash, /dev/tcp/equipo/80 no lo es:
+    abre una conexión, y en el nombre del equipo pueden irse datos."""
+    return target is not None and not set(target) <= set("();<>&|") and "$" not in target \
+        and (target == "/dev/null" or re.match(r"/+dev/", target) is None)
+
+
 def read_only_bash(command):
     """True si la orden solo mira: programas de la lista unidos por |, &&,
     || o ;, sin escribir a archivos (salvo /dev/null), sin sustituciones ni
     subshells. «< archivo» vale: es leerlo."""
     tokens = shell_tokens(command)
     if tokens is None:
+        return False
+    if sistema.WINDOWS and not permisos_windows.plain_bash(command, tokens):
         return False
     commands, current, index = [], [], 0
     while index < len(tokens):
@@ -428,7 +437,7 @@ def read_only_bash(command):
             current = []
         elif token in (">", ">>", ">&", "<"):
             if token in (">", ">>") and following != "/dev/null" or token == ">&" and following not in ("1", "2") \
-                    or token == "<" and (following is None or set(following) <= set("();<>&|")):
+                    or token == "<" and not reads_file(following):
                 return False
             if token != "<" and current and current[-1] in ("1", "2"):
                 current.pop()   # el número del descriptor («2>/dev/null»)
@@ -534,7 +543,7 @@ ELEVATE = re.compile(r"(?:^|[;&|`(\s]|\$\()(?:\S*/)?(?:sudo|pkexec|doas|run0)(?=
 
 # La configuración de Torvis y sus MCP propios: el modelo no los cambia. El
 # sello de mcp_propios ya impide arrancar un servidor editado; esto lo frena antes.
-PROTECTED_BASH = re.compile(r"mcp-propios|torvis-mcp|--mcp-(?:guardar|borrar|comprobar|secreto)")
+PROTECTED_BASH = re.compile(r"mcp-propios|torvis-mcp|--mcp-(?:guardar|borrar|comprobar|secreto)", re.I)
 
 
 def config_dir(environ=None):
@@ -550,6 +559,8 @@ def touches_config(tool, data, environ=None):
         import os
         environ = os.environ if environ is None else environ
         target = str(data.get("file_path") or data.get("notebook_path") or "")
+        if sistema.WINDOWS:
+            return bool(target) and permisos_windows.inside(target, sistema.config_home(environ) / "torvis")
         if target == "~" or target.startswith("~/"):
             target = (environ.get("HOME") or os.path.expanduser("~")) + target[1:]
         path = os.path.normpath(os.path.realpath(target)) if target else ""

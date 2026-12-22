@@ -18,7 +18,7 @@ import uuid
 from collections import deque
 from pathlib import Path
 
-from .. import automatico, cotidiano, hook
+from .. import automatico, cotidiano, hook, permisos_windows
 from ..policy import CONNECTOR_OPT_IN, describe, read_only_bash
 from ..storage import atomic_json
 from . import REPEATS, STUCK, Interrupted, Resultado, herramientas
@@ -333,13 +333,14 @@ class OpenEngine:
                                        set(agent.connectors), set(agent.catalog))
         if decision == hook.DENY:
             return "Denegado: " + reason, []
+        always = decision == hook.ASK and reason == hook.ALWAYS
         if decision in (hook.ASK, hook.ENGINE) and tool == "Bash" and injected(data.get("command"), messages):
             return INJECTED, []
-        if decision == hook.ASK and tool == "Bash" and read_only_bash(data.get("command")) \
+        if decision == hook.ASK and not always and tool == "Bash" and read_only_bash(data.get("command")) \
                 and not data.get("run_in_background"):
             # Solo mira (df, free, wc, grep…): pasa sola, como Read y Grep.
             decision = hook.ALLOW
-        if decision in (hook.ASK, hook.ENGINE) and not agent.manual \
+        if decision in (hook.ASK, hook.ENGINE) and not always and not agent.manual \
                 and self.everyday(full, data, messages, connectors):
             decision = hook.ALLOW
         if decision in (hook.ASK, hook.ENGINE):
@@ -413,7 +414,7 @@ class OpenEngine:
                 data = call.get("arguments")
                 path = data.get("file_path") if isinstance(data, dict) else None
                 if call.get("name") == message.get("name") == "Read" and isinstance(path, str) \
-                        and os.path.realpath(path) in own:
+                        and permisos_windows.real(path) in own:
                     found.add(id(message))
         return found
 

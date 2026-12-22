@@ -1549,6 +1549,7 @@ claro y oscuro.
 | `google_cuenta.py` · `spotify_cuenta.py` | Sesión de cada paquete, solo en el llavero. |
 | `instalar.py` | Instala Node y los servidores del catálogo en su carpeta, con versión y SHA-256 fijados. |
 | `canal.py` | Cómo se hablan Torvis y su ventana: socket en Linux, tuberías en Windows. |
+| `permisos_windows.py` | Lo que el portero comprueba de más en Windows: rutas, red, administrador. |
 | `sistema.py` | Lo que cambia entre Linux y Windows: carpetas, cerrojos, procesos. Nadie más usa `fcntl`, `pwd`… |
 | `atajos.py` | Atajos de teclado en KDE Plasma y GNOME: solo combinaciones libres, y se pueden quitar. |
 | `scripts/paquetes.py` | Crea los paquetes de pacman y apt con lo que está en git (`scripts/paquete/`). |
