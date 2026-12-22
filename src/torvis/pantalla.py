@@ -246,6 +246,9 @@ class Niri:
 
 def supported(env=None):
     """El escritorio cuya pantalla sabe manejar Torvis, o None."""
+    from . import sistema
+    if sistema.WINDOWS:
+        return "windows"
     found = escritorio.detect(env)
     if found is escritorio.NIRI and shutil.which("niri"):
         return found
@@ -259,6 +262,9 @@ def supported(env=None):
 
 def desktop():
     found = supported()
+    if found == "windows":
+        from .pantalla_windows import Windows
+        return Windows()
     if found is escritorio.NIRI:
         return Niri()
     if found is escritorio.KDE:
@@ -628,21 +634,28 @@ class Screen:
     def read(self, zona="monitor", monitor=None, region=None, captura=None, buscar=None):
         """OCR con tesseract. Devuelve las líneas con su posición en una
         captura registrada, para poder hacer clic en un texto."""
-        require("tesseract")
+        from . import sistema
+        if not sistema.WINDOWS:
+            require("tesseract")
         kind, origin, image, window = self._grab(zona, monitor, region, captura)
-        # Tesseract lee mejor letras grandes: las zonas pequeñas se amplían.
+        # El OCR lee mejor letras grandes: las zonas pequeñas se amplían.
         factor = 2.0 if image.size[0] * image.size[1] <= 1_200_000 else 1.0
         if factor != 1:
             from PIL import Image
             image = image.resize((round(image.size[0] * factor), round(image.size[1] * factor)),
                                  Image.Resampling.LANCZOS)
-        buffer = io.BytesIO()
-        image.convert("L").save(buffer, "PNG")
-        langs = available_languages()
-        argv = ["tesseract", "stdin", "stdout", "--psm", "3"] + (["-l", langs] if langs else []) + ["tsv"]
-        table = run(argv, data=buffer.getvalue(), timeout=60).decode(errors="replace")
+        if sistema.WINDOWS:
+            # El OCR de Windows: sin instalar nada, con los idiomas del usuario.
+            from .pantalla_windows import recognize
+            lines = recognize(image)
+        else:
+            buffer = io.BytesIO()
+            image.convert("L").save(buffer, "PNG")
+            langs = available_languages()
+            argv = ["tesseract", "stdin", "stdout", "--psm", "3"] + (["-l", langs] if langs else []) + ["tsv"]
+            table = run(argv, data=buffer.getvalue(), timeout=60).decode(errors="replace")
+            lines = ocr_lines(table)
         identifier = self._register(kind, origin, factor, image.size)
-        lines = ocr_lines(table)
         if buscar:
             wanted = normalized(buscar)
             lines = [line for line in lines if wanted in normalized(line["texto"])]

@@ -127,7 +127,7 @@ class HookCase:
         decision = specific.get("permissionDecision") or specific["decision"]["behavior"]
         return decision, len(requests)
 
-    @unittest.skipIf(sistema.WINDOWS, "Pantalla todavía no funciona en Windows")
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: el escritorio de prueba (Niri) se maneja con niri msg")
     def test_looking_does_not_ask(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(self.ask(directory, LOOK), ("allow", 0))
@@ -137,17 +137,17 @@ class HookCase:
 class ManualHookTests(HookCase, unittest.TestCase):
     """Modo manual: lo arriesgado se pregunta."""
 
-    @unittest.skipIf(sistema.WINDOWS, "Pantalla todavía no funciona en Windows")
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: el escritorio de prueba (Niri) se maneja con niri msg")
     def test_typing_without_enter_does_not_ask(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(self.ask(directory, TYPE, params={"texto": "hola mundo"}), ("allow", 0))
 
-    @unittest.skipIf(sistema.WINDOWS, "Pantalla todavía no funciona en Windows")
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: el escritorio de prueba (Niri) se maneja con niri msg")
     def test_typing_with_enter_asks(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(self.ask(directory, TYPE, params={"texto": "hola", "intro": True}), ("deny", 1))
 
-    @unittest.skipIf(sistema.WINDOWS, "Pantalla todavía no funciona en Windows")
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: el escritorio de prueba (Niri) se maneja con niri msg")
     def test_risky_control_still_asks(self):
         for tool, params in ((TYPE, {"texto": "Xk9#mP2q!"}), (TYPE, {"texto": "a\nb"}),
                              (KEYS, {"teclas": "enter"}), (KEYS, {"teclas": "supr"}),
@@ -155,7 +155,7 @@ class ManualHookTests(HookCase, unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 self.assertEqual(self.ask(directory, tool, params=params), ("deny", 1), (tool, params))
 
-    @unittest.skipIf(sistema.WINDOWS, "Pantalla todavía no funciona en Windows")
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: el escritorio de prueba (Niri) se maneja con niri msg")
     def test_calm_clicks_and_keys_do_not_ask(self):
         for tool, params in ((CLICK, {"que": "la pestaña Archivos"}), (KEYS, {"teclas": "ctrl+l"})):
             with tempfile.TemporaryDirectory() as directory:
@@ -166,7 +166,7 @@ class AutoHookTests(HookCase, unittest.TestCase):
     """Modo auto: Torvis no pregunta nunca; el control lo decide el motor."""
     mode = "auto"
 
-    @unittest.skipIf(sistema.WINDOWS, "Pantalla todavía no funciona en Windows")
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: el escritorio de prueba (Niri) se maneja con niri msg")
     def test_control_goes_to_the_engine_without_asking(self):
         for tool, params in ((TYPE, {"texto": "ls", "intro": True}), (KEYS, {"teclas": "enter"}),
                              (KEYS, {"teclas": "supr"}), (TYPE, {"texto": "a\nb"}), (TYPE, {"texto": "hola"}),
