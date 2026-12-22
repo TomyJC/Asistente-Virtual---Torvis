@@ -2,8 +2,12 @@
 import io
 import json
 import os
+import sys as _sys
 import tempfile
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Solo Linux: usa os.getuid en la petición del panel")
 from pathlib import Path
 from unittest.mock import patch
 

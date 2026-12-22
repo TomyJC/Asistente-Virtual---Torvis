@@ -4,8 +4,12 @@ import json
 import os
 import socket
 import struct
+import sys as _sys
 import tempfile
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Solo Linux: mensajería nativa del navegador en Linux")
 import zipfile
 from pathlib import Path
 from unittest.mock import patch

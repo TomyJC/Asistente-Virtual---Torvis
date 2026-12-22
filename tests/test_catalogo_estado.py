@@ -1,9 +1,13 @@
 """Estado del catálogo para el panel e inicio de sesión de Google en segundo plano."""
 import json
 import os
+import sys as _sys
 import tempfile
 import types
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Solo Linux: el inicio de sesión en segundo plano usa os.fork")
 from pathlib import Path
 from unittest import mock
 

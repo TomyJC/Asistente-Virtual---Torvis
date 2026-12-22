@@ -3,9 +3,13 @@ import importlib.util
 import io
 import os
 import subprocess
+import sys as _sys
 import tarfile
 import tempfile
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Solo Linux: paquetes pacman y apt")
 from pathlib import Path
 from unittest.mock import patch
 

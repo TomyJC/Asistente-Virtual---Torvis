@@ -2,9 +2,13 @@
 import json
 import os
 import subprocess
+import sys as _sys
 import tempfile
 import types
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Solo Linux: GNOME por D-Bus y su extensión")
 from pathlib import Path
 from unittest.mock import patch
 

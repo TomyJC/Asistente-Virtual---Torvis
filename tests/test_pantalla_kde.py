@@ -1,9 +1,13 @@
 """La pantalla en KDE: ventanas, privacidad, captura, teclado y permiso."""
 import ctypes
 import json
+import sys as _sys
 import tempfile
 import types
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Solo Linux: KDE por D-Bus y KWin")
 from pathlib import Path
 from unittest.mock import patch
 

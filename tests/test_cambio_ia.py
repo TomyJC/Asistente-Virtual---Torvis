@@ -1,8 +1,12 @@
 """Cambiar de IA sin reiniciar: el socket, el agente y quién puede pedirlo."""
 import io
+import sys as _sys
 import tempfile
 import threading
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Solo Linux: el canal entre procesos usa sockets Unix")
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace

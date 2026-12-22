@@ -1,8 +1,12 @@
 """El instalador: los pasos en Python y las decisiones de instalar.sh."""
 import os
 import subprocess
+import sys as _sys
 import tempfile
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Solo Linux: el instalador crea enlaces y menús de Linux")
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch

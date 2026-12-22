@@ -2,10 +2,14 @@
 import os
 import subprocess
 import sys
+import sys as _sys
 import tempfile
 import textwrap
 import time
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Solo Linux: systemd --user y el arranque por la sesión de Linux")
 from pathlib import Path
 from unittest.mock import patch
 

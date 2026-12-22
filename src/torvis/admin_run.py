@@ -9,7 +9,6 @@ estándar.
 """
 import json
 import os
-import pty
 import shlex
 import sys
 import time
@@ -19,9 +18,12 @@ from . import admin
 CLOSE_AFTER = 2   # segundos que se ve «Listo» antes de cerrar
 
 
-def main(argv=None, spawn=pty.spawn, wait_key=input, sleep=time.sleep, out=None):
+def main(argv=None, spawn=None, wait_key=input, sleep=time.sleep, out=None):
     argv = sys.argv[1:] if argv is None else argv
     out = out or sys.stdout
+    if spawn is None:
+        import pty  # solo Unix; en Windows, admin_run no se usa
+        spawn = pty.spawn
     directory = admin.jobs_dir()
     try:
         job = admin.read_job(argv[0] if argv else "", directory)
