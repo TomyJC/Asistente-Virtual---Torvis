@@ -39,6 +39,29 @@ class WindowsDesktopTests(unittest.TestCase):
             with self.assertRaisesRegex(pantalla.ScreenError, "escritorios virtuales"):
                 self.desk.act(action, window=None, destino="2")
 
+    def test_flotar_puts_our_own_window_on_top_and_back(self):
+        """Una ventana propia (no se toca ninguna del usuario): «flotar» la deja encima y otra vez la quita."""
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.CreateWindowExW.restype = wintypes.HWND
+        user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                                           ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
+                                           wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
+        hwnd = user32.CreateWindowExW(0, "STATIC", "torvis-prueba", 0x10000000, 100, 100, 200, 100,
+                                      None, None, None, None)     # WS_VISIBLE: oculta no mostraría el estilo
+        self.assertTrue(hwnd)
+        self.addCleanup(user32.DestroyWindow, hwnd)
+        user32.ShowWindow(hwnd, 4)                                  # SW_SHOWNOACTIVATE
+
+        def on_top():
+            return bool(user32.GetWindowLongPtrW(hwnd, pantalla_windows.GWL_EXSTYLE) & pantalla_windows.WS_EX_TOPMOST)
+        window = {"id": hwnd}
+        self.desk.act("flotar", window=window)
+        self.assertTrue(on_top())
+        self.desk.act("flotar", window=window)
+        self.assertFalse(on_top())
+
     def test_the_screen_backend_is_selected_on_windows(self):
         self.assertEqual(pantalla.supported(), "windows")
         self.assertIsInstance(pantalla.desktop(), pantalla_windows.Windows)

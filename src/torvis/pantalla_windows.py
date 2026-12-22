@@ -24,6 +24,9 @@ SW_MAXIMIZE, SW_RESTORE = 3, 9
 DWMWA_CLOAKED = 14
 GWL_EXSTYLE = -20
 WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_TOPMOST = 0x00000008
+HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
+SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x0001, 0x0002, 0x0010
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
 MOUSEEVENTF = {"izquierdo": (0x0002, 0x0004), "derecho": (0x0008, 0x0010), "medio": (0x0020, 0x0040)}
@@ -84,6 +87,9 @@ user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
 user32.MonitorFromWindow.restype = wintypes.HMONITOR
 user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+# HWND_TOPMOST es -1 como puntero: sin tipo, en 64 bits no llega entero.
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_int, wintypes.UINT]
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -376,8 +382,6 @@ class Windows:
         if accion in ("a_escritorio", "ir_escritorio"):
             raise ScreenError("En Windows no hay escritorios virtuales que Torvis pueda mover. "
                               "Usa Win+Ctrl+flechas o pide la ventana por monitor.")
-        if accion == "flotar":
-            raise ScreenError("En Windows todas las ventanas flotan: no hay mosaico que cambiar.")
         if accion == "ir_monitor":
             output = next((o for o in self.outputs() if o.name == destino), None)
             if output is None:
@@ -390,7 +394,12 @@ class Windows:
         if window is None:
             raise ScreenError("Indica la ventana.")
         hwnd = window["id"]
-        if accion == "enfocar":
+        if accion == "flotar":
+            # Windows no tiene mosaico: «flotar» es dejar la ventana siempre encima, o quitárselo.
+            on_top = bool(user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST)
+            user32.SetWindowPos(hwnd, HWND_NOTOPMOST if on_top else HWND_TOPMOST, 0, 0, 0, 0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+        elif accion == "enfocar":
             self._focus(hwnd)
         elif accion in ("maximizar", "pantalla_completa"):
             self._focus(hwnd)
