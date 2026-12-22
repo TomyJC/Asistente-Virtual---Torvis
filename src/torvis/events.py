@@ -52,6 +52,9 @@ def socket_path():
 def parent_of(pid):
     """PPID leído de /proc. El nombre del proceso va entre paréntesis y puede
     contener espacios o paréntesis, así que se corta por el último «)»."""
+    if sistema.WINDOWS:
+        # Windows no reasigna los hijos al morir el padre: el PPID sigue apuntando a quien los lanzó.
+        return sistema.parent_of(pid)
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except OSError:
@@ -89,11 +92,12 @@ def approval_allowed(peer_pid, forbidden, parent=parent_of, exe=exe_of, session=
     own son los frontends que arrancó este Torvis, como pares (PID, inicio)."""
     own = {pid: began for pid, began in own if pid and began is not None}
     forbidden = {p for p in forbidden if p}
-    try:
-        if forbidden and session(peer_pid) in forbidden:
+    if not sistema.WINDOWS:     # Windows no tiene sesiones: lo que cuenta es el árbol de procesos
+        try:
+            if forbidden and session(peer_pid) in forbidden:
+                return False
+        except OSError:
             return False
-    except OSError:
-        return False
     trusted = False
     pid, seen = peer_pid, set()
     while pid and pid > 1 and pid not in seen and len(seen) < 64:
@@ -111,11 +115,12 @@ def from_engine(peer_pid, forbidden, parent=parent_of, session=sistema.session_o
     forbidden = {p for p in forbidden if p}
     if not forbidden:
         return False
-    try:
-        if session(peer_pid) in forbidden:
+    if not sistema.WINDOWS:
+        try:
+            if session(peer_pid) in forbidden:
+                return True
+        except OSError:
             return True
-    except OSError:
-        return True
     pid, seen = peer_pid, set()
     while pid and pid > 1 and pid not in seen and len(seen) < 64:
         if pid in forbidden:
@@ -496,7 +501,7 @@ class EventBus(NullBus):
         keep = False
         try:
             pid, uid = canal.caller(conn)
-            if pid is not None and uid != os.getuid():
+            if pid is not None and not sistema.WINDOWS and uid != os.getuid():
                 return
             conn.settimeout(2)
             request = self._read_request(conn)

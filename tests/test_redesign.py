@@ -27,7 +27,6 @@ class ResetSocketTests(unittest.TestCase):
             self.assertFalse(self.reset_request()["ok"])
         self.assertFalse(self.bus.reset_pending())
 
-    @unittest.skipIf(sistema.WINDOWS, "Modelo por PID del canal general: en Windows la ventana usa tuberías")
     def test_reset_waits_for_idle_and_does_not_duplicate(self):
         with patch("torvis.events.approval_allowed", return_value=True):
             for state in ("starting", "thinking", "speaking", "hearing", "approval", "enrolling"):

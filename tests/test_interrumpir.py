@@ -1,12 +1,8 @@
 """Interrumpir a Torvis: «Torvis, para», «Torvis, <otra orden>» y el botón del panel."""
-import sys as _sys
 import tempfile
 import threading
 import time
 import unittest
-
-if _sys.platform == "win32":
-    raise unittest.SkipTest("Solo Linux: el canal de interrupción usa sockets Unix")
 from pathlib import Path
 from unittest.mock import patch
 
