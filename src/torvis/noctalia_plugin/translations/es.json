@@ -504,7 +504,7 @@
   "engine.disconnect_sure": "¿Borrar la clave?",
   "engine.local_hint": "Gratis y sin internet, aunque se equivoca más.",
   "engine.permissions_hint": "Lo cotidiano (abrir, crear, mover) lo hace sin preguntar; antes de borrar, instalar o enviar te pregunta.",
-  "engine.no_ollama": "No está encendido en este equipo. Se instala desde ollama.com.",
+  "engine.no_ollama": "No está encendido en este equipo. Ábrelo desde el menú Inicio (Ollama). Si no lo tienes, instálalo desde ollama.com.",
   "engine.no_models": "No tiene modelos descargados. Descarga uno con esta orden en una terminal:",
   "engine.automatic": "Modo automático: casi todo sin preguntar",
   "engine.automatic_hint": "Solo pregunta antes de borrar, pisar un archivo sin copia, pagar, instalar, enviar mensajes, publicar o tocar claves. Puede equivocarse: actívalo si te fías de la IA que usas.",

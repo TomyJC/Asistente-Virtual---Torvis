@@ -347,7 +347,7 @@ class Ajustes(QObject):
 
     @Slot(str)
     def conectar(self, provider):
-        if provider == "ollama" and sistema.WINDOWS and shutil.which("ollama") is None:
+        if provider == "ollama" and sistema.WINDOWS and not motores.ollama_installed():
             self.instalarOllama()
             return
         if provider in motores.MENUS:

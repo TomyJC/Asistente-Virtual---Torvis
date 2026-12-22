@@ -504,7 +504,7 @@
   "engine.disconnect_sure": "Delete the key?",
   "engine.local_hint": "Free and offline, though it makes more mistakes.",
   "engine.permissions_hint": "Everyday actions (open, create, move) run without asking; it asks before deleting, installing or sending.",
-  "engine.no_ollama": "It is not running on this computer. Install it from ollama.com.",
+  "engine.no_ollama": "It isn't running on this computer. Open it from the Start menu (Ollama). If you don't have it, install it from ollama.com.",
   "engine.no_models": "It has no models downloaded. Download one with this command in a terminal:",
   "engine.automatic": "Automatic mode: almost everything without asking",
   "engine.automatic_hint": "It only asks before deleting, overwriting a file without a copy, paying, installing, sending messages, publishing or touching keys. It can make mistakes: turn it on if you trust the AI you use.",

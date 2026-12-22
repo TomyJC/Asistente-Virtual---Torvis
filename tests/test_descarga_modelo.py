@@ -55,8 +55,14 @@ class InstallOllamaTests(unittest.TestCase):
         return next(row for row in rows if row["id"] == "ollama")
 
     def test_missing_on_windows_gets_the_install_button(self):
-        with patch.object(sistema, "WINDOWS", True), patch.object(ia.shutil, "which", return_value=None):
+        with patch.object(sistema, "WINDOWS", True), patch.object(ia.shutil, "which", return_value=None), \
+                patch.object(ia.Path, "exists", return_value=False):
             self.assertEqual(self.ollama_row()["boton"], "engine.install_ollama")
+
+    def test_installed_in_its_own_folder_counts_without_restarting(self):
+        with patch.object(sistema, "WINDOWS", True), patch.object(ia.shutil, "which", return_value=None), \
+                patch.object(ia.Path, "exists", return_value=True):
+            self.assertEqual(self.ollama_row()["boton"], "")
 
     def test_installed_or_not_on_windows_no_button(self):
         with patch.object(sistema, "WINDOWS", True), patch.object(ia.shutil, "which", return_value="ollama"):

@@ -4,8 +4,10 @@ formas de conectar cada servicio. Los mismos servicios que el panel de Noctalia.
 Las claves nunca pasan por aquí: se escriben en una terminal o se entra en el
 navegador, y solo llega si cada servicio está conectado.
 """
+import os
 import re
 import shutil
+from pathlib import Path
 
 from .. import sistema
 
@@ -45,6 +47,15 @@ WAYS = {"claude": "claude", "claude-consola": "claude_console", "chatgpt": "chat
 EXAMPLE = "ollama pull qwen3.5:4b"
 RECOMMENDED = "qwen3.5:4b"      # el de ejemplo del README; gratuito, en el equipo
 PAGE, RESULTS = 5, 15       # modelos de cada servicio a la vista y resultados al buscar
+
+
+def ollama_installed():
+    """Ollama está en el PC. Se mira también su carpeta: el PATH de este Torvis
+    no se actualiza al instalarlo, así que sin esto no lo vería hasta reiniciar."""
+    if shutil.which("ollama"):
+        return True
+    local = os.environ.get("LOCALAPPDATA")
+    return bool(local) and (Path(local) / "Programs" / "Ollama" / "ollama.exe").exists()
 
 
 def nombre(provider, t):
@@ -191,7 +202,7 @@ def conectar(config, data, t, menu=""):
         ollama = next((g for g in (data or {}).get("grupos") or [] if g["id"] == "ollama"), None)
         off = bool(ollama and ollama.get("error"))
         # Sin Ollama instalado en Windows, el botón lo instala (con winget, en una ventana).
-        install = not ollama and sistema.WINDOWS and shutil.which("ollama") is None
+        install = not ollama and sistema.WINDOWS and not ollama_installed()
         rows.append({"id": "ollama", "nombre": "Ollama", "menu": False, "quitar": False,
                      "boton": t("engine.install_ollama") if install else "",
                      "pista": t("engine.no_ollama" if off else "engine.about_ollama"),
