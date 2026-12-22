@@ -93,6 +93,27 @@ Torvis no está en los repositorios de las distribuciones: `pacman -S torvis` y
 `apt install torvis`, sin el archivo, no lo encuentran. Los paquetes se crean desde el
 código con `python3 scripts/paquetes.py` y quedan en `dist/` (el de pacman, solo en Arch).
 
+### Windows
+
+En PowerShell, dentro de la carpeta que descargaste:
+
+```powershell
+git clone https://github.com/TomyJC/Asistente-Virtual---Torvis.git
+cd Asistente-Virtual---Torvis
+.\instalar.ps1
+```
+
+No hace falta ser administrador. Antes de cambiar nada enseña lo que va a hacer y
+pregunta. Instala [uv](https://docs.astral.sh/uv/) y Git para Windows si faltan (con
+`winget`), descarga lo de Python, la voz y Whisper (cerca de 1,5 GB), y deja Torvis en
+el menú Inicio, al iniciar sesión y con el comando `torvis` en una terminal nueva.
+
+- **Actualizar:** `git pull` y otra vez `.\instalar.ps1`. Conserva tus ajustes.
+- **Quitar:** `.\instalar.ps1 -Desinstalar`. No borra tus datos y dice dónde están.
+- `-Si` no pregunta; `-SinPaquetes` no instala uv ni Git.
+- Si Windows no deja ejecutar el guion, una vez: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- Torvis todavía no puede ver ni controlar la pantalla, ni oír el equipo, en Windows.
+
 ### A mano
 
 ```sh

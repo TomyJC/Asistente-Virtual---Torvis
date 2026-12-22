@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import atajos, catalogo_estado, config, escritorio, service, voces
+from . import atajos, catalogo_estado, config, escritorio, service, sistema, voces
 
 VOICE = "es_ES-sharvard-medium"
 SIZES = {"small": "unos 500 MB", "medium": "unos 1,5 GB"}
@@ -110,8 +110,107 @@ def systemctl(*args, run=subprocess.run):
         return False
 
 
+# --- Windows: sin systemd ni menús de Linux. El comando, el menú Inicio y el
+# arranque con la sesión se ponen en la cuenta del usuario, sin administrador.
+
+CMD_MARK = "rem torvis-instalador"
+
+
+def windows_command_path():
+    return Path.home() / ".local" / "bin" / "torvis.cmd"
+
+
+def windows_menu_path():
+    base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    return base / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Torvis.lnk"
+
+
+def make_shortcut(path, target, arguments, workdir, run=subprocess.run):
+    """Un acceso directo con el COM de Windows (WScript.Shell). Los valores van
+    en variables de entorno: así ninguna ruta con comillas o espacios rompe el guion."""
+    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:TORVIS_LNK); "
+              "$s.TargetPath = $env:TORVIS_TARGET; $s.Arguments = $env:TORVIS_ARGS; "
+              "$s.WorkingDirectory = $env:TORVIS_DIR; $s.Description = 'Torvis'; $s.Save()")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "TORVIS_LNK": str(path), "TORVIS_TARGET": str(target),
+           "TORVIS_ARGS": arguments, "TORVIS_DIR": str(workdir)}
+    run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], env=env, check=True,
+        capture_output=True, timeout=60)
+
+
+def add_to_user_path(folder):
+    """Añade la carpeta al PATH del usuario (no al del sistema). True si la añadió."""
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+        try:
+            current, kind = winreg.QueryValueEx(key, "Path")
+        except FileNotFoundError:
+            current, kind = "", winreg.REG_EXPAND_SZ
+        parts = [part for part in current.split(";") if part]
+        if folder.rstrip("\\").lower() in {part.rstrip("\\").lower() for part in parts}:
+            return False
+        winreg.SetValueEx(key, "Path", 0, kind, ";".join([*parts, folder]))
+    return True
+
+
+def ensure_windows_command(echo, target=None):
+    """«torvis» en la terminal: un .cmd en ~/.local/bin que llama al torvis.exe
+    de este entorno. Si ya hay un «torvis» que no es nuestro, no se toca."""
+    cmd = windows_command_path()
+    target = Path(target or Path(sys.executable).with_name("torvis.exe"))
+    if cmd.exists() and CMD_MARK not in cmd.read_text(errors="replace", encoding="utf-8"):
+        echo(f"Aviso: {cmd} ya existe y no es de Torvis; no lo toco.")
+        return
+    cmd.parent.mkdir(parents=True, exist_ok=True)
+    cmd.write_text(f'@echo off\n{CMD_MARK}\n"{target}" %*\n', encoding="utf-8")
+    if add_to_user_path(str(cmd.parent)):
+        echo("Añadí la carpeta de «torvis» a tu PATH. Abre una terminal nueva para usarlo.")
+
+
+def install_windows(echo, pending, environ=None):
+    """Lo que hace install() en Windows. Devuelve lo que queda por hacer."""
+    ensure_voice(echo)
+    ensure_config(echo)
+    ensure_whisper(echo)
+    ensure_windows_command(echo)
+    try:
+        make_shortcut(windows_menu_path(), Path(sys.executable).with_name("pythonw.exe"), "-m torvis",
+                      Path.home())
+    except (OSError, subprocess.SubprocessError) as exc:
+        echo(f"Aviso: no pude poner Torvis en el menú Inicio ({exc}).")
+    try:
+        service.start_with_windows(True)
+    except OSError as exc:
+        echo(f"Aviso: no pude hacer que Torvis arranque con la sesión ({exc}).")
+        pending.append("Para que arranque con la sesión, vuelve a ejecutar el instalador.")
+    if not sistema.git_bash(environ):
+        pending.append("Instala Git para Windows (https://git-scm.com/download/win): Claude lo usa para "
+                       "ejecutar órdenes.")
+    return pending
+
+
+def uninstall_windows(echo):
+    """Quita el menú, el comando y el arranque con la sesión. Tus datos se quedan."""
+    try:
+        windows_menu_path().unlink(missing_ok=True)
+    except OSError as exc:
+        echo(f"Aviso: no pude quitar el acceso del menú Inicio ({exc}).")
+    cmd = windows_command_path()
+    if cmd.is_file() and CMD_MARK in cmd.read_text(errors="replace", encoding="utf-8"):
+        cmd.unlink()
+    service.start_with_windows(False)
+    echo("Torvis ya no está en el menú Inicio ni arranca con la sesión.\n"
+         "Se quedan, por si vuelves:\n"
+         f"  {config.config_path().parent}  tus ajustes\n"
+         f"  {voces.folder()}  tus voces y datos\n"
+         f"  {catalogo_estado.state_dir()}  tu historial\n"
+         "y las cuentas y claves guardadas en tu llavero.")
+
+
 def install(echo=print, desktop=None, ctl=systemctl, noctalia=None):
     """Todos los pasos. Devuelve lo que le queda por hacer al usuario."""
+    if sistema.WINDOWS:
+        return install_windows(echo, [])
     desktop = desktop or escritorio.detect()
     noctalia = shutil.which("noctalia") if noctalia is None else noctalia
     pending = []
@@ -161,6 +260,8 @@ def install(echo=print, desktop=None, ctl=systemctl, noctalia=None):
 
 def uninstall(echo=print, ctl=systemctl):
     """Quita lo que puso install(). Los datos, los ajustes y las claves se quedan."""
+    if sistema.WINDOWS:
+        return uninstall_windows(echo)
     ctl("disable", "--now", service.UNIT_NAME)
     atajos.uninstall()
     unit, entry, link = service.unit_path(), service.desktop_path(), link_path()

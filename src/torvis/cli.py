@@ -530,12 +530,6 @@ def shortcuts_command(add):
 
 
 def install_command(add):
-    if sistema.WINDOWS:
-        if add:
-            raise SystemExit("En Windows todavía no hay instalador.")
-        service.start_with_windows(False)
-        echo("Torvis ya no arranca al entrar en tu sesión. Tus datos siguen en su sitio.")
-        raise SystemExit(0)
     from . import instalador
     if not add:
         instalador.uninstall(echo)
