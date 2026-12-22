@@ -337,6 +337,19 @@ class Ajustes(QObject):
         self._ask(done, "--modelo-favorito", identifier)
 
     @Slot()
+    def prepararIA(self):
+        """Deja Torvis listo con el modelo recomendado. Puede tardar varios minutos."""
+        def done(reply):
+            if reply.get("ok"):
+                self.puente.notice.emit(self.t("engine.prepared", model=reply.get("modelo", "")))
+                self._load("config", "--get-config")
+            else:
+                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
+            self._refresh()
+        self.puente.notice.emit(self.t("engine.preparing"))
+        self._ask(done, "--preparar-ia")
+
+    @Slot()
     def instalarOllama(self):
         def done(reply):
             if not reply.get("ok"):

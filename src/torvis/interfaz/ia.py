@@ -4,12 +4,10 @@ formas de conectar cada servicio. Los mismos servicios que el panel de Noctalia.
 Las claves nunca pasan por aquí: se escriben en una terminal o se entra en el
 navegador, y solo llega si cada servicio está conectado.
 """
-import os
 import re
-import shutil
-from pathlib import Path
 
-from .. import sistema
+from .. import equipo, sistema
+from ..motores import ollama_local
 
 CLOUD = ("claude-menu", "openai-menu", "gemini-menu", "copilot", "grok-menu", "openrouter-menu", "groq", "mistral",
          "deepseek", "compatible")
@@ -50,12 +48,7 @@ PAGE, RESULTS = 5, 15       # modelos de cada servicio a la vista y resultados a
 
 
 def ollama_installed():
-    """Ollama está en el PC. Se mira también su carpeta: el PATH de este Torvis
-    no se actualiza al instalarlo, así que sin esto no lo vería hasta reiniciar."""
-    if shutil.which("ollama"):
-        return True
-    local = os.environ.get("LOCALAPPDATA")
-    return bool(local) and (Path(local) / "Programs" / "Ollama" / "ollama.exe").exists()
+    return ollama_local.executable() is not None
 
 
 def nombre(provider, t):
@@ -128,6 +121,15 @@ def _error(text):
     return {"tipo": "error", "texto": str(text)}
 
 
+def _recomendado(t):
+    """Lo que tiene el equipo y el modelo gratuito que le recomienda Torvis."""
+    hardware = equipo.hardware()
+    return {"tipo": "recomendado", "valor": hardware["modelo"],
+            "texto": t("engine.recommended_text", ram=hardware["ram_gb"], vram=hardware["vram_gb"],
+                       model=hardware["modelo"]),
+            "boton": t("engine.prepare_button", model=hardware["modelo"])}
+
+
 def modelos(data, config, t, query="", only="", shown=None):
     """Las filas del selector: favoritos, recientes y un grupo por servicio,
     o lo que coincida con la búsqueda."""
@@ -139,6 +141,8 @@ def modelos(data, config, t, query="", only="", shown=None):
     if query.strip():
         return _buscar(groups, data, config, t, query.strip())
     rows, skip, shown = [], set(), shown or {}
+    if not only:
+        rows.append(_recomendado(t))
     by_id = {f"{g['id']}/{item['value']}": (g["id"], item) for g in groups for item in g.get("modelos") or []}
     if not only:
         for key, title in (("favoritos", "engine.favorites"), ("recientes", "engine.recent")):

@@ -40,10 +40,18 @@ ColumnLayout {
                 id: slot
                 required property var modelData
                 Layout.fillWidth: true
-                sourceComponent: ({ titulo: heading, nota: plain, error: failure, modelo: entry, copiar: command })[modelData.tipo] || action
+                sourceComponent: ({ titulo: heading, nota: plain, error: failure, modelo: entry, copiar: command, recomendado: suggested })[modelData.tipo] || action
                 Component { id: heading; Etiqueta { text: slot.modelData.texto; size: 12; font.bold: true; color: Tema.accent; topPadding: 6 } }
                 Component { id: plain; Etiqueta { text: slot.modelData.texto; size: 12; color: Tema.muted } }
                 Component { id: failure; Etiqueta { text: slot.modelData.texto; size: 12; color: Tema.error } }
+                Component {
+                    id: suggested
+                    ColumnLayout {
+                        spacing: 6
+                        Etiqueta { text: slot.modelData.texto; size: 12; color: Tema.muted; Layout.fillWidth: true }
+                        Boton { small: true; variant: "outline"; glyph: "check"; text: slot.modelData.boton; onClicked: ajustes.prepararIA() }
+                    }
+                }
                 Component { id: command; RowLayout { Copiar { text: slot.modelData.texto; content: slot.modelData.texto; hint: torvis.tr("voices.copy_command") } } }
                 Component {
                     id: action

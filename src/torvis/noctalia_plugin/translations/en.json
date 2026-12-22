@@ -598,5 +598,9 @@
   "engine.downloading": "Downloading {model} in Ollama. It may take several minutes.",
   "engine.downloaded": "Model {model} downloaded. You can choose it now.",
   "engine.install_ollama": "Install Ollama",
-  "engine.installing_ollama": "Installing Ollama. It may take a few minutes; don't close Torvis."
+  "engine.installing_ollama": "Installing Ollama. It may take a few minutes; don't close Torvis.",
+  "engine.recommended_text": "Your computer has {ram} GB of RAM and {vram} GB of graphics memory. I recommend {model}: free, offline and with no account.",
+  "engine.prepare_button": "Set up with {model}",
+  "engine.preparing": "Setting up Torvis: installing what is missing and downloading the model. It may take several minutes; don't close Torvis.",
+  "engine.prepared": "Done: Torvis uses {model}."
 }

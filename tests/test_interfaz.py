@@ -356,6 +356,8 @@ class IaTests(unittest.TestCase):
 
     def test_favourites_and_recents_go_first_without_repeating(self):
         rows = self.rows(data={"favoritos": ["codex/gpt-b"], "recientes": ["codex/gpt-b", "claude/sonnet", "x/no"]})
+        self.assertEqual(rows[0]["tipo"], "recomendado")     # lo primero: lo que el equipo recomienda
+        rows = rows[1:]
         self.assertEqual([(r["tipo"], r["texto"]) for r in rows[:1]], [("titulo", "Favoritos")])
         models = [(r["proveedor"], r["valor"]) for r in rows if r["tipo"] == "modelo"]
         self.assertEqual(models[:2], [("codex", "gpt-b"), ("claude", "sonnet")])

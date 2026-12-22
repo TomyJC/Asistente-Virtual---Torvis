@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from torvis import cli, sistema
 from torvis.interfaz import ia
-from torvis.motores import proveedores
+from torvis.motores import ollama_local, proveedores
 
 
 def translate(key, **values):
@@ -55,19 +55,18 @@ class InstallOllamaTests(unittest.TestCase):
         return next(row for row in rows if row["id"] == "ollama")
 
     def test_missing_on_windows_gets_the_install_button(self):
-        with patch.object(sistema, "WINDOWS", True), patch.object(ia.shutil, "which", return_value=None), \
-                patch.object(ia.Path, "exists", return_value=False):
+        with patch.object(sistema, "WINDOWS", True), patch.object(ollama_local, "executable", return_value=None):
             self.assertEqual(self.ollama_row()["boton"], "engine.install_ollama")
 
     def test_installed_in_its_own_folder_counts_without_restarting(self):
-        with patch.object(sistema, "WINDOWS", True), patch.object(ia.shutil, "which", return_value=None), \
-                patch.object(ia.Path, "exists", return_value=True):
+        with patch.object(sistema, "WINDOWS", True), \
+                patch.object(ollama_local, "executable", return_value="C:/ollama.exe"):
             self.assertEqual(self.ollama_row()["boton"], "")
 
     def test_installed_or_not_on_windows_no_button(self):
-        with patch.object(sistema, "WINDOWS", True), patch.object(ia.shutil, "which", return_value="ollama"):
+        with patch.object(sistema, "WINDOWS", True), patch.object(ollama_local, "executable", return_value="ollama"):
             self.assertEqual(self.ollama_row()["boton"], "")
-        with patch.object(sistema, "WINDOWS", False), patch.object(ia.shutil, "which", return_value=None):
+        with patch.object(sistema, "WINDOWS", False), patch.object(ollama_local, "executable", return_value=None):
             self.assertEqual(self.ollama_row()["boton"], "")
 
     def test_the_install_command_only_runs_from_the_panel_on_windows(self):

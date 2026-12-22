@@ -72,6 +72,8 @@ def parse_args(argv=None, environ=None):
                      choices=("chatgpt", "codex", "antigravity", "copilot", "grok", "openrouter", "groq", "openai",
                               "anthropic", "gemini", "mistral", "deepseek", "xai", "compatible"),
                      metavar="SERVICIO", help="Borrar la clave de una IA en la nube (lo usa el panel)")
+    pre.add_argument("--preparar-ia", action="store_true",
+                     help="Dejar Torvis listo con el modelo gratuito que cabe en este equipo (lo usa la ventana)")
     pre.add_argument("--instalar-ollama", action="store_true",
                      help="Instalar Ollama con winget, en una ventana (lo usa la ventana de la IA)")
     pre.add_argument("--descargar-modelo", metavar="MODELO",
@@ -303,6 +305,8 @@ def frontend_command(early):
         raise SystemExit(engine_pull(early.descargar_modelo, early.config))
     if early.instalar_ollama:
         raise SystemExit(engine_install_ollama())
+    if early.preparar_ia:
+        raise SystemExit(engine_prepare(early.config))
     if early.conectar_busqueda:
         raise SystemExit(engine_connect("tavily", early.config))
     if early.desconectar_busqueda:
@@ -1036,6 +1040,38 @@ def engine_install_ollama():
         return 1
     print_json({"ok": True})
     return 0
+
+
+def engine_prepare(path=None):
+    """Deja Torvis listo sin que el usuario sepa qué es Ollama: instala Ollama si falta,
+    lo enciende, descarga el modelo que cabe en este equipo y lo pone en uso."""
+    from . import equipo, mcp_propios
+    from .interfaz import ia
+    from .motores import ollama_local
+    from .motores.proveedores import ProviderError
+    if not mcp_propios.from_panel():
+        print_json({"ok": False, "error": "Se prepara desde la ventana de Torvis."})
+        return 1
+    try:
+        exe = ollama_local.executable()
+        if exe is None:
+            if not ollama_local.install():
+                raise ProviderError("No pude instalar Ollama en este equipo. "
+                                    "Instálalo desde ollama.com y vuelve a intentarlo.")
+            exe = ollama_local.executable()
+        if not ollama_local.start(exe):
+            raise ProviderError("Ollama no se encendió. Ábrelo desde el menú Inicio y vuelve a intentarlo.")
+        model = equipo.hardware()["modelo"]
+        if model not in (ollama_local.models() or []):
+            from .motores import proveedores
+            proveedores.pull(ollama_local.ADDRESS, model)
+        for key, value in ia.elegir("ollama", model).items():
+            config.set_value(key, str(value), path)
+        print_json({"ok": True, "modelo": model})
+        return 0
+    except (config.ConfigError, ProviderError, ValueError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+        return 1
 
 
 def engine_pull(model, path=None):
