@@ -58,6 +58,7 @@ Write-Host ""
 Write-Host "Voy a:"
 if ($programas.Count -gt 0) { Write-Host ("  · instalar: " + ($programas -join "; ")) }
 Write-Host "  · descargar lo de Python, una voz en español y Whisper, que entiende lo que dices (cerca de 1,5 GB)"
+if (Tiene "nvidia-smi") { Write-Host "  · y las bibliotecas de tu tarjeta NVIDIA para la GPU (varios GB más)" }
 Write-Host "  · crear tu configuración y poner Torvis en el menú Inicio y al iniciar sesión"
 Write-Host "  · añadir el comando «torvis» a tu PATH (solo tu usuario)"
 Write-Host ""
@@ -84,8 +85,11 @@ if (-not $SinPaquetes) {
 }
 if (-not (Tiene "uv")) { throw "No encuentro uv. Instálalo desde https://docs.astral.sh/uv/ y repite." }
 
-# Las partes de Torvis para Windows: la pantalla y la voz son las de Linux, así que no van.
-uv sync --no-dev --inexact --extra correo --extra huella --extra interfaz
+# Las partes de Torvis para Windows. La GPU (CUDA, varios GB) solo si hay una tarjeta NVIDIA.
+$extras = @("--extra", "correo", "--extra", "huella", "--extra", "interfaz", "--extra", "pantalla",
+            "--extra", "moodle")
+if (Tiene "nvidia-smi") { $extras += @("--extra", "cuda") }
+uv sync --no-dev --inexact @extras
 if ($LASTEXITCODE -ne 0) { throw "No se pudo preparar Python con las bibliotecas de Torvis. Revisa la conexión y repite." }
 
 & $python -m torvis --instalar

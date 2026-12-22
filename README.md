@@ -105,14 +105,19 @@ cd Asistente-Virtual---Torvis
 
 No hace falta ser administrador. Antes de cambiar nada enseña lo que va a hacer y
 pregunta. Instala [uv](https://docs.astral.sh/uv/) y Git para Windows si faltan (con
-`winget`), descarga lo de Python, la voz y Whisper (cerca de 1,5 GB), y deja Torvis en
-el menú Inicio, al iniciar sesión y con el comando `torvis` en una terminal nueva.
+`winget`), descarga lo de Python, la voz y Whisper (cerca de 1,5 GB; con una tarjeta
+NVIDIA, las bibliotecas de la GPU, que son varios GB más), y deja Torvis en el menú Inicio,
+al iniciar sesión y con el comando `torvis` en una terminal nueva.
 
 - **Actualizar:** `git pull` y otra vez `.\instalar.ps1`. Conserva tus ajustes.
 - **Quitar:** `.\instalar.ps1 -Desinstalar`. No borra tus datos y dice dónde están.
 - `-Si` no pregunta; `-SinPaquetes` no instala uv ni Git.
 - Si Windows no deja ejecutar el guion, una vez: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
-- Torvis todavía no puede ver ni controlar la pantalla, ni oír el equipo, en Windows.
+- Lo que funciona en Windows: ver y controlar la pantalla, oír lo que suena en el equipo,
+  tareas de administrador (Windows pide permiso con su aviso de UAC), la extensión del
+  navegador, y los programas Copilot, Grok, Codex y Antigravity (solo con procesador x64).
+- Lo que todavía no: mover ventanas a otros escritorios virtuales de Windows (Torvis
+  responde que no puede hacerlo) y registrar la extensión en Vivaldi u Opera.
 
 ### A mano
 
@@ -412,9 +417,9 @@ clics y órdenes se rechazan.
 El panel y el widget requieren Noctalia 5.
 En KDE Plasma y GNOME Torvis funciona por voz (escucha, IA, conectores, abrir
 aplicaciones, aprobar en voz alta) y con su ventana, que tiene lo mismo que el
-panel. Ver y controlar la pantalla funciona en los dos. **Todavía no es compatible con Windows.** Los procesos,
-el audio, el llavero y el inicio automático necesitarán adaptadores por
-plataforma.
+panel. Ver y controlar la pantalla funciona en los dos. En Windows también: Torvis ve las
+ventanas y los monitores, y las controla con los atajos y el ratón del sistema. Los procesos,
+el audio, el llavero y el inicio automático tienen su adaptador para Windows.
 
 ## Motor abierto: otra IA (en pruebas)
 
