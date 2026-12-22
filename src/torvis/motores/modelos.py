@@ -152,6 +152,29 @@ def in_terminal(arguments, title, path=None, choice="auto", popen=subprocess.Pop
           stderr=subprocess.DEVNULL, **admin.popen_options(terminal))
 
 
+def save_key(provider, key, path=None, address=None):
+    """Prueba la clave con el servicio y, si funciona, la guarda en el llavero.
+    Devuelve (ok, motivo si no, número de modelos). No muestra la clave en ningún sitio."""
+    if provider not in CLOUD or provider in ACCOUNT:
+        raise ValueError("Ese servicio no se conecta con una clave.")
+    path = Path(path or config.config_path()).resolve()
+    key, address = (key or "").strip(), (address or "").strip() or None
+    if not key and provider in NEEDS_KEY:
+        return False, "Escribe una clave.", 0
+    try:
+        client = Client(provider, "-", address, key or None, timeout=20)
+        client.check_key()
+        count = len(client.models())
+    except (ProviderError, ValueError) as exc:
+        return False, f"No funcionó: {exc}", 0
+    # Primero la dirección: guardar la clave reescribe el archivo entero.
+    if address:
+        config.set_value("motor.direccion", address, path)
+    if key or provider == "compatible":
+        config.set_value(key_setting(provider), key, path, from_stdin=True)
+    return True, "", count
+
+
 def ask_key(provider, path=None, echo=print, reader=input, secret_reader=None, attempts=3):
     """En la terminal: pide la clave sin mostrarla, la prueba y la guarda.
     Devuelve True si el servicio quedó conectado."""
@@ -172,18 +195,10 @@ def ask_key(provider, path=None, echo=print, reader=input, secret_reader=None, a
         if not key and provider in NEEDS_KEY:
             echo("No escribiste ninguna clave. No cambié nada.")
             return False
-        try:
-            client = Client(provider, "-", address, key or None, timeout=20)
-            client.check_key()
-            count = len(client.models())
-        except (ProviderError, ValueError) as exc:
-            echo(f"\nNo funcionó: {exc}\n")
+        ok, why, count = save_key(provider, key, path, address)
+        if not ok:
+            echo(f"\n{why}\n")
             continue
-        # Primero la dirección: guardar la clave reescribe el archivo entero.
-        if address:
-            config.set_value("motor.direccion", address, path)
-        if key or provider == "compatible":
-            config.set_value(key_setting(provider), key, path, from_stdin=True)
         echo(f"\nListo: {NAMES[provider]} conectado, con {count} modelos. Elige uno en el panel de Torvis.")
         return True
     echo("No cambié nada.")

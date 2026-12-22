@@ -72,6 +72,9 @@ def parse_args(argv=None, environ=None):
                      choices=("chatgpt", "codex", "antigravity", "copilot", "grok", "openrouter", "groq", "openai",
                               "anthropic", "gemini", "mistral", "deepseek", "xai", "compatible"),
                      metavar="SERVICIO", help="Borrar la clave de una IA en la nube (lo usa el panel)")
+    pre.add_argument("--clave-ia", metavar="SERVICIO",
+                     help="Guardar la clave de una IA en la nube; la clave llega por la entrada estándar "
+                          "(lo usa la ventana, sin terminal)")
     pre.add_argument("--preparar-ia", action="store_true",
                      help="Dejar Torvis listo con el modelo gratuito que cabe en este equipo (lo usa la ventana)")
     pre.add_argument("--instalar-ollama", action="store_true",
@@ -305,6 +308,8 @@ def frontend_command(early):
         raise SystemExit(engine_pull(early.descargar_modelo, early.config))
     if early.instalar_ollama:
         raise SystemExit(engine_install_ollama())
+    if early.clave_ia:
+        raise SystemExit(engine_key(early.clave_ia, early.config))
     if early.preparar_ia:
         raise SystemExit(engine_prepare(early.config))
     if early.conectar_busqueda:
@@ -1040,6 +1045,24 @@ def engine_install_ollama():
         return 1
     print_json({"ok": True})
     return 0
+
+
+def engine_key(provider, path=None):
+    """Guarda la clave que escribió el usuario en la ventana. Llega como JSON por la entrada
+    estándar, para que no aparezca en la lista de procesos."""
+    from . import mcp_propios
+    from .motores import modelos
+    if not mcp_propios.from_panel():
+        print_json({"ok": False, "error": "Las claves se ponen desde la ventana de Torvis."})
+        return 1
+    try:
+        data = json.loads(sys.stdin.read() or "{}")
+        ok, why, count = modelos.save_key(provider, str(data.get("clave") or ""), path, data.get("direccion"))
+        print_json({"ok": ok, "error": why, "modelos": count})
+        return 0 if ok else 1
+    except (config.ConfigError, ValueError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+        return 1
 
 
 def engine_prepare(path=None):

@@ -492,7 +492,7 @@
   "engine.connect_hint": "With a cloud service, your requests and what the tools read leave your computer.",
   "engine.connecting": "Connecting {name}",
   "engine.connecting_body": "Type the key in the terminal that opened. When you finish, its models will appear here.",
-  "engine.key_hint": "It is hidden as you type and goes to the keyring. It never passes through the panel.",
+  "engine.key_hint": "Paste the key here. It isn't shown while you type and is saved in your session keyring; it doesn't go through any terminal.",
   "engine.about_claude": "With your plan, through Claude Code. Recommended.",
   "engine.about_ollama": "On your computer, free and offline.",
   "engine.about_openrouter": "Hundreds of models, some free.",
@@ -602,5 +602,11 @@
   "engine.recommended_text": "Your computer has {ram} GB of RAM and {vram} GB of graphics memory. I recommend {model}: free, offline and with no account.",
   "engine.prepare_button": "Set up with {model}",
   "engine.preparing": "Setting up Torvis: installing what is missing and downloading the model. It may take several minutes; don't close Torvis.",
-  "engine.prepared": "Done: Torvis uses {model}."
+  "engine.prepared": "Done: Torvis uses {model}.",
+  "engine.key_title": "Connect with your key",
+  "engine.key_placeholder": "Key",
+  "engine.key_address": "Address, for example http://127.0.0.1:1234/v1",
+  "engine.key_connect": "Connect",
+  "engine.key_cancel": "Cancel",
+  "engine.key_saved": "Done: connected, with {count} models. Pick it from the list."
 }

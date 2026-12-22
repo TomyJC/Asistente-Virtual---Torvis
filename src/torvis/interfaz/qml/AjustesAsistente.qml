@@ -94,6 +94,7 @@ ColumnLayout {
     }
 
     IaConectar { Layout.fillWidth: true }
+    IaClave { Layout.fillWidth: true }
 
     // --- la IA en uso y lo demás de Asistente
     ColumnLayout {

@@ -61,5 +61,29 @@ class PrepareCommandTests(unittest.TestCase):
         self.assertIn("ventana", out.getvalue())
 
 
+class KeyCommandTests(unittest.TestCase):
+    def test_a_key_is_only_taken_from_the_window(self):
+        from torvis import mcp_propios
+        out = io.StringIO()
+        with patch.object(mcp_propios, "from_panel", return_value=False), redirect_stdout(out), \
+                patch.object(cli.sys, "stdin", io.StringIO('{"clave": "x"}')), \
+                patch.object(cli.config, "set_value") as set_value:
+            self.assertEqual(cli.engine_key("groq"), 1)
+            set_value.assert_not_called()
+
+    def test_an_empty_key_is_refused_before_asking_the_service(self):
+        from torvis.motores import modelos
+        with patch.object(modelos, "Client") as client:
+            ok, why, count = modelos.save_key("groq", "   ", path=None)
+        self.assertFalse(ok)
+        self.assertIn("Escribe una clave", why)
+        client.assert_not_called()
+
+    def test_a_service_without_a_plain_key_is_refused(self):
+        from torvis.motores import modelos
+        with self.assertRaises(ValueError):
+            modelos.save_key("claude", "x")
+
+
 if __name__ == "__main__":
     unittest.main()

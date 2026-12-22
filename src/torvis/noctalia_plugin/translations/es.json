@@ -492,7 +492,7 @@
   "engine.connect_hint": "Con un servicio en la nube, tus órdenes y lo que lean las herramientas salen de tu equipo.",
   "engine.connecting": "Conectando {name}",
   "engine.connecting_body": "Escribe la clave en la terminal que se abrió. Al terminar, aquí aparecerán sus modelos.",
-  "engine.key_hint": "No se muestra al escribirla y va al llavero. Nunca pasa por el panel.",
+  "engine.key_hint": "Pega la clave aquí. No se muestra al escribirla y se guarda en el llavero de tu sesión; no pasa por ninguna terminal.",
   "engine.about_claude": "Con tu plan, por Claude Code. La recomendada.",
   "engine.about_ollama": "En tu equipo, gratis y sin internet.",
   "engine.about_openrouter": "Cientos de modelos, algunos gratis.",
@@ -602,5 +602,11 @@
   "engine.recommended_text": "Tu equipo tiene {ram} GB de RAM y {vram} GB de tarjeta gráfica. Te recomiendo {model}: gratis, sin internet y sin cuenta.",
   "engine.prepare_button": "Preparar con {model}",
   "engine.preparing": "Preparando Torvis: instalo lo que falte y descargo el modelo. Puede tardar varios minutos; no cierres Torvis.",
-  "engine.prepared": "Listo: Torvis usa {model}."
+  "engine.prepared": "Listo: Torvis usa {model}.",
+  "engine.key_title": "Conectar con tu clave",
+  "engine.key_placeholder": "Clave",
+  "engine.key_address": "Dirección, por ejemplo http://127.0.0.1:1234/v1",
+  "engine.key_connect": "Conectar",
+  "engine.key_cancel": "Cancelar",
+  "engine.key_saved": "Listo: conectado, con {count} modelos. Elígelo en la lista."
 }

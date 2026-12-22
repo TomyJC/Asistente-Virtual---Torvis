@@ -18,6 +18,9 @@ from . import ajustes as opciones
 from . import ask_reopen
 from . import ia as motores
 
+# Servicios que se conectan pegando su clave en la ventana (el resto entra por su cuenta o su menú).
+KEY_FORM = ("groq", "mistral", "deepseek", "compatible")
+
 USAGE = "https://chatgpt.com/settings/usage"      # la única página que se abre desde aquí
 
 
@@ -39,7 +42,7 @@ class Ajustes(QObject):
         self.error = self.sample = ""
         self.downloads = set()          # voces recién pedidas: aún no salen como descargando
         # La IA: qué pantalla se ve ("", modelos, conectar, formas) y a quién se espera.
-        self.view = self.menu = self.only = self.query = self.waiting = ""
+        self.view = self.menu = self.only = self.query = self.waiting = self.key_for = ""
         self.shown, self.started = {}, False
         # En la bienvenida se elige servicio y Torvis pone el modelo.
         self.guided, self.choosing = False, ""
@@ -54,12 +57,14 @@ class Ajustes(QObject):
 
     # --- órdenes
 
-    def _execute(self, args):
-        """La orden, con un pase si Torvis no puede ver de quién viene."""
+    def _execute(self, args, text=None):
+        """La orden, con un pase si Torvis no puede ver de quién viene. Con text, eso va por la
+        entrada estándar (lo usa la clave, que no debe aparecer en la línea de órdenes)."""
         private = getattr(self.puente, "canal", None)
         extra = {"env": private.credentials()} if private else {}
-        return self.run([*self.base, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                        encoding="utf-8", errors="replace", timeout=60, **extra)
+        feed = {"input": text} if text is not None else {"stdin": subprocess.DEVNULL}
+        return self.run([*self.base, *args], capture_output=True, text=True,
+                        encoding="utf-8", errors="replace", timeout=60, **feed, **extra)
 
     def torvis(self, *args):
         """La respuesta JSON de una orden, o {"error": …}."""
@@ -349,6 +354,33 @@ class Ajustes(QObject):
         self.puente.notice.emit(self.t("engine.preparing"))
         self._ask(done, "--preparar-ia")
 
+    @Slot(str, str, str)
+    def conectarClave(self, provider, key, address):
+        """Prueba la clave y la guarda. La clave viaja por la entrada estándar del comando, no por
+        sus argumentos, y no se guarda en ninguna parte de la ventana."""
+        payload = json.dumps({"clave": key, "direccion": address})
+
+        def done(reply):
+            if reply.get("ok"):
+                self.key_for = ""
+                self.puente.notice.emit(self.t("engine.key_saved", count=reply.get("modelos", 0)))
+                self._load("config", "--get-config")
+            else:
+                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
+            self._refresh()
+        self._ask(done, "--clave-ia", provider, por=lambda *args: self._torvis_input(args, payload))
+
+    @Slot()
+    def cancelarClave(self):
+        self.key_for = ""
+        self.ia_changed.emit()
+
+    def _torvis_input(self, args, text):
+        try:
+            return json.loads(self._execute(args, text).stdout)
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            return {"ok": False, "error": self.puente.tr("notify.failed")}
+
     @Slot()
     def instalarOllama(self):
         def done(reply):
@@ -362,6 +394,10 @@ class Ajustes(QObject):
     def conectar(self, provider):
         if provider == "ollama" and sistema.WINDOWS and not motores.ollama_installed():
             self.instalarOllama()
+            return
+        if provider in KEY_FORM:       # la clave se pega aquí, no en una terminal
+            self.key_for = provider
+            self.ia_changed.emit()
             return
         if provider in motores.MENUS:
             self._go("formas", menu=provider)
@@ -516,6 +552,8 @@ class Ajustes(QObject):
     @Property("QVariantMap", notify=ia_changed)
     def iaVista(self):
         """La pantalla abierta de la IA; sin «vista», la del modelo en uso."""
+        if self.key_for:
+            return {"vista": "clave", "proveedor": self.key_for, "nombre": motores.nombre(self.key_for, self.t)}
         if self.waiting:
             return {"vista": "espera", **motores.espera(self.waiting, self.started, self.config or {}, self.t)}
         if self.view == "modelos":
