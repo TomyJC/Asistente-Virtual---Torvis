@@ -1,6 +1,10 @@
 """Descargar un modelo de Ollama desde la ventana de la IA."""
+import io
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
+from torvis import cli, sistema
 from torvis.interfaz import ia
 from torvis.motores import proveedores
 
@@ -43,6 +47,45 @@ class PullTests(unittest.TestCase):
         with self.assertRaises(proveedores.ProviderError) as caught:
             proveedores.pull("http://127.0.0.1:1", ia.RECOMMENDED, timeout=2)
         self.assertIn("Ollama", str(caught.exception))
+
+
+class InstallOllamaTests(unittest.TestCase):
+    def ollama_row(self, data=None):
+        rows = ia.conectar({}, data if data is not None else {"ok": True, "grupos": []}, translate)
+        return next(row for row in rows if row["id"] == "ollama")
+
+    def test_missing_on_windows_gets_the_install_button(self):
+        with patch.object(sistema, "WINDOWS", True), patch.object(ia.shutil, "which", return_value=None):
+            self.assertEqual(self.ollama_row()["boton"], "engine.install_ollama")
+
+    def test_installed_or_not_on_windows_no_button(self):
+        with patch.object(sistema, "WINDOWS", True), patch.object(ia.shutil, "which", return_value="ollama"):
+            self.assertEqual(self.ollama_row()["boton"], "")
+        with patch.object(sistema, "WINDOWS", False), patch.object(ia.shutil, "which", return_value=None):
+            self.assertEqual(self.ollama_row()["boton"], "")
+
+    def test_the_install_command_only_runs_from_the_panel_on_windows(self):
+        from torvis import mcp_propios
+        out = io.StringIO()
+        with patch.object(mcp_propios, "from_panel", return_value=False), redirect_stdout(out), \
+                patch.object(cli.subprocess, "run") as run:
+            self.assertEqual(cli.engine_install_ollama(), 1)
+            run.assert_not_called()
+        with patch.object(mcp_propios, "from_panel", return_value=True), patch.object(sistema, "WINDOWS", False), \
+                redirect_stdout(out), patch.object(cli.subprocess, "run") as run:
+            self.assertEqual(cli.engine_install_ollama(), 1)
+            run.assert_not_called()
+
+    def test_winget_runs_silently_and_a_failure_is_reported(self):
+        from torvis import mcp_propios
+        out = io.StringIO()
+        failed = type("Done", (), {"returncode": 1})()
+        with patch.object(mcp_propios, "from_panel", return_value=True), patch.object(sistema, "WINDOWS", True), \
+                patch.object(cli.shutil, "which", return_value="winget"), \
+                patch.object(cli.subprocess, "run", return_value=failed) as run, redirect_stdout(out):
+            self.assertEqual(cli.engine_install_ollama(), 1)
+        self.assertIn("Ollama.Ollama", run.call_args.args[0])
+        self.assertIn("ollama.com", out.getvalue())
 
 
 if __name__ == "__main__":

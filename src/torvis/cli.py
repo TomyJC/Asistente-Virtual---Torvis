@@ -72,6 +72,8 @@ def parse_args(argv=None, environ=None):
                      choices=("chatgpt", "codex", "antigravity", "copilot", "grok", "openrouter", "groq", "openai",
                               "anthropic", "gemini", "mistral", "deepseek", "xai", "compatible"),
                      metavar="SERVICIO", help="Borrar la clave de una IA en la nube (lo usa el panel)")
+    pre.add_argument("--instalar-ollama", action="store_true",
+                     help="Instalar Ollama con winget, en una ventana (lo usa la ventana de la IA)")
     pre.add_argument("--descargar-modelo", metavar="MODELO",
                      help="Descargar un modelo en Ollama (lo usa la ventana de la IA)")
     pre.add_argument("--conectar-busqueda", action="store_true",
@@ -299,6 +301,8 @@ def frontend_command(early):
         raise SystemExit(engine_disconnect(early.desconectar_ia, early.config))
     if early.descargar_modelo:
         raise SystemExit(engine_pull(early.descargar_modelo, early.config))
+    if early.instalar_ollama:
+        raise SystemExit(engine_install_ollama())
     if early.conectar_busqueda:
         raise SystemExit(engine_connect("tavily", early.config))
     if early.desconectar_busqueda:
@@ -1005,6 +1009,33 @@ def elevenlabs_voices(path=None):
     except (config.ConfigError, voces.VoiceError) as exc:
         print_json({"ok": False, "error": str(exc)})
         return 1
+
+
+def engine_install_ollama():
+    """Instala Ollama con winget, sin ventana de consola: la ventana de Torvis
+    muestra el resultado. Solo lo pide la ventana de Torvis."""
+    from . import mcp_propios
+    if not mcp_propios.from_panel():
+        print_json({"ok": False, "error": "Se instala desde la ventana de Torvis."})
+        return 1
+    if not sistema.WINDOWS:
+        print_json({"ok": False, "error": "Aquí instala Ollama tu gestor de paquetes; mira ollama.com."})
+        return 1
+    if shutil.which("winget") is None:
+        print_json({"ok": False, "error": "No encuentro winget en este Windows. Instala Ollama desde ollama.com."})
+        return 1
+    command = ["winget", "install", "--id", "Ollama.Ollama", "-e", "--silent",
+               "--accept-source-agreements", "--accept-package-agreements"]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=1800,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        done = None
+    if done is None or done.returncode != 0:
+        print_json({"ok": False, "error": "No pude instalar Ollama con winget. Puedes instalarlo desde ollama.com."})
+        return 1
+    print_json({"ok": True})
+    return 0
 
 
 def engine_pull(model, path=None):

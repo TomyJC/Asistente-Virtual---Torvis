@@ -596,5 +596,7 @@
   "shortcuts.windows_hint": "On Windows, the new letters are used when Torvis restarts.",
   "engine.download": "Download {model}",
   "engine.downloading": "Downloading {model} in Ollama. It may take several minutes.",
-  "engine.downloaded": "Model {model} downloaded. You can choose it now."
+  "engine.downloaded": "Model {model} downloaded. You can choose it now.",
+  "engine.install_ollama": "Install Ollama",
+  "engine.installing_ollama": "Installing Ollama. It may take a few minutes; don't close Torvis."
 }

@@ -5,6 +5,9 @@ Las claves nunca pasan por aquí: se escriben en una terminal o se entra en el
 navegador, y solo llega si cada servicio está conectado.
 """
 import re
+import shutil
+
+from .. import sistema
 
 CLOUD = ("claude-menu", "openai-menu", "gemini-menu", "copilot", "grok-menu", "openrouter-menu", "groq", "mistral",
          "deepseek", "compatible")
@@ -187,7 +190,10 @@ def conectar(config, data, t, menu=""):
     if not menu:
         ollama = next((g for g in (data or {}).get("grupos") or [] if g["id"] == "ollama"), None)
         off = bool(ollama and ollama.get("error"))
-        rows.append({"id": "ollama", "nombre": "Ollama", "boton": "", "menu": False, "quitar": False,
+        # Sin Ollama instalado en Windows, el botón lo instala (con winget, en una ventana).
+        install = not ollama and sistema.WINDOWS and shutil.which("ollama") is None
+        rows.append({"id": "ollama", "nombre": "Ollama", "menu": False, "quitar": False,
+                     "boton": t("engine.install_ollama") if install else "",
                      "pista": t("engine.no_ollama" if off else "engine.about_ollama"),
                      "conectado": bool(ollama) and not off})
     no_claude = not conectado("claude", config)

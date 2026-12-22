@@ -336,8 +336,20 @@ class Ajustes(QObject):
                 self.ia_changed.emit()
         self._ask(done, "--modelo-favorito", identifier)
 
+    @Slot()
+    def instalarOllama(self):
+        def done(reply):
+            if not reply.get("ok"):
+                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
+            self._refresh()
+        self.puente.notice.emit(self.t("engine.installing_ollama"))
+        self._ask(done, "--instalar-ollama")
+
     @Slot(str)
     def conectar(self, provider):
+        if provider == "ollama" and sistema.WINDOWS and shutil.which("ollama") is None:
+            self.instalarOllama()
+            return
         if provider in motores.MENUS:
             self._go("formas", menu=provider)
             return
