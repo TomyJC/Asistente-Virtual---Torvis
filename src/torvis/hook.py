@@ -104,10 +104,11 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
         if level == ADMIN_FORBIDDEN:
             return DENY, (f"Torvis no ejecuta esta orden de administrador: {why} Díselo al usuario y, "
                           "si lo necesita, explícale cómo hacerlo a mano.")
-        if level == ADMIN_NORMAL:
+        # En Windows, el administrador se pregunta siempre (decisión del dueño): la confirmación es el aviso de UAC.
+        if level == ADMIN_NORMAL and not sistema.WINDOWS:
             return ALLOW, ("Orden de administrador habitual: la confirmación es la contraseña que el "
                            "usuario escribe en la terminal.")
-        ask_always = True   # aviso: se pregunta antes, también en modo auto
+        ask_always = True   # aviso o Windows: se pregunta antes, también en modo auto
     if forced:
         return (DENY, "Torvis no permite esta acción de este conector. Díselo al usuario.") if group == "nunca" \
             else (ASK, ALWAYS)

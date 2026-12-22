@@ -264,6 +264,13 @@ class AdminWindowsTests(unittest.TestCase):
                                  directory=directory)
         self.assertEqual(admin.read_job(job_id, directory)["comando"][1], "query")
 
+    def test_the_gate_always_asks_before_an_admin_order(self):
+        from torvis import hook
+        from torvis.policy import ADMIN_TOOL
+        for mode in ("manual", "auto"):
+            decision, _ = hook.decide(ADMIN_TOOL, {"comando": ["winget", "list"]}, mode)
+            self.assertEqual(decision, hook.ASK, mode)
+
     def test_a_cancelled_prompt_is_reported_as_cancelled(self):
         from torvis import admin_mcp
         directory = self.home / "jobs"

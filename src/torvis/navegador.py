@@ -9,6 +9,7 @@ delante. Vale para las dos familias: Firefox (Zen, LibreWolf…) y Chrome
 Solo biblioteca estándar: navegador_host lo importa en cada arranque del navegador.
 """
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -19,7 +20,7 @@ import uuid
 import zipfile
 from pathlib import Path
 
-from . import escritorio, sistema
+from . import canal, escritorio, sistema
 
 HOST = "torvis.navegador"
 FIREFOX_ID = "navegador@torvis"
@@ -55,7 +56,14 @@ def config_home():
 
 def launcher():
     """El programa que arranca el navegador. Si existe, la extensión está preparada."""
-    return data_dir() / "navegador-host"
+    return data_dir() / ("navegador-host.cmd" if sistema.WINDOWS else "navegador-host")
+
+
+# Windows no mira carpetas: el navegador busca el manifiesto en el registro, en
+# HKCU\Software\<navegador>\NativeMessagingHosts\torvis.navegador.
+WINDOWS_CHROME = ("Google\\Chrome", "Chromium", "Microsoft\\Edge", "BraveSoftware\\Brave-Browser")
+WINDOWS_FIREFOX = "Mozilla"
+WINDOWS_FIREFOX_PROGRAMS = ("Mozilla Firefox\\firefox.exe",)
 
 
 def socket_dir():
@@ -78,9 +86,28 @@ def firefox_folder():
     return old if old.is_dir() or not new.is_dir() else new
 
 
+def windows_registrations():
+    """(clave del registro, archivo del manifiesto) de cada navegador. Los de
+    Chrome solo si ya tienen su carpeta, como en Linux; Firefox siempre."""
+    import winreg
+    files = {"firefox": data_dir() / "navegador-firefox.json", "chrome": data_dir() / "navegador-chrome.json"}
+    out = [(f"Software\\{WINDOWS_FIREFOX}\\NativeMessagingHosts\\{HOST}", files["firefox"])]
+    for family in WINDOWS_CHROME:
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"Software\\{family}"))
+        except OSError:
+            continue
+        out.append((f"Software\\{family}\\NativeMessagingHosts\\{HOST}", files["chrome"]))
+    return out
+
+
 def manifests():
     """(archivo, contenido) de cada navegador que hay en el equipo."""
     common = {"name": HOST, "description": "Torvis", "path": str(launcher()), "type": "stdio"}
+    if sistema.WINDOWS:
+        files = {"firefox": data_dir() / "navegador-firefox.json", "chrome": data_dir() / "navegador-chrome.json"}
+        return [(files["firefox"], {**common, "allowed_extensions": [FIREFOX_ID]}),
+                (files["chrome"], {**common, "allowed_origins": [f"chrome-extension://{chrome_id()}/"]})]
     out = [(firefox_folder() / "native-messaging-hosts" / f"{HOST}.json",
             {**common, "allowed_extensions": [FIREFOX_ID]})]
     for folder in CHROME_FAMILY:
@@ -103,9 +130,10 @@ def signed():
     package = Path(__file__).with_name("navegador-firmada.xpi")
     try:
         with zipfile.ZipFile(package) as file:
+            # Windows guarda los archivos con CRLF al bajarlos de git: mismo código, otros finales de línea.
             same = json.loads(file.read("manifest.json")) == firefox_manifest() and all(
-                file.read(f.name) == f.read_bytes() for f in source().iterdir()
-                if f.is_file() and f.name != "manifest.json")
+                file.read(f.name).replace(b"\r\n", b"\n") == f.read_bytes().replace(b"\r\n", b"\n")
+                for f in source().iterdir() if f.is_file() and f.name != "manifest.json")
     except (OSError, KeyError, ValueError, zipfile.BadZipFile):
         return None
     return package if same else None
@@ -115,6 +143,12 @@ def firefox():
     """(programa, nombre) del navegador de la familia de Firefox: el
     predeterminado si lo es, o el primero que haya."""
     found = [(path, name) for program, name in FIREFOX_PROGRAMS.items() if (path := shutil.which(program))]
+    if sistema.WINDOWS:
+        for base in ("ProgramFiles", "ProgramFiles(x86)"):
+            for relative in WINDOWS_FIREFOX_PROGRAMS:
+                program = Path(os.environ.get(base, "")) / relative
+                if os.environ.get(base) and program.is_file():
+                    found.append((str(program), "Firefox"))
     if len({name for _, name in found}) > 1 and shutil.which("xdg-settings"):
         try:
             default = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True,
@@ -163,16 +197,38 @@ def install():
     else:
         pack(package)
     import shlex
-    launcher().write_text("#!/bin/sh\n# Lo arranca el navegador para hablar con Torvis.\n"
-                          f"exec {shlex.quote(sys.executable)} -m torvis.navegador_host\n", encoding="utf-8")
-    launcher().chmod(0o700)
+    if sistema.WINDOWS:
+        launcher().write_text("@echo off\n"
+                              f'"{sys.executable}" -m torvis.navegador_host %*\n', encoding="utf-8")
+    else:
+        launcher().write_text("#!/bin/sh\n# Lo arranca el navegador para hablar con Torvis.\n"
+                              f"exec {shlex.quote(sys.executable)} -m torvis.navegador_host\n", encoding="utf-8")
+        launcher().chmod(0o700)
     for path, content in manifests():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
+    if sistema.WINDOWS:
+        for key, file in windows_registrations():
+            set_registration(key, file)
     return folder, package
 
 
+def set_registration(key, file):
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as handle:
+        winreg.SetValueEx(handle, "", 0, winreg.REG_SZ, str(file))
+
+
+def remove_registration(key):
+    import winreg
+    with contextlib.suppress(OSError):
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+
+
 def uninstall():
+    if sistema.WINDOWS:
+        for key, _ in windows_registrations():
+            remove_registration(key)
     for path, _ in manifests():
         path.unlink(missing_ok=True)
     launcher().unlink(missing_ok=True)
@@ -188,10 +244,12 @@ def installed():
 
 def ask(path, op, timeout=30, **data):
     """Una petición a la extensión de un navegador y su respuesta."""
-    with sistema.local_socket() as link:
-        link.settimeout(timeout)
+    try:
+        link = canal.connect(path, timeout)
+    except OSError:
+        raise BrowserError("El navegador no está conectado con Torvis.") from None
+    with link:
         try:
-            link.connect(str(path))
             link.sendall(json.dumps({"id": uuid.uuid4().hex, "op": op, **data}).encode() + b"\n")
             received = bytearray()
             while not received.endswith(b"\n"):

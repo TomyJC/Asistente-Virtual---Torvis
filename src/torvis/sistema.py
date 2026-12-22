@@ -182,6 +182,33 @@ def started_at(pid):
         kernel.CloseHandle(handle)
 
 
+def command_line(pid):
+    """La línea de órdenes de un proceso de Windows que sigue vivo, o "" si no se
+    puede leer. Sirve para saber qué programa es quien llama."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel.OpenProcess(0x1000, False, int(pid))     # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        class UnicodeString(ctypes.Structure):
+            _fields_ = [("Length", wintypes.USHORT), ("MaximumLength", wintypes.USHORT),
+                        ("Buffer", ctypes.c_void_p)]
+        size = 32768
+        buffer = ctypes.create_string_buffer(size)
+        ntdll = ctypes.WinDLL("ntdll")
+        status = ntdll.NtQueryInformationProcess(handle, 60, buffer, size, None)  # ProcessCommandLineInformation
+        if status != 0:
+            return ""
+        text = UnicodeString.from_buffer_copy(buffer)
+        return ctypes.wstring_at(text.Buffer, text.Length // 2) if text.Buffer else ""
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def prepare_output(log=None):
     """En Windows, salidas en UTF-8. Sin consola (pythonw) no hay salidas: lo
     que Torvis diga va a log(), un archivo abierto."""

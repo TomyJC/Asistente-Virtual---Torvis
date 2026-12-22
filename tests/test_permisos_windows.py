@@ -130,8 +130,8 @@ class BashTests(Windows):
         for command in ("sudo ls", "gsudo.exe ls", "RunAs /user:admin cmd", "powershell Start-Process x -Verb RunAs",
                         "powershell \"Start-Process x -Verb 'runas'\"", "/c/Windows/System32/runas.exe x"):
             self.always("Bash", {"command": command})
-        # El conector de administrador es de Linux: aún no existe en Windows.
-        self.assertEqual(self.decide(policy.ADMIN_TOOL, {"comando": ["ls"]}), hook.DENY)
+        # El conector de administrador también se pregunta siempre, en cualquier modo.
+        self.assertEqual(self.decide(policy.ADMIN_TOOL, {"comando": ["winget", "list"]}), hook.ASK)
 
     def test_powershell_is_not_a_tool(self):
         self.assertEqual(self.decide("PowerShell", {"command": "ls"}), hook.DENY)

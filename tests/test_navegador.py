@@ -4,18 +4,14 @@ import json
 import os
 import socket
 import struct
-import sys as _sys
 import tempfile
 import unittest
-
-if _sys.platform == "win32":
-    raise unittest.SkipTest("Solo Linux: mensajería nativa del navegador en Linux")
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_motor_abierto import EngineBase, FakeClient
-from torvis import hook, navegador, navegador_host, policy
+from torvis import hook, navegador, navegador_host, policy, sistema
 from torvis.navegador_mcp import PIECE, Browser
 
 READ, FILL, PRESS = (f"mcp__torvis-navegador__{n}" for n in ("leer_pagina", "rellenar", "pulsar"))
@@ -28,10 +24,20 @@ class InstallTests(unittest.TestCase):
         self.home = Path(temp.name)
         environ = patch.dict(os.environ, {"HOME": temp.name, "XDG_CONFIG_HOME": str(self.home / ".config"),
                                           "XDG_DATA_HOME": str(self.home / "datos"),
-                                          "XDG_RUNTIME_DIR": str(self.home / "run")})
+                                          "XDG_RUNTIME_DIR": str(self.home / "run"),
+                                          "APPDATA": str(self.home / "Roaming"),
+                                          "LOCALAPPDATA": str(self.home / "Local")})
         environ.start()
         self.addCleanup(environ.stop)
+        # El registro de Windows nunca se toca desde las pruebas.
+        self.registry = {}
+        for name, impl in (("set_registration", lambda key, file: self.registry.__setitem__(key, str(file))),
+                           ("remove_registration", lambda key: self.registry.pop(key, None))):
+            patcher = patch.object(navegador, name, side_effect=impl)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
+    @unittest.skipIf(sistema.WINDOWS, "Carpetas de Linux (~/.mozilla, ~/.config): ver test_windows_registers_firefox")
     def test_both_families_get_a_manifest_and_uninstalling_removes_it(self):
         (self.home / ".config/chromium").mkdir(parents=True)
         folder, package = navegador.install()
@@ -45,6 +51,23 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(navegador.status()["conectada"], False)
         navegador.uninstall()
         self.assertFalse(navegador.installed() or chrome.exists() or folder.exists())
+
+    def test_windows_registers_firefox_and_writes_the_launcher(self):
+        if not sistema.WINDOWS:
+            self.skipTest("Registro de Windows")
+        with patch.object(navegador, "windows_registrations", return_value=[
+                (f"Software\\Mozilla\\NativeMessagingHosts\\{navegador.HOST}", self.home / "f.json")]):
+            navegador.install()
+        self.assertEqual(self.registry, {f"Software\\Mozilla\\NativeMessagingHosts\\{navegador.HOST}":
+                                         str(self.home / "f.json")})
+        launcher = navegador.launcher().read_text(encoding="utf-8")
+        self.assertTrue(launcher.startswith("@echo off"))
+        self.assertIn("-m torvis.navegador_host", launcher)
+        firefox = json.loads((navegador.data_dir() / "navegador-firefox.json").read_text("utf-8"))
+        self.assertEqual(firefox["allowed_extensions"], [navegador.FIREFOX_ID])
+        navegador.uninstall()
+        self.assertEqual(self.registry, {})
+        self.assertFalse(navegador.installed())
 
     def test_the_signed_copy_is_the_one_installed(self):
         # Si cambias la extensión: sube la versión del manifiesto, fírmala en
@@ -91,6 +114,7 @@ class InstallTests(unittest.TestCase):
         # Firefox enseña ese aviso al instalar desde la 140.
         self.assertGreaterEqual(int(gecko["strict_min_version"].split(".")[0]), 140)
 
+    @unittest.skipIf(sistema.WINDOWS, "Carpeta de Linux (~/.config/mozilla)")
     def test_a_new_firefox_does_not_lose_its_profile(self):
         (self.home / ".config/mozilla").mkdir(parents=True)
         navegador.install()

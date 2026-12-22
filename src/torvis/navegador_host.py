@@ -13,21 +13,28 @@ import struct
 import sys
 import threading
 
-from . import navegador, sistema
+from . import canal, navegador, sistema
 
 LIMIT = 1024 * 1024      # lo que acepta el navegador por mensaje
+
+
+def is_connector(words):
+    return any(words[i:i + 2] in (["-m", "torvis.navegador_mcp"], ["-m", "torvis"]) for i in range(len(words)))
 
 
 def peer_is_connector(link):
     """Solo el conector de Torvis: otro programa (una orden de Bash de la IA)
     se saltaría las preguntas."""
+    if sistema.WINDOWS:
+        pid = canal.client_pid(link)
+        return bool(pid) and is_connector(sistema.command_line(pid).split())
     pid = struct.unpack("3i", link.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))[0]
     try:
         with open(f"/proc/{pid}/cmdline", "rb") as file:
-            words = file.read().split(b"\0")
+            words = [word.decode(errors="replace") for word in file.read().split(b"\0")]
     except OSError:
         return False
-    return any(words[i:i + 2] in ([b"-m", b"torvis.navegador_mcp"], [b"-m", b"torvis"]) for i in range(len(words)))
+    return is_connector(words)
 
 
 class Host:
@@ -35,6 +42,7 @@ class Host:
         self.source, self.sink, self.allowed = source, sink, allowed
         self.waiting = {}
         self.lock = threading.Lock()
+        self.closed = False
 
     def send(self, message):
         data = json.dumps(message).encode()
@@ -89,12 +97,10 @@ class Host:
             link.close()
 
     def accept(self, server):
-        while True:
-            try:
-                link, _ = server.accept()
-            except OSError:
-                return
-            threading.Thread(target=self.serve, args=(link,), daemon=True).start()
+        while not self.closed:
+            link = server.accept(1)
+            if link is not None:
+                threading.Thread(target=self.serve, args=(link,), daemon=True).start()
 
 
 def main():
@@ -107,16 +113,17 @@ def main():
     path = folder / f"{os.getpid()}.sock"
     path.unlink(missing_ok=True)
     host = Host(sys.stdin.buffer, sys.stdout.buffer)
-    with sistema.local_socket() as server:
-        server.bind(str(path))
-        path.chmod(0o600)
-        server.listen(8)
-        threading.Thread(target=host.accept, args=(server,), daemon=True).start()
-        try:
-            host.send({"hola": 1})
-            host.listen_browser()
-        finally:
-            path.unlink(missing_ok=True)
+    server = canal.listen(path)
+    if sistema.WINDOWS:
+        path.write_text(str(os.getpid()), encoding="utf-8")   # la lista de canales; el canal es la tubería
+    threading.Thread(target=host.accept, args=(server,), daemon=True).start()
+    try:
+        host.send({"hola": 1})
+        host.listen_browser()
+    finally:
+        host.closed = True
+        server.close()
+        path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

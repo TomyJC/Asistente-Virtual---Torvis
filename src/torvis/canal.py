@@ -201,6 +201,21 @@ class PipeServer:
         self.listener.close()
 
 
+def client_pid(conn):
+    """El PID de quien está al otro lado de una tubería de Windows, o None.
+    Para comprobar quién llama; el resto de canal no lo usa para decidir."""
+    if not isinstance(conn, Pipe) or not sistema.WINDOWS:
+        return None
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetNamedPipeClientProcessId.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.ULONG)]
+    pid = wintypes.ULONG()
+    if kernel.GetNamedPipeClientProcessId(conn.connection.fileno(), ctypes.byref(pid)):
+        return pid.value
+    return None
+
+
 def pipe_connect(path, timeout):
     from multiprocessing.connection import Client
     conn = Pipe(Client(pipe_name(path), "AF_PIPE"))
