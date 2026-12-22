@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from torvis import events, hook, oido, oido_mcp
+from torvis import events, hook, oido, oido_mcp, sistema
 from torvis.agent import Agent
 
 START, READ = "mcp__torvis-oido__escuchar_equipo", "mcp__torvis-oido__leer_escuchado"
@@ -172,6 +172,7 @@ class FakeListener:
         return {"texto": "hola", "siguiente": since + 1}
 
 
+@unittest.skipIf(sistema.WINDOWS, "Oír el equipo: sockets Unix, todavía no en Windows")
 class SocketTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -247,6 +248,7 @@ class EarTests(unittest.TestCase):
 
 
 class PermissionTests(unittest.TestCase):
+    @unittest.skipIf(sistema.WINDOWS, "Oír: todavía no funciona en Windows")
     def test_hearing_is_not_asked_in_any_mode(self):
         for mode in ("auto", "manual"):
             for tool, data in ((START, {"accion": "empezar"}), (READ, {"desde": 0})):

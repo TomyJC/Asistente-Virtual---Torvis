@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import config, fuentes, lanzador
+from torvis import config, fuentes, lanzador, sistema
 from torvis.agent import ALWAYS_LOADED, Agent
 from torvis.motores.conectores import Connectors
 
@@ -206,6 +206,7 @@ class DeferredToolsTests(SourcesTestCase):
         workdir.mkdir(exist_ok=True)
         return Agent("claude", workdir, self.home / "estado", imported=imported, recall=False, admin=False)
 
+    @unittest.skipIf(sistema.WINDOWS, "Claude en Windows no tiene herramientas (ClaudeEngine.tools)")
     def test_imported_tools_load_on_demand_and_own_ones_always(self):
         self.all_sources()
         agent = self.agent(["claude-code.packet-tracer"])

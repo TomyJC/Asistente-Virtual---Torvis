@@ -19,6 +19,8 @@ import threading
 import time
 from datetime import datetime
 
+from . import sistema
+
 RATE = 16000
 BLOCK = 480                 # 30 ms
 PAUSE = 0.6                 # silencio (s) que cierra una frase
@@ -180,17 +182,38 @@ class Listener:
                     self.open -= 1
             phrase, quiet = [], 0
 
+        chunks = None
+        if sistema.WINDOWS:
+            chunks = queue.Queue()
+
+            def pump():
+                while True:
+                    piece = os.read(process.stdout.fileno(), 65536)
+                    chunks.put(piece)
+                    if not piece:
+                        return
+
+            threading.Thread(target=pump, daemon=True).start()
         try:
             while self.process is process:
                 if self.by == "ia" and self.clock() - self.asked > IDLE:
                     self.stop()
                     break
-                ready, _, _ = select.select([process.stdout], [], [], 0.2)
-                if not ready:         # sin nada sonando, la salida puede dormirse
-                    if phrase:
-                        close()
-                    continue
-                chunk = os.read(process.stdout.fileno(), 65536)
+                if chunks is None:
+                    ready, _, _ = select.select([process.stdout], [], [], 0.2)
+                    if not ready:     # sin nada sonando, la salida puede dormirse
+                        if phrase:
+                            close()
+                        continue
+                    chunk = os.read(process.stdout.fileno(), 65536)
+                else:
+                    # select no sirve con tuberías en Windows: lo lee un hilo.
+                    try:
+                        chunk = chunks.get(timeout=0.2)
+                    except queue.Empty:
+                        if phrase:
+                            close()
+                        continue
                 if not chunk:
                     self.stop("Se cortó el sonido del equipo. Vuelve a empezar.")
                     break

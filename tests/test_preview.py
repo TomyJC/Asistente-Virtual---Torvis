@@ -7,7 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import cli, config, preview
+from torvis import cli, config, preview, sistema
 
 
 class VoicePreviewTests(unittest.TestCase):
@@ -99,6 +99,7 @@ class VoicePreviewTests(unittest.TestCase):
         # las órdenes a los pocos segundos y la muestra pasa de 5 s.
         self.assertTrue(speak.call_args.kwargs["detach"])
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: os.fork")
     def test_detached_playback_returns_at_once_and_plays_in_the_child(self):
         with patch.object(preview.os, "fork", return_value=1234), patch.object(preview, "play") as play:
             preview.play_detached(b"wav")

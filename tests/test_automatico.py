@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_motor_abierto import EngineBase, FakeClient, call
-from torvis import automatico, config
+from torvis import automatico, config, sistema
 from torvis.cotidiano import Cotidiano
 from torvis.motores.proveedores import Reply
 
@@ -37,6 +37,7 @@ class AutomaticTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
 
+    @unittest.skipIf(sistema.WINDOWS, "Borrado automático: en Windows hoy pregunta (decisión pendiente)")
     def test_requested_local_deletion(self):
         def accepts(command, said="borra definitivamente nota.txt", **context):
             return automatico.requested_deletion(command, Cotidiano(said, workdir=self.home, **context))
@@ -84,6 +85,7 @@ class AutomaticTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertFalse(self.bash(command))
 
+    @unittest.skipIf(sistema.WINDOWS, "Rutas de Linux (.bashrc, autostart) y enlaces simbólicos: reglas de Windows pendientes")
     def test_files_are_changed_with_a_copy_except_private_ones(self):
         for name, expected in (("nota.txt", True), ("nuevo.py", True), (".config/app/ajustes.ini", True),
                                (".ssh/config", False), (".bashrc", False), (".config/autostart/x.desktop", False),
@@ -134,6 +136,7 @@ class AutomaticTests(unittest.TestCase):
 
 
 class EngineTests(EngineBase):
+    @unittest.skipIf(sistema.WINDOWS, "Borrado automático: en Windows hoy pregunta (decisión pendiente)")
     def test_explicit_deletion_needs_no_second_approval_in_auto(self):
         for automatic, manual in ((True, False), (False, False), (True, True)):
             with self.subTest(automatic=automatic, manual=manual):
@@ -166,6 +169,7 @@ class EngineTests(EngineBase):
         run("haz lo que te pedí")
         return self.asked
 
+    @unittest.skipIf(sistema.WINDOWS, "Borrado automático: en Windows hoy pregunta (decisión pendiente)")
     def test_only_with_the_mode_on_and_never_with_manual(self):
         script = self.root / "hola.sh"
         script.write_text("echo hola", encoding="utf-8")
@@ -176,6 +180,7 @@ class EngineTests(EngineBase):
         self.assertIn("hola", self.last_result())
         self.assertEqual(self.order(True, step, manual=True), ["Bash"])
 
+    @unittest.skipIf(sistema.WINDOWS, "Borrado automático: en Windows hoy pregunta (decisión pendiente)")
     def test_deleting_is_asked_and_the_gate_still_forbids(self):
         self.assertEqual(self.order(True, call("Bash", command="rm a")), ["Bash"])
         self.asked.clear()

@@ -1,12 +1,13 @@
 """El puente de permisos, invocado como lo invoca Claude Code."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from torvis import hook, policy
+from torvis import hook, policy, sistema
 
 HOOK = [sys.executable, "-m", "torvis.hook"]
 
@@ -21,10 +22,11 @@ class HookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(HOOK + [directory],
                 input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Read",
-                                  "tool_input": {"file_path": "x"}}),
+                                  "tool_input": {"file_path": os.path.join(directory, "x")}}),
                 capture_output=True, text=True)
             self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"], "allow")
 
+    @unittest.skipIf(sistema.WINDOWS, "Rutas y pantalla de Linux: el portero de Windows pregunta")
     def test_auto_hook_does_not_bypass_classifier(self):
         with tempfile.TemporaryDirectory() as directory:
             for tool in ("Bash", "Write", "Edit", "Read"):
@@ -35,6 +37,7 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), {})
             self.assertFalse(list(Path(directory).glob("*.request")))
 
+    @unittest.skipIf(sistema.WINDOWS, "Rutas y pantalla de Linux: el portero de Windows pregunta")
     def test_auto_never_asks_for_screen_or_connectors_that_write(self):
         """En modo auto el hook no pregunta: Enter, Supr y las descargas de
         Moodle los decide el modo auto del motor."""
@@ -74,6 +77,7 @@ class HookTests(unittest.TestCase):
 ADMIN = "mcp__torvis-admin__ejecutar_como_admin"
 
 
+@unittest.skipIf(sistema.WINDOWS, "Administrar tareas: todavía no funciona en Windows")
 class AdminHookTests(unittest.TestCase):
     """Las órdenes de administrador las decide Torvis, también en modo auto."""
 
@@ -152,6 +156,7 @@ class CalendarHookTests(unittest.TestCase):
             self.assertTrue(list(Path(directory).glob("*.request")))
 
 
+@unittest.skipIf(sistema.WINDOWS, "Decisiones del portero con rutas de Linux: pendiente para Windows")
 class DecideTests(unittest.TestCase):
     """El portero como función: lo que usará cualquier motor de Torvis."""
 

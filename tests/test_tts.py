@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import tempfile
 import unittest
 import urllib.error
 import wave
@@ -207,6 +208,8 @@ class FallbackTests(unittest.TestCase):
 class EngineChoiceTests(unittest.TestCase):
     def build(self, argv, env, **extra):
         printed = []
+        # Una configuración propia y vacía: la de otras pruebas no debe colarse.
+        env = {**env, "XDG_CONFIG_HOME": tempfile.mkdtemp(prefix="torvis-voz-")}
         with patch.dict(os.environ, env, clear=False), \
              patch.object(cli, "PiperSpeaker", lambda path: FakeSpeaker("Piper")), \
              patch.object(cli, "find_voice", return_value="voz.onnx"):

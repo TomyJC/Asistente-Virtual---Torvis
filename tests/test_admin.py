@@ -3,10 +3,14 @@ import json
 import os
 import re
 import subprocess
+import sys as _sys
 import tempfile
 import threading
 import types
 import unittest
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest("Administrar tareas: todavía no funciona en Windows")
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch

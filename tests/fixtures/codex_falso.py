@@ -13,10 +13,11 @@ def send(message):
 
 
 def note(entry):
-    with open(HOME / "visto.jsonl", "a") as file:
-        file.write(json.dumps(entry) + "\n")
+    with open(HOME / "visto.jsonl", "a", encoding="utf-8") as file:
+        file.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+sys.stdin.reconfigure(encoding="utf-8")   # Torvis escribe UTF-8 por la tubería
 note({"args": sys.argv[1:], "env": sorted(os.environ), "cwd": os.getcwd()})
 for line in sys.stdin:
     message = json.loads(line)

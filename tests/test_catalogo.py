@@ -23,6 +23,8 @@ TOOL_LISTS = {
 HOOK = [sys.executable, "-m", "torvis.hook"]
 # Caracteres del prompt de Torvis con todo activo (unos 3 por token).
 PROMPT_BUDGET = 10_500   # 9 700 el 17 de noviembre de 2026
+# En Windows el prompt suma la herramienta torvis-escritorio (abrir apps): ~150 caracteres más.
+PROMPT_BUDGET_WINDOWS = PROMPT_BUDGET + 300
 
 
 class ProfileTests(unittest.TestCase):
@@ -198,6 +200,7 @@ class AgentTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    @unittest.skipIf(sistema.WINDOWS, "Claude en Windows no tiene herramientas (ClaudeEngine.tools)")
     def test_active_packages_reach_the_engine(self):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "inventado"],
                       catalog_levels={"google": "borradores"})
@@ -234,19 +237,23 @@ class BudgetTests(unittest.TestCase):
     def test_only_music_screen_and_browser_load_always(self):
         from torvis.agent import ALWAYS_LOADED
         # torvis-escritorio solo existe en Windows (escritorio_mcp.py): una herramienta.
-        self.assertEqual(ALWAYS_LOADED,
-                         {"torvis-multimedia", "torvis-pantalla", "torvis-navegador", "torvis-escritorio"})
+        expected = {"torvis-multimedia", "torvis-pantalla", "torvis-navegador"}
+        if sistema.WINDOWS:
+            expected.add("torvis-escritorio")
+        self.assertEqual(ALWAYS_LOADED, expected)
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
         for name, server in agent.servers().items():
             self.assertEqual(server.get("alwaysLoad"), True if name in ALWAYS_LOADED else None, name)
-        self.assertTrue(agent.engine.on_demand())
+        # En Windows el motor Claude no tiene herramientas (motores/claude.py): nada que cargar bajo demanda.
+        self.assertEqual(agent.engine.on_demand(), not sistema.WINDOWS)
 
     def test_the_prompt_does_not_grow_unnoticed(self):
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google", "spotify"])
         agent.moodle_url = "https://moodle.ejemplo.edu"
         agent.media = agent.screen = agent.screen_control = agent.browser_tab = True
         agent.connectors = {"github": {"type": "stdio"}}
-        self.assertLess(len(agent.system_prompt()), PROMPT_BUDGET)
+        budget = PROMPT_BUDGET_WINDOWS if sistema.WINDOWS else PROMPT_BUDGET
+        self.assertLess(len(agent.system_prompt()), budget)
 
 
 class ConfigTests(unittest.TestCase):

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import apps, learned
+from torvis import apps, learned, sistema
 from torvis.agent import Agent
 from torvis.multimedia import Media
 
@@ -34,6 +34,7 @@ class InstalledTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: aplicaciones de escritorio (.desktop)")
     def test_kinds_come_from_standard_categories(self):
         kinds = {item["name"]: item["kind"] for item in apps.installed()}
         self.assertEqual(kinds["Spotifast"], "reproductores")
@@ -47,17 +48,20 @@ class InstalledTests(unittest.TestCase):
         self.assertNotIn("Oculta", names)
         self.assertNotIn("Falta", names)
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: aplicaciones de escritorio (.desktop)")
     def test_commands_lose_field_codes_and_env(self):
         commands = {item["name"]: item["command"] for item in apps.installed()}
         self.assertEqual(commands["Spotifast"], "spotifast")
         self.assertEqual(commands["Thunderbird"], "/usr/bin/flatpak run org.mozilla.Thunderbird")
         self.assertEqual(commands["VLC"], "/usr/bin/vlc --started-from-file")
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: aplicaciones de escritorio (.desktop)")
     def test_summary_groups_by_kind_and_is_bounded(self):
         text = apps.summary()
         self.assertIn("- Reproductores de música y vídeo: Spotifast (spotifast, abre enlaces spotify); VLC", text)
         self.assertLessEqual(len(apps.summary(limit=80)), 160)
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: aplicaciones de escritorio (.desktop)")
     def test_a_preferred_player_without_adapter_can_be_opened(self):
         adapter = Media(bus=object(), adapters={}).installed_player("vlc")
         self.assertEqual(adapter.launch, ["/usr/bin/vlc", "--started-from-file"])
@@ -71,7 +75,8 @@ class LearnedTests(unittest.TestCase):
 
     def test_skills_and_installed_apps_reach_the_prompt(self):
         path = learned.ensure(self.root / learned.FILENAME)
-        path.write_text(path.read_text("utf-8") + "\n## Spotifast\n- Poner: spotifast play-search <texto>\n")
+        extra = "\n## Spotifast\n- Poner: spotifast play-search <texto>\n"
+        path.write_text(path.read_text("utf-8") + extra, encoding="utf-8")
         text = learned.section(path, "- Juegos: Steam (steam)")
         self.assertIn("spotifast play-search", text)
         self.assertIn("- Juegos: Steam (steam)", text)
