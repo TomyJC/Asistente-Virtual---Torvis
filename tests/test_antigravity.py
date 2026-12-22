@@ -58,7 +58,6 @@ class Base(unittest.TestCase):
         return order
 
 
-@unittest.skipIf(sistema.WINDOWS, "Solo Linux: el canal entre procesos (AF_UNIX) no existe todavía en Windows")
 class OrderTests(Base):
     def test_each_tool_goes_back_to_torvis(self):
         self.plan([say("Miro. "), tool("mcp_torvis_Bash"),
@@ -121,9 +120,15 @@ class OrderTests(Base):
         self.plan([say("Hola.")])
         order = self.order()
         order.chat(ASK, [BASH])
-        with socket.socket(socket.AF_UNIX) as stranger:     # este proceso no desciende de Antigravity
+        address = order.agy.runtime / "herramientas"
+        if sistema.WINDOWS:
+            from torvis import canal
+            stranger = canal.connect(address, 5)      # este proceso no desciende de Antigravity
+        else:
+            stranger = socket.socket(socket.AF_UNIX)
             stranger.settimeout(5)
-            stranger.connect(str(order.agy.runtime / "herramientas"))
+            stranger.connect(str(address))
+        with stranger:
             try:
                 stranger.sendall(b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n')
                 self.assertEqual(stranger.recv(100), b"")

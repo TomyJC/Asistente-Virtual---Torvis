@@ -29,8 +29,8 @@ import threading
 import time
 from pathlib import Path
 
-from .. import catalogo_estado, sistema
-from ..events import parent_of
+from .. import canal, catalogo_estado, sistema
+from ..events import parent_of as unix_parent_of
 from ..mcp_oauth import LoginError
 from . import Interrupted, codex, programas
 from .proveedores import MODEL, MODELS_LIMIT, ProviderError, Reply
@@ -88,6 +88,25 @@ def connected(folder=None):
     return (home(folder) / "torvis-conectado").exists()
 
 
+def parent_of(pid):
+    return sistema.parent_of(pid) if sistema.WINDOWS else unix_parent_of(pid)
+
+
+def read_lines(connection):
+    """Las líneas de una conexión de canal (Windows), como un archivo."""
+    buffer = b""
+    while True:
+        chunk = connection.recv(65536)
+        if not chunk:
+            if buffer:
+                yield buffer.decode("utf-8", errors="replace")
+            return
+        buffer += chunk
+        while b"\n" in buffer:
+            line, buffer = buffer.split(b"\n", 1)
+            yield line.decode("utf-8", errors="replace") + "\n"
+
+
 def descends(pid, ancestor):
     for _ in range(30):
         if pid == ancestor:
@@ -116,6 +135,7 @@ class Server(codex.Server):
         self.work = str(self.folder / "vacio")
         self.messages, self.count, self.calls = queue.Queue(), 0, 0
         self.tools, self.ready, self.process, self.socket = list(tools), threading.Event(), None, None
+        self.closing = False
         # La ruta de un socket es corta: no cabe en la carpeta de datos.
         self.runtime = Path(tempfile.mkdtemp(prefix="torvis-agy-", dir=os.environ.get("XDG_RUNTIME_DIR")))
         try:
@@ -172,10 +192,10 @@ class Server(codex.Server):
     def bridge(self):
         """Abre el socket del conector y devuelve cómo se arranca."""
         address = self.runtime / "herramientas"
-        self.socket = sistema.local_socket()
-        self.socket.bind(str(address))
-        self.socket.listen(4)
-        return {"command": sys.executable, "args": ["-I", str(Path(__file__).with_name("puente.py")), str(address)]}
+        self.socket = canal.listen(address)       # socket Unix, o tubería con nombre en Windows
+        # El puente recibe la tubería (Windows) o la ruta del socket (Linux).
+        where = canal.pipe_name(address) if sistema.WINDOWS else str(address)
+        return {"command": sys.executable, "args": ["-I", str(Path(__file__).with_name("puente.py")), where]}
 
     def prepare(self, instructions):
         """Los archivos de Antigravity para esta orden."""
@@ -201,14 +221,25 @@ class Server(codex.Server):
         puede pedir herramientas por aquí."""
         while True:
             try:
-                connection, _ = self.socket.accept()
-                pid = struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+                connection = self.socket.accept(1)
             except OSError:
                 return
-            if not descends(pid, self.process.pid):
+            if connection is None:
+                if self.closing:
+                    return
+                continue
+            pid = canal.client_pid(connection) if sistema.WINDOWS else self.peer_pid(connection)
+            if not pid or not descends(pid, self.process.pid):
                 connection.close()
                 continue
             threading.Thread(target=self.attend, args=(connection,), daemon=True).start()
+
+    @staticmethod
+    def peer_pid(connection):
+        try:
+            return struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+        except OSError:
+            return None
 
     def attend(self, connection):
         lock = threading.Lock()
@@ -218,7 +249,9 @@ class Server(codex.Server):
                 connection.sendall((json.dumps({"jsonrpc": "2.0", "id": number, **content}, ensure_ascii=False)
                                     + "\n").encode())
         try:
-            with connection, connection.makefile(encoding="utf-8", errors="replace") as lines:
+            with connection:
+                lines = read_lines(connection) if sistema.WINDOWS else connection.makefile(
+                    encoding="utf-8", errors="replace")
                 for line in lines:
                     try:
                         message = json.loads(line)
@@ -248,6 +281,7 @@ class Server(codex.Server):
             pass
 
     def close(self):
+        self.closing = True
         if self.process is not None:
             super().close()
         if self.socket is not None:

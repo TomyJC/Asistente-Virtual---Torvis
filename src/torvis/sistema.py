@@ -209,6 +209,29 @@ def command_line(pid):
         kernel.CloseHandle(handle)
 
 
+def parent_of(pid):
+    """El PID del proceso que lanzó a este (Windows), o None."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel.OpenProcess(0x1000, False, int(pid))     # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        class BasicInformation(ctypes.Structure):
+            _fields_ = [("Reserved1", ctypes.c_void_p), ("PebBaseAddress", ctypes.c_void_p),
+                        ("Reserved2", ctypes.c_void_p * 2), ("UniqueProcessId", ctypes.c_void_p),
+                        ("InheritedFromUniqueProcessId", ctypes.c_void_p)]
+        info = BasicInformation()
+        ntdll = ctypes.WinDLL("ntdll")
+        status = ntdll.NtQueryInformationProcess(handle, 0, ctypes.byref(info), ctypes.sizeof(info), None)
+        return info.InheritedFromUniqueProcessId if status == 0 and info.InheritedFromUniqueProcessId else None
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def prepare_output(log=None):
     """En Windows, salidas en UTF-8. Sin consola (pythonw) no hay salidas: lo
     que Torvis diga va a log(), un archivo abierto."""

@@ -61,7 +61,6 @@ class Base(unittest.TestCase):
         return order
 
 
-@unittest.skipIf(sistema.WINDOWS, "Solo Linux: el canal entre procesos (AF_UNIX) no existe todavía en Windows")
 class OrderTests(Base):
     def test_each_tool_goes_back_to_torvis(self):
         for server, used in ((acp.Copilot, copilot("torvis-Bash")), (acp.Grok, grok("use_tool", "torvis__Bash"))):
@@ -219,13 +218,13 @@ class DownloadTests(Base):
             self.install(program, "riscv64")
         self.assertIsNone(programas.installed(program, {"XDG_DATA_HOME": str(self.folder)}))
 
-    @unittest.skipIf(sistema.WINDOWS, "Codex: el catálogo solo tiene paquetes de Linux (musl)")
     def test_a_program_with_several_files(self):
         self.program(member="package/x86_64/bin/codex")
         digest = base64.b64encode(hashlib.sha512(self.data).digest()).decode()
-        program = programas.Program("codex", programas.CODEX.url, "1.0.0", {"x64": digest},
+        url = "https://registry.npmjs.org/@openai/codex/-/codex-{version}-linux-{arch}.tgz"
+        program = programas.Program("codex", url, "1.0.0", {"x64": digest},
                                     {"package/{cpu}/bin/codex": "bin/codex"}, {"x64": {"cpu": "x86_64"}})
-        self.assertTrue(self.install(program).endswith("/codex-1.0.0/bin/codex"))
+        self.assertEqual(Path(self.install(program)).parts[-3:], ("codex-1.0.0", "bin", "codex"))
         self.assertEqual(self.urls, ["https://registry.npmjs.org/@openai/codex/-/codex-1.0.0-linux-x64.tgz"])
 
     def test_what_a_cancelled_download_left_goes(self):
@@ -260,7 +259,7 @@ class DownloadTests(Base):
     def test_the_versions_are_pinned(self):
         for program in (programas.COPILOT, programas.GROK, programas.CODEX, programas.ANTIGRAVITY):
             self.assertRegex(program.version, r"^\d+\.\d+\.\d+$")
-            for arch in ("x64", "arm64"):
+            for arch in program.digests:      # Windows solo tiene x64 en el catálogo
                 words = {"arch": arch, "version": program.version, **program.words.get(arch, {})}
                 self.assertRegex(program.url.format(**words), r"^https://(registry\.npmjs\.org|storage\.googleapis\.com)/")
                 self.assertTrue(all(name.format(**words) for name in program.members))

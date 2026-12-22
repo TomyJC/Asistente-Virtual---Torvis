@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import instalar, lanzador
+from .. import instalar, lanzador, sistema
 from ..instalar import InstallError
 from ..mcp_oauth import LoginError
 
@@ -32,6 +32,7 @@ class Program:
     digests: dict       # arquitectura → SHA-512 en base64
     members: dict       # archivo del paquete → dónde queda; el primero es el programa
     words: dict = field(default_factory=dict)   # arquitectura → otras palabras de url y members
+    raw: bool = False   # la descarga es el programa mismo, no un paquete con archivos dentro
 
 
 NPM = "https://registry.npmjs.org/"
@@ -57,9 +58,29 @@ ANTIGRAVITY = Program("agy", "https://storage.googleapis.com/antigravity-public/
     "x64": "uaxVGNEXqDoueFqdjoL5I6O5D8K6v0EvzpDTdNgmJ6G0DjtUiWQg5wsssuy92SuoPxSxQAylQ9N32hreNDe7mw==",
     "arm64": "HZNW8BEE9DrYUQCa0K/Sjt+Qn+jj0hdGlxSEGkTjj3iGF0aPpGmQuVpT0+Vrf+NgK3bch4E2QhXd1tSYzRUnuQ=="},
     {"antigravity": "agy"}, {"x64": {"folder": "x64"}, "arm64": {"folder": "arm"}})
+# Windows: el mismo programa, en el paquete de Windows de cada empresa. Antigravity es un .exe suelto,
+# firmado por Google LLC (se comprueba su firma además de su huella al fijarla).
+COPILOT_WINDOWS = Program("copilot", NPM + "@github/copilot-win32-{arch}/-/copilot-win32-{arch}-{version}.tgz",
+                          "1.0.127", {
+    "x64": "a9AsiqU+qrP99jpmaHydlnyGzob7UEMkU+kR6g+TOMsRJjsBstyWHyjudndc93zjpr1LYKyO7KMFDwdgoofTtQ=="},
+    {"package/copilot.exe": "copilot.exe"})
+GROK_WINDOWS = Program("grok", NPM + "@xai-official/grok-win32-{arch}/-/grok-win32-{arch}-{version}.tgz", "1.0.112", {
+    "x64": "p4Osj3bBGpW5Pr9VQoyZamwcenXMlTQit4mN7szez1LauNRHO9MhiDvDl7e5RPCRVjssgAuxhPK/S5b0rcj65g=="},
+    {"package/bin/grok.exe.br": "grok.exe"})
+CODEX_WINDOWS = Program("codex", NPM + "@openai/codex/-/codex-{version}-win32-{arch}.tgz", "0.169.0", {
+    "x64": "nC+McFU8xRNL9tk3IhxcKdhcyOElwF/HhPO+gzSQCY7yjh3XdzSajX+MYWcHUVHWRHajfwn3/WgJYJK2wS+XWg=="},
+    {"package/vendor/x86_64-pc-windows-msvc/bin/codex.exe": "bin/codex.exe",
+     "package/vendor/x86_64-pc-windows-msvc/bin/codex-code-mode-host.exe": "bin/codex-code-mode-host.exe",
+     "package/vendor/x86_64-pc-windows-msvc/codex-package.json": "codex-package.json"})
+ANTIGRAVITY_WINDOWS = Program("agy", "https://storage.googleapis.com/antigravity-public/antigravity-cli/"
+                              "{version}-6688508300099584/windows-{folder}/cli_windows_{arch}.exe", "1.5.31", {
+    "x64": "OQjGFdIHyt5aEZ2UyR39AN5+IwE//6X8eJKRGZHeD+miS9SwpooZH98MxRDUTrA9/R3dgBlz7mK8UhiYZ4KmXw=="},
+    {"cli_windows_x64.exe": "agy.exe"}, {"x64": {"folder": "x64"}}, raw=True)
 # Grok viene comprimido con brotli, que Python no trae: lo abre Node.
 UNPACK = ("const fs=require('fs'),z=require('zlib');"
           "fs.writeFileSync(process.argv[2],z.brotliDecompressSync(fs.readFileSync(process.argv[1])))")
+if sistema.WINDOWS:
+    COPILOT, GROK, CODEX, ANTIGRAVITY = COPILOT_WINDOWS, GROK_WINDOWS, CODEX_WINDOWS, ANTIGRAVITY_WINDOWS
 
 
 STALE = 3600
@@ -100,6 +121,16 @@ def install(program, environ=None, fetch=instalar.download, machine=None):
             digest = base64.b64encode(hashlib.file_digest(file, "sha512").digest()).decode()
         if digest != program.digests[arch]:
             raise InstallError("La descarga no coincide con su huella: no la instalo.")
+        if program.raw:
+            ready = target / next(iter(program.members.values()))
+            shutil.copyfile(archive, ready)
+            ready.chmod(0o700)
+            shutil.rmtree(final, ignore_errors=True)
+            target.rename(final)
+            for old in final.parent.glob(f"{program.name}-*"):      # la versión anterior
+                if old != final:
+                    shutil.rmtree(old, ignore_errors=True)
+            return str(path_of(program, environ))
         with tarfile.open(archive) as tar:
             for name, place in program.members.items():
                 member = tar.getmember(name.format(**words))
