@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from torvis import catalogo_estado, cli, config
+from torvis import catalogo_estado, cli, config, sistema
 from torvis.mcp_oauth import LoginError
 from torvis.motores import Interrupted, acp, antigravity, modelos, openrouter
 from torvis.motores.proveedores import ProviderError
@@ -58,6 +58,7 @@ class Base(unittest.TestCase):
         return order
 
 
+@unittest.skipIf(sistema.WINDOWS, "Solo Linux: el canal entre procesos (AF_UNIX) no existe todavía en Windows")
 class OrderTests(Base):
     def test_each_tool_goes_back_to_torvis(self):
         self.plan([say("Miro. "), tool("mcp_torvis_Bash"),

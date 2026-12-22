@@ -897,7 +897,7 @@ class Pull:
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             current.replace(path)
-        entry["ruta"] = str(path.relative_to(root.resolve()))
+        entry["ruta"] = path.relative_to(root.resolve()).as_posix()
         prune(current.parent, root.resolve())
 
     def save(self, root, key, url, path, files, summary):
@@ -923,7 +923,7 @@ class Pull:
             if replaced and replaced != target and replaced.exists():
                 replaced.unlink()         # la versión anterior, que nadie tocó
                 prune(replaced.parent, root.resolve())
-            files[key] = {"url": url, "ruta": str(target.relative_to(root.resolve())),
+            files[key] = {"url": url, "ruta": target.relative_to(root.resolve()).as_posix(),
                           "tamano": stat.st_size, "fecha": stat.st_mtime_ns, "llegada": int(time.time())}
             summary["actualizados" if entry else "nuevos"] += 1
             summary["cambios"].append(("actualizado: " if entry else "nuevo: ") + target.name)
@@ -946,7 +946,7 @@ class Pull:
                 continue
             copy.unlink()
             stat = path.stat()
-            entry.update(ruta=str(path.relative_to(root)), tamano=stat.st_size, fecha=stat.st_mtime_ns)
+            entry.update(ruta=path.relative_to(root).as_posix(), tamano=stat.st_size, fecha=stat.st_mtime_ns)
             summary["cambios"] = [c[:-len(copy.name)] + path.name if c.endswith(": " + copy.name) else c
                                   for c in summary["cambios"]]   # como si el orden hubiera sido el otro
 
@@ -987,7 +987,7 @@ class Pull:
                 self.reserved.add(dest)
             if not adopted:
                 extract(zip_path, dest, members)
-            entry.update(carpeta=str(dest.relative_to(root)), huella=fingerprint(dest), zip=digest,
+            entry.update(carpeta=dest.relative_to(root).as_posix(), huella=fingerprint(dest), zip=digest,
                          archivos=len(members))
             if adopted:
                 entry["adoptada"] = True
@@ -1010,13 +1010,13 @@ class Pull:
         if not current.is_dir():
             # Quizá la movió otra copia del mismo zip (teoría y horario).
             if target.is_dir() and fingerprint(target) == entry.get("huella"):
-                entry.update(carpeta=str(target.relative_to(root)), ruta=str(path.relative_to(root)))
+                entry.update(carpeta=target.relative_to(root).as_posix(), ruta=path.relative_to(root).as_posix())
             return
         if target.exists() or target in self.reserved or fingerprint(current) != entry.get("huella"):
             return
         target.parent.mkdir(parents=True, exist_ok=True)
         current.replace(target)
-        entry.update(carpeta=str(target.relative_to(root)), ruta=str(path.relative_to(root)))
+        entry.update(carpeta=target.relative_to(root).as_posix(), ruta=path.relative_to(root).as_posix())
         prune(current.parent, root)
 
     def destination(self, root, key, entry, path, files):
@@ -1145,7 +1145,7 @@ def write_index(root, files, links, title, when):
             continue           # lo que el usuario borró
         path = Path(rel)
         arrival = entry.get("llegada") or entry.get("fecha", 0) // 10 ** 9
-        items.append((str(path.parent) if str(path.parent) != "." else "", path.name, rel, arrival,
+        items.append((path.parent.as_posix() if path.parent.as_posix() != "." else "", path.name, rel, arrival,
                       bool(entry.get("carpeta"))))
     if not items and not links:
         return

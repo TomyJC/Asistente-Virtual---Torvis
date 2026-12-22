@@ -346,7 +346,7 @@ def main(argv=None):
         else:
             raise ValueError("Uso: --desde <herramienta>.<nombre> o --catalogo <paquete> [--nivel <nivel>].")
         if cwd:
-            os.chdir(os.path.expanduser(cwd))
+            os.chdir(os.path.normpath(os.path.expanduser(cwd)))
     except (ValueError, OSError, RuntimeError) as exc:
         # El motor muestra esto como el error de arranque del conector.
         print(f"Torvis: {exc}", file=sys.stderr, flush=True)

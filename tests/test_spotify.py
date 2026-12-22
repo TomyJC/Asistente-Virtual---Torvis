@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from torvis import catalogo, cli, config, instalar, lanzador, spotify_cuenta
+from torvis import catalogo, cli, config, instalar, lanzador, sistema, spotify_cuenta
 
 SCOPES = " ".join(catalogo.SPOTIFY_SCOPES)
 
@@ -86,6 +86,7 @@ class NodeTests(Temp):
         with self.assertRaisesRegex(instalar.InstallError, "arquitectura"):
             instalar.install_node(self.environ, self.fetch_from(self.node_archive()), "riscv64")
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: git, node y npm falsos son scripts con #!")
     def test_an_old_system_node_is_not_used(self):
         script(self.root / "bin" / "node", "print('v20.1.0')\n")
         self.assertIsNone(instalar.find_node("26.8.1", self.environ))
@@ -96,6 +97,7 @@ class NodeTests(Temp):
         self.assertEqual(instalar.find_node("26.8.1", self.environ), str(self.root / "bin" / "node"))
 
 
+@unittest.skipIf(sistema.WINDOWS, "Solo Linux: los git, node y npm falsos son scripts con #! (Windows no los ejecuta)")
 class PackageTests(Temp):
     def fake_tools(self, commit):
         """git, node y npm falsos que imitan una instalación."""
@@ -245,6 +247,7 @@ class FakeStore:
         self.value = value
 
 
+@unittest.skipIf(sistema.WINDOWS, "Solo Linux: los git, node y npm falsos son scripts con #! (Windows no los ejecuta)")
 class LaunchTests(Temp):
     def test_the_config_lives_in_memory_and_a_renewed_token_reaches_the_keyring(self):
         runtime = self.root / "run"

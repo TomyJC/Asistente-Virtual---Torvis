@@ -21,7 +21,9 @@ class SourcesTestCase(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
-        environ = patch.dict(os.environ, {"HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config")})
+        # En Windows, expanduser mira USERPROFILE, no HOME.
+        environ = patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                          "XDG_CONFIG_HOME": str(self.home / ".config")})
         environ.start()
         self.addCleanup(environ.stop)
 

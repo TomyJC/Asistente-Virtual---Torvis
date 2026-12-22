@@ -85,7 +85,7 @@ class AutomaticTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertFalse(self.bash(command))
 
-    @unittest.skipIf(sistema.WINDOWS, "Rutas de Linux (.bashrc, autostart) y enlaces simbólicos: reglas de Windows pendientes")
+    @unittest.skipIf(sistema.WINDOWS, "Rutas de Linux (.bashrc, autostart) y symlinks: reglas de Windows pendientes")
     def test_files_are_changed_with_a_copy_except_private_ones(self):
         for name, expected in (("nota.txt", True), ("nuevo.py", True), (".config/app/ajustes.ini", True),
                                (".ssh/config", False), (".bashrc", False), (".config/autostart/x.desktop", False),

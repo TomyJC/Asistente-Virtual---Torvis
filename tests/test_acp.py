@@ -61,6 +61,7 @@ class Base(unittest.TestCase):
         return order
 
 
+@unittest.skipIf(sistema.WINDOWS, "Solo Linux: el canal entre procesos (AF_UNIX) no existe todavía en Windows")
 class OrderTests(Base):
     def test_each_tool_goes_back_to_torvis(self):
         for server, used in ((acp.Copilot, copilot("torvis-Bash")), (acp.Grok, grok("use_tool", "torvis__Bash"))):
@@ -218,6 +219,7 @@ class DownloadTests(Base):
             self.install(program, "riscv64")
         self.assertIsNone(programas.installed(program, {"XDG_DATA_HOME": str(self.folder)}))
 
+    @unittest.skipIf(sistema.WINDOWS, "Codex: el catálogo solo tiene paquetes de Linux (musl)")
     def test_a_program_with_several_files(self):
         self.program(member="package/x86_64/bin/codex")
         digest = base64.b64encode(hashlib.sha512(self.data).digest()).decode()
