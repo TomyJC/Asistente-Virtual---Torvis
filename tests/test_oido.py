@@ -189,16 +189,11 @@ class SocketTests(unittest.TestCase):
         self.bus.listener = listener = FakeListener()
         self.assertEqual(self.ask("start"), {"ok": True, "siguiente": 4})
         self.assertEqual(self.ask("read", desde=2), {"ok": True, "texto": "hola", "siguiente": 3})
-        if sistema.WINDOWS:
-            # En el canal general de Windows no se sabe quién llama: cuenta como la IA,
-            # que no puede encender ni borrar. El panel usa su propia ventana (canal.serve_window).
-            self.assertFalse(self.ask("toggle")["ok"])
-            self.assertFalse(self.ask("clear")["ok"])
-            self.assertEqual(listener.calls, [("start", "ia")])
-        else:
-            self.assertFalse(self.ask("toggle")["active"])
-            self.assertTrue(self.ask("clear")["ok"])
-            self.assertEqual(listener.calls, [("start", "usuario"), "clear"])
+        # Quien pide es el proceso de la prueba: no cuelga de la IA, así que es el usuario
+        # (en Windows se mira el árbol de procesos; en Linux, la sesión).
+        self.assertFalse(self.ask("toggle")["active"])
+        self.assertTrue(self.ask("clear")["ok"])
+        self.assertEqual(listener.calls, [("start", "usuario"), "clear"])
         self.assertFalse(self.ask("read", desde="x")["ok"])
 
     def test_the_ai_cannot_clear_and_is_recorded_as_the_one_listening(self):

@@ -98,10 +98,17 @@ class ProcessTests(unittest.TestCase):
                 self.assertEqual(sistema.machine(), name)
 
     def test_unknown_origin_is_never_trusted(self):
-        """Sin sesiones con que comprobar quién llama, ni se aprueba ni se deja pasar por ajeno a la IA."""
+        """En Windows, quien llama se identifica por su proceso. Un proceso conocido que no
+        cuelga de la IA es de confianza; quien no se puede identificar (sin PID) cuenta como la IA."""
         with patch.object(sistema, "WINDOWS", True):
-            self.assertFalse(events.approval_allowed(os.getpid(), {1}, own=((os.getpid(), 1),)))
-            self.assertTrue(events.from_engine(os.getpid(), {1}))
+            # Este proceso de prueba no cuelga del «motor» (pid 1 aquí): no es la IA.
+            self.assertFalse(events.from_engine(os.getpid(), {1}))
+            # Sin saber quién llama, es la IA: el bus lo trata así (EventBus._from_engine).
+            bus = events.EventBus(path=Path(tempfile.mkdtemp()) / "s.sock", out=lambda *_: None)
+            with patch.object(bus, "forbidden", return_value=[1]):
+                self.assertTrue(bus._from_engine(None))
+                self.assertFalse(bus._from_engine(os.getpid()))
+            self.assertFalse(events.approval_allowed(None, {1}, own=((None, 1),)))
 
 
     def test_without_a_channel_torvis_goes_on(self):

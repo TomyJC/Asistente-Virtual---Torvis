@@ -315,6 +315,7 @@ class TrustTests(unittest.TestCase):
     def test_a_noctalia_started_by_claude_is_still_refused(self):
         self.assertFalse(self.allowed(801))
 
+    @unittest.skipIf(sistema.WINDOWS, "Sesiones de Linux: en Windows no se desprenden los hijos, el árbol basta")
     def test_claudes_session_is_refused_even_if_reparented(self):
         """Un hijo de Claude que se desprende del árbol sigue en su sesión."""
         self.assertFalse(self.allowed(502, session=lambda p: 701))
@@ -382,3 +383,59 @@ class DayTests(BusTests):
         event = reader.wait_for(lambda e: e["event"] == "day")
         self.assertEqual(event["correos"], [{"de": "Marina", "asunto": "Cambio de aula"}])
         self.assertEqual(self.subscriber().events()[0]["day"]["items"][0]["texto"], "examen de Redes")
+
+
+class ClearListener:
+    """Lo mínimo de oír el equipo que necesita el bus: registra lo que le piden."""
+    active = False
+
+    def __init__(self):
+        self.calls = []
+
+    def clear(self):
+        self.calls.append("clear")
+
+    def stop(self):
+        pass
+
+
+@unittest.skipUnless(sistema.WINDOWS, "Windows: procesos de verdad y tuberías con PID")
+class WindowsCallerTests(unittest.TestCase):
+    """Quién pide algo, por el PID de la tubería y el árbol de padres: el usuario
+    desde su terminal sí; lo que lanza el motor (la IA) y sus hijos, no."""
+
+    CHILD = ("import json, sys\nfrom pathlib import Path\nfrom torvis import events\n"
+             "print(json.dumps(events.request({'cmd': 'listen', 'action': 'clear'}, Path(sys.argv[1]))), flush=True)\n")
+    ENGINE = ("import subprocess, sys\nsys.stdin.readline()\n"
+              "subprocess.run([sys.executable, sys.argv[2], sys.argv[1]], stdout=sys.stdout, check=False)\n")
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        self.path = self.folder / "t" / "events.sock"
+        self.forbidden = set()
+        self.listener = ClearListener()
+        self.bus = EventBus(self.path, forbidden=lambda: self.forbidden).start()
+        self.bus.listener = self.listener
+        self.addCleanup(self.bus.stop)
+        (self.folder / "child.py").write_text(self.CHILD, encoding="utf-8")
+        (self.folder / "engine.py").write_text(self.ENGINE, encoding="utf-8")
+        self.env = {**os.environ, "PYTHONPATH": str(Path(events.__file__).resolve().parents[1]),
+                    "PYTHONIOENCODING": "utf-8"}
+
+    def test_the_user_can_clear_from_its_own_terminal(self):
+        reply = events.request({"cmd": "listen", "action": "clear"}, self.path)
+        self.assertTrue(reply.get("ok"), reply)
+        self.assertEqual(self.listener.calls, ["clear"])
+
+    def test_a_program_started_by_the_engine_cannot_clear(self):
+        import subprocess
+        import sys
+        engine = subprocess.Popen([sys.executable, str(self.folder / "engine.py"), str(self.path),
+                                   str(self.folder / "child.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  text=True, encoding="utf-8", env=self.env)
+        self.forbidden = {engine.pid}            # el motor, como lo ve Torvis (Agent.running)
+        out, _ = engine.communicate("go\n", timeout=60)
+        self.assertFalse(json.loads(out.strip().splitlines()[-1]).get("ok"), out)
+        self.assertEqual(self.listener.calls, [])
