@@ -508,6 +508,11 @@ class Assistant:
             self.stop_now(None if hush_requested(command) else command)
             return
 
+    def echo_user(self, text):
+        """Lo que dijo el usuario, en el registro. Con teclado ya se ve tras «Tú> »: no se repite."""
+        if self.ears.is_voice:
+            self.out("Tú: " + text)
+
     def execute(self, command, typed=False):
         """Ejecuta una orden. Con voz, cada frase suena en cuanto Claude la
         escribe. Ctrl+C aquí cancela la tarea, no cierra Torvis: Agent.run
@@ -829,16 +834,16 @@ class Assistant:
                     self.enroll()
                     continue
                 if self.briefing and briefing_requested(command):
-                    self.out("Tú: " + command)
+                    self.echo_user(command)
                     self.say(self.briefing.text(mark=False) or "No pude preparar el resumen ahora.")
                     self.bus.set_day(self.briefing.last, self.briefing.mails)
                     continue
                 if cancel_requested(command):
-                    self.out("Tú: " + command)
+                    self.echo_user(command)
                     self.cancel_tasks()
                     continue
                 if background_request(command):
-                    self.out("Tú: " + command)
+                    self.echo_user(command)
                     self.start_task(background_request(command))
                     continue
                 if reset_requested(command):
@@ -846,7 +851,7 @@ class Assistant:
                     self.bus.session_reset()
                     self.say("Empezamos una conversación nueva.")
                     continue
-                self.out("Tú: " + command)
+                self.echo_user(command)
                 queued = self.execute(command)
                 if self.interrupt.is_set():
                     continue   # tras «para», silencio: vuelve a esperar «Torvis»

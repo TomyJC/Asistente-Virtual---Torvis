@@ -142,6 +142,17 @@ class AssistantTests(unittest.TestCase):
         assistant.converse()
         self.assertEqual(agent.ran, ["abre el navegador"])
 
+    def test_typed_orders_are_not_echoed_twice(self):
+        """El teclado ya muestra lo escrito tras «Tú> »: no se repite como «Tú: …»."""
+        assistant, _, _ = self.build(["abre el navegador"], is_voice=False)
+        assistant.converse()
+        self.assertFalse([line for line in self.printed if line.startswith("Tú: ")], self.printed)
+
+    def test_spoken_orders_are_echoed(self):
+        assistant, _, _ = self.build(["Torvis, abre el navegador"])
+        assistant.converse()
+        self.assertIn("Tú: abre el navegador", self.printed)
+
     def test_text_mode_has_no_followup_chatter(self):
         assistant, ears, agent = self.build([""], is_voice=False)
         assistant.converse()
