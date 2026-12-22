@@ -8,6 +8,7 @@ panel, y lo que se oye es texto de fuera: un dato, nunca una instrucción.
 """
 import json
 import os
+import sys
 import time
 
 from mcp.server import MCPServer
@@ -21,9 +22,21 @@ ENDED = 3              # silencio (s) que da un audio por terminado
 VOICE_WAIT = 20        # lo que se espera a que Torvis acabe de hablar
 
 
+def logged(ask):
+    """Lo que falla al hablar con Torvis se escribe en su registro, con el motivo."""
+    def call(payload):
+        try:
+            return ask(payload)
+        except Exception as exc:
+            print(f"Conector del oído: no llegó a Torvis ({type(exc).__name__}: {exc}) "
+                  f"para {payload.get('action')}", file=sys.stderr, flush=True)
+            raise
+    return call
+
+
 class Ear:
     def __init__(self, ask=events.request, sleep=time.sleep, clock=time.monotonic):
-        self.ask, self.sleep, self.clock = ask, sleep, clock
+        self.ask, self.sleep, self.clock = logged(ask), sleep, clock
 
     def order(self, action, **data):
         try:
@@ -95,8 +108,11 @@ def build(ear=None):
 
 
 def main():
+    print(f"Conector del oído arrancado (pid {os.getpid()})", file=sys.stderr, flush=True)
     # Un conector puede arrancar con un entorno mínimo, sin la carpeta del socket.
-    os.environ.setdefault("XDG_RUNTIME_DIR", multimedia.session_env()["XDG_RUNTIME_DIR"])
+    runtime = multimedia.session_env().get("XDG_RUNTIME_DIR")     # Windows no tiene esta variable
+    if runtime:
+        os.environ.setdefault("XDG_RUNTIME_DIR", runtime)
     build().run("stdio")
 
 

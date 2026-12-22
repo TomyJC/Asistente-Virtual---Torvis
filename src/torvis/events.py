@@ -27,6 +27,7 @@ Un fallo aquí nunca debe tumbar a Torvis: el frontend es un extra.
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 import uuid
@@ -688,7 +689,12 @@ class EventBus(NullBus):
             elif action == "clear" and not engine:
                 listener.clear()
             elif action == "read" and isinstance(since, int) and not isinstance(since, bool):
-                return {"ok": True, **listener.read(since)}
+                out = listener.read(since)
+                # Para saber qué recibe la IA cuando pregunta por lo escuchado (se ve en el registro).
+                trozos = out.get("texto", "").count("\n") + 1 if out.get("texto") else 0
+                print(f"Lectura del equipo (desde {since}, IA={engine}): {trozos} trozos, "
+                      f"escuchando={out.get('escuchando')}, error={out.get('error')}", file=sys.stderr, flush=True)
+                return {"ok": True, **out}
             else:
                 return {"ok": False, "error": "orden no válida"}
         except RuntimeError as exc:

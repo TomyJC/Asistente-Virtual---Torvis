@@ -15,6 +15,7 @@ import queue
 import select
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime
@@ -49,6 +50,7 @@ class Loopback:
 
     def __init__(self):
         import soundcard as sc
+        self.failure = None
         speaker = sc.default_speaker()
         if speaker is None:
             raise OSError("Windows no tiene una salida de sonido.")
@@ -67,8 +69,12 @@ class Loopback:
                     block = recorder.record(numframes=RATE // 10)     # 100 ms
                     self._out.write(block.astype("float32").tobytes())
             self._code = 0
-        except Exception:
-            self._code = 0 if self._stop.is_set() else 1     # parado a propósito: no es un fallo
+        except Exception as exc:
+            # Parado a propósito: no es un fallo. Si no, se guarda por qué murió (para el error y el registro).
+            self._code = 0 if self._stop.is_set() else 1
+            if self._code:
+                self.failure = f"{type(exc).__name__}: {exc}"
+                print(f"Oído del equipo: se paró por {self.failure}", file=sys.stderr, flush=True)
         finally:
             try:
                 self._out.close()
@@ -186,6 +192,9 @@ class Listener:
                 return
             self.active, self.error = False, error
             process, self.process = self.process, None
+        if error:
+            # Lo ve el registro de Torvis, no solo el modelo que lo cuenta.
+            print(f"Oído del equipo: {error}", file=sys.stderr, flush=True)
         process.terminate()
         self.changed(self.state())
 
@@ -278,7 +287,9 @@ class Listener:
                             close()
                         continue
                 if not chunk:
-                    self.stop("Se cortó el sonido del equipo. Vuelve a empezar.")
+                    why = getattr(process, "failure", None)
+                    self.stop("Se cortó el sonido del equipo. Vuelve a empezar."
+                              + (f" ({why})" if why else ""))
                     break
                 data += chunk
                 while len(data) >= size:
