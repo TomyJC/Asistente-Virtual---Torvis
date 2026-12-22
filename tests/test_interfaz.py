@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import cli, events, interfaz, sistema
+from torvis import cli, events, interfaz
 from torvis.events import EventBus, approval_allowed
 from torvis.interfaz import ajustes, conectores, ia, mensajes
 from torvis.interfaz.estado import Estado, language, tr, translations

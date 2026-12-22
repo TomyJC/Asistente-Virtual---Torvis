@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from tests import test_events
 from tests.test_app import FakeAgent, FakeEars
-from torvis import cli, events, sistema
+from torvis import cli, events
 from torvis.app import Assistant
 from torvis.events import EventBus
 
