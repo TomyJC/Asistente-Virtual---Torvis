@@ -450,7 +450,10 @@ class EngineTests(EngineBase):
         run("¿dónde estoy?")
         self.assertEqual(self.asked, ["Bash"])
 
-    @unittest.skipIf(sistema.WINDOWS, "Decidido por el dueño: en Windows sudo y la configuración se preguntan, no se rechazan (test_permisos_windows)")
+    @unittest.skipIf(
+        sistema.WINDOWS,
+        "Decidido por el dueño: en Windows sudo y la configuración "
+        "se preguntan, no se rechazan (test_permisos_windows)")
     def test_the_gatekeeper_refuses_without_asking(self):
         config_file = str(Path(policy.config_dir()) / "config.toml")
         run, _ = self.agent(FakeClient(call("Write", file_path=config_file, content="x"),

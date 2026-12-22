@@ -1,4 +1,5 @@
 """Interrumpir a Torvis: «Torvis, para», «Torvis, <otra orden>» y el botón del panel."""
+import sys as _sys
 import tempfile
 import threading
 import time
@@ -13,6 +14,11 @@ from torvis.agent import Interrupted
 from torvis.app import Assistant
 from torvis.events import NullBus, from_engine
 from torvis.policy import extract_interruption, hush_requested
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest(
+        "Quién pide algo (panel o IA) se sabe por el PID y el árbol "
+        "de procesos: en Windows no se decide todavía (events.py)")
 
 
 class TalkingEars(FakeEars):

@@ -34,10 +34,9 @@ MAX_LINE = 64 * 1024     # lo más largo que manda la ventana
 # --- El canal general ------------------------------------------------------------------
 
 def caller(conn):
-    """(pid, uid) de quien llama, o (None, None) si el sistema no lo garantiza.
-    En Windows, la tubería dice el PID; el usuario lo garantiza la carpeta de datos."""
+    """(pid, uid) de quien llama, o (None, None) si el sistema no lo garantiza."""
     if isinstance(conn, Pipe):
-        return client_pid(conn), None
+        return None, None
     pid, uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
     return pid, uid
 

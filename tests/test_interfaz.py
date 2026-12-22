@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import cli, events, interfaz
+from torvis import cli, events, interfaz, sistema
 from torvis.events import EventBus, approval_allowed
 from torvis.interfaz import ajustes, conectores, ia, mensajes
 from torvis.interfaz.estado import Estado, language, tr, translations
@@ -64,6 +64,7 @@ class BusRegistryTests(unittest.TestCase):
         self.bus = EventBus(self.path, out=lambda *_: None).start()
         self.addCleanup(self.bus.stop)
 
+    @unittest.skipIf(sistema.WINDOWS, "Modelo por PID del canal general: en Windows la ventana usa sus tuberías")
     def test_a_registered_process_can_approve_and_is_forgotten(self):
         approval = self.bus.request_approval("Bash", "Borrar x")
         reply = events.request({"cmd": "approve", "id": approval.id, "answer": True}, self.path)
@@ -79,6 +80,7 @@ class BusRegistryTests(unittest.TestCase):
         self.bus.trust_frontend(os.getpid())
         self.assertFalse(self.bus.from_frontend(os.getpid()))
 
+    @unittest.skipIf(sistema.WINDOWS, "Modelo por PID del canal general: en Windows la ventana usa sus tuberías")
     def test_show_interface_needs_the_launcher_and_refuses_claude(self):
         reply = events.request({"cmd": "show_interface"}, self.path)
         self.assertFalse(reply["ok"])
@@ -721,6 +723,7 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(len(self.bus.subscribers), 1, "la ventana no llegó a suscribirse")
         self.assertIsNone(launcher.process.poll())
 
+    @unittest.skipIf(sistema.WINDOWS, "Modelo por PID del canal general: en Windows la ventana usa sus tuberías")
     def test_the_window_answers_an_approval_when_torvis_trusts_it(self):
         from PySide6.QtWidgets import QApplication
 
@@ -984,6 +987,7 @@ class WindowTests(unittest.TestCase):
             page.run = lambda argv, out=out, err=err, code=code, **kw: subprocess.CompletedProcess(argv, code, out, err)
             self.assertEqual(page.orden("--x"), expected)
 
+    @unittest.skipIf(sistema.WINDOWS, "Modelo por PID del canal general: en Windows la ventana usa sus tuberías")
     def test_the_window_can_connect_an_ai_only_if_torvis_trusts_it(self):
         from torvis import mcp_propios
         with patch.object(mcp_propios, "ancestry", return_value=[("python3", "torvis")]):

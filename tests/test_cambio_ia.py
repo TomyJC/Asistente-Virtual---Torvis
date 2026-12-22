@@ -1,5 +1,6 @@
 """Cambiar de IA sin reiniciar: el socket, el agente y quién puede pedirlo."""
 import io
+import sys as _sys
 import tempfile
 import threading
 import unittest
@@ -13,6 +14,11 @@ from torvis import cli, events
 from torvis.agent import Agent
 from torvis.motores import Resultado
 from torvis.motores.claude import ClaudeEngine
+
+if _sys.platform == "win32":
+    raise unittest.SkipTest(
+        "Quién pide algo (panel o IA) se sabe por el PID y el árbol "
+        "de procesos: en Windows no se decide todavía (events.py)")
 
 SESSION = "ec273721-2037-4ac7-a35a-a0ced0cfd5fd"
 

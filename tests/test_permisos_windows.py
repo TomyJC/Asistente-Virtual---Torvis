@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -177,10 +178,11 @@ class WriteTests(Windows):
 
 
 class EngineTests(Windows):
-    def test_claude_has_no_tools_until_its_hook_is_checked(self):
+    def test_claude_has_its_tools_and_its_hook_decides_them(self):
+        # Su hook se comprobó en Windows real (motores/claude.py): el portero decide cada herramienta.
         engine = claude.ClaudeEngine.__new__(claude.ClaudeEngine)
-        self.assertEqual(engine.tools(), "")
-        self.assertFalse(engine.on_demand())
+        engine.agent = types.SimpleNamespace(servers=lambda: {})
+        self.assertEqual(engine.tools(), claude.TOOL_ARGUMENT)
 
     def test_reading_the_answer_without_select(self):
         child = subprocess.Popen([sys.executable, "-c", "print('{\"type\": \"result\", \"result\": \"hola\"}')"],
