@@ -3,19 +3,15 @@ import json
 import os
 import re
 import subprocess
-import sys as _sys
 import tempfile
 import threading
 import types
 import unittest
-
-if _sys.platform == "win32":
-    raise unittest.SkipTest("Administrar tareas: todavía no funciona en Windows")
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import admin, admin_mcp, admin_run
+from torvis import admin, admin_mcp, admin_run, sistema
 
 
 def root_stat(mode=0o755, uid=0):
@@ -37,6 +33,7 @@ class Base(unittest.TestCase):
         self.dir = admin.jobs_dir()
 
 
+@unittest.skipIf(sistema.WINDOWS, "Sudo y terminales de Linux: en Windows va por UAC, ver AdminWindowsTests")
 class ProgramTests(Base):
     def test_the_jobs_folder_is_private(self):
         self.assertEqual(self.dir.stat().st_mode & 0o777, 0o700)
@@ -93,6 +90,7 @@ class ProgramTests(Base):
         self.assertEqual(admin.tail(text), ":: Sincronizando\n 10%\n 100%\nlisto")
 
 
+@unittest.skipIf(sistema.WINDOWS, "Sudo y terminales de Linux: en Windows va por UAC, ver AdminWindowsTests")
 class RunInTerminalTests(Base):
     def job(self, command=("/usr/bin/pacman", "-S", "discord"), level="normal", warning=""):
         return admin.write_job(list(command), "Instalar Discord", level, warning, self.dir)
@@ -174,6 +172,7 @@ class FakeTerminal:
         return types.SimpleNamespace(poll=lambda: 1 if self.behaviour == "broken" else None)
 
 
+@unittest.skipIf(sistema.WINDOWS, "Sudo y terminales de Linux: en Windows va por UAC, ver AdminWindowsTests")
 class ConnectorTests(Base):
     def order(self, *args, **kwargs):
         with patch("os.path.realpath", side_effect=lambda p: p):
@@ -220,6 +219,63 @@ class ConnectorTests(Base):
         self.assertEqual(outcome["resultado"], "tiempo")
 
 
+class AdminWindowsTests(unittest.TestCase):
+    """Lo de Windows: la carpeta de trabajos, los programas del sistema, UAC y las órdenes."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.system = root / "Windows"
+        self.program_files = root / "Program Files"
+        self.home = root / "Users" / "ana"
+        for folder in (self.system / "System32", self.program_files, self.home):
+            folder.mkdir(parents=True)
+        env = patch.dict(os.environ, {"SystemRoot": str(self.system), "ProgramFiles": str(self.program_files),
+                                      "LOCALAPPDATA": str(self.home / "AppData" / "Local")})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_the_jobs_folder_is_in_the_users_local_data(self):
+        if not sistema.WINDOWS:
+            self.skipTest("Carpeta de trabajos de Windows")
+        folder = admin.jobs_dir()
+        self.assertEqual(folder, self.home / "AppData" / "Local" / "torvis" / "admin")
+        self.assertTrue(folder.is_dir())
+
+    def test_the_terminal_is_the_windows_prompt(self):
+        self.assertEqual(admin.pick_terminal("auto", lambda name: None), "uac")
+
+    def test_a_program_of_windows_is_trusted(self):
+        program = self.system / "System32" / "sc.exe"
+        program.write_text("x")
+        self.assertEqual(admin.trusted_program_windows(str(program)), os.path.normcase(os.path.realpath(program)))
+
+    def test_a_program_from_the_user_folder_is_refused(self):
+        program = self.home / "juego.exe"
+        program.write_text("x")
+        with self.assertRaises(admin.AdminError):
+            admin.trusted_program_windows(str(program))
+
+    def test_a_job_with_a_windows_path_is_read(self):
+        directory = self.home / "jobs"
+        directory.mkdir()
+        job_id = admin.write_job([str(self.system / "System32" / "sc.exe"), "query"], "Mirar servicios", "normal",
+                                 directory=directory)
+        self.assertEqual(admin.read_job(job_id, directory)["comando"][1], "query")
+
+    def test_a_cancelled_prompt_is_reported_as_cancelled(self):
+        from torvis import admin_mcp
+        directory = self.home / "jobs"
+        directory.mkdir()
+        error = OSError(1223, "cancelado")
+        error.winerror = 1223
+        with patch.object(admin_mcp, "launch", side_effect=error):
+            outcome = admin_mcp.run([str(self.system / "System32" / "sc.exe"), "query"], "Mirar servicios",
+                                    directory=directory, which=lambda name, path=None: None)
+        self.assertEqual(outcome["resultado"], "cancelado")
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -248,6 +304,7 @@ class AgentWiringTests(unittest.TestCase):
         self.assertNotIn("torvis-admin", json.loads(agent.mcp_config())["mcpServers"])
         self.assertIn("prepara y explica el comando", agent.system_prompt())
 
+    @unittest.skipIf(sistema.WINDOWS, "Usa una orden de Linux (sysctl): ver AdminWindowsTests")
     def test_the_approval_shows_the_order_and_what_it_implies(self):
         from torvis.policy import ADMIN_TOOL, describe
         title, detail = describe(ADMIN_TOOL, {"comando": ["sysctl", "kernel.yama.ptrace_scope=0"]})

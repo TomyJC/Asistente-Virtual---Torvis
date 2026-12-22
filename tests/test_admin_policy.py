@@ -1,6 +1,7 @@
 """Niveles de las órdenes de administrador (ejecutar_como_admin)."""
 import unittest
 
+from torvis import sistema
 from torvis.policy import ADMIN_FORBIDDEN, ADMIN_NORMAL, ADMIN_WARN, admin_level
 
 
@@ -8,6 +9,7 @@ def level(*command):
     return admin_level(list(command))[0]
 
 
+@unittest.skipIf(sistema.WINDOWS, "Órdenes de Linux: las de Windows están en AdminLevelWindowsTests")
 class AdminLevelTests(unittest.TestCase):
     def test_everyday_tasks_only_need_the_password(self):
         for command in (
@@ -112,3 +114,36 @@ class AdminLevelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(sistema.WINDOWS, "Órdenes de Windows")
+class AdminLevelWindowsTests(unittest.TestCase):
+    def test_everyday_installs_only_need_the_password(self):
+        for command in (["winget", "install", "--id", "Discord.Discord"], ["winget", "list"],
+                        ["choco", "install", "vlc"], ["sc", "query", "Spooler"],
+                        ["rd", "/s", "/q", "C:\\Users\\ana\\Juegos\\viejo"]):
+            self.assertEqual(level(*command), ADMIN_NORMAL, command)
+
+    def test_hiding_other_commands_is_forbidden(self):
+        for command in (["cmd", "/c", "dir"], ["powershell", "-c", "Remove-Item C:\\x"],
+                        ["wscript", "x.vbs"], ["wsl", "rm", "-rf", "/"]):
+            self.assertEqual(level(*command), ADMIN_FORBIDDEN, command)
+
+    def test_destroying_the_computer_is_forbidden(self):
+        for command in (["format", "D:"], ["diskpart"], ["bcdedit", "/set", "x"], ["bootrec", "/fixmbr"],
+                        ["rd", "/s", "/q", "C:\\Windows"], ["rd", "/s", "/q", "C:\\Program Files"],
+                        ["net", "user", "nuevo", "x", "/add"], ["net", "localgroup", "Administradores", "x", "/add"],
+                        ["vssadmin", "delete", "shadows", "/all"]):
+            self.assertEqual(level(*command), ADMIN_FORBIDDEN, command)
+
+    def test_lowering_security_or_touching_the_system_warns(self):
+        for command in (["sc", "stop", "WinDefend"], ["sc", "config", "mpssvc", "start=disabled"],
+                        ["netsh", "advfirewall", "set", "allprofiles", "state", "off"],
+                        ["del", "C:\\Windows\\System32\\drivers\\x.sys"]):
+            self.assertEqual(level(*command), ADMIN_WARN, command)
+
+    def test_every_forbidden_answer_says_why(self):
+        for command in (["cmd", "/c", "dir"], ["format", "D:"], ["net", "user", "x", "/add"]):
+            _, why = admin_level(list(command))
+            self.assertTrue(why and why.endswith("."), command)
+

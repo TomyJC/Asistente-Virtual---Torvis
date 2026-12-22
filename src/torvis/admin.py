@@ -19,6 +19,8 @@ import shutil
 import uuid
 from pathlib import Path
 
+from . import sistema
+
 TITLE = "Torvis · administrador"
 SUDO = "/usr/bin/sudo"
 # Dónde puede estar el programa: carpetas del sistema, que solo root modifica.
@@ -50,6 +52,12 @@ class AdminError(Exception):
 
 
 def jobs_dir():
+    if sistema.WINDOWS:
+        # En tu carpeta de usuario: nadie más la lee ni la escribe.
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        path = Path(base) / "torvis" / "admin"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
     base = os.environ.get("XDG_RUNTIME_DIR") or str(Path.home() / ".cache")
     path = Path(base) / "torvis" / "admin"
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -57,9 +65,27 @@ def jobs_dir():
     return path
 
 
+WINDOWS_TRUSTED = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432")
+
+
+def trusted_program_windows(name, which=shutil.which):
+    """En Windows, un programa del sistema: dentro de Windows o de Program
+    Files, carpetas que solo un administrador escribe. Nunca el de tu carpeta."""
+    found = name if re.search(r"[\\/]", name) else which(name)
+    if not found:
+        raise AdminError(f"No encuentro el programa «{name}» en el sistema.")
+    real = os.path.normcase(os.path.realpath(found))
+    roots = [os.path.normcase(os.environ[var]).rstrip("\\") for var in WINDOWS_TRUSTED if os.environ.get(var)]
+    if not any(real.startswith(root + "\\") for root in roots):
+        raise AdminError(f"«{name}» no es un programa del sistema ({real}); no lo ejecuto como administrador.")
+    return real
+
+
 def trusted_program(name, which=shutil.which, stat=os.stat):
     """La ruta absoluta y real del programa, si es del sistema: dentro de
     TRUSTED_DIRS, de root y sin permiso de escritura para nadie más."""
+    if sistema.WINDOWS:
+        return trusted_program_windows(name, which)
     found = which(name, path=SYSTEM_PATH) if "/" not in name else name
     if not found:
         raise AdminError(f"No encuentro el programa «{name}» en el sistema.")
@@ -74,6 +100,8 @@ def trusted_program(name, which=shutil.which, stat=os.stat):
 
 def pick_terminal(choice="auto", which=shutil.which):
     """El nombre de la terminal elegida o de la primera instalada, o None."""
+    if sistema.WINDOWS:
+        return "uac"       # Windows abre su propia consola y pide el permiso (UAC)
     if choice and choice != "auto":
         return choice if choice in TERMINALS and which(choice) else None
     return next((name for name in TERMINALS if which(name)), None)
@@ -97,8 +125,9 @@ def read_job(job_id, directory=None):
     directory = Path(directory or jobs_dir())
     job = json.loads((directory / f"{job_id}.json").read_text(encoding="utf-8"))
     command = job.get("comando")
+    absolute = re.match(r"[A-Za-z]:[\\/]", command[0]) if isinstance(command, list) and command else None
     if not (isinstance(command, list) and command and all(isinstance(a, str) for a in command)
-            and command[0].startswith("/")):
+            and (absolute if sistema.WINDOWS else command[0].startswith("/"))):
         raise AdminError("Trabajo no válido.")
     return job
 

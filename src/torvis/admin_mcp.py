@@ -37,9 +37,58 @@ INSTRUCTIONS = (
     "contraseña. Después comprueba el resultado (por ejemplo, pacman -Q <paquete>).")
 
 
+class ElevatedProcess:
+    """Lo que devuelve launch_uac: poll() como un Popen, sobre el proceso elevado."""
+
+    def __init__(self, handle):
+        self.handle = handle
+
+    def poll(self):
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        if kernel.WaitForSingleObject(self.handle, 0) != 0:      # WAIT_TIMEOUT: sigue vivo
+            return None
+        code = ctypes.c_ulong()
+        kernel.GetExitCodeProcess(self.handle, ctypes.byref(code))
+        return code.value
+
+
+def launch_uac(job_id, python=None):
+    """Eleva admin_run con el aviso de UAC de Windows. Torvis no ve nunca la
+    contraseña: la pone el usuario en el escritorio seguro de Windows."""
+    import ctypes
+    from ctypes import wintypes
+
+    class SHELLEXECUTEINFOW(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("fMask", ctypes.c_ulong), ("hwnd", wintypes.HWND),
+                    ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR),
+                    ("lpParameters", wintypes.LPCWSTR), ("lpDirectory", wintypes.LPCWSTR),
+                    ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE), ("lpIDList", ctypes.c_void_p),
+                    ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY), ("dwHotKey", wintypes.DWORD),
+                    ("hIcon", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+
+    SEE_MASK_NOCLOSEPROCESS = 0x40
+    SW_HIDE = 0
+    ERROR_CANCELLED = 1223
+    arguments = subprocess.list2cmdline(["-I", "-m", "torvis.admin_run", job_id])
+    info = SHELLEXECUTEINFOW()
+    info.cbSize = ctypes.sizeof(info)
+    info.fMask = SEE_MASK_NOCLOSEPROCESS
+    info.lpVerb = "runas"
+    info.lpFile = python or sys.executable
+    info.lpParameters = arguments
+    info.nShow = SW_HIDE + 1          # SW_SHOWNORMAL: la consola de administrador se ve
+    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
+        error = ctypes.get_last_error() or ctypes.windll.kernel32.GetLastError()
+        raise OSError(error, "UAC" if error == ERROR_CANCELLED else "No se pudo pedir el permiso de administrador")
+    return ElevatedProcess(info.hProcess)
+
+
 def launch(terminal, job_id, popen=subprocess.Popen, python=None):
     """Abre la terminal con admin_run. Nueva sesión: si Torvis se interrumpe,
     la orden sigue hasta terminar (cortar pacman a medias lo dejaría bloqueado)."""
+    if terminal == "uac":
+        return launch_uac(job_id, python)
     inner = [python or sys.executable, "-I", "-m", "torvis.admin_run", job_id]
     return popen(admin.TERMINALS[terminal](inner), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                  stderr=subprocess.DEVNULL, **sistema.apart())
@@ -99,6 +148,8 @@ def run(comando, motivo, terminal_choice="auto", directory=None, popen=subproces
         process = launch(terminal, job_id, popen)
     except OSError as exc:
         admin.cleanup(job_id, directory)
+        if getattr(exc, "winerror", None) == 1223 or getattr(exc, "errno", None) == 1223:
+            return {"resultado": "cancelado", "motivo": "Dijiste que no al aviso de Windows."}
         return {"resultado": "no_abrio", "motivo": f"No pude abrir {terminal} ({exc})."}
     outcome = wait_for(job_id, process, directory, **wait_options)
     try:

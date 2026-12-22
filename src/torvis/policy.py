@@ -1,5 +1,6 @@
 """Política conservadora: lecturas y acciones simples; cambios por confirmación."""
 import json
+import ntpath
 import re
 import shlex
 import unicodedata
@@ -846,6 +847,71 @@ def _inside(path, roots):
     return any(path == root or path.startswith(root.rstrip("/") + "/") for root in roots)
 
 
+# Windows: lo mismo que en Linux, con sus nombres. Lo que se ejecuta dentro de otro
+# programa (cmd, PowerShell…) no se puede revisar: se pide la orden concreta.
+WIN_WRAPPERS = frozenset({"cmd", "powershell", "pwsh", "wscript", "cscript", "mshta", "rundll32", "regsvr32",
+                          "wsl", "runas", "start", "bash", "sh", "python", "node", "perl", "ruby"})
+WIN_FORBIDDEN_TOOLS = {
+    "format": "formatea un disco o una partición",
+    "diskpart": "cambia las particiones de un disco",
+    "bcdedit": "cambia el arranque del equipo",
+    "bootrec": "cambia el arranque del equipo",
+    "bcdboot": "cambia el arranque del equipo",
+}
+# Lo que protege Windows: no se borra ni se cambia entero, ni con permiso de administrador.
+WIN_PROTECTED = ("c:\\", "c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\\programdata",
+                 "c:\\users", "c:\\boot", "c:\\recovery")
+WIN_SYSTEM = ("c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\\programdata")
+WIN_SECURITY = ("windefend", "mpssvc", "wscsvc", "securityhealthservice", "sense", "eventlog")
+WIN_ACCOUNT_VERBS = {"user", "localgroup", "accounts", "useraccount"}
+# Donde Windows guarda las cuentas y las contraseñas.
+WIN_ACCOUNT_FILES = ("c:\\windows\\system32\\config", "c:\\users\\default")
+
+
+def _win_path(arg):
+    """Ruta de Windows normalizada en minúsculas, o None si no es una."""
+    if not re.match(r"[a-z]:[\\/]", arg, re.I):
+        return None
+    return ntpath.normpath(arg).lower().rstrip("\\") or "c:"
+
+
+def _win_inside(path, roots):
+    return any(path == root.rstrip("\\") or path.startswith(root.rstrip("\\") + "\\") for root in roots)
+
+
+def admin_level_windows(command):
+    """admin_level para Windows: (nivel, motivo)."""
+    program = re.split(r"[\\/]", command[0])[-1].lower()
+    base = re.sub(r"\.exe$", "", program)
+    args = [arg.lower() for arg in command[1:]]
+    words = [arg for arg in args if not arg.startswith(("-", "/"))]
+    verb = words[0] if words else ""
+    paths = [p for p in (_win_path(arg.split("=", 1)[-1]) for arg in command[1:]) if p]
+    if base in WIN_WRAPPERS:
+        return ADMIN_FORBIDDEN, ("Ejecutaría otra orden o código que no se puede revisar. "
+                                 "Pide el comando concreto.")
+    if base in WIN_FORBIDDEN_TOOLS:
+        return ADMIN_FORBIDDEN, f"No lo hago: {WIN_FORBIDDEN_TOOLS[base]}."
+    if base == "net" and verb in WIN_ACCOUNT_VERBS:
+        return ADMIN_FORBIDDEN, "No lo hago: toca las cuentas o quién puede ser administrador."
+    if base in ("vssadmin", "wbadmin") and "delete" in words:
+        return ADMIN_FORBIDDEN, "No lo hago: borraría copias de seguridad del sistema."
+    if any(_win_inside(path, WIN_ACCOUNT_FILES) for path in paths):
+        return ADMIN_FORBIDDEN, "No lo hago: toca las cuentas de usuario."
+    recursive = any(arg in ("/s", "-r", "-rf", "-recurse") for arg in args)
+    if base in ("del", "erase", "rd", "rmdir", "rm") and paths:
+        if recursive and any(_win_inside(path, WIN_PROTECTED) and path in WIN_PROTECTED for path in paths):
+            return ADMIN_FORBIDDEN, "No lo hago: borraría una carpeta entera del sistema."
+    if base == "sc" and verb in ("stop", "config", "disable", "delete") \
+            and any(arg in WIN_SECURITY for arg in words[1:]):
+        return ADMIN_WARN, "Apaga una protección de seguridad del equipo."
+    if base == "netsh" and ("off" in args or "disable" in args):
+        return ADMIN_WARN, "Deja el equipo sin cortafuegos."
+    if any(_win_inside(path, WIN_SYSTEM) for path in paths) and base not in ("winget", "choco", "scoop", "msiexec"):
+        return ADMIN_WARN, "Cambia archivos del sistema de Windows."
+    return ADMIN_NORMAL, ""
+
+
 def admin_level(command):
     """(nivel, motivo) de una orden con sudo, dada como lista de argumentos.
 
@@ -854,6 +920,8 @@ def admin_level(command):
     if (not isinstance(command, list) or not command
             or not all(isinstance(arg, str) and arg and "\0" not in arg for arg in command)):
         return ADMIN_FORBIDDEN, "La orden no es una lista de argumentos válida."
+    if sistema.WINDOWS:
+        return admin_level_windows(command)
     program = command[0].rsplit("/", 1)[-1]
     args = command[1:]
     if "=" in command[0] or not re.fullmatch(r"[A-Za-z0-9_.+-]+", program):
