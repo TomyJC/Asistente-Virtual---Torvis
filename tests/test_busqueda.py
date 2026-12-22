@@ -55,6 +55,11 @@ class TavilyTests(unittest.TestCase):
         busqueda.Tavily("k", web).search("x", "siempre")
         self.assertNotIn("time_range", web.sent[1][2], "un valor inventado no llega")
 
+    def test_plus_signs_are_not_sent_as_operators(self):
+        web = Web(ROWS)
+        busqueda.Tavily("tvly-k", web).search("Torvis + Windows +  Ollama", "siempre")
+        self.assertEqual(web.sent[0][2]["query"], "Torvis Windows Ollama")
+
     def test_a_secret_is_never_searched(self):
         web = Web(ROWS)
         with self.assertRaisesRegex(busqueda.SearchError, "contraseña"):

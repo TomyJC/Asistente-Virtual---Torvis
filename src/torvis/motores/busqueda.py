@@ -60,7 +60,9 @@ class Tavily:
         return data
 
     def search(self, query, recent=None):
-        query = " ".join(query.split())[:QUERY]
+        # Los modelos escriben las búsquedas al estilo de Google («nombre + nombre»): ese motor
+        # no entiende el «+», lo trata como una palabra más y empeora el resultado.
+        query = " ".join(query.replace("+", " ").split())[:QUERY]
         if looks_secret(query):
             raise SearchError("eso parece una contraseña o una clave; no la busco en internet.")
         body = {"query": query, "max_results": RESULTS, "search_depth": "basic"}
