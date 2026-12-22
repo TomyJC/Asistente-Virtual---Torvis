@@ -199,7 +199,7 @@ class ExtensionTests(unittest.TestCase):
 
     def test_it_only_offers_windows(self):
         """Cualquier programa de la sesión puede llamarla: ni capturas ni teclado."""
-        source = (Path(pantalla_gnome.__file__).with_name("gnome_extension") / "extension.js").read_text(encoding="utf-8")
+        source = (Path(pantalla_gnome.__file__).with_name("gnome_extension") / "extension.js").read_text("utf-8")
         self.assertEqual(source.count("<method name="), 2)
         for word in ("Screenshot", "VirtualInputDevice", "create_virtual_device", "Clipboard"):
             self.assertNotIn(word, source)
@@ -211,7 +211,7 @@ class ExtensionTests(unittest.TestCase):
             (dest / "sobra.js").write_text("", encoding="utf-8")
             service.install_gnome(dest)
             self.assertEqual(sorted(p.name for p in dest.iterdir()), ["extension.js", "metadata.json"])
-            self.assertEqual(json.loads((dest / "metadata.json").read_text(encoding="utf-8"))["uuid"], dest.name)
+            self.assertEqual(json.loads((dest / "metadata.json").read_text("utf-8"))["uuid"], dest.name)
             (dest / "metadata.json").write_text('{"uuid": "otra@x"}', encoding="utf-8")
             with self.assertRaises(service.ServiceError):
                 service.install_gnome(dest)

@@ -14,9 +14,9 @@ class StorageTests(unittest.TestCase):
             target = Path(directory) / "session.json"
             (Path(directory) / "session.json.tmp").write_text("basura de un cierre anterior", encoding="utf-8")
             atomic_json(target, {"session_id": "x"})
-            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"session_id": "x"})
+            self.assertEqual(json.loads(target.read_text("utf-8")), {"session_id": "x"})
             atomic_json(target, {"session_id": "y"})
-            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"session_id": "y"})
+            self.assertEqual(json.loads(target.read_text("utf-8")), {"session_id": "y"})
 
     def test_atomic_json_is_private(self):
         with tempfile.TemporaryDirectory() as directory:

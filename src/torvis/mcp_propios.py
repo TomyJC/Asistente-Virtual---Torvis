@@ -42,7 +42,10 @@ LOCAL, REMOTE = "local", "remoto"
 OAUTH = "oauth"   # remoto con inicio de sesión (mcp_oauth.py)
 # Programas que ejecutan otra orden que no se ve en la definición.
 SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh", "busybox", "env", "xargs", "sudo", "su",
-          "doas", "pkexec", "run0", "nohup", "setsid", "systemd-run"}
+          "doas", "pkexec", "run0", "nohup", "setsid", "systemd-run",
+          # Windows: intérpretes de órdenes y lanzadores que ejecutan otra cosa.
+          "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh", "pwsh.exe", "bash.exe", "sh.exe",
+          "wsl", "wsl.exe", "runas", "runas.exe"}
 INLINE_CODE = {"-c", "-e", "--eval", "--command", "-p", "--print"}
 INTERPRETER = re.compile(r"(python|node|perl|ruby|php|lua|deno|bun)[0-9.]*")
 
@@ -115,19 +118,20 @@ def validate(raw, which=None):
     if kind != LOCAL:
         raise McpError("Tipo de servidor desconocido.")
     command = str(raw.get("comando") or "").strip()
-    if not command.startswith("/"):
-        raise McpError("El programa va con su ruta completa, por ejemplo /usr/bin/mi-servidor-mcp.")
+    if not os.path.isabs(command):
+        raise McpError("El programa va con su ruta completa, por ejemplo /usr/bin/mi-servidor-mcp "
+                       "o C:\\Programas\\servidor\\servidor.exe.")
     real = os.path.realpath(command)
     if not os.path.isfile(real) or not os.access(real, os.X_OK):
         raise McpError(f"No encuentro un programa ejecutable en {command}.")
     base = os.path.basename(command)
-    if base in SHELLS or os.path.basename(real) in SHELLS:
+    if base.lower() in SHELLS or os.path.basename(real).lower() in SHELLS:
         raise McpError("Un intérprete de órdenes ejecutaría algo que no se ve aquí: elige el programa del servidor.")
     args = raw.get("args") or []
     if not isinstance(args, list) or len(args) > MAX_ARGS or not all(
             isinstance(a, str) and a and len(a) <= MAX_ARG and "\0" not in a and "\n" not in a for a in args):
         raise McpError(f"Los argumentos van uno por línea (como mucho {MAX_ARGS}).")
-    if INTERPRETER.fullmatch(base) and any(a in INLINE_CODE for a in args):
+    if INTERPRETER.fullmatch(re.sub(r"\.exe$", "", base.lower())) and any(a in INLINE_CODE for a in args):
         raise McpError("El código escrito en los argumentos no se puede revisar: usa el archivo del servidor.")
     variables = raw.get("variables") or []
     if not isinstance(variables, list) or len(variables) > MAX_VARIABLES or not all(

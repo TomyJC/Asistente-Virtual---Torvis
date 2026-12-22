@@ -17,7 +17,7 @@ class MemoryTests(unittest.TestCase):
 
     def test_the_first_run_creates_a_readable_template(self):
         memory.ensure(self.path)
-        text = self.path.read_text(encoding="utf-8")
+        text = self.path.read_text("utf-8")
         self.assertIn("# Memoria de Torvis", text)
         self.assertIn("## Sobre ti", text)
         # El usuario debe saber que esto viaja a Claude.
@@ -26,8 +26,8 @@ class MemoryTests(unittest.TestCase):
     def test_existing_memory_is_never_overwritten(self):
         self.path.write_text("## Sobre ti\n- Se llama Andre.\n", encoding="utf-8")
         memory.ensure(self.path)
-        self.assertIn("Se llama Andre", self.path.read_text(encoding="utf-8"))
-        self.assertNotIn("## Preferencias", self.path.read_text(encoding="utf-8"))
+        self.assertIn("Se llama Andre", self.path.read_text("utf-8"))
+        self.assertNotIn("## Preferencias", self.path.read_text("utf-8"))
 
     def test_content_reaches_the_prompt(self):
         self.path.write_text("## Sobre ti\n- Usa CachyOS con Niri.\n", encoding="utf-8")
@@ -50,7 +50,7 @@ class MemoryTests(unittest.TestCase):
         self.path.write_text("x" * (memory.LIMIT + 500))
         content, recortado = memory.load(self.path)
         self.assertEqual(content, "")
-        self.assertEqual(len(self.path.read_text(encoding="utf-8")), memory.LIMIT + 500)
+        self.assertEqual(len(self.path.read_text("utf-8")), memory.LIMIT + 500)
         self.assertTrue(recortado)
 
     def test_memory_within_the_cap_is_not_flagged(self):
@@ -100,26 +100,27 @@ class MemoryTests(unittest.TestCase):
         self.path.write_text("## En curso\n- " + "x" * 5000 + "\n## Preferencias\n- Habla español.\n", encoding="utf-8")
         prompt = memory.section(self.path)
         self.assertIn("Habla español", prompt)
-        self.assertNotIn("xxx", self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("xxx", self.path.read_text("utf-8"))
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
 
     def test_pruned_entries_are_archived_not_lost(self):
-        self.path.write_text("## En curso\n- Viejo: " + "x" * 5000 + "\n## Preferencias\n- Habla español.\n", encoding="utf-8")
+        text = "## En curso\n- Viejo: " + "x" * 5000 + "\n## Preferencias\n- Habla español.\n"
+        self.path.write_text(text, encoding="utf-8")
         memory.section(self.path)
         archived = self.path.with_name(memory.PRUNED)
-        self.assertIn("- Viejo: xxx", archived.read_text(encoding="utf-8"))
-        self.assertNotIn("Habla español", archived.read_text(encoding="utf-8"))
+        self.assertIn("- Viejo: xxx", archived.read_text("utf-8"))
+        self.assertNotIn("Habla español", archived.read_text("utf-8"))
         self.assertEqual(archived.stat().st_mode & 0o777, 0o600)
         memory.section(self.path)   # ya podada: no se vuelve a copiar
-        self.assertEqual(archived.read_text(encoding="utf-8").count("Viejo"), 1)
+        self.assertEqual(archived.read_text("utf-8").count("Viejo"), 1)
 
     def test_failed_save_still_limits_prompt_and_keeps_original(self):
         text = "- " + "x" * 5000
         self.path.write_text(text, encoding="utf-8")
         with patch("torvis.memory.os.replace", side_effect=OSError("sin permiso")):
             self.assertEqual(memory.maintain(self.path), "")
-        self.assertEqual(self.path.read_text(encoding="utf-8"), text)
+        self.assertEqual(self.path.read_text("utf-8"), text)
         self.assertFalse(self.path.with_name(memory.PRUNED).exists())
         self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
 

@@ -135,8 +135,8 @@ class KeyTests(unittest.TestCase):
         done, said = self.ask("mala", "buena")
         self.assertTrue(done)
         self.assertIn("1000 búsquedas", said)
-        self.assertNotIn("buena", said + self.path.read_text(encoding="utf-8"))
-        self.assertIn('clave_tavily = "@keyring"', self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("buena", said + self.path.read_text("utf-8"))
+        self.assertIn('clave_tavily = "@keyring"', self.path.read_text("utf-8"))
         values = config.resolve(self.path, {})[0]
         self.assertEqual(values[busqueda.DEST], credentials.REFERENCE, "solo se lee al usar el motor abierto")
         self.assertEqual(busqueda.from_values(values, self.path).key, "buena")

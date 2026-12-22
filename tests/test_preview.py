@@ -23,7 +23,7 @@ class VoicePreviewTests(unittest.TestCase):
         values = preview.settings({"azure.rate": "-12%", "azure.voice": "es-MX-DaliaNeural"}, self.path)
         self.assertEqual(values["azure_rate"], "-12%")
         self.assertEqual(values["azure_voice"], "es-MX-DaliaNeural")
-        self.assertEqual(self.path.read_text(encoding="utf-8"), self.source)
+        self.assertEqual(self.path.read_text("utf-8"), self.source)
 
     def test_empty_value_resets_to_default(self):
         self.assertEqual(preview.settings({"azure.rate": ""}, self.path)["azure_rate"], "0%")
@@ -33,7 +33,7 @@ class VoicePreviewTests(unittest.TestCase):
                         {"azure.rate": "rápido"}, [], None):
             with self.subTest(changes=changes), self.assertRaises(config.ConfigError):
                 preview.settings(changes, self.path)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), self.source)
+        self.assertEqual(self.path.read_text("utf-8"), self.source)
 
     def test_azure_uses_the_draft_and_only_a_fixed_sample(self):
         with patch.object(preview, "AzureSpeaker") as speaker, patch.object(preview, "play") as play:
@@ -43,7 +43,7 @@ class VoicePreviewTests(unittest.TestCase):
         speaker.return_value.synthesize.assert_called_once_with(preview.SAMPLE)
         play.assert_called_once_with(speaker.return_value.synthesize.return_value)
         self.assertNotIn("Torvis", preview.SAMPLE)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), self.source)
+        self.assertEqual(self.path.read_text("utf-8"), self.source)
 
     def test_failure_does_not_silently_preview_another_engine(self):
         with patch.object(preview, "AzureSpeaker") as azure, patch.object(preview, "PiperSpeaker") as piper:

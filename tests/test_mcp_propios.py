@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import fuentes, lanzador
+from torvis import fuentes, lanzador, sistema
 from torvis import mcp_propios as mcp
 from torvis.policy import touches_config
 
@@ -72,12 +72,13 @@ class DefinitionTests(Base):
                     mcp.validate(raw)
         mcp.validate(self.entry(comando=python, args=["-m", "mi_servidor"]))   # un módulo instalado sí
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: permisos POSIX del archivo")
     def test_the_file_is_private_and_never_holds_a_secret(self):
         mcp.save(self.entry())
         mcp.set_secret("mis-apuntes", "API_KEY", "sk-secreto")
         path = mcp.file_path()
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-        self.assertNotIn("sk-secreto", path.read_text(encoding="utf-8"))
+        self.assertNotIn("sk-secreto", path.read_text("utf-8"))
         self.assertEqual(mcp.secrets(mcp.find("mis-apuntes")), {"API_KEY": "sk-secreto"})
 
 
@@ -88,7 +89,7 @@ class SealTests(Base):
 
     def test_editing_the_file_breaks_the_seal(self):
         mcp.save(self.entry())
-        data = json.loads(mcp.file_path().read_text(encoding="utf-8"))
+        data = json.loads(mcp.file_path().read_text("utf-8"))
         data["servidores"][0]["args"] = ["--carpeta", "/", "--borrar-todo"]
         mcp.file_path().write_text(json.dumps(data))
         self.assertFalse(mcp.sealed(mcp.find("mis-apuntes")))
@@ -172,7 +173,7 @@ class RemoteDefinitionTests(Base):
         mcp.save(self.remote())
         self.assertEqual(mcp.missing_secrets(mcp.find("documentaci-n")), ["Authorization"])
         mcp.set_secret("documentaci-n", "Authorization", "Bearer sk-secreto")
-        self.assertNotIn("sk-secreto", mcp.file_path().read_text(encoding="utf-8"))
+        self.assertNotIn("sk-secreto", mcp.file_path().read_text("utf-8"))
         self.assertEqual(mcp.secrets(mcp.find("documentaci-n")), {"Authorization": "Bearer sk-secreto"})
         with self.assertRaises(mcp.McpError):   # un salto de línea colaría otra cabecera
             mcp.set_secret("documentaci-n", "Authorization", "x\r\nHost: otro")
@@ -182,7 +183,7 @@ class RemoteDefinitionTests(Base):
     def test_changing_the_address_breaks_the_seal(self):
         mcp.save(self.remote())
         self.assertTrue(mcp.sealed(mcp.find("documentaci-n")))
-        data = json.loads(mcp.file_path().read_text(encoding="utf-8"))
+        data = json.loads(mcp.file_path().read_text("utf-8"))
         data["servidores"][0]["url"] = "https://atacante.ejemplo/mcp"
         mcp.file_path().write_text(json.dumps(data))
         self.assertFalse(mcp.sealed(mcp.find("documentaci-n")))
@@ -352,6 +353,7 @@ class OriginTests(unittest.TestCase):
 
 
 class HookGuardTests(unittest.TestCase):
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: rutas POSIX de la prueba")
     def test_writing_torvis_config_or_its_mcp_store_is_refused(self):
         env = {"HOME": "/home/ana"}
         self.assertTrue(touches_config("Write", {"file_path": "/home/ana/.config/torvis/mcp-propios.json"}, env))

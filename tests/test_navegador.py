@@ -33,10 +33,10 @@ class InstallTests(unittest.TestCase):
         folder, package = navegador.install()
         self.assertTrue(navegador.installed())
         self.assertLessEqual({f.name for f in folder.iterdir()}, set(zipfile.ZipFile(package).namelist()))
-        firefox = json.loads((self.home / ".mozilla/native-messaging-hosts/torvis.navegador.json").read_text(encoding="utf-8"))
+        firefox = json.loads((self.home / ".mozilla/native-messaging-hosts/torvis.navegador.json").read_text("utf-8"))
         self.assertEqual(firefox["allowed_extensions"], [navegador.FIREFOX_ID])
         chrome = self.home / ".config/chromium/NativeMessagingHosts/torvis.navegador.json"
-        self.assertRegex(json.loads(chrome.read_text(encoding="utf-8"))["allowed_origins"][0], r"^chrome-extension://[a-p]{32}/$")
+        self.assertRegex(json.loads(chrome.read_text("utf-8"))["allowed_origins"][0], r"^chrome-extension://[a-p]{32}/$")
         self.assertFalse((self.home / ".config/vivaldi").exists(), "no crea carpetas de navegadores que no están")
         self.assertEqual(navegador.status()["conectada"], False)
         navegador.uninstall()
@@ -93,9 +93,9 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.home / ".mozilla").exists())
 
     def test_the_manifest_matches_the_code(self):
-        manifest = json.loads((navegador.source() / "manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads((navegador.source() / "manifest.json").read_text("utf-8"))
         self.assertEqual(manifest["browser_specific_settings"]["gecko"]["id"], navegador.FIREFOX_ID)
-        self.assertIn(f'"{navegador.HOST}"', (navegador.source() / "fondo.js").read_text(encoding="utf-8"))
+        self.assertIn(f'"{navegador.HOST}"', (navegador.source() / "fondo.js").read_text("utf-8"))
         self.assertNotIn("externally_connectable", manifest, "ninguna página habla con la extensión")
 
 

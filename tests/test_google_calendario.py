@@ -95,7 +95,7 @@ class CacheTests(unittest.TestCase):
             return [self.event]
         events = gcal.cached(self.dir, lambda: {"token": "t"}, wait=5, fetcher=fetcher)
         self.assertEqual([e["curso"] for e in events], ["Redes"])
-        saved = json.loads((self.dir / gcal.CACHE).read_text(encoding="utf-8"))
+        saved = json.loads((self.dir / gcal.CACHE).read_text("utf-8"))
         self.assertEqual(len(saved["eventos"]), 1)
         # Fresca: no se vuelve a pedir.
         gcal.cached(self.dir, lambda: {"token": "t"}, wait=5, fetcher=fetcher)

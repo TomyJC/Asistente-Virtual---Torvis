@@ -55,11 +55,11 @@ class PanelInteractionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         # También comprueba las claves construidas durante las interacciones.
         for lang in ("es", "en"):
-            translations = json.loads((PLUGIN / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
+            translations = json.loads((PLUGIN / "translations" / f"{lang}.json").read_text("utf-8"))
             self.assertEqual(set(result.stdout.splitlines()) - set(translations), set(), lang)
 
     def test_panel_and_widget_agree_on_state(self):
-        sources = [(PLUGIN / file).read_text(encoding="utf-8") for file in ("panel.luau", "widget.luau", "compact.luau")]
+        sources = [(PLUGIN / file).read_text("utf-8") for file in ("panel.luau", "widget.luau", "compact.luau")]
         looks = [text.split("local LOOKS =", 1)[1].split("local function current", 1)[0] for text in sources]
         current = [text.split("local function current()", 1)[1].split("\nend", 1)[0] for text in sources]
         self.assertEqual(looks[0], looks[1])

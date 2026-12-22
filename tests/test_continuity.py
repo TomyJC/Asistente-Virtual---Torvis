@@ -37,7 +37,7 @@ class ContinuityTests(unittest.TestCase):
         current = self.entry("Preparar dos ejemplos.", age=13)
         self.write([self.entry("Objetivo vencido.", age=14), current])
         self.assertIn("Preparar dos ejemplos", self.load())
-        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), [current])
+        self.assertEqual(json.loads(self.path.read_text("utf-8")), [current])
         self.assertEqual(continuity.load(self.path, today=self.today + timedelta(days=1)), "")
 
     def test_recent_entries_win_and_the_budget_keeps_whole_entries(self):
@@ -47,7 +47,7 @@ class ContinuityTests(unittest.TestCase):
         self.assertLessEqual(len(content), continuity.LIMIT)
         self.assertIn(recent["resumen"], content)
         self.assertNotIn("Vieja", content)
-        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), [recent])
+        self.assertEqual(json.loads(self.path.read_text("utf-8")), [recent])
 
     def test_oversized_entries_do_not_hide_valid_short_ones(self):
         self.write([self.entry("x" * 2000), self.entry("Pendiente pequeño.", age=1)])
@@ -76,7 +76,7 @@ class ContinuityTests(unittest.TestCase):
         self.write(original)
         with patch("torvis.continuity.atomic_json", side_effect=OSError("solo lectura")):
             self.assertEqual(self.load(), "- 2026-11-13: Actual")
-        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), original)
+        self.assertEqual(json.loads(self.path.read_text("utf-8")), original)
 
     def test_reading_valid_entries_does_not_rewrite_them(self):
         self.write([self.entry("Actual")])

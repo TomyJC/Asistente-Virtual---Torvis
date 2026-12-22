@@ -78,7 +78,7 @@ class CacheTests(unittest.TestCase):
                 calls.append(1)
                 return DEADLINES
             self.assertEqual(agenda.cached_deadlines(state, refresh, now=10_000, background=False), DEADLINES)
-            saved = json.loads(Path(state, agenda.CACHE).read_text(encoding="utf-8"))
+            saved = json.loads(Path(state, agenda.CACHE).read_text("utf-8"))
             agenda.cached_deadlines(state, refresh, now=saved["pedido"] + 60, background=False)
             self.assertEqual(len(calls), 1)
 

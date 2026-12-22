@@ -189,9 +189,9 @@ class EngineFreedomTests(EngineBase):
         note.write_text("antes", encoding="utf-8")
         run, _ = self.agent(FakeClient(call("Write", file_path=str(note), content="después"), Reply("Hecho.")))
         run("cambia la nota")
-        self.assertEqual((self.asked, note.read_text(encoding="utf-8")), ([], "después"))
+        self.assertEqual((self.asked, note.read_text("utf-8")), ([], "después"))
         copies = list((self.root / "xdg" / "torvis" / "copias").iterdir())
-        self.assertEqual([c.read_text(encoding="utf-8") for c in copies], ["antes"])
+        self.assertEqual([c.read_text("utf-8") for c in copies], ["antes"])
         self.assertEqual(copies[0].stat().st_mode & 0o777, 0o600)
         os.utime(copies[0], (0, 0))
         herramientas.keep_copy(note)
@@ -219,8 +219,8 @@ class EngineFreedomTests(EngineBase):
             call("Edit", file_path=path, old_string="Ana.\n", new_string="Ana.\n- Clase los martes.\n"),
             call("Write", file_path=str(other), content="y"), Reply("Listo.")]
         run("recuerda que tengo clase los martes")
-        self.assertIn("martes", agent.memory_file.read_text(encoding="utf-8"))
-        self.assertEqual((self.asked, other.read_text(encoding="utf-8")), (["Write"], "x"), "solo la memoria, no otros archivos")
+        self.assertIn("martes", agent.memory_file.read_text("utf-8"))
+        self.assertEqual((self.asked, other.read_text("utf-8")), (["Write"], "x"), "solo la memoria, no otros archivos")
 
     def test_something_read_cannot_slip_into_the_memory(self):
         _, agent = self.agent(FakeClient())

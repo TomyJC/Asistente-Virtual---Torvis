@@ -197,6 +197,14 @@ def prepare_output(log=None):
             setattr(sys, name, log() if log else open(os.devnull, "a", encoding="utf-8"))
 
 
+def user_id():
+    """El uid en Unix; en Windows no existe, así que se usa el nombre de usuario
+    para nombrar archivos y carpetas de Torvis."""
+    if hasattr(os, "getuid"):
+        return os.getuid()
+    return os.environ.get("USERNAME", "usuario")
+
+
 def session_of(pid):
     """La sesión de un proceso, que heredan sus hijos."""
     if WINDOWS:

@@ -71,7 +71,7 @@ class LearnedTests(unittest.TestCase):
 
     def test_skills_and_installed_apps_reach_the_prompt(self):
         path = learned.ensure(self.root / learned.FILENAME)
-        path.write_text(path.read_text(encoding="utf-8") + "\n## Spotifast\n- Poner: spotifast play-search <texto>\n")
+        path.write_text(path.read_text("utf-8") + "\n## Spotifast\n- Poner: spotifast play-search <texto>\n")
         text = learned.section(path, "- Juegos: Steam (steam)")
         self.assertIn("spotifast play-search", text)
         self.assertIn("- Juegos: Steam (steam)", text)
@@ -82,7 +82,7 @@ class LearnedTests(unittest.TestCase):
             agent = Agent("claude", self.root, self.root / "s")
         agent.skills_file.write_text("## App\n- truco\n", encoding="utf-8")
         agent.reset()
-        self.assertIn("truco", agent.skills_file.read_text(encoding="utf-8"))
+        self.assertIn("truco", agent.skills_file.read_text("utf-8"))
 
     def test_the_skills_are_bounded(self):
         path = self.root / learned.FILENAME

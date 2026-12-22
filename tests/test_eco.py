@@ -45,7 +45,7 @@ class EchoCancelTests(unittest.TestCase):
                          [["pw-metadata", "7", "target.object", eco.NODE]])
 
     def test_the_config_ships_with_the_package(self):
-        text = eco.CONFIG.read_text(encoding="utf-8")
+        text = eco.CONFIG.read_text("utf-8")
         self.assertIn("libpipewire-module-echo-cancel", text)
         self.assertIn(f'node.name        = "{eco.NODE}"', text)
         self.assertIn("priority.session = 100", text)   # nunca el predeterminado de otras apps

@@ -49,7 +49,7 @@ class InstallTests(Base):
         self.assertTrue(config.config_path().exists())
         self.assertTrue(instalador.link_path().is_symlink())
         self.assertTrue(service.desktop_path().exists())
-        self.assertIn(service.MARKER, service.unit_path().read_text(encoding="utf-8"))
+        self.assertIn(service.MARKER, service.unit_path().read_text("utf-8"))
         self.assertEqual(self.ctl, [("enable", "torvis.service"), ("restart", "torvis.service")])
         self.assertFalse(service.gnome_extension_dir().exists())
 
@@ -58,7 +58,7 @@ class InstallTests(Base):
         config.config_path().write_text('name = "Ana"\n', encoding="utf-8")
         service.install(["--verbose", "--config", "/un sitio/c.toml"])
         self.install()
-        self.assertEqual(config.config_path().read_text(encoding="utf-8"), 'name = "Ana"\n')
+        self.assertEqual(config.config_path().read_text("utf-8"), 'name = "Ana"\n')
         self.assertEqual(self.asked, 1)     # los atajos, solo la primera vez
         self.assertEqual(instalador.service_args(), ["--verbose", "--config", "/un sitio/c.toml"])
 
@@ -75,7 +75,7 @@ class InstallTests(Base):
         link.parent.mkdir(parents=True)
         link.write_text("otro programa", encoding="utf-8")
         self.install()
-        self.assertEqual(link.read_text(encoding="utf-8"), "otro programa")
+        self.assertEqual(link.read_text("utf-8"), "otro programa")
         instalador.uninstall(self.said.append, lambda *a: True)
         self.assertTrue(link.exists())
 
@@ -132,7 +132,7 @@ class ScriptTests(unittest.TestCase):
             root = Path(folder)
             script = root / "torvis" / "instalar.sh"
             script.parent.mkdir()
-            script.write_text(SCRIPT.read_text(encoding="utf-8"))
+            script.write_text(SCRIPT.read_text("utf-8"))
             python = script.parent / ".venv/bin/python"
             python.parent.mkdir(parents=True)
             fakes = root / "bin"
@@ -152,7 +152,7 @@ class ScriptTests(unittest.TestCase):
             result = subprocess.run(["/bin/sh", str(script), *args], capture_output=True, text=True, timeout=20,
                                     input=answer, env={"PATH": str(fakes), "HOME": folder,
                                                        "XDG_CURRENT_DESKTOP": desktop})
-            return result, log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+            return result, log.read_text("utf-8").splitlines() if log.exists() else []
 
     @unittest.skipUnless(Path("/run/systemd/system").is_dir(), "Requiere systemd")
     def test_each_family_gets_its_packages(self):

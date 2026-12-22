@@ -183,11 +183,11 @@ class SetValueTests(unittest.TestCase):
 
     def test_an_active_line_is_replaced_in_place(self):
         config.set_value("name", "Luis", self.path)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), self.TEXT.replace('name = "Ana"', 'name = "Luis"'))
+        self.assertEqual(self.path.read_text("utf-8"), self.TEXT.replace('name = "Ana"', 'name = "Luis"'))
 
     def test_a_commented_example_is_uncommented(self):
         config.set_value("desktop.browser", "Firefox", self.path)
-        text = self.path.read_text(encoding="utf-8")
+        text = self.path.read_text("utf-8")
         self.assertIn('browser = "Firefox"', text)
         self.assertIn("# El navegador", text)          # el comentario explicativo sigue
         self.assertNotIn('# browser = "Zen"', text)
@@ -199,11 +199,11 @@ class SetValueTests(unittest.TestCase):
 
     def test_a_missing_section_is_created(self):
         config.set_value("whisper.device", "cpu", self.path)
-        self.assertIn('[whisper]\ndevice = "cpu"', self.path.read_text(encoding="utf-8"))
+        self.assertIn('[whisper]\ndevice = "cpu"', self.path.read_text("utf-8"))
 
     def test_root_keys_stay_above_the_first_section(self):
         config.set_value("model", "opus", self.path)
-        text = self.path.read_text(encoding="utf-8")
+        text = self.path.read_text("utf-8")
         self.assertLess(text.index('model = "opus"'), text.index("[desktop]"))
         self.assertEqual(self.values()["model"], "opus")
 
@@ -217,14 +217,14 @@ class SetValueTests(unittest.TestCase):
     def test_empty_goes_back_to_the_default(self):
         config.set_value("name", "", self.path)
         self.assertNotIn("name", self.values())
-        self.assertIn('# name = "Ana"', self.path.read_text(encoding="utf-8"))
+        self.assertIn('# name = "Ana"', self.path.read_text("utf-8"))
 
     def test_invalid_values_leave_the_file_untouched(self):
         for key, text in (("whisper.device", "gpu"), ("timeout", "mucho"), ("azure.rate", "rápido"),
                           ("desktop.apps", "firefox; rm -rf ~"), ("no.existe", "x")):
             with self.assertRaises(config.ConfigError, msg=key):
                 config.set_value(key, text, self.path)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), self.TEXT)
+        self.assertEqual(self.path.read_text("utf-8"), self.TEXT)
 
     def test_the_key_is_never_set_from_the_command_line(self):
         with self.assertRaises(config.ConfigError):
@@ -236,7 +236,7 @@ class SetValueTests(unittest.TestCase):
             config.set_value("azure.key", "secreta", self.path, from_stdin=True)
         save.assert_called_once_with(self.path, "secreta", "azure_key")
         self.assertEqual(self.values()["azure_key"], "@keyring")
-        self.assertNotIn("secreta", self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("secreta", self.path.read_text("utf-8"))
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
     def test_odd_text_is_escaped(self):
@@ -338,7 +338,7 @@ class PluginInstallTests(unittest.TestCase):
         service.install_noctalia(self.dest, python="/venv/bin/python")
         for name in ("plugin.toml", "service.luau", "widget.luau", "panel.luau", "translations/es.json"):
             self.assertTrue((self.dest / name).exists(), name)
-        command = json.loads((self.dest / "torvis-command.json").read_text(encoding="utf-8"))
+        command = json.loads((self.dest / "torvis-command.json").read_text("utf-8"))
         self.assertEqual(command, ["/venv/bin/python", "-m", "torvis"])
 
     def test_reinstall_replaces_our_copy(self):
@@ -346,7 +346,7 @@ class PluginInstallTests(unittest.TestCase):
         (self.dest / "sobrante.luau").write_text("", encoding="utf-8")
         service.install_noctalia(self.dest, python="/new")
         self.assertFalse((self.dest / "sobrante.luau").exists())
-        self.assertIn("/new", (self.dest / "torvis-command.json").read_text(encoding="utf-8"))
+        self.assertIn("/new", (self.dest / "torvis-command.json").read_text("utf-8"))
 
     def test_a_foreign_folder_is_never_touched(self):
         self.dest.mkdir(parents=True)
@@ -388,11 +388,11 @@ class PluginSourceTests(unittest.TestCase):
     tiempo de ejecución dentro de Noctalia, donde nadie lo ve."""
 
     def scripts(self):
-        return {path.name: path.read_text(encoding="utf-8") for path in PLUGIN.glob("*.luau")}
+        return {path.name: path.read_text("utf-8") for path in PLUGIN.glob("*.luau")}
 
     def test_every_translation_key_exists_in_both_languages(self):
-        es = json.loads((PLUGIN / "translations" / "es.json").read_text(encoding="utf-8"))
-        en = json.loads((PLUGIN / "translations" / "en.json").read_text(encoding="utf-8"))
+        es = json.loads((PLUGIN / "translations" / "es.json").read_text("utf-8"))
+        en = json.loads((PLUGIN / "translations" / "en.json").read_text("utf-8"))
         self.assertEqual(set(es), set(en))
         used = set()
         for text in self.scripts().values():

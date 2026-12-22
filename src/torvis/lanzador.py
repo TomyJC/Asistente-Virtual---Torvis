@@ -133,6 +133,8 @@ def default_runtime():
     """/run/user/<uid>, donde systemd deja XDG_RUNTIME_DIR, si es de este
     usuario y solo suya: algunos clientes MCP arrancan el servidor con un
     entorno mínimo, sin esa variable."""
+    if sistema.WINDOWS:
+        return None
     path = f"/run/user/{os.getuid()}"
     try:
         info = os.stat(path)

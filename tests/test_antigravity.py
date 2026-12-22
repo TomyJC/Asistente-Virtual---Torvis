@@ -50,7 +50,7 @@ class Base(unittest.TestCase):
         (self.home / "guion.json").write_text(json.dumps({"session/new": SESSION, "turno": list(turn), **rest}))
 
     def seen(self):
-        return [json.loads(line) for line in (self.home / "visto.jsonl").read_text(encoding="utf-8").splitlines()]
+        return [json.loads(line) for line in (self.home / "visto.jsonl").read_text("utf-8").splitlines()]
 
     def order(self, running=None):
         order = antigravity.AntigravityClient("g-low", self.folder, self.server).order(running)
@@ -277,7 +277,7 @@ class WiringTests(unittest.TestCase):
         """Las formas de entrar del panel, el servicio y la línea de órdenes
         tienen que conocer los mismos nombres."""
         plugin = Path(cli.__file__).parent / "noctalia_plugin"
-        panel, service = ((plugin / f"{name}.luau").read_text(encoding="utf-8") for name in ("panel", "service"))
+        panel, service = ((plugin / f"{name}.luau").read_text("utf-8") for name in ("panel", "service"))
         menus = panel[panel.index("motor.MENUS = {"):panel.index("motor.ACCOUNT = {")]
         ways = {w for line in re.findall(r"= \{ (.*?) \}", menus) for w in re.findall(r'"([a-z-]+)"', line)}
         self.assertTrue({"antigravity", "grok", "openrouter-cuenta", "codex-codigo"} <= ways)

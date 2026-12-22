@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import cli, events, interfaz
+from torvis import cli, events, interfaz, sistema
 from torvis.events import EventBus, approval_allowed
 from torvis.interfaz import ajustes, conectores, ia, mensajes
 from torvis.interfaz.estado import Estado, language, tr, translations
@@ -64,6 +64,7 @@ class BusRegistryTests(unittest.TestCase):
         self.bus = EventBus(self.path, out=lambda *_: None).start()
         self.addCleanup(self.bus.stop)
 
+    @unittest.skipIf(sistema.WINDOWS, "Modelo por PID del canal general: en Windows la ventana usa sus tuberías")
     def test_a_registered_process_can_approve_and_is_forgotten(self):
         approval = self.bus.request_approval("Bash", "Borrar x")
         reply = events.request({"cmd": "approve", "id": approval.id, "answer": True}, self.path)
@@ -79,6 +80,7 @@ class BusRegistryTests(unittest.TestCase):
         self.bus.trust_frontend(os.getpid())
         self.assertFalse(self.bus.from_frontend(os.getpid()))
 
+    @unittest.skipIf(sistema.WINDOWS, "Modelo por PID del canal general: en Windows la ventana usa sus tuberías")
     def test_show_interface_needs_the_launcher_and_refuses_claude(self):
         reply = events.request({"cmd": "show_interface"}, self.path)
         self.assertFalse(reply["ok"])
@@ -114,8 +116,14 @@ class LauncherTests(unittest.TestCase):
             self.spawned.append((argv, kwargs))
             return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"],
                                     stdin=subprocess.DEVNULL)
-        self.launcher = interfaz.Launcher(self.bus, popen=popen)
+        self.launcher = interfaz.Launcher(self.bus, popen=popen, piped=False)
         self.addCleanup(self.launcher.stop)
+
+    def test_a_piped_window_is_served_on_its_own_pipes(self):
+        self.launcher.piped = True
+        self.launcher.show()
+        self.assertEqual(self.bus.served, (self.launcher.process.stdout, self.launcher.process.stdin))
+        self.assertEqual(self.bus.trusted, set())
 
     def test_it_starts_once_trusts_it_and_then_only_shows_it(self):
         self.assertEqual(self.launcher.show(), {"ok": True, "running": False})
@@ -149,7 +157,8 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(env, {"HOME": "/home/ana", "WAYLAND_DISPLAY": "wayland-1"})
         self.launcher.show()
         self.assertNotIn("LD_PRELOAD", self.spawned[0][1]["env"])
-        self.assertTrue(self.spawned[0][1]["start_new_session"])
+        kwargs = self.spawned[0][1]
+        self.assertTrue(kwargs.get("start_new_session") or kwargs.get("creationflags"))
 
 
 class EstadoTests(unittest.TestCase):
@@ -256,8 +265,8 @@ class EstadoTests(unittest.TestCase):
         self.assertEqual(tr(es, "clave.que.no.existe"), "clave.que.no.existe")
 
     def test_every_key_the_window_uses_is_translated(self):
-        qml = "".join(p.read_text(encoding="utf-8") for p in (Path(interfaz.__file__).parent / "qml").glob("*.qml"))
-        python = "".join(p.read_text(encoding="utf-8") for p in Path(interfaz.__file__).parent.glob("*.py"))
+        qml = "".join(p.read_text("utf-8") for p in (Path(interfaz.__file__).parent / "qml").glob("*.qml"))
+        python = "".join(p.read_text("utf-8") for p in Path(interfaz.__file__).parent.glob("*.py"))
         used = {k for k in re.findall(r'tr\((?:self\.table, )?"([a-z_.]+)"', qml + python) if not k.endswith(".")}
         keys = used | {f"state.{s}" for s in (
             "offline", "starting", "listening", "paused", "thinking", "speaking", "approval", "hearing", "enrolling")}
@@ -332,7 +341,7 @@ class AjustesTests(unittest.TestCase):
 
     def test_every_key_on_the_page_exists(self):
         from torvis import config
-        source = "".join(p.read_text(encoding="utf-8") for p in LookTests.QML.glob("*.qml"))
+        source = "".join(p.read_text("utf-8") for p in LookTests.QML.glob("*.qml"))
         keys = set(re.findall(r'\bkey: "([\w.]+)"', source)) | set(ajustes.VOICE_KEYS)
         keys |= set(ia.elegir("ollama", "x")) | set(ia.elegir("claude", "x"))
         self.assertGreater(len(keys), 30)
@@ -404,14 +413,14 @@ class IaTests(unittest.TestCase):
         self.assertEqual(ia.espera("codex-codigo", True, config, self.t)["codigo"], "AB-12")
 
     def test_the_services_are_those_of_the_panel_and_the_command_line(self):
-        panel = (LookTests.PLUGIN / "panel.luau").read_text(encoding="utf-8")
+        panel = (LookTests.PLUGIN / "panel.luau").read_text("utf-8")
         self.assertEqual(tuple(re.findall(r'"([\w-]+)"', re.search(r"motor.CLOUD = \{(.*?)\}", panel)[1])), ia.CLOUD)
         block = re.search(r"motor.MENUS = \{(.*?)\n\}", panel, re.S)[1]
         menus = {name: tuple(re.findall(r'"([\w-]+)"', ways)) for name, ways in
                  re.findall(r'\["([\w-]+)"\] = \{(.*?)\}', block)}
         self.assertEqual(menus, ia.MENUS)
         for provider in {*ia.CLOUD, *sum(ia.MENUS.values(), ())} - set(ia.MENUS):
-            self.assertIn(f'"{provider}"', (LookTests.QML.parent.parent / "cli.py").read_text(encoding="utf-8"))
+            self.assertIn(f'"{provider}"', (LookTests.QML.parent.parent / "cli.py").read_text("utf-8"))
             for row in ia.conectar({}, None, self.t, next((m for m, w in ia.MENUS.items() if provider in w), "")):
                 self.assertNotIn("engine.", row["pista"] + row["nombre"] + row["boton"])
             self.assertNotIn("engine.", json.dumps(ia.espera(provider, True, {}, self.t)))
@@ -620,7 +629,7 @@ class ConectoresTests(unittest.TestCase):
 
     def test_the_levels_and_capabilities_are_those_of_the_panel(self):
         from torvis import catalogo
-        panel = (LookTests.PLUGIN / "panel.luau").read_text(encoding="utf-8")
+        panel = (LookTests.PLUGIN / "panel.luau").read_text("utf-8")
         block = re.search(r"local CAPABILITIES = \{(.*?)\n\}", panel, re.S)[1]
         for level, keys in conectores.CAPABILITIES["google"].items():
             found = re.search(level + r" = \{(.*?)\}", block)[1]
@@ -634,14 +643,14 @@ class LookTests(unittest.TestCase):
     PLUGIN = QML.parent.parent / "noctalia_plugin"
 
     def test_the_colours_are_those_of_the_panel(self):
-        theme, panel = (self.QML / "Tema.qml").read_text(encoding="utf-8"), (self.PLUGIN / "panel.luau").read_text(encoding="utf-8")
+        theme, panel = (self.QML / "Tema.qml").read_text("utf-8"), (self.PLUGIN / "panel.luau").read_text("utf-8")
         for name in ("accent", "backdrop", "surface", "surfaceAccent"):
             dark, light = re.search(rf'function {name}\(\) return noctalia.isDarkMode\(\) and "(#\w+)" or "(#\w+)"',
                                     panel).groups()
             self.assertIn(f'color {name}: dark ? "{dark}" : "{light}"', theme)
 
     def test_the_code_colours_are_those_of_the_panel(self):
-        panel = (self.PLUGIN / "panel.luau").read_text(encoding="utf-8")
+        panel = (self.PLUGIN / "panel.luau").read_text("utf-8")
         dark, light = re.search(r"function chat.palette.*?and \{(.*?)\}.*?or \{(.*?)\}", panel, re.S).groups()
         for name, colors in mensajes.COLORS.items():
             if name != "accent":
@@ -671,23 +680,23 @@ for scheme in (2, 1, 0):    # Qt.ColorScheme: Dark, Light, Unknown
         self.assertEqual(done.stdout.splitlines(), ["True", "False", "False"], done.stderr)
 
     def test_changing_desktop_is_only_suggested_in_niri(self):
-        source = (self.QML / "Inicio.qml").read_text(encoding="utf-8")
+        source = (self.QML / "Inicio.qml").read_text("utf-8")
         self.assertIn('integraciones.niri ? ["layout", "home.example.desktop"] : ["world", "home.example.browser"]',
                       source)
-        texts = json.loads((self.PLUGIN / "translations/es.json").read_text(encoding="utf-8"))
+        texts = json.loads((self.PLUGIN / "translations/es.json").read_text("utf-8"))
         self.assertIn("home.example.browser", texts)
-        self.assertIn('"world": "', (self.QML / "Tema.qml").read_text(encoding="utf-8"))
+        self.assertIn('"world": "', (self.QML / "Tema.qml").read_text("utf-8"))
 
     def test_every_text_and_icon_exists(self):
         from torvis import config
-        texts = json.loads((self.PLUGIN / "translations/es.json").read_text(encoding="utf-8"))
-        source = "".join(path.read_text(encoding="utf-8") for path in self.QML.glob("*.qml"))
+        texts = json.loads((self.PLUGIN / "translations/es.json").read_text("utf-8"))
+        source = "".join(path.read_text("utf-8") for path in self.QML.glob("*.qml"))
         groups = "welcome|catalog|mcp|browser|connectors|settings|voices|voice|engine|integ|listen|discovery|window|" \
                  "choice|copy|home|hear|tasks|mic|chat|approval|action|service|history|tab|brand"
         keys = set(re.findall(rf'"((?:{groups})\.\w[\w.]*)"', source))
         self.assertGreater(len(keys), 40)
         self.assertEqual({key for key in keys if key not in texts and key not in config.BY_KEY}, set())
-        glyphs = set(re.findall(r'^ +"([\w-]+)": "', (self.QML / "Tema.qml").read_text(encoding="utf-8"), re.M))
+        glyphs = set(re.findall(r'^ +"([\w-]+)": "', (self.QML / "Tema.qml").read_text("utf-8"), re.M))
         self.assertEqual(set(re.findall(r'glyph: "([\w-]+)"', source)) - glyphs, set())
 
 
@@ -714,6 +723,7 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(len(self.bus.subscribers), 1, "la ventana no llegó a suscribirse")
         self.assertIsNone(launcher.process.poll())
 
+    @unittest.skipIf(sistema.WINDOWS, "Modelo por PID del canal general: en Windows la ventana usa sus tuberías")
     def test_the_window_answers_an_approval_when_torvis_trusts_it(self):
         from PySide6.QtWidgets import QApplication
 
@@ -960,7 +970,8 @@ class WindowTests(unittest.TestCase):
 
     def test_the_steps_are_those_of_the_panel(self):
         from torvis.interfaz import bienvenida
-        block = re.search(r"local WELCOME = \{\n(.*?)\n\}", (LookTests.PLUGIN / "panel.luau").read_text(encoding="utf-8"), re.S)[1]
+        panel = (LookTests.PLUGIN / "panel.luau").read_text("utf-8")
+        block = re.search(r"local WELCOME = \{\n(.*?)\n\}", panel, re.S)[1]
         steps = tuple((name, tuple(re.findall(r'"([\w.]+)"', keys)))
                       for name, keys in re.findall(r'id = "(\w+)", keys = \{(.*?)\}', block))
         self.assertEqual(steps, bienvenida.STEPS)
@@ -976,6 +987,7 @@ class WindowTests(unittest.TestCase):
             page.run = lambda argv, out=out, err=err, code=code, **kw: subprocess.CompletedProcess(argv, code, out, err)
             self.assertEqual(page.orden("--x"), expected)
 
+    @unittest.skipIf(sistema.WINDOWS, "Modelo por PID del canal general: en Windows la ventana usa sus tuberías")
     def test_the_window_can_connect_an_ai_only_if_torvis_trusts_it(self):
         from torvis import mcp_propios
         with patch.object(mcp_propios, "ancestry", return_value=[("python3", "torvis")]):

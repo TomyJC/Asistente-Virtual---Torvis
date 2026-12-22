@@ -49,7 +49,7 @@ class EnrollTests(unittest.TestCase):
             path = Path(temp) / huella.FILENAME
             huella.save(path, ME, 5)
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
-            saved = json.loads(path.read_text(encoding="utf-8"))
+            saved = json.loads(path.read_text("utf-8"))
             self.assertEqual(set(saved), {"model", "positions"})
             self.assertEqual(set(saved["positions"][0]), {"vector", "samples", "own", "created"})
             self.assertGreater(float(huella.load(path) @ ME), 0.999)

@@ -144,7 +144,7 @@ class TemplateTests(ConfigTestCase):
         """Si alguien descomenta todo, el archivo sigue siendo válido."""
         config.write_template(self.path)
         text = "\n".join(line[2:] if line.startswith("# ") and "=" in line else line
-                         for line in self.path.read_text(encoding="utf-8").splitlines())
+                         for line in self.path.read_text("utf-8").splitlines())
         keys = dict(config.flatten(tomllib.loads(text)))
         self.assertEqual(set(keys) - set(config.BY_KEY), set())
         self.assertGreaterEqual(len(keys), len(config.SETTINGS) - 1)
@@ -158,7 +158,7 @@ class TemplateTests(ConfigTestCase):
         self.write('name = "Ana"\n')
         with self.assertRaises(config.ConfigError):
             config.write_template(self.path)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), 'name = "Ana"\n')
+        self.assertEqual(self.path.read_text("utf-8"), 'name = "Ana"\n')
 
     def test_init_config_from_the_command_line(self):
         printed = []
@@ -237,4 +237,4 @@ class WelcomeSettingTests(unittest.TestCase):
             self.assertIs(config.resolve(path, {})[0]["welcome_done"], False)
             config.set_value("panel.bienvenida", "true", path)
             self.assertIs(config.resolve(path, {})[0]["welcome_done"], True)
-            self.assertIn("bienvenida = true", path.read_text(encoding="utf-8"))
+            self.assertIn("bienvenida = true", path.read_text("utf-8"))

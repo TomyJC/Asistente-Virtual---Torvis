@@ -32,7 +32,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(set(TOOL_LISTS), set(catalogo.PAQUETES))
         for identifier, path in TOOL_LISTS.items():
             package = catalogo.PAQUETES[identifier]
-            tools = set(json.loads(path.read_text(encoding="utf-8")))
+            tools = set(json.loads(path.read_text("utf-8")))
             profile = package.auto | package.preguntar | package.siempre | package.nunca
             with self.subTest(identifier):
                 self.assertEqual(tools - profile, set(), "sin clasificar")

@@ -164,7 +164,7 @@ class RuntimeTests(unittest.TestCase):
         path, _, extra = lanzador.google_session(None, folder, FakeStore(session()))
         self.assertEqual(path, folder / "ana@ejemplo.com.json")
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["refresh_token"], "renovar")
+        self.assertEqual(json.loads(path.read_text("utf-8"))["refresh_token"], "renovar")
         self.assertEqual(extra["WORKSPACE_MCP_CREDENTIALS_DIR"], str(folder))
         self.assertEqual(extra["USER_GOOGLE_EMAIL"], "ana@ejemplo.com")
 

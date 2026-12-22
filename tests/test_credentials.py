@@ -29,7 +29,7 @@ class CredentialTests(unittest.TestCase):
 
     def test_migration_verifies_and_removes_plaintext_including_comments(self):
         self.assertTrue(config.migrate_azure_key(self.path))
-        self.assertNotIn("secreto-antiguo", self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("secreto-antiguo", self.path.read_text("utf-8"))
         values, _ = config.resolve(self.path, environ={})
         self.assertEqual(values["azure_key"], "secreto-antiguo")
         self.assertEqual(values["azure_region"], "eastus")
@@ -47,26 +47,26 @@ class CredentialTests(unittest.TestCase):
         with self.assertRaises(config.ConfigError) as error:
             config.migrate_azure_key(self.path)
         self.assertNotIn("secreto-antiguo", str(error.exception))
-        self.assertEqual(self.path.read_text(encoding="utf-8"), self.original)
+        self.assertEqual(self.path.read_text("utf-8"), self.original)
 
     def test_verification_mismatch_preserves_original(self):
         self.store.get_password.side_effect = lambda *_: "otro"
         with self.assertRaisesRegex(config.ConfigError, "verificar"):
             config.migrate_azure_key(self.path)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), self.original)
+        self.assertEqual(self.path.read_text("utf-8"), self.original)
 
     def test_atomic_replace_failure_preserves_original_and_cleans_temporary(self):
         with patch("torvis.config.os.replace", side_effect=OSError), \
                 self.assertRaisesRegex(config.ConfigError, "llavero se actualizó"):
             config.migrate_azure_key(self.path)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), self.original)
+        self.assertEqual(self.path.read_text("utf-8"), self.original)
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
         self.assertEqual(credentials.read(self.path), "secreto-antiguo")
 
     def test_elevenlabs_key_has_its_own_entry_and_keeps_azure(self):
         config.migrate_azure_key(self.path)
         config.set_value("elevenlabs.key", "clave-eleven", self.path, from_stdin=True)
-        text = self.path.read_text(encoding="utf-8")
+        text = self.path.read_text("utf-8")
         self.assertNotIn("clave-eleven", text)
         services = {service for service, _ in self.entries}
         self.assertEqual(services, {"torvis.azure", "torvis.elevenlabs"})
@@ -90,7 +90,7 @@ class CredentialTests(unittest.TestCase):
         typed.assert_called_once()
         stdin.readline.assert_not_called()
         self.assertEqual(credentials.read(self.path, "elevenlabs_key"), "clave-tecleada")
-        self.assertNotIn("clave-tecleada", self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("clave-tecleada", self.path.read_text("utf-8"))
 
     def test_elevenlabs_key_is_never_an_argument(self):
         with self.assertRaisesRegex(config.ConfigError, "entrada estándar"):
@@ -125,19 +125,19 @@ class CredentialTests(unittest.TestCase):
     def test_stdin_save_replaces_secret_and_clear_removes_it(self):
         config.set_value("azure.key", "nueva", self.path, from_stdin=True)
         self.assertEqual(credentials.read(self.path), "nueva")
-        self.assertNotIn("nueva", self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("nueva", self.path.read_text("utf-8"))
         config.set_value("azure.key", "", self.path, from_stdin=True)
         self.assertEqual(self.entries, {})
         self.assertFalse(config.public_values(self.path)["azure_key_set"])
-        self.assertNotIn("secreto-antiguo", self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("secreto-antiguo", self.path.read_text("utf-8"))
 
     def test_failed_delete_does_not_claim_secret_removed(self):
         config.migrate_azure_key(self.path)
-        before = self.path.read_text(encoding="utf-8")
+        before = self.path.read_text("utf-8")
         self.store.delete_password.side_effect = RuntimeError("privado")
         with self.assertRaises(config.ConfigError):
             config.set_value("azure.key", "", self.path, from_stdin=True)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), before)
+        self.assertEqual(self.path.read_text("utf-8"), before)
 
     def test_config_files_have_distinct_keyring_entries(self):
         config.migrate_azure_key(self.path)
@@ -149,14 +149,14 @@ class CredentialTests(unittest.TestCase):
     def test_dotted_and_quoted_toml_keys_do_not_leave_a_plaintext_copy(self):
         self.path.write_text('"azure"."key" = "secreto-antiguo"\n', encoding="utf-8")
         config.migrate_azure_key(self.path)
-        self.assertNotIn("secreto-antiguo", self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("secreto-antiguo", self.path.read_text("utf-8"))
 
     def test_symlink_keeps_the_reference_and_removes_plaintext_in_the_target(self):
         link = self.path.with_name("enlace.toml")
         link.symlink_to(self.path)
         config.migrate_azure_key(link)
         self.assertTrue(link.is_symlink())
-        self.assertNotIn("secreto-antiguo", self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("secreto-antiguo", self.path.read_text("utf-8"))
         config.set_value("azure.region", "westeurope", link)
         self.assertTrue(link.is_symlink())
         self.assertEqual(config.resolve(link, environ={})[0]["azure_key"], "secreto-antiguo")
@@ -185,7 +185,7 @@ class CredentialTests(unittest.TestCase):
                 self.assertRaises(SystemExit) as done:
             cli.parse_args(["--config", str(self.path), "--set", "azure.key", "-"])
         self.assertEqual(done.exception.code, 1)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), self.original)
+        self.assertEqual(self.path.read_text("utf-8"), self.original)
         self.store.delete_password.assert_not_called()
 
 

@@ -100,7 +100,7 @@ class HookTests(unittest.TestCase):
                 while not list(self.directory.glob("*.request")) and time.monotonic() < deadline:
                     time.sleep(0.05)
                 request = next(self.directory.glob("*.request"))
-                self.assertEqual(json.loads(request.read_text(encoding="utf-8"))["tool"], "mcp__ext-github__create_issue")
+                self.assertEqual(json.loads(request.read_text("utf-8"))["tool"], "mcp__ext-github__create_issue")
                 request.with_suffix(".response").write_text(json.dumps({"approved": False}))
                 verdict = json.loads(process.stdout.read())
                 process.wait(timeout=10)

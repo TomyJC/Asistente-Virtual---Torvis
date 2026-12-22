@@ -88,7 +88,7 @@ class PerUserTests(unittest.TestCase):
         done = subprocess.run(["/bin/sh", str(self.program / "instalar.sh"), *args], capture_output=True, text=True,
                               env=self.env, timeout=20)
         self.assertEqual(done.returncode, 0, done.stderr)
-        return self.log.read_text(encoding="utf-8").splitlines()
+        return self.log.read_text("utf-8").splitlines()
 
     @unittest.skipUnless(Path("/run/systemd/system").is_dir(), "Requiere systemd")
     def test_the_environment_belongs_to_the_user_and_follows_the_package(self):

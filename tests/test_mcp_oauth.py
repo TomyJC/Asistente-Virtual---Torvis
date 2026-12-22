@@ -174,7 +174,7 @@ class OAuthTests(unittest.TestCase):
         stored = json.loads(self.store.get_password(mcp_oauth.SERVICE, "notas"))
         self.assertEqual(stored["url"], entry["url"])
         self.assertTrue(stored["tokens"]["access_token"].startswith("tok-"))
-        self.assertNotIn("tok-", mcp.file_path().read_text(encoding="utf-8"), "el archivo nunca lleva un token")
+        self.assertNotIn("tok-", mcp.file_path().read_text("utf-8"), "el archivo nunca lleva un token")
         self.assertTrue(mcp_oauth.connected(entry))
         row = next(r for r in fuentes.status([]) if r["id"] == "torvis.notas")
         self.assertIsNone(row["motivo"])

@@ -28,7 +28,7 @@ class SecretTests(unittest.TestCase):
     def load(self, html):
         self.page.set_content(html)
         self.page.evaluate("delete globalThis.torvisPagina")
-        self.page.evaluate((Path(navegador.source()) / "pagina.js").read_text(encoding="utf-8"))
+        self.page.evaluate((Path(navegador.source()) / "pagina.js").read_text("utf-8"))
         return self.page.evaluate("JSON.stringify(torvisPagina.leer({}))")
 
     def test_an_exercise_gap_can_be_filled(self):

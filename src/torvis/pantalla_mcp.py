@@ -41,7 +41,7 @@ class Turn:
 
     def __init__(self, path=None, pid=None, clock=time.time, sleep=time.sleep, alive=None):
         folder = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
-        self.path = path or os.path.join(folder, f"torvis-pantalla-{os.getuid()}.turno")
+        self.path = path or os.path.join(folder, f"torvis-pantalla-{sistema.user_id()}.turno")
         self.pid = pid or os.getpid()
         self.clock = clock
         self.sleep = sleep

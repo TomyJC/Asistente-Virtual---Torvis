@@ -164,7 +164,7 @@ class OrderTests(Base):
         second = server.seen[1]["body"]["messages"]
         self.assertEqual(second[1]["content"][0]["signature"], "firma", "en la misma orden, su razonamiento vuelve")
         self.assertIn("Denegado", second[2]["content"][0]["content"][0]["text"])
-        saved = next(agent.engine.folder.glob("*.json")).read_text(encoding="utf-8")
+        saved = next(agent.engine.folder.glob("*.json")).read_text("utf-8")
         self.assertNotIn("blocks", saved)
         self.assertNotIn("firma", saved)
 

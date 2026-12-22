@@ -122,7 +122,7 @@ class ImportTests(unittest.TestCase):
                          r"|os\.(?:killpg|getsid|setsid|fork)\b|start_new_session=|SIGKILL|socket\.AF_UNIX", re.M)
         for path in sorted((SRC / "torvis").rglob("*.py")):
             if path.name not in ("sistema.py", "admin_run.py", "puente.py"):
-                self.assertIsNone(bad.search(path.read_text(encoding="utf-8")), path)
+                self.assertIsNone(bad.search(path.read_text("utf-8")), path)
 
 
 if __name__ == "__main__":

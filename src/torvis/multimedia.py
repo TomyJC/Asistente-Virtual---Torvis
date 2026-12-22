@@ -68,7 +68,9 @@ def session_env():
     un entorno mínimo, sin XDG_RUNTIME_DIR: sin él, busctl --user no
     encuentra el bus ni los reproductores."""
     env = os.environ.copy()
-    runtime = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    runtime = env.get("XDG_RUNTIME_DIR") or (None if sistema.WINDOWS else f"/run/user/{os.getuid()}")
+    if not runtime:
+        return env
     env["XDG_RUNTIME_DIR"] = runtime
     if "DBUS_SESSION_BUS_ADDRESS" not in env and os.path.exists(os.path.join(runtime, "bus")):
         env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(runtime, "bus")

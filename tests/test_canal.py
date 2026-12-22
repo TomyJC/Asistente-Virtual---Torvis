@@ -69,7 +69,7 @@ class PrivateTests(Base):
         launcher = self.launch()
         self.assertTrue(wait(self.out.exists))
         launcher.process.wait(10)
-        box = json.loads(self.out.read_text(encoding="utf-8"))
+        box = json.loads(self.out.read_text("utf-8"))
         self.assertEqual(box["reply"], {"ok": True})
         self.assertIs(approval.answer, True)
         self.assertIn("ñandú", json.dumps(box["first"], ensure_ascii=False))
@@ -155,7 +155,7 @@ class WindowsTests(unittest.TestCase):
                     "sistema.go_background()\n"
                     "open(sys.argv[2], 'w', encoding='utf-8').write(note)")
             subprocess.run([sys.executable, "-c", code, str(SRC), str(out)], check=True, timeout=30)
-            self.assertTrue(wait(lambda: out.exists() and out.read_text(encoding="utf-8") == "ñandú"))
+            self.assertTrue(wait(lambda: out.exists() and out.read_text("utf-8") == "ñandú"))
 
 
 class UnknownCallerTests(Base):
