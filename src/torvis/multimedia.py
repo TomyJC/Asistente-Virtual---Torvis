@@ -328,6 +328,62 @@ class Media:
         return _text(meta.get("mpris:trackid")) or _text(meta.get("xesam:url"))
 
 
+class WindowsMedia:
+    """Windows: las teclas multimedia, que entiende cualquier reproductor. No
+    dicen qué suena ni si obedeció: las respuestas lo dicen (sin_confirmar)."""
+
+    KEYS = {"alternar": "alternar", "reproducir": "alternar", "pausar": "alternar", "siguiente": "siguiente",
+            "anterior": "anterior", "detener": "detener"}
+    VOLUME = {"subir": "subir", "bajar": "bajar", "silenciar": "silenciar"}
+
+    def __init__(self, press=None, apps=None, opener=None):
+        from . import escritorio_windows
+        self.press = press or escritorio_windows.press
+        self.apps = apps or escritorio_windows.installed
+        self.opener = opener or os.startfile
+
+    def now_playing(self):
+        return {"estado": "En Windows aún no sé qué suena. Puedo pausar, reanudar, pasar de canción y "
+                          "cambiar el volumen."}
+
+    def control(self, action):
+        if action not in ACTIONS:
+            raise MediaError("Acción desconocida. Usa: " + ", ".join(ACTIONS) + ".")
+        self.press(self.KEYS[action])
+        note = {"reproducir": " Es la tecla de reproducir o pausar: si ya sonaba, lo habré pausado.",
+                "pausar": " Es la tecla de reproducir o pausar: si no sonaba, lo habré puesto."}.get(action, "")
+        return {"estado": f"Pulsé la tecla multimedia «{action}».{note}", "sin_confirmar": True}
+
+    def volume(self, action, points=10):
+        if action not in self.VOLUME:
+            raise MediaError("Acción desconocida. Usa: " + ", ".join(self.VOLUME) + ".")
+        from .escritorio_windows import VOLUME_STEP
+        steps = 1 if action == "silenciar" else max(1, min(int(points or 10), 100) // VOLUME_STEP)
+        self.press(self.VOLUME[action], steps)
+        done = "Silencié o devolví el sonido" if action == "silenciar" else \
+            f"{'Subí' if action == 'subir' else 'Bajé'} el volumen del equipo unos {steps * VOLUME_STEP} puntos"
+        return {"estado": done + "."}
+
+    def play(self, text, kind="cancion"):
+        """Spotify, si está, abre la búsqueda; si no, YouTube Music en el navegador."""
+        from urllib.parse import quote
+        text = " ".join(str(text or "").split())[:200]
+        if not text:
+            raise MediaError("Dime qué quieres escuchar.")
+        if kind not in KINDS:
+            raise MediaError("Tipo desconocido. Usa: " + ", ".join(KINDS) + ".")
+        spotify = any(item["name"].casefold().startswith("spotify") for item in self.apps())
+        address = (f"spotify:search:{quote(text)}" if spotify
+                   else f"https://music.youtube.com/search?q={quote(text)}")
+        try:
+            self.opener(address)
+        except OSError:
+            raise MediaError("No pude abrir el reproductor.") from None
+        where = "Spotify" if spotify else "YouTube Music, en el navegador"
+        return {"estado": f"Abrí la búsqueda de «{text}» en {where}. Elige ahí qué escuchar.",
+                "sin_confirmar": True}
+
+
 def music_playing(bus=None):
     """Si algún reproductor (MPRIS) está sonando. Ante cualquier fallo, False:
     es solo una pista para el modo conversación."""

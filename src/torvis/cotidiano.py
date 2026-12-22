@@ -58,6 +58,11 @@ PYTHON_BANNED = {"exec", "eval", "compile", "getattr", "setattr", "delattr", "gl
                  "input", "help", "type", "super", "object", "memoryview", "classmethod", "exit", "quit"}
 
 
+def ntpath_suffix(path):
+    import ntpath
+    return ntpath.splitext(path)[1].lower()
+
+
 def home():
     return Path(os.path.realpath(Path.home()))
 
@@ -119,9 +124,9 @@ class Cotidiano:
         if not isinstance(data, dict) or data.get("run_in_background"):
             return False
         if tool == "Bash":
-            # own_path solo entiende carpetas de Linux: en Windows, lo que no
-            # es solo mirar (policy.read_only_bash) se pregunta.
-            return not sistema.WINDOWS and self.bash(data.get("command"))
+            # own_path solo entiende carpetas de Linux: en Windows solo se
+            # reconoce abrir algo (windows_bash); lo demás se pregunta.
+            return self.windows_bash(data.get("command")) if sistema.WINDOWS else self.bash(data.get("command"))
         if sistema.WINDOWS and tool in ("Write", "Edit"):
             path = data.get("file_path")
             if permisos_windows.path_problem(path):
@@ -134,6 +139,8 @@ class Cotidiano:
                 and (writable(path) or os.path.realpath(path) in self.notes)
         if tool == "WebFetch":
             return self.page(data.get("url"), ("http", "https"))
+        if tool == "mcp__torvis-escritorio__abrir":
+            return self.opens_on_windows(data.get("que"))
         # Crear o cambiar algo tuyo en un servicio conectado, si no lo pudo
         # pedir un texto leído. Enviar, invitar y borrar no están en este grupo.
         return catalogo.grupo(tool, packages, data) == "preguntar" and not self.read and not self.unseen
@@ -179,7 +186,35 @@ class Cotidiano:
                 and not re.search(r"[^/&=?#+._-]{25}", rest)
         return not self.read and not self.unseen
 
+    def opens_on_windows(self, what):
+        """Una página que no se lleva datos, o un documento del usuario."""
+        from . import escritorio_mcp
+        try:
+            kind, real = escritorio_mcp.target(what)
+        except ValueError:
+            return False
+        if kind == "pagina":
+            return self.page(real)
+        return kind == "app" or permisos_windows.personal(real) and os.path.exists(real) and (
+            not self.read and not self.unseen or ntpath_suffix(real) not in ACTIVE)
+
     # --- Bash ------------------------------------------------------------------------
+
+    def windows_bash(self, command):
+        """En Windows, abrir con start "" "<algo>": una aplicación del menú Inicio
+        (su orden exacta), una página o un documento del usuario. Nada que cmd
+        pueda cambiar por otra cosa (%VARIABLE%) ni encadenar."""
+        tokens = shell_tokens(command)
+        if not tokens or len(tokens) != 3 or tokens[:2] != ["start", ""] or re.search(r"[%^&|<>!\n]", tokens[2]):
+            return False
+        target = tokens[2]
+        from . import escritorio_windows
+        if command.strip() in {item["command"] for item in escritorio_windows.installed()}:
+            return True
+        if re.match(r"[a-z][a-z0-9+.-]*:(?!/[^/]|\\)", target, re.I) and not re.match(r"[a-z]:[\\/]", target, re.I):
+            return self.page(target)
+        return permisos_windows.personal(target) and os.path.exists(target) and (
+            not self.read and not self.unseen or ntpath_suffix(target) not in ACTIVE)
 
     def bash(self, command):
         script = PYTHON_SCRIPT.fullmatch(command) if isinstance(command, str) and len(command) < 20000 else None

@@ -10,6 +10,7 @@ import re
 import shlex
 import shutil
 
+from . import sistema
 from .discovery import DESKTOP_ID, application_dirs
 
 # Orden de prioridad: una app de varias categorías va al primer tipo que
@@ -61,6 +62,9 @@ def command_of(exec_line):
 
 def installed():
     """Lista de apps: id, nombre, tipo, orden para abrirla y enlaces que abre."""
+    if sistema.WINDOWS:
+        from . import escritorio_windows
+        return escritorio_windows.installed()
     items, seen = [], set()
     for root in application_dirs():
         if not root.is_dir():
@@ -112,9 +116,11 @@ def summary(items=None, limit=PROMPT_LIMIT):
         for item in group:
             schemes = item["schemes"][:3] + (["…"] if len(item["schemes"]) > 3 else [])
             extra = f", abre enlaces {', '.join(schemes)}" if schemes and kind != "navegadores" else ""
-            shown.append(f"{item['name']} ({item['command']}{extra})")
+            # En Windows se abren por su nombre (escritorio_mcp.py): la ruta solo ocuparía sitio.
+            shown.append(item["name"] if sistema.WINDOWS else f"{item['name']} ({item['command']}{extra})")
         lines.append(f"- {LABELS[kind]}: " + "; ".join(shown))
     text = "\n".join(lines)
     if len(text) > limit:
-        text = text[:limit].rsplit("\n", 1)[0] + "\n- (hay más; búscalas en las entradas .desktop si hace falta)"
+        more = "en el menú Inicio" if sistema.WINDOWS else "; búscalas en las entradas .desktop si hace falta"
+        text = text[:limit].rsplit("\n", 1)[0] + f"\n- (hay más{' ' if sistema.WINDOWS else ''}{more})"
     return text

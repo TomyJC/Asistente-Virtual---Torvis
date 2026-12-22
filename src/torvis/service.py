@@ -81,7 +81,14 @@ def toggle_pause(path=None):
     if pid is None:
         raise ServiceError("Torvis no está en marcha.")
     if sistema.WINDOWS:
-        raise ServiceError("En Windows, pausa Torvis desde su ventana.")
+        from . import events
+        try:
+            reply = events.request({"cmd": "toggle_pause"})
+        except OSError:
+            raise ServiceError("Torvis no está en marcha.") from None
+        if not reply.get("ok"):
+            raise ServiceError(str(reply.get("error") or "No pude pausar a Torvis."))
+        return pid
     os.kill(pid, signal.SIGUSR1)
     return pid
 

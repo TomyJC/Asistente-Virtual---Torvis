@@ -404,9 +404,15 @@ def tray(app, puente, window):
     pause = menu.addAction(puente.tr("action.pause"), puente.togglePause)
     menu.addAction(puente.tr("action.interrupt"), puente.interrupt)
 
+    was = {"paused": puente.paused}
+
     def refresh():
         pause.setText(puente.tr("action.resume" if puente.paused else "action.pause"))
         icon.setToolTip("Torvis · " + puente.tr("state." + puente.state))
+        # En Linux avisa el propio Torvis (notify-send); en Windows, la bandeja.
+        if sys.platform == "win32" and puente.paused != was["paused"]:
+            icon.showMessage("Torvis", puente.tr("tray.paused" if puente.paused else "tray.resumed"))
+        was["paused"] = puente.paused
     puente.changed.connect(refresh)
     refresh()
     icon.setContextMenu(menu)

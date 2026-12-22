@@ -232,7 +232,9 @@ class BudgetTests(unittest.TestCase):
 
     def test_only_music_screen_and_browser_load_always(self):
         from torvis.agent import ALWAYS_LOADED
-        self.assertEqual(ALWAYS_LOADED, {"torvis-multimedia", "torvis-pantalla", "torvis-navegador"})
+        # torvis-escritorio solo existe en Windows (escritorio_mcp.py): una herramienta.
+        self.assertEqual(ALWAYS_LOADED,
+                         {"torvis-multimedia", "torvis-pantalla", "torvis-navegador", "torvis-escritorio"})
         agent = Agent(self.cli, self.root, self.root / "state", catalog=["google"])
         for name, server in agent.servers().items():
             self.assertEqual(server.get("alwaysLoad"), True if name in ALWAYS_LOADED else None, name)

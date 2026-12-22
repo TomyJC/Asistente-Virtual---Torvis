@@ -61,8 +61,10 @@ OTRO = Escritorio("otro", "un escritorio de Linux", ABRIR)
 WINDOWS = Escritorio("windows", "Windows", "",
                      "Bash es Git Bash: ahí escribe las rutas entre comillas y con barras normales "
                      "(\"C:/Users/…\"). En Read, Write, Edit, Glob y Grep usa C:\\Users\\…. No uses rutas de red. "
-                     "Para abrir un programa o un archivo usa start. No hay gio: para borrar, usa rm solo si el "
-                     "usuario pidió borrarlo.")
+                     "Para abrir una aplicación (por su nombre en la lista), una página o un documento, "
+                     "usa la herramienta abrir; no uses Bash para eso. La música y el volumen, con las herramientas "
+                     "de multimedia. No hay gio: para borrar, usa rm "
+                     "solo si el usuario pidió borrarlo.")
 
 TODOS = {e.id: e for e in (NIRI, KDE, GNOME, OTRO)}      # los de Linux
 

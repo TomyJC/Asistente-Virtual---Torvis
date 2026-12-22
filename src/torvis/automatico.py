@@ -97,6 +97,8 @@ def allows(tool, data, judge, typed=(), servers=frozenset(), packages=frozenset(
         return file(data.get("file_path"))
     if tool == "WebFetch":
         return judge.page(data.get("url"), ("http", "https"), free=True)
+    if tool == "mcp__torvis-escritorio__abrir":
+        return judge.opens_on_windows(data.get("que"))
     if tool in SCREEN_CONTROL:
         return screen(tool, data, typed)
     if external(tool, servers):

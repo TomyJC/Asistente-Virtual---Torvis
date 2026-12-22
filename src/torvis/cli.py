@@ -276,7 +276,7 @@ def frontend_command(early):
     if early.interfaz:
         error = show_interface()
         if error and not sys.stderr.isatty():
-            notify(error)      # desde el menú de aplicaciones no hay terminal
+            alert(error)       # desde el menú de aplicaciones no hay terminal
         raise SystemExit(error or 0)
     if early.modelos_motor:
         raise SystemExit(engine_models(early.config))
@@ -1657,9 +1657,12 @@ def run(argv=None):
     if hear:
         bus.listener = build_listener(args, ears, bus)
     window = interface_launcher(bus, args.config)
+    keys = None
     if sistema.WINDOWS:
         bus.finish = finisher(window)
     bus.start()
+    if sistema.WINDOWS:
+        keys = windows_hotkeys(bus)
     if window:
         from .interfaz import reopen
         asked = reopen()
@@ -1678,9 +1681,22 @@ def run(argv=None):
                               "strictness": args.voiceprint_strictness} if huella.available() else None
                   ).converse()
     finally:
+        if keys:
+            keys.stop()
         if window:
             window.stop()
         bus.stop()
+
+
+def windows_hotkeys(bus):
+    """Los atajos de atajos.SHORTCUTS, que en Windows registra Torvis mismo.
+    Los pulsa el usuario con su teclado: hablan con el bus como su ventana."""
+    from . import escritorio_windows
+    orders = {"ventana": "show_interface", "pausa": "toggle_pause", "callar": "interrupt"}
+
+    def order(name):
+        return lambda: bus._answer(events.WINDOW, {"cmd": orders[name]})
+    return escritorio_windows.Hotkeys({name: order(name) for name in orders}, out=echo).start()
 
 
 def finisher(window, interrupt=None, relaunch=None, die=os._exit, wait=5):
@@ -1697,6 +1713,15 @@ def finisher(window, interrupt=None, relaunch=None, die=os._exit, wait=5):
             die(0)
         threading.Thread(target=work, daemon=True).start()
     return finish
+
+
+def alert(text):
+    """Un error que el usuario debe ver aunque no haya terminal."""
+    if not sistema.WINDOWS:
+        notify(text)
+        return
+    import ctypes
+    ctypes.WinDLL("user32").MessageBoxW(None, str(text), "Torvis", 0x30)     # con el icono de aviso
 
 
 def open_interface(setting, noctalia=None):

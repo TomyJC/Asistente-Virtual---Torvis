@@ -22,6 +22,7 @@ from .policy import (
     CONNECTOR_AUTO,
     DEFAULT_APPS,
     HEAR,
+    OPEN_TOOL,
     SCREEN_LOOK,
     admin_level,
     automatic,
@@ -113,6 +114,14 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
     if tool in unattended:
         # El usuario eligió en su configuración no confirmar esta acción.
         return ALLOW, "Acción de conector que el usuario dejó sin confirmación."
+    if tool == OPEN_TOOL:
+        from . import escritorio_mcp
+        try:
+            kind = escritorio_mcp.target(params.get("que"))[0]
+        except ValueError:
+            kind = None         # la herramienta dirá por qué no
+        if kind in ("app", None):
+            return ALLOW, "Abrir una aplicación del menú Inicio es como pulsar su icono."
     if tool in CONNECTOR_AUTO:
         # Lectura o acción de bajo riesgo de un conector de Torvis: la
         # política es de Torvis, no del modo de permisos del motor.

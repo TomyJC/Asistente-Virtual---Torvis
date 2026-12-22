@@ -21,8 +21,7 @@ NT = os.name == "nt"     # comprobar en el disco solo en Windows
 FILE_FIELDS = {"Read": "file_path", "Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path",
                "NotebookEdit": "notebook_path", "Glob": "path", "Grep": "path"}
 # Conectores que todavía hablan solo con Linux.
-UNAVAILABLE = ("mcp__torvis-pantalla__", "mcp__torvis-oido__", "mcp__torvis-admin__", "mcp__torvis-navegador__",
-               "mcp__torvis-multimedia__")
+UNAVAILABLE = ("mcp__torvis-pantalla__", "mcp__torvis-oido__", "mcp__torvis-admin__", "mcp__torvis-navegador__")
 DRIVE = re.compile(r"[A-Za-z]:[\\/]")
 REMOTE = re.compile(r"\s*(?:[\\/]{2}[^\\/\s]|[\\/]\?\?[\\/])")
 DEVICE = re.compile(r"(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(?:\..*)?", re.I)

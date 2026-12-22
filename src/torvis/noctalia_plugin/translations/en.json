@@ -34,6 +34,8 @@
   "action.interrupt": "Stop",
   "action.interrupt_hint": "Stops what Torvis is doing or saying, like saying «Torvis, para».",
   "action.pause": "Pause listening",
+  "tray.paused": "Paused: not listening.",
+  "tray.resumed": "Listening again.",
   "action.resume": "Resume listening",
   "action.start": "Start Torvis",
   "action.restart": "Restart Torvis",

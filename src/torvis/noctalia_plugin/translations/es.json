@@ -34,6 +34,8 @@
   "action.interrupt": "Parar",
   "action.interrupt_hint": "Corta lo que Torvis está haciendo o diciendo, como decir «Torvis, para».",
   "action.pause": "Pausar la escucha",
+  "tray.paused": "En pausa: no escucho.",
+  "tray.resumed": "Te escucho de nuevo.",
   "action.resume": "Reanudar la escucha",
   "action.start": "Arrancar Torvis",
   "action.restart": "Reiniciar Torvis",

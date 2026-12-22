@@ -12,7 +12,7 @@ import json
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
-from . import multimedia
+from . import multimedia, sistema
 
 SERVER_NAME = "torvis-multimedia"
 
@@ -26,10 +26,12 @@ def answer(function, *args):
 
 
 def build(preferred=None):
-    media = multimedia.Media(preferred=preferred)
+    windows = sistema.WINDOWS
+    media = multimedia.WindowsMedia() if windows else multimedia.Media(preferred=preferred)
     server = MCPServer(
         SERVER_NAME,
-        instructions="Música y vídeo del usuario en cualquier reproductor de Linux. Úsalo en vez de Bash.")
+        instructions=f"Música, vídeo{' y volumen' if windows else ''} del usuario en cualquier reproductor. "
+                     "Úsalo en vez de Bash.")
 
     @server.tool(
         name="que_suena",
@@ -61,6 +63,16 @@ def build(preferred=None):
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
     def poner_musica(buscar: str, tipo: str = "cancion") -> str:
         return answer(media.play, buscar, tipo)
+
+    if windows:
+        @server.tool(
+            name="volumen",
+            description="Sube, baja o silencia el volumen del equipo. accion: subir, bajar, silenciar (silenciar "
+                        "lo devuelve si ya estaba en silencio). puntos: cuánto subir o bajar, de 0 a 100; por "
+                        "defecto 10.",
+            annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
+        def volumen(accion: str, puntos: int = 10) -> str:
+            return answer(media.volume, accion, puntos)
 
     return server
 

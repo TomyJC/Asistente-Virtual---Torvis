@@ -27,7 +27,8 @@ CONNECTOR_READS = {"mcp__torvis-multimedia__que_suena",
 # una canción. También se aprueban sin preguntar.
 # Ordenar ventanas y girar la rueda del ratón tampoco cambian datos.
 CONNECTOR_ACTIONS = {"mcp__torvis-multimedia__controlar_musica", "mcp__torvis-multimedia__poner_musica",
-                     "mcp__torvis-pantalla__ventanas", "mcp__torvis-pantalla__desplazar"}
+                     "mcp__torvis-pantalla__ventanas", "mcp__torvis-pantalla__desplazar",
+                     "mcp__torvis-multimedia__volumen"}     # solo en Windows (escritorio_windows.py)
 CONNECTOR_AUTO = CONNECTOR_READS | CONNECTOR_ACTIONS
 # Herramientas de conectores que escriben (descargar a tu disco): en modo
 # manual se pregunta al usuario. En modo auto no se pregunta nada: las decide
@@ -58,8 +59,11 @@ HEAR = {"mcp__torvis-oido__escuchar_equipo", "mcp__torvis-oido__leer_escuchado"}
 # nunca el clasificador del motor. La contraseña en la terminal es la
 # confirmación; lo de nivel «aviso» se pregunta antes y lo prohibido se rechaza.
 ADMIN_TOOL = "mcp__torvis-admin__ejecutar_como_admin"
+# Abrir en Windows (escritorio_mcp.py): una aplicación del menú Inicio no
+# pregunta; una página o un documento, según de dónde salió (cotidiano.py).
+OPEN_TOOL = "mcp__torvis-escritorio__abrir"
 ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM | SCREEN_ASK \
-    | BROWSER_LOOK | BROWSER_CONTROL | HEAR | {ADMIN_TOOL}
+    | BROWSER_LOOK | BROWSER_CONTROL | HEAR | {ADMIN_TOOL, OPEN_TOOL}
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
 # archivos en una carpeta propia, sin pisar nada fuera ni enviar datos, o que
@@ -604,6 +608,10 @@ def describe(tool, data):
         return "Ver qué suena", "Reproductor y canción actuales"
     if tool == "mcp__torvis-multimedia__controlar_musica":
         return "Controlar la música", str(data.get("accion", ""))
+    if tool == OPEN_TOOL:
+        return "Abrir", str(data.get("que", ""))
+    if tool == "mcp__torvis-multimedia__volumen":
+        return "Cambiar el volumen", f"{data.get('accion', '')} {data.get('puntos', '')}".strip()
     if tool == "mcp__torvis-multimedia__poner_musica":
         return "Poner música", f"{data.get('tipo', 'cancion')}: «{data.get('buscar', '')}»"
     if tool == "mcp__torvis-moodle__listar_cursos":

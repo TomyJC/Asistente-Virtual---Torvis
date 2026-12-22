@@ -1549,6 +1549,8 @@ claro y oscuro.
 | `google_cuenta.py` · `spotify_cuenta.py` | Sesión de cada paquete, solo en el llavero. |
 | `instalar.py` | Instala Node y los servidores del catálogo en su carpeta, con versión y SHA-256 fijados. |
 | `canal.py` | Cómo se hablan Torvis y su ventana: socket en Linux, tuberías en Windows. |
+| `escritorio_mcp.py` | Conector de Windows: abrir aplicaciones, páginas y documentos sin Bash. |
+| `escritorio_windows.py` | El día a día en Windows: atajos, teclas multimedia y el menú Inicio. |
 | `permisos_windows.py` | Lo que el portero comprueba de más en Windows: rutas, red, administrador. |
 | `sistema.py` | Lo que cambia entre Linux y Windows: carpetas, cerrojos, procesos. Nadie más usa `fcntl`, `pwd`… |
 | `atajos.py` | Atajos de teclado en KDE Plasma y GNOME: solo combinaciones libres, y se pueden quitar. |
