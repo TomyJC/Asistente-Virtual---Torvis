@@ -593,5 +593,8 @@
   "shortcut.callar": "Stop talking",
   "shortcut.equipo": "Listen to the computer",
   "shortcuts.hint": "Global keyboard shortcuts: Super + Alt + letter. Pick a free letter; each action has its own.",
-  "shortcuts.windows_hint": "On Windows, the new letters are used when Torvis restarts."
+  "shortcuts.windows_hint": "On Windows, the new letters are used when Torvis restarts.",
+  "engine.download": "Download {model}",
+  "engine.downloading": "Downloading {model} in Ollama. It may take several minutes.",
+  "engine.downloaded": "Model {model} downloaded. You can choose it now."
 }

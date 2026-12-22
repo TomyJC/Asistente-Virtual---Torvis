@@ -482,3 +482,25 @@ def service_message(raw):
 
 def new_id():
     return "call_" + uuid.uuid4().hex[:12]
+
+
+def pull(address, model, timeout=3600):
+    """Pide a Ollama que descargue un modelo. Tarda lo que pese; no hay progreso
+    aquí, solo el resultado. Lanza ProviderError si no se pudo."""
+    if not MODEL.fullmatch(model or ""):
+        raise ProviderError("Nombre de modelo no válido.")
+    url = urlsplit(address)
+    kind = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+    connection = kind(url.hostname, url.port, timeout=timeout)
+    try:
+        body = json.dumps({"model": model, "stream": False}).encode()
+        connection.request("POST", url.path + "/api/pull", body=body, headers={"Content-Type": "application/json"})
+        response = connection.getresponse()
+        data = decode(response.read()) or {}
+    except OSError as exc:
+        raise ProviderError("No llego a Ollama. ¿Está abierto?") from exc
+    finally:
+        connection.close()
+    if response.status != 200 or data.get("error"):
+        raise ProviderError(str(data.get("error") or "Ollama no pudo descargar el modelo."))
+

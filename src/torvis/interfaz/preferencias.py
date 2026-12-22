@@ -316,6 +316,19 @@ class Ajustes(QObject):
         self._go("")
 
     @Slot(str)
+    def descargarModelo(self, model):
+        """Descarga un modelo de Ollama. Tarda según su tamaño: se avisa al empezar y al acabar."""
+        self.puente.notice.emit(self.t("engine.downloading", model=model))
+
+        def done(reply):
+            if reply.get("ok"):
+                self.puente.notice.emit(self.t("engine.downloaded", model=model))
+            else:
+                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
+            self._refresh()
+        self._ask(done, "--descargar-modelo", model)
+
+    @Slot(str)
     def favorito(self, identifier):
         def done(reply):
             if reply.get("ok") and self.models:

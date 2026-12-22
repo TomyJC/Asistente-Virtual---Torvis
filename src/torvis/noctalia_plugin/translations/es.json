@@ -593,5 +593,8 @@
   "shortcut.callar": "Callar",
   "shortcut.equipo": "Escuchar el equipo",
   "shortcuts.hint": "Atajos de teclado globales: Super + Alt + letra. Elige una letra libre; cada acción tiene la suya.",
-  "shortcuts.windows_hint": "En Windows, las letras nuevas se usan al reiniciar Torvis."
+  "shortcuts.windows_hint": "En Windows, las letras nuevas se usan al reiniciar Torvis.",
+  "engine.download": "Descargar {model}",
+  "engine.downloading": "Descargando {model} en Ollama. Puede tardar varios minutos.",
+  "engine.downloaded": "Modelo {model} descargado. Ya puedes elegirlo."
 }

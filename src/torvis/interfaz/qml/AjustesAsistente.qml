@@ -53,7 +53,8 @@ ColumnLayout {
                             glyph: slot.modelData.tipo === "mas" ? "chevron-down" : ""
                             text: slot.modelData.texto
                             onClicked: slot.modelData.tipo === "mas" ? ajustes.verMas(slot.modelData.proveedor, slot.modelData.hasta)
-                                                                     : ajustes.elegirModelo(slot.modelData.proveedor, slot.modelData.valor)
+                                       : slot.modelData.tipo === "descargar" ? ajustes.descargarModelo(slot.modelData.valor)
+                                       : ajustes.elegirModelo(slot.modelData.proveedor, slot.modelData.valor)
                         }
                     }
                 }

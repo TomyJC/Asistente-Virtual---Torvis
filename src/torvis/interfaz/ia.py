@@ -40,6 +40,7 @@ ABOUT = {
 WAYS = {"claude": "claude", "claude-consola": "claude_console", "chatgpt": "chatgpt", "codex": "codex",
         "codex-codigo": "codex_code", "antigravity": "google", "grok": "grok", "openrouter-cuenta": "openrouter"}
 EXAMPLE = "ollama pull qwen3.5:4b"
+RECOMMENDED = "qwen3.5:4b"      # el de ejemplo del README; gratuito, en el equipo
 PAGE, RESULTS = 5, 15       # modelos de cada servicio a la vista y resultados al buscar
 
 
@@ -142,8 +143,12 @@ def modelos(data, config, t, query="", only="", shown=None):
         rows.append(_titulo(nombre(gid, t)))
         if error:
             rows.append(_error(error))
-        elif gid == "ollama" and not models:
-            rows += [_nota(t("engine.no_models")), {"tipo": "copiar", "texto": EXAMPLE}]
+        elif gid == "ollama":
+            if not models:
+                rows += [_nota(t("engine.no_models")), {"tipo": "copiar", "texto": EXAMPLE}]
+            if RECOMMENDED not in {item["value"] for item in models}:
+                rows.append({"tipo": "descargar", "proveedor": gid, "valor": RECOMMENDED,
+                             "texto": t("engine.download", model=RECOMMENDED)})
         limit = shown.get(gid) or (RESULTS if only else PAGE)
         rows += [_modelo(gid, item, config, data, t) for item in rest[:limit]]
         if len(rest) > limit:

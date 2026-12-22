@@ -72,6 +72,8 @@ def parse_args(argv=None, environ=None):
                      choices=("chatgpt", "codex", "antigravity", "copilot", "grok", "openrouter", "groq", "openai",
                               "anthropic", "gemini", "mistral", "deepseek", "xai", "compatible"),
                      metavar="SERVICIO", help="Borrar la clave de una IA en la nube (lo usa el panel)")
+    pre.add_argument("--descargar-modelo", metavar="MODELO",
+                     help="Descargar un modelo en Ollama (lo usa la ventana de la IA)")
     pre.add_argument("--conectar-busqueda", action="store_true",
                      help="Conectar el buscador de internet de esas IA (Tavily): pide su clave y la guarda "
                           "en el llavero")
@@ -295,6 +297,8 @@ def frontend_command(early):
         raise SystemExit(account_cancel())
     if early.desconectar_ia:
         raise SystemExit(engine_disconnect(early.desconectar_ia, early.config))
+    if early.descargar_modelo:
+        raise SystemExit(engine_pull(early.descargar_modelo, early.config))
     if early.conectar_busqueda:
         raise SystemExit(engine_connect("tavily", early.config))
     if early.desconectar_busqueda:
@@ -999,6 +1003,25 @@ def elevenlabs_voices(path=None):
         print_json({"ok": True, **voces.elevenlabs(key)})
         return 0
     except (config.ConfigError, voces.VoiceError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+        return 1
+
+
+def engine_pull(model, path=None):
+    """Descarga un modelo en Ollama para la ventana (sin pasar por Noctalia)."""
+    from . import mcp_propios
+    from .motores import modelos, proveedores
+    from .motores.proveedores import ProviderError
+    if not mcp_propios.from_panel():
+        print_json({"ok": False, "error": "Se descarga desde la ventana de Torvis."})
+        return 1
+    try:
+        values, _ = config.resolve(path, load_secrets=False)
+        address = modelos.address_of(values, "ollama") or proveedores.PROVIDERS["ollama"][1]
+        proveedores.pull(address, model)
+        print_json({"ok": True, "modelo": model})
+        return 0
+    except (config.ConfigError, ProviderError, ValueError) as exc:
         print_json({"ok": False, "error": str(exc)})
         return 1
 
