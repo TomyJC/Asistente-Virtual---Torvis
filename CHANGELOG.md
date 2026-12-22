@@ -27,6 +27,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Torvis en Windows 11**: pantalla (monitores, ventanas, capturas, ratón, teclado y OCR de Windows),
+  oír lo que suena en el equipo, tareas de administrador con el aviso de UAC, la extensión del navegador
+  con el registro de Windows, Copilot, Grok, Codex y Antigravity desde sus paquetes de Windows, y el motor
+  de Claude con sus herramientas y conectores. `instalar.ps1` lo prepara todo; la GPU de NVIDIA se usa si la hay.
+  Quedan sin hacer: escritorios virtuales, Vivaldi y Opera en el navegador, y Windows + Alt + T, que ya usa
+  otro programa en algunos equipos.
+
 - **Paquetes para pacman y apt**: `python3 scripts/paquetes.py` los crea. Se instalan con
   `sudo pacman -U` o `sudo apt install ./…`, y `torvis` lo prepara para cada usuario.
 
