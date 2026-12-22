@@ -17,6 +17,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import sistema
+
 NODE = "torvis_mic"
 CAPTURE = "torvis_eco_captura"   # entrada del filtro: ahí se conecta el micrófono real (eco.conf)
 CONFIG = Path(__file__).with_name("eco.conf")
@@ -74,7 +76,8 @@ class EchoCancel:
     def start(self):
         """Crea el micrófono sin eco. False si no se pudo: se sigue sin él."""
         if not available():
-            self.out("Aviso: sin el filtro de eco de PipeWire; uso el micrófono tal cual.")
+            if not sistema.WINDOWS:     # PipeWire es de Linux: en Windows no hay nada que avisar
+                self.out("Aviso: sin el filtro de eco de PipeWire; uso el micrófono tal cual.")
             return False
         if node_exists():
             return True   # ya lo creó otra instancia o un arranque anterior

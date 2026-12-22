@@ -13,7 +13,8 @@ def node(name, **extra):
 class EchoCancelTests(unittest.TestCase):
     def test_without_pipewire_it_falls_back(self):
         printed = []
-        with patch("torvis.eco.available", return_value=False):
+        # El aviso es de Linux (PipeWire): se mira como Linux; en Windows no se dice nada.
+        with patch("torvis.eco.available", return_value=False), patch.object(eco.sistema, "WINDOWS", False):
             self.assertFalse(eco.EchoCancel(out=printed.append).start())
         self.assertIn("micrófono tal cual", printed[0])
 
@@ -82,3 +83,11 @@ class SourceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EchoWindowsTests(unittest.TestCase):
+    def test_windows_has_no_pipewire_warning(self):
+        said = []
+        with patch("torvis.eco.available", return_value=False), patch.object(eco.sistema, "WINDOWS", True):
+            self.assertFalse(eco.EchoCancel(out=said.append).start())
+        self.assertEqual(said, [])
