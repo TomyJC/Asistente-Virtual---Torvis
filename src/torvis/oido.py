@@ -36,12 +36,69 @@ SHOWN = 6                   # frases que ve el panel
 
 
 def available():
+    if sistema.WINDOWS:
+        import importlib.util
+        return importlib.util.find_spec("soundcard") is not None
     return shutil.which("parec") is not None
 
 
+class Loopback:
+    """Lo que suena en Windows: el bucle de la salida predeterminada (WASAPI),
+    con la misma forma que el proceso de parec. .stdout entrega float32 mono a
+    16 kHz; poll, terminate y wait son los de un proceso."""
+
+    def __init__(self):
+        import soundcard as sc
+        speaker = sc.default_speaker()
+        if speaker is None:
+            raise OSError("Windows no tiene una salida de sonido.")
+        self.microphone = sc.get_microphone(id=str(speaker.name), include_loopback=True)
+        read_end, write_end = os.pipe()
+        self.stdout = os.fdopen(read_end, "rb", buffering=0)
+        self._out = os.fdopen(write_end, "wb", buffering=0)
+        self._stop, self._code = threading.Event(), None
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self):
+        try:
+            with self.microphone.recorder(samplerate=RATE, channels=1) as recorder:
+                while not self._stop.is_set():
+                    block = recorder.record(numframes=RATE // 10)     # 100 ms
+                    self._out.write(block.astype("float32").tobytes())
+            self._code = 0
+        except Exception:
+            self._code = 0 if self._stop.is_set() else 1     # parado a propósito: no es un fallo
+        finally:
+            try:
+                self._out.close()
+            except OSError:
+                pass
+
+    def poll(self):
+        return None if self._thread.is_alive() else self._code
+
+    def terminate(self):
+        # Cerrar también el lado de lectura: si nadie lee y el pipe está lleno, la
+        # escritura fallaría en vez de quedarse esperando para siempre.
+        self._stop.set()
+        try:
+            self.stdout.close()
+        except OSError:
+            pass
+
+    kill = terminate
+
+    def wait(self, timeout=None):
+        self._thread.join(timeout)
+        return self._code
+
+
 def capture():
-    """La salida de sonido predeterminada, en 16 kHz mono. parec viene con
-    libpulse y sirve con PipeWire y con PulseAudio."""
+    """La salida de sonido predeterminada, en 16 kHz mono. Windows: su bucle
+    (WASAPI). Linux: parec, que viene con libpulse y sirve con PipeWire y PulseAudio."""
+    if sistema.WINDOWS:
+        return Loopback()
     from .multimedia import session_env
     return subprocess.Popen(
         ["parec", "--device=@DEFAULT_MONITOR@", "--format=float32le", f"--rate={RATE}", "--channels=1",
@@ -112,6 +169,9 @@ class Listener:
             try:
                 self.process = self.capture()
             except OSError:
+                if sistema.WINDOWS:
+                    raise RuntimeError("No puedo oír el equipo: no encuentro la salida de sonido de Windows.") \
+                        from None
                 raise RuntimeError("No puedo oír el equipo: falta parec (paquete libpulse o pulseaudio-utils).") \
                     from None
             self.active, self.by, self.error = True, by, None
@@ -187,11 +247,14 @@ class Listener:
             chunks = queue.Queue()
 
             def pump():
-                while True:
-                    piece = os.read(process.stdout.fileno(), 65536)
-                    chunks.put(piece)
-                    if not piece:
-                        return
+                try:
+                    while True:
+                        piece = os.read(process.stdout.fileno(), 65536)
+                        chunks.put(piece)
+                        if not piece:
+                            return
+                except (OSError, ValueError):
+                    chunks.put(b"")     # cerrado por dentro: es el final, no quedarse esperando
 
             threading.Thread(target=pump, daemon=True).start()
         try:

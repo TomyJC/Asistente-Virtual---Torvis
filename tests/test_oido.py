@@ -114,7 +114,7 @@ class ListenerTests(unittest.TestCase):
         def missing():
             raise FileNotFoundError
         listener = oido.Listener(str, detector=Loud, capture=missing)
-        with self.assertRaisesRegex(RuntimeError, "parec"):
+        with self.assertRaisesRegex(RuntimeError, "Windows" if sistema.WINDOWS else "parec"):
             listener.start()
         self.assertFalse(listener.active)
 
@@ -172,7 +172,6 @@ class FakeListener:
         return {"texto": "hola", "siguiente": since + 1}
 
 
-@unittest.skipIf(sistema.WINDOWS, "Oír el equipo: sockets Unix, todavía no en Windows")
 class SocketTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -190,10 +189,17 @@ class SocketTests(unittest.TestCase):
         self.bus.listener = listener = FakeListener()
         self.assertEqual(self.ask("start"), {"ok": True, "siguiente": 4})
         self.assertEqual(self.ask("read", desde=2), {"ok": True, "texto": "hola", "siguiente": 3})
-        self.assertFalse(self.ask("toggle")["active"])
-        self.assertTrue(self.ask("clear")["ok"])
+        if sistema.WINDOWS:
+            # En el canal general de Windows no se sabe quién llama: cuenta como la IA,
+            # que no puede encender ni borrar. El panel usa su propia ventana (canal.serve_window).
+            self.assertFalse(self.ask("toggle")["ok"])
+            self.assertFalse(self.ask("clear")["ok"])
+            self.assertEqual(listener.calls, [("start", "ia")])
+        else:
+            self.assertFalse(self.ask("toggle")["active"])
+            self.assertTrue(self.ask("clear")["ok"])
+            self.assertEqual(listener.calls, [("start", "usuario"), "clear"])
         self.assertFalse(self.ask("read", desde="x")["ok"])
-        self.assertEqual(listener.calls, [("start", "usuario"), "clear"])
 
     def test_the_ai_cannot_clear_and_is_recorded_as_the_one_listening(self):
         self.bus.listener = listener = FakeListener()
@@ -248,7 +254,6 @@ class EarTests(unittest.TestCase):
 
 
 class PermissionTests(unittest.TestCase):
-    @unittest.skipIf(sistema.WINDOWS, "Oír: todavía no funciona en Windows")
     def test_hearing_is_not_asked_in_any_mode(self):
         for mode in ("auto", "manual"):
             for tool, data in ((START, {"accion": "empezar"}), (READ, {"desde": 0})):
