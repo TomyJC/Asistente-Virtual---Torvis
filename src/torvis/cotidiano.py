@@ -58,6 +58,16 @@ PYTHON_BANNED = {"exec", "eval", "compile", "getattr", "setattr", "delattr", "gl
                  "input", "help", "type", "super", "object", "memoryview", "classmethod", "exit", "quit"}
 
 
+# Órdenes del sistema que son del día a día en Windows: suspender, hibernar y
+# bloquear. Apagar o reiniciar no están aquí: esas se preguntan siempre.
+WINDOWS_SYSTEM = {
+    "rundll32.exe powrprof.dll,SetSuspendState 0,1,0",
+    "rundll32.exe user32.dll,LockWorkStation",
+    "shutdown /h",
+    "shutdown.exe /h",
+}
+
+
 def ntpath_suffix(path):
     import ntpath
     return ntpath.splitext(path)[1].lower()
@@ -204,6 +214,8 @@ class Cotidiano:
         """En Windows, abrir con start "" "<algo>": una aplicación del menú Inicio
         (su orden exacta), una página o un documento del usuario. Nada que cmd
         pueda cambiar por otra cosa (%VARIABLE%) ni encadenar."""
+        if command.strip() in WINDOWS_SYSTEM:
+            return True     # suspender, hibernar y bloquear: lo mismo que en Linux
         tokens = shell_tokens(command)
         if not tokens or len(tokens) != 3 or tokens[:2] != ["start", ""] or re.search(r"[%^&|<>!\n]", tokens[2]):
             return False

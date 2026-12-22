@@ -1,10 +1,15 @@
 """Clasificación de errores y el ciclo completo contra una CLI simulada."""
 import json
 import sys
+import sys as _sys
 import tempfile
 import threading
 import time
 import unittest
+
+if _sys.platform == "win32":
+    # El Claude falso es un script con #!: Windows no lo ejecuta. Falta un ayudante .exe.
+    raise unittest.SkipTest("Solo Linux: el Claude falso es un script con #!")
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch

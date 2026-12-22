@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_motor_abierto import EngineBase, FakeClient, call
-from torvis import cotidiano, policy
+from torvis import cotidiano, policy, sistema
 from torvis.cotidiano import Cotidiano
 from torvis.motores import herramientas
 from torvis.motores.proveedores import Reply
@@ -39,6 +39,19 @@ class CotidianoTests(unittest.TestCase):
     def bash(self, command, **context):
         return Cotidiano(workdir=self.home, **context).allows("Bash", {"command": command})
 
+    def test_windows_suspend_hibernate_and_lock_are_everyday_but_not_poweroff(self):
+        from torvis import sistema
+        with patch.object(sistema, "WINDOWS", True):
+            for command in ("rundll32.exe powrprof.dll,SetSuspendState 0,1,0",
+                            "rundll32.exe user32.dll,LockWorkStation",
+                            "shutdown /h"):
+                with self.subTest(command):
+                    self.assertTrue(self.bash(command))
+            for command in ("shutdown /s /t 0", "shutdown /r", "rundll32.exe user32.dll,LockWorkStation & del x"):
+                with self.subTest(command):
+                    self.assertFalse(self.bash(command))
+
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: órdenes con systemctl, setsid, xdg-open o niri")
     def test_everyday_orders_do_not_ask(self):
         for command in (
                 "command -v /opt/zen/zen-bin && niri msg action spawn -- /opt/zen/zen-bin https://www.cambridgeone.org",
@@ -54,6 +67,7 @@ class CotidianoTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: órdenes con systemctl, setsid, xdg-open o niri")
     def test_setsid_opens_an_app_but_never_a_command(self):
         """Fuera de niri, una app se abre con setsid (escritorio.py)."""
         apart = "setsid -f systemd-run --user --scope -q --"
@@ -69,6 +83,7 @@ class CotidianoTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertFalse(self.bash(command))
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: órdenes con systemctl, setsid, xdg-open o niri")
     def test_sleep_and_lock_are_everyday_but_not_poweroff_or_services(self):
         for command in ("systemctl suspend", "/usr/bin/systemctl suspend", "/bin/systemctl hibernate",
                         "systemctl hybrid-sleep", "systemctl suspend-then-hibernate", "loginctl lock-session",
@@ -149,6 +164,7 @@ print(datetime.fromtimestamp(rows[0]["time"]).strftime("%Y-%m-%d"), len(rows))
             with self.subTest(url):
                 self.assertFalse(page(url))
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: órdenes con systemctl, setsid, xdg-open o niri")
     def test_files_outside_the_ordinary_ones_are_asked(self):
         judge = Cotidiano(workdir=self.home)
         self.assertTrue(judge.allows("Write", {"file_path": str(self.note), "content": "x"}))
@@ -171,6 +187,7 @@ print(datetime.fromtimestamp(rows[0]["time"]).strftime("%Y-%m-%d"), len(rows))
 
 
 class EngineFreedomTests(EngineBase):
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: órdenes con systemctl, setsid, xdg-open o niri")
     def test_suspend_executes_once_without_asking_except_in_manual(self):
         for automatic, manual in ((False, False), (True, False), (True, True)):
             with self.subTest(automatic=automatic, manual=manual):
@@ -184,6 +201,7 @@ class EngineFreedomTests(EngineBase):
                 self.assertEqual(self.asked, ["Bash"] if manual else [])
                 self.assertEqual(execute.call_count, 0 if manual else 1)
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: órdenes con systemctl, setsid, xdg-open o niri")
     def test_changing_a_file_keeps_a_copy_and_does_not_ask(self):
         note = self.root / "nota.txt"
         note.write_text("antes", encoding="utf-8")
