@@ -27,6 +27,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- **Ajustes → Atajos**: elige la letra de cada atajo (Super + Alt + letra en KDE, GNOME y Windows).
+  Las letras usadas por otro atajo de Torvis no salen en la lista. En Linux se aplican al guardar
+  (`torvis --aplicar-atajos`); en Windows, al reiniciar Torvis. Si otro programa tiene la combinación,
+  Torvis lo dice junto a Guardar.
+
 - **Torvis en Windows 11**: pantalla (monitores, ventanas, capturas, ratón, teclado y OCR de Windows),
   oír lo que suena en el equipo, tareas de administrador con el aviso de UAC, la extensión del navegador
   con el registro de Windows, Copilot, Grok, Codex y Antigravity desde sus paquetes de Windows, y el motor

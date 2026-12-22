@@ -20,7 +20,7 @@ GridLayout {
         Layout.preferredWidth: page.wide ? 150 : -1
         Layout.fillWidth: !page.wide
         Repeater {
-            model: ["personal", "voice", "listen", "agent", "connectors", "privacy"]
+            model: ["personal", "voice", "listen", "shortcuts", "agent", "connectors", "privacy"]
             Boton {
                 required property string modelData
                 Layout.fillWidth: true
@@ -57,7 +57,7 @@ GridLayout {
                 id: fields
                 width: scroller.width - 14
                 active: ajustes.lista
-                source: ({ personal: "AjustesPersonal.qml", voice: "AjustesVoz.qml", listen: "AjustesEscucha.qml",
+                source: ({ personal: "AjustesPersonal.qml", voice: "AjustesVoz.qml", listen: "AjustesEscucha.qml", shortcuts: "AjustesAtajos.qml",
                            agent: "AjustesAsistente.qml", connectors: "AjustesIntegraciones.qml",
                            privacy: "AjustesPrivacidad.qml" })[page.section]
                 onLoaded: scroller.contentY = 0

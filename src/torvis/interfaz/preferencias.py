@@ -13,6 +13,7 @@ import threading
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
+from .. import sistema
 from . import ajustes as opciones
 from . import ask_reopen
 from . import ia as motores
@@ -189,7 +190,12 @@ class Ajustes(QObject):
                 self.draft = {}
                 if any(map(opciones.al_momento, saved)) and then is None:
                     self._apply()       # quien pasa then() reinicia Torvis
-                self.restart = self.restart or not all(map(opciones.al_momento, saved))
+                if any(key.startswith("shortcuts.") for key in saved):
+                    # En Linux los atajos cambian al momento; en Windows los registra Torvis al arrancar.
+                    self._ask(lambda reply: self._shortcuts(reply), "--aplicar-atajos", por=self.orden)
+                needs_restart = [key for key in saved if not opciones.al_momento(key)
+                                 and not (key.startswith("shortcuts.") and not sistema.WINDOWS)]
+                self.restart = self.restart or bool(needs_restart)
             else:
                 self.error = str(reply.get("error") or self.t("settings.failed"))
             self._refresh()
@@ -198,6 +204,12 @@ class Ajustes(QObject):
             self._load("config", "--get-config")
         self._ask(done, *(part for key, value in {**saved, **extra}.items()
                           for part in ("--set", key, opciones.texto(value))))
+        self._refresh()
+
+    def _shortcuts(self, reply):
+        """Un atajo sin tecla (otro programa lo usa) se dice junto a Guardar."""
+        if not reply.get("ok"):
+            self.error = str(reply.get("error") or self.t("settings.failed"))
         self._refresh()
 
     def _apply(self):

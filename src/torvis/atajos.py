@@ -9,9 +9,9 @@ import shlex
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from . import escritorio
+from . import config, escritorio
 
 
 @dataclass(frozen=True)
@@ -33,6 +33,21 @@ SHORTCUTS = (
     Shortcut("callar", "Callar", "Stop talking", "--interrupt", "X"),
     Shortcut("equipo", "Escuchar el equipo", "Listen to the computer", "--escuchar-equipo", "A"),
 )
+
+
+def active(values=None):
+    """Los atajos con las letras de config.toml ([shortcuts]). Una letra repetida o
+    que no exista usa la de serie: dos atajos nunca comparten tecla."""
+    if values is None:
+        values, _ = config.resolve(environ={}, load_secrets=False)
+    out, used = [], set()
+    for item in SHORTCUTS:
+        letter = str(values.get(f"shortcut_{item.id}") or "").upper()
+        if letter not in config.LETTERS or letter in used:
+            letter = item.letter
+        used.add(letter)
+        out.append(replace(item, letter=letter))
+    return tuple(out)
 
 
 def command(shortcut, python=None):
@@ -221,11 +236,21 @@ def install(desktop=None, run=subprocess.run):
     desk.prepare()
     existing = desk.existing()
     done, busy, failed = [], [], []
-    for item in SHORTCUTS:
+    for item in active():
         if item.id in existing:
             continue
         (busy if not desk.free(item) else done if desk.add(item) else failed).append(item)
     return done, busy, failed
+
+
+def reassign(desktop=None, run=subprocess.run):
+    """Tras cambiar las letras en Ajustes: quita los atajos de Torvis y pone los
+    configurados. Devuelve lo mismo que install(), o None si no se puede."""
+    desk = backend(desktop, run)
+    if desk is None:
+        return None
+    desk.remove()
+    return install(desktop, run)
 
 
 def refresh(desktop=None, run=subprocess.run):

@@ -586,5 +586,12 @@
   "settings.hear_hint": "When you turn it on or your request needs it. The audio is not saved; the text stays in memory and goes to your AI if you ask about it.",
   "window.ai_changed": "Now using {name}.",
   "window.microphone": "Microphone",
-  "window.service_by_hand": "Torvis isn't running as a service: close or restart it where you started it."
+  "window.service_by_hand": "Torvis isn't running as a service: close or restart it where you started it.",
+  "section.shortcuts": "Shortcuts",
+  "shortcut.ventana": "Open the window",
+  "shortcut.pausa": "Pause or resume listening",
+  "shortcut.callar": "Stop talking",
+  "shortcut.equipo": "Listen to the computer",
+  "shortcuts.hint": "Global keyboard shortcuts: Super + Alt + letter. Pick a free letter; each action has its own.",
+  "shortcuts.windows_hint": "On Windows, the new letters are used when Torvis restarts."
 }

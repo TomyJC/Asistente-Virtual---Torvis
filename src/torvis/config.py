@@ -13,6 +13,7 @@ import os
 import platform
 import re
 import shutil
+import string
 import tempfile
 import tomllib
 from dataclasses import dataclass
@@ -53,6 +54,8 @@ def default_system():
 
 DEFAULT_APPS = list(policy.DEFAULT_APPS)
 
+LETTERS = tuple(string.ascii_uppercase)
+
 
 @dataclass(frozen=True)
 class Setting:
@@ -77,6 +80,12 @@ SETTINGS = [
     Setting("apps", "desktop.apps", list, DEFAULT_APPS),
     # La ventana propia (torvis.interfaz): auto la abre si no hay Noctalia.
     Setting("interface", "desktop.interfaz", str, "auto", choices=("auto", "siempre", "nunca")),
+    # Las letras de los atajos Windows + Alt + letra (atajos.py). Sin repetir: si dos
+    # coinciden, atajos.active() usa las de serie.
+    Setting("shortcut_ventana", "shortcuts.ventana", str, "T", choices=LETTERS),
+    Setting("shortcut_pausa", "shortcuts.pausa", str, "Z", choices=LETTERS),
+    Setting("shortcut_callar", "shortcuts.callar", str, "X", choices=LETTERS),
+    Setting("shortcut_equipo", "shortcuts.equipo", str, "A", choices=LETTERS),
     Setting("threshold", "audio.threshold", float, 0.008),
     Setting("silence", "audio.silence", float, 1.0),
     Setting("echo_cancel", "audio.echo_cancel", bool, True),
@@ -303,6 +312,14 @@ system = {system}
 # uv sync --inexact --extra interfaz. "auto" la abre en la bandeja al arrancar
 # si no tienes Noctalia; "siempre" o "nunca".
 # interfaz = "auto"
+
+[shortcuts]
+# Letras de los atajos Super + Alt + letra en KDE, GNOME y Windows (Ajustes → Atajos).
+# Cada una debe ser distinta; si se repite, Torvis usa la de serie.
+# ventana = "T"
+# pausa = "Z"
+# callar = "X"
+# equipo = "A"
 
 [audio]
 # Sensibilidad del micrófono: menos es más sensible.

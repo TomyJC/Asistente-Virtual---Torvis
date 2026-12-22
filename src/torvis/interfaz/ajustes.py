@@ -5,6 +5,9 @@ Los datos son los que ya usa el panel: --get-config, --get-options y
 --voces-elevenlabs. Lo cambiado queda en un borrador hasta Guardar, que es
 siempre «torvis --set». La IA (sección Asistente) está en ia.py.
 """
+import string
+
+from .. import sistema
 
 ADMIN_TERMINALS = ("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "ptyxis",
                    "kgx", "xterm")
@@ -143,6 +146,22 @@ def _voz(config, draft, options, eleven, pending, tr):
             "error": str((eleven or {}).get("error") or "") if config.get("elevenlabs_key_set") else ""}
 
 
+SHORTCUTS = {"ventana": "T", "pausa": "Z", "callar": "X", "equipo": "A"}   # las de serie (atajos.SHORTCUTS)
+LETTERS = tuple(string.ascii_uppercase)
+
+
+def atajos(config, tr):
+    """Una lista por atajo: sus letras, sin las que ya usa otro de Torvis. La de
+    serie va marcada; una letra usada no aparece, así que no se repite."""
+    rows = {}
+    for name, default in SHORTCUTS.items():
+        taken = {texto(config.get(f"shortcuts.{other}")).upper() for other in SHORTCUTS if other != name}
+        options = [_opcion(letter, letter + (" · " + tr("choice.default") if letter == default else ""))
+                   for letter in LETTERS if letter not in taken]
+        rows[name] = _fila(options, texto(config.get(f"shortcuts.{name}")).upper() or default)
+    return rows
+
+
 def vista(config, draft, options, eleven, pending, tr):
     """Lo que dibujan Personal, Voz, Escucha y Privacidad. config ya lleva
     encima el borrador; draft dice qué está sin guardar."""
@@ -166,7 +185,8 @@ def vista(config, draft, options, eleven, pending, tr):
         "terminal": _fila([_opcion("auto", tr("settings.admin_terminal_auto")),
                            *(_opcion(v, v) for v in ADMIN_TERMINALS[1:])], texto(config.get("admin.terminal"))),
         "huella": {"disponible": bool(print_.get("available")), "configurada": bool(print_.get("configured"))},
-        "voz": _voz(config, draft, options, eleven, pending, tr)}
+        "voz": _voz(config, draft, options, eleven, pending, tr),
+        "atajos": {"letras": atajos(config, tr), "windows": sistema.WINDOWS}}
 
 
 def problema(draft, tr):

@@ -6,7 +6,19 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from torvis import atajos, escritorio, service
+from torvis import atajos, config, escritorio, service
+from torvis.interfaz import ajustes
+
+
+def setUpModule():
+    # Ningún test lee la configuración real del usuario: sin letras propias, las de serie.
+    patcher = patch.object(config, "resolve", return_value=({}, []))
+    patcher.start()
+    globals()["_patcher"] = patcher
+
+
+def tearDownModule():
+    globals()["_patcher"].stop()
 
 
 def reply(text="", code=0):
@@ -154,3 +166,62 @@ class OtherTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def letters(**values):
+    """Como la configuración: shortcut_<id> → letra."""
+    return {f"shortcut_{name}": letter for name, letter in values.items()}
+
+
+class LettersTests(unittest.TestCase):
+    def test_without_settings_the_defaults_are_used(self):
+        self.assertEqual([s.letter for s in atajos.active({})], ["T", "Z", "X", "A"])
+
+    def test_the_configured_letters_are_used(self):
+        got = atajos.active(letters(pausa="Q", equipo="M"))
+        self.assertEqual([s.letter for s in got], ["T", "Q", "X", "M"])
+
+    def test_a_repeated_letter_falls_back_to_the_default(self):
+        got = atajos.active(letters(pausa="Q", callar="Q"))
+        self.assertEqual([s.letter for s in got], ["T", "Q", "X", "A"])
+
+    def test_something_that_is_not_a_letter_is_ignored(self):
+        self.assertEqual([s.letter for s in atajos.active(letters(pausa="ñ", callar="ab"))],
+                         ["T", "Z", "X", "A"])
+
+    def test_install_registers_the_configured_letter(self):
+        kde = FakeKde()
+        with patch.object(config, "resolve", return_value=(letters(pausa="Q"), [])):
+            atajos.install(escritorio.KDE, kde)
+        self.assertEqual(kde.keys["pausa"], str(0x18000000 + ord("Q")))
+
+    def test_applying_a_new_letter_moves_the_shortcut(self):
+        kde = FakeKde()
+        atajos.install(escritorio.KDE, kde)
+        with patch.object(config, "resolve", return_value=(letters(pausa="Q"), [])):
+            done, busy, failed = atajos.reassign(escritorio.KDE, kde)
+        self.assertEqual((busy, failed), ([], []))
+        self.assertEqual(kde.keys["pausa"], str(0x18000000 + ord("Q")))
+        self.assertNotEqual(kde.keys["pausa"], str(0x18000000 + ord("Z")))
+
+    def test_reassigning_on_an_unsupported_desktop_says_so(self):
+        self.assertIsNone(atajos.reassign(escritorio.NIRI, FakeKde()))
+
+    def test_the_settings_offer_only_the_free_letters(self):
+        config_values = {"shortcuts.ventana": "T", "shortcuts.pausa": "Z", "shortcuts.callar": "X",
+                         "shortcuts.equipo": "A"}
+        rows = ajustes.atajos(config_values, lambda key: key)
+        self.assertNotIn("Z", [o["value"] for o in rows["ventana"]["opciones"]])
+        self.assertNotIn("T", [o["value"] for o in rows["pausa"]["opciones"]])
+        current = rows["pausa"]["opciones"][rows["pausa"]["actual"]]["value"]
+        self.assertEqual(current, "Z")
+
+    def test_the_settings_mark_the_default_letter(self):
+        rows = ajustes.atajos({}, lambda key: key)
+        labels = [o["label"] for o in rows["callar"]["opciones"]]
+        self.assertIn("X · choice.default", labels)
+
+    def test_a_letter_outside_the_alphabet_is_refused_by_the_config(self):
+        with self.assertRaises(config.ConfigError):
+            config.check(config.BY_KEY["shortcuts.pausa"], "q", "--set")
+        self.assertEqual(config.check(config.BY_KEY["shortcuts.pausa"], "Q", "--set"), "Q")

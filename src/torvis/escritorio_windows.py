@@ -53,7 +53,7 @@ class Hotkeys:
         user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
         self.thread_id = kernel32.GetCurrentThreadId()
         by_number = {}
-        for number, shortcut in enumerate(atajos.SHORTCUTS, 1):
+        for number, shortcut in enumerate(atajos.active(), 1):
             if shortcut.id not in self.actions:
                 continue
             if user32.RegisterHotKey(None, number, MOD_WIN | MOD_ALT | MOD_NOREPEAT, ord(shortcut.letter)):

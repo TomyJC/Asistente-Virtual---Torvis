@@ -586,5 +586,12 @@
   "settings.hear_hint": "Cuando lo enciendes tú o lo necesita tu orden. El audio no se guarda; el texto está solo en memoria y va a tu IA si preguntas por él.",
   "window.ai_changed": "Ahora uso {name}.",
   "window.microphone": "Micrófono",
-  "window.service_by_hand": "Torvis no corre como servicio: ciérralo o reinícialo donde lo arrancaste."
+  "window.service_by_hand": "Torvis no corre como servicio: ciérralo o reinícialo donde lo arrancaste.",
+  "section.shortcuts": "Atajos",
+  "shortcut.ventana": "Abrir la ventana",
+  "shortcut.pausa": "Pausar o reanudar la escucha",
+  "shortcut.callar": "Callar",
+  "shortcut.equipo": "Escuchar el equipo",
+  "shortcuts.hint": "Atajos de teclado globales: Super + Alt + letra. Elige una letra libre; cada acción tiene la suya.",
+  "shortcuts.windows_hint": "En Windows, las letras nuevas se usan al reiniciar Torvis."
 }
