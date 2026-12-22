@@ -69,6 +69,19 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.registry, {})
         self.assertFalse(navegador.installed())
 
+    def test_vivaldi_or_opera_alone_get_the_chrome_key(self):
+        """Vivaldi y Opera leen la clave de Chrome: sin Chrome, Torvis la escribe igual."""
+        present = {"Vivaldi"}
+        with patch.object(navegador, "_installed", side_effect=lambda family: family in present):
+            keys = [key for key, _ in navegador.windows_registrations()]
+        self.assertIn(f"Software\\Google\\Chrome\\NativeMessagingHosts\\{navegador.HOST}", keys)
+        self.assertNotIn(f"Software\\Microsoft\\Edge\\NativeMessagingHosts\\{navegador.HOST}", keys)
+
+    def test_without_any_chromium_browser_no_chrome_key(self):
+        with patch.object(navegador, "_installed", return_value=False):
+            keys = [key for key, _ in navegador.windows_registrations()]
+        self.assertEqual(keys, [f"Software\\Mozilla\\NativeMessagingHosts\\{navegador.HOST}"])
+
     def test_the_signed_copy_is_the_one_installed(self):
         # Si cambias la extensión: sube la versión del manifiesto, fírmala en
         # Mozilla (docs/tienda-mozilla.md) y cambia navegador-firmada.xpi.

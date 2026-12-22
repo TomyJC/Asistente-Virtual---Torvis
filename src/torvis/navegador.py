@@ -86,16 +86,28 @@ def firefox_folder():
     return old if old.is_dir() or not new.is_dir() else new
 
 
+# Vivaldi y Opera (Chromium) leen la clave de Chrome: comprobado en este equipo.
+# Con uno de ellos instalado, la clave de Chrome se escribe aunque no haya Chrome.
+WINDOWS_CHROME_READERS = ("Vivaldi", "Opera Software")
+
+
+def _installed(family):
+    import winreg
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"Software\\{family}"))
+        return True
+    except OSError:
+        return False
+
+
 def windows_registrations():
     """(clave del registro, archivo del manifiesto) de cada navegador. Los de
     Chrome solo si ya tienen su carpeta, como en Linux; Firefox siempre."""
-    import winreg
     files = {"firefox": data_dir() / "navegador-firefox.json", "chrome": data_dir() / "navegador-chrome.json"}
     out = [(f"Software\\{WINDOWS_FIREFOX}\\NativeMessagingHosts\\{HOST}", files["firefox"])]
+    readers = any(_installed(family) for family in WINDOWS_CHROME_READERS)
     for family in WINDOWS_CHROME:
-        try:
-            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"Software\\{family}"))
-        except OSError:
+        if not (_installed(family) or (readers and family == "Google\\Chrome")):
             continue
         out.append((f"Software\\{family}\\NativeMessagingHosts\\{HOST}", files["chrome"]))
     return out
