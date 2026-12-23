@@ -145,5 +145,38 @@ class OpenAiKeyTests(unittest.TestCase):
             modelos.save_key("chatgpt", "x")
 
 
+class AutoStartTests(unittest.TestCase):
+    def test_ollama_as_the_chosen_ia_is_started_in_the_background(self):
+        from torvis import config
+        from torvis.motores import ollama_local
+        started = []
+
+        class Thread:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+
+            def start(self):
+                started.append(self.kwargs)
+        ollama = ({"motor.tipo": "abierto", "motor.proveedor": "ollama"}, [])
+        with patch.object(config, "resolve", return_value=ollama), \
+                patch.object(ollama_local, "executable", return_value="ollama.exe"), \
+                patch.object(ollama_local, "running", return_value=False):
+            self.assertTrue(cli.ensure_local_engine("c.toml", start_thread=Thread))
+        self.assertEqual(started[0]["args"], ("ollama.exe",))
+
+    def test_nothing_starts_for_claude_or_when_ollama_already_answers(self):
+        from torvis import config
+        from torvis.motores import ollama_local
+        with patch.object(config, "resolve", return_value=({"motor.tipo": "claude"}, [])), \
+                patch.object(cli.threading, "Thread") as thread:
+            self.assertFalse(cli.ensure_local_engine("c.toml"))
+            thread.assert_not_called()
+        ollama = ({"motor.tipo": "abierto", "motor.proveedor": "ollama"}, [])
+        with patch.object(config, "resolve", return_value=ollama), \
+                patch.object(ollama_local, "executable", return_value="ollama.exe"), \
+                patch.object(ollama_local, "running", return_value=True):
+            self.assertFalse(cli.ensure_local_engine("c.toml", start_thread=lambda **k: self.fail("no")))
+
+
 if __name__ == "__main__":
     unittest.main()

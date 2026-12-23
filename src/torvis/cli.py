@@ -1086,6 +1086,23 @@ def engine_key(provider, path=None):
         return 1
 
 
+def ensure_local_engine(path=None, start_thread=threading.Thread):
+    """Si la IA elegida es Ollama en este equipo, lo enciende al arrancar Torvis, en segundo
+    plano: el usuario no tiene que abrirlo a mano."""
+    from .motores import ollama_local
+    try:
+        values, _ = config.resolve(path, load_secrets=False)
+    except (config.ConfigError, OSError, ValueError):
+        return False
+    if values.get("motor.tipo") != "abierto" or values.get("motor.proveedor") != "ollama":
+        return False
+    exe = ollama_local.executable()
+    if exe is None or ollama_local.running():
+        return False
+    start_thread(target=ollama_local.start, args=(exe,), daemon=True).start()
+    return True
+
+
 def engine_prepare(path=None):
     """Deja Torvis listo sin que el usuario sepa qué es Ollama: instala Ollama si falta,
     lo enciende, descarga el modelo que cabe en este equipo y lo pone en uso."""
@@ -1814,6 +1831,7 @@ def run(argv=None):
     if sistema.WINDOWS:
         bus.finish = finisher(window)
     bus.start()
+    ensure_local_engine(args.config)
     if sistema.WINDOWS:
         keys = windows_hotkeys(bus)
     if window:
