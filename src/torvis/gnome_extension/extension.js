@@ -80,6 +80,7 @@ function estado() {
             nombre: w.get_wm_class_instance() ?? '',
             titulo: w.get_title() ?? '',
             activa: w === enfocada,
+            pid: w.get_pid(),
             oculta: w.minimized,
             especial: w.skip_taskbar || !NORMALES.includes(w.get_window_type()),
             bloqueo: false,

@@ -304,14 +304,13 @@ class Apps:
         result = {}
         for attempt in range(4):
             # Minimizada, todo está «fuera de la vista»: se lee entera.
-            result = self.worker.ask({"op": "leer", "ventana": window["id"],
-                                      "todo": bool(todo or window.get("is_hidden"))})
+            result = self.worker.ask(self.request(window, bool(todo or window.get("is_hidden"))))
             if result.get("error"):
                 raise AppError(f"No pude leer esa ventana: {result.get('detalle') or result['error']}")
             named = sum(1 for item in result.get("elementos") or [] if item.get("t") != "Text")
             # Las aplicaciones hechas como una web (Spotify, Discord, WhatsApp…) encienden su
             # descripción al recibir la primera consulta: un momento y otra vez.
-            if named >= 3 or attempt == 3:
+            if named >= 3 or attempt == 3 or result.get("fijo"):
                 break
             self.sleep(0.7)
         items = result.get("elementos") or []
@@ -324,14 +323,22 @@ class Apps:
                  if wanted is None or wanted in plain(item.get("n")) or wanted in plain(item.get("v") or "")]
         self.lines = lines
         out = {"ventana": window.get("title"), "app": window.get("app_id")}
-        if window.get("app_id") in BROWSERS:
+        if plain(window.get("app_id")).rsplit(".", 1)[-1] in BROWSERS:
             out["aviso"] = "Es un navegador: para su página, leer_pagina del navegador es mejor si está conectado."
         if not lines:
             out["elementos"] = []
-            out["nota"] = ("Nada coincide con «buscar»." if wanted else
-                           "Esta aplicación no describe su ventana. Usa leer_pantalla o capturar_pantalla.")
+            out["nota"] = "Nada coincide con «buscar»." if wanted and items else self.nothing(result)
             return out
         return {**out, **self.piece(0)}
+
+    def request(self, window, todo):
+        return {"op": "leer", "ventana": window["id"], "todo": todo}
+
+    def before(self, item):
+        """Lo que haga falta justo antes de usar un elemento ya comprobado."""
+
+    def nothing(self, result):
+        return "Esta aplicación no describe su ventana. Usa leer_pantalla o capturar_pantalla."
 
     def piece(self, start):
         start, text, size = max(0, int(start)), [], 0
@@ -368,6 +375,7 @@ class Apps:
             raise AppError(f"Ese elemento se llama «{name}», no «{que}». Pon su nombre exacto en que.")
         if self.window and pantalla.own_window(self.window):
             raise AppError("Esa es la ventana de Torvis: ahí no pulso ni escribo.")
+        self.before(item)
         result = self.worker.ask({"op": "usar", "lectura": self.reading, "i": item["i"], "nombre": name,
                                   "accion": "escribir" if writes else "pulsar", "texto": texto})
         error = result.get("error")
@@ -386,7 +394,7 @@ class Apps:
                            f"nada. Quita los saltos o, si el usuario lo quiere así, repite con envia=true y "
                            f"que=«{name}»: Torvis se lo preguntará.")
         if done in ("enfocado", "clic") or intro:
-            self.by_hand(result, texto if done == "enfocado" else None, intro)
+            self.by_hand(result, texto if done == "enfocado" else None, intro, item["i"])
             done = {"enfocado": "escrito", "clic": "pulsado"}.get(done, done)
         out = {"hecho": done, "elemento": f"{kind} «{name}»"}
         if result.get("st") is not None:
@@ -397,7 +405,7 @@ class Apps:
         out["nota"] = "Para ver el resultado, vuelve a leer la ventana (con buscar si sabes qué esperas)."
         return out
 
-    def by_hand(self, result, texto, intro):
+    def by_hand(self, result, texto, intro, number=None):
         """Lo que UI Automation no hace solo: clic en el centro, teclear o Enter, con la
         ventana delante (y comprobando que sigue delante)."""
         hwnd = self.window["id"]
