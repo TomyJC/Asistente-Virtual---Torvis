@@ -125,7 +125,7 @@ def _recomendado(t):
     """Lo que tiene el equipo y el modelo gratuito que le recomienda Torvis."""
     hardware = equipo.hardware()
     return {"tipo": "recomendado", "valor": hardware["modelo"],
-            "texto": t("engine.recommended_text", ram=hardware["ram_gb"], vram=hardware["vram_gb"],
+            "texto": t("engine.recommended_text", ram=round(hardware["ram_gb"]), vram=round(hardware["vram_gb"]),
                        model=hardware["modelo"]),
             "boton": t("engine.prepare_button", model=hardware["modelo"])}
 

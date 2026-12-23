@@ -17,6 +17,7 @@ Dialogo {
         spacing: 8
         Boton { text: torvis.tr("engine.key_cancel"); variant: "ghost"; onClicked: ajustes.cancelarClave() }
         Boton {
+            variant: "primary"
             text: torvis.tr("engine.key_connect")
             onClicked: { ajustes.conectarClave(dialog.vista.proveedor, key.text, address.text); key.text = "" }
         }
