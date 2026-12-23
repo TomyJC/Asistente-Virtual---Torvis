@@ -447,9 +447,12 @@ class ServerTests(unittest.TestCase):
         return {tool.name for tool in asyncio.run(server.list_tools())}
 
     def test_without_control_only_looking_tools_exist(self):
-        self.assertEqual(self.tools(control=False), {"ver_escritorio", "capturar_pantalla", "leer_pantalla"})
+        # En Windows, además, las aplicaciones por sus botones (test_apps_windows).
+        look = {"leer_app"} if sistema.WINDOWS else set()
+        control = {"usar_app"} if sistema.WINDOWS else set()
+        self.assertEqual(self.tools(control=False), {"ver_escritorio", "capturar_pantalla", "leer_pantalla"} | look)
         self.assertEqual(self.tools(), {"ver_escritorio", "capturar_pantalla", "leer_pantalla", "ventanas",
-                                        "desplazar", "clic", "escribir", "pulsar_teclas"})
+                                        "desplazar", "clic", "escribir", "pulsar_teclas"} | look | control)
 
 
 

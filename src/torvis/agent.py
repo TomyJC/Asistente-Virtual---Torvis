@@ -215,6 +215,10 @@ mirando de nuevo; no afirmes que funcionó sin verlo.
 """
 
 
+# Windows: los programas por sus botones (apps_windows.py), antes que capturas y clics.
+APPS = """Para usar un programa, leer_app y usar_app antes que capturas.
+"""
+
 BROWSER = """Tienes el navegador del usuario, con su sesión: buscar e ir_a abren una pestaña a la vista y te
 dan la página leída; leer_pagina, rellenar (todo de una vez) y pulsar usan la que tiene delante. Para
 que vea o use algo en su navegador, buscar o ir_a, no Bash; para solo saber algo, tu buscador si lo
@@ -413,6 +417,8 @@ class Agent:
             prompt += MEDIA
         if self.screen:
             prompt += SCREEN.format(control=SCREEN_CONTROL_TEXT if self.screen_control else "")
+            if sistema.WINDOWS and self.screen_control:
+                prompt += APPS
         if self.browser_tab:
             prompt += BROWSER
         if self.hear:

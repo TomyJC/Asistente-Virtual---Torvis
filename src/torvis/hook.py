@@ -17,6 +17,8 @@ from .policy import (
     ADMIN_NORMAL,
     ADMIN_TOOL,
     ALLOWED,
+    APP_LOOK,
+    APP_USE,
     BROWSER_CONTROL,
     BROWSER_LOOK,
     CONNECTOR_AUTO,
@@ -25,6 +27,7 @@ from .policy import (
     OPEN_TOOL,
     SCREEN_LOOK,
     admin_level,
+    app_risky,
     automatic,
     browser_risky,
     elevates,
@@ -133,6 +136,13 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
         return ALLOW, "Mirar la pantalla no necesita confirmación."
     if tool in HEAR:
         return ALLOW, "Oír lo que suena en el equipo no necesita confirmación."
+    if tool == APP_LOOK:
+        return ALLOW, "Leer los botones de una aplicación es como mirar la pantalla."
+    if tool == APP_USE:
+        # Como en el navegador: lo decide Torvis, también en modo auto.
+        if app_risky(params):
+            return ASK, None
+        return ALLOW, "Pulsar o escribir sin enviar, pagar ni borrar nada."
     if tool in BROWSER_LOOK:
         return ALLOW, "Leer la pestaña o buscar en el navegador no necesita confirmación."
     if tool in BROWSER_CONTROL:

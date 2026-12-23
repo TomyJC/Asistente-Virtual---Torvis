@@ -57,6 +57,12 @@ BROWSER_SEARCH = "mcp__torvis-navegador__buscar"
 BROWSER_GO = "mcp__torvis-navegador__ir_a"
 BROWSER_LOOK = {"mcp__torvis-navegador__leer_pagina", BROWSER_SEARCH}
 BROWSER_CONTROL = {"mcp__torvis-navegador__rellenar", "mcp__torvis-navegador__pulsar"}
+# Las aplicaciones de Windows por sus botones y campos (apps_windows.py, UI
+# Automation). Leer no pregunta, como mirar la pantalla; usar lo decide Torvis como
+# en el navegador: lo que envía, paga, publica o borra, y escribir y pulsar Enter
+# fuera de un buscador, se pregunta siempre (app_risky).
+APP_LOOK = "mcp__torvis-pantalla__leer_app"
+APP_USE = "mcp__torvis-pantalla__usar_app"
 # Oír lo que suena en el equipo (oido.py): como mirar la pantalla, sin pregunta.
 # No se guarda el audio, y la barra y el panel muestran que está escuchando.
 HEAR = {"mcp__torvis-oido__escuchar_equipo", "mcp__torvis-oido__leer_escuchado"}
@@ -68,7 +74,7 @@ ADMIN_TOOL = "mcp__torvis-admin__ejecutar_como_admin"
 # pregunta; una página o un documento, según de dónde salió (cotidiano.py).
 OPEN_TOOL = "mcp__torvis-escritorio__abrir"
 ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM | SCREEN_ASK \
-    | BROWSER_LOOK | BROWSER_CONTROL | HEAR | {ADMIN_TOOL, OPEN_TOOL, BROWSER_GO}
+    | BROWSER_LOOK | BROWSER_CONTROL | HEAR | {ADMIN_TOOL, OPEN_TOOL, BROWSER_GO, APP_LOOK, APP_USE}
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
 # archivos en una carpeta propia, sin pisar nada fuera ni enviar datos, o que
@@ -178,6 +184,37 @@ def browser_risky(tool, data):
     # conector exige que sea el de verdad.
     return data.get("envia") not in (None, False) and (
         not isinstance(data.get("que"), str) or browser_sends(data["que"], submits=True))
+
+
+# «¿Qué quieres reproducir?» (Spotify), «What do you want to play?»: también son buscadores.
+APP_SEARCH = re.compile(r"busca|search|filtr|find|encontr|consulta|query|qu[eé] quieres|what do you want", re.I)
+
+
+def app_search(name):
+    """Si un campo es un buscador: ahí Enter busca, no envía."""
+    return bool(APP_SEARCH.search(str(name or "")))
+
+
+def app_sends(name, kind="botón"):
+    """Si pulsar ese elemento de una aplicación puede enviar, pagar, publicar o borrar."""
+    return browser_sends(name, kind)
+
+
+def app_risky(data):
+    """Lo que se pregunta siempre en una aplicación: lo que el conector dejó pasar
+    solo con envia (comprobado con el nombre de verdad) y un texto que parece una clave."""
+    if not isinstance(data, dict):
+        return True
+    if data.get("texto") is not None and looks_secret(str(data.get("texto"))):
+        return True
+    if data.get("envia") in (None, False):
+        return False
+    que = data.get("que")
+    if not isinstance(que, str):
+        return True
+    if data.get("texto") is not None:
+        return bool(data.get("intro")) and not app_search(que)
+    return browser_sends(que, submits=True)
 
 
 # Separadores de los textos con estructura: nombres de equipo, MAC, IP,
@@ -753,6 +790,16 @@ def describe_screen(name, data):
         return "Organizar ventanas", action + extra
     if name == "desplazar":
         return "Desplazar", f"{data.get('direccion', 'abajo')}, {data.get('cantidad', 3)} pasos"
+    if name == "leer_app":
+        where = f"«{str(data['ventana'])[:60]}»" if data.get("ventana") else "la ventana de delante"
+        return "Leer los botones y campos de una aplicación", f"De {where}, sin imagen"
+    if name == "usar_app":
+        target = " ".join(str(data.get("que") or "un elemento").split())[:100]
+        if data.get("texto") is not None:
+            text = " ".join(str(data["texto"]).split())
+            return f"Escribir en «{target}»", f"«{text[:80]}{'…' if len(text) > 80 else ''}»" + (
+                " y pulsar Enter, que puede enviarlo" if data.get("intro") else "")
+        return f"Pulsar «{target}»", "Puede enviar, pagar, publicar o borrar algo" if app_risky(data) else ""
     return "Usar la pantalla", summarize(data)
 
 
