@@ -152,10 +152,14 @@ def in_terminal(arguments, title, path=None, choice="auto", popen=subprocess.Pop
           stderr=subprocess.DEVNULL, **admin.popen_options(terminal))
 
 
+# Servicios que aceptan una clave pegada (las de cuenta o de menú no).
+KEY_SERVICES = ("groq", "mistral", "deepseek", "compatible", "openai", "openrouter", "gemini", "xai", "anthropic")
+
+
 def save_key(provider, key, path=None, address=None):
     """Prueba la clave con el servicio y, si funciona, la guarda en el llavero.
     Devuelve (ok, motivo si no, número de modelos). No muestra la clave en ningún sitio."""
-    if (provider not in CLOUD and provider != "openai") or provider in ACCOUNT:
+    if provider not in KEY_SERVICES or provider in ACCOUNT:
         raise ValueError("Ese servicio no se conecta con una clave.")
     path = Path(path or config.config_path()).resolve()
     key, address = (key or "").strip(), (address or "").strip() or None
@@ -179,7 +183,7 @@ def ask_key(provider, path=None, echo=print, reader=input, secret_reader=None, a
     """En la terminal: pide la clave sin mostrarla, la prueba y la guarda.
     Devuelve True si el servicio quedó conectado."""
     import getpass
-    if provider not in CLOUD or provider in ACCOUNT:
+    if provider not in KEY_SERVICES or provider in ACCOUNT:
         raise ValueError("Ese servicio no se conecta con una clave.")
     secret_reader = secret_reader or getpass.getpass
     path = Path(path or config.config_path()).resolve()

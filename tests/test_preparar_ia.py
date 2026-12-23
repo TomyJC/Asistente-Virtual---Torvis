@@ -132,6 +132,13 @@ class OpenAiKeyTests(unittest.TestCase):
             client.return_value.models.return_value = [1, 2]
             self.assertEqual(modelos.save_key("openai", "sk-x", path="C:/x/config.toml"), (True, "", 2))
 
+    def test_every_key_service_in_the_window_takes_a_key(self):
+        from torvis.motores import modelos
+        for provider in ("gemini", "xai", "anthropic", "openrouter", "groq", "mistral", "deepseek"):
+            with patch.object(modelos, "Client") as client, patch.object(modelos.config, "set_value"):
+                client.return_value.models.return_value = [1]
+                self.assertEqual(modelos.save_key(provider, "clave", path="C:/x/c.toml"), (True, "", 1), provider)
+
     def test_chatgpt_still_refuses_a_plain_key(self):
         from torvis.motores import modelos
         with self.assertRaises(ValueError):

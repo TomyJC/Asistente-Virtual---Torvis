@@ -19,7 +19,8 @@ from . import ask_reopen
 from . import ia as motores
 
 # Servicios que se conectan pegando su clave en la ventana (el resto entra por su cuenta o su menú).
-KEY_FORM = ("groq", "mistral", "deepseek", "compatible", "openai", "tavily")
+KEY_FORM = ("groq", "mistral", "deepseek", "compatible", "openai", "openrouter", "gemini", "xai", "anthropic",
+            "tavily")
 
 USAGE = "https://chatgpt.com/settings/usage"      # la única página que se abre desde aquí
 
