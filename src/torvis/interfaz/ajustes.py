@@ -37,8 +37,8 @@ def igual(one, other):
 
 
 def al_momento(key):
-    """La IA cambia al guardar; lo demás se lee al arrancar."""
-    return key == "model" or key.startswith("motor.")
+    """La IA, los atajos y el aviso flotante cambian al guardar; lo demás se lee al arrancar."""
+    return key in ("model", "desktop.flotante") or key.startswith(("motor.", "shortcuts."))
 
 
 def _opcion(value, label):

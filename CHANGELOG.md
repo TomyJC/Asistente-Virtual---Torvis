@@ -29,15 +29,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - **Ajustes → Atajos**: elige la letra de cada atajo (Super + Alt + letra en KDE, GNOME y Windows).
   Las letras usadas por otro atajo de Torvis no salen en la lista. En Linux se aplican al guardar
-  (`torvis --aplicar-atajos`); en Windows, al reiniciar Torvis. Si otro programa tiene la combinación,
-  Torvis lo dice junto a Guardar.
+  (`torvis --aplicar-atajos`); en Windows, al momento. Si otro programa tiene la combinación,
+  Torvis lo dice junto a Guardar, y en Windows toma otra letra libre.
+
+- **Aviso flotante** en Windows (y en Linux con X11; en Wayland no): mientras Torvis te escucha, piensa o habla, enseña
+  qué hace sin abrir la ventana, y ahí se para o se aprueba. Se quita en Ajustes → Personal
+  (`desktop.flotante`).
+
+- **Las claves de una IA o del buscador se pegan en la ventana** de Torvis, sin terminal, también en
+  la bienvenida. Van directas al llavero.
 
 - **Torvis en Windows 11**: pantalla (monitores, ventanas, capturas, ratón, teclado y OCR de Windows),
   oír lo que suena en el equipo, tareas de administrador con el aviso de UAC, la extensión del navegador
   con el registro de Windows, Copilot, Grok, Codex y Antigravity desde sus paquetes de Windows, y el motor
   de Claude con sus herramientas y conectores. `instalar.ps1` lo prepara todo; la GPU de NVIDIA se usa si la hay.
-  Quedan sin hacer: escritorios virtuales, Vivaldi y Opera en el navegador, y Windows + Alt + T, que ya usa
-  otro programa en algunos equipos.
+  Arranca sin consola a la vista, con sus propios avisos; dice qué suena en cualquier reproductor, lo
+  controla y baja la música mientras le hablas. Quedan sin hacer los escritorios virtuales y el filtro de eco.
 
 - **Paquetes para pacman y apt**: `python3 scripts/paquetes.py` los crea. Se instalan con
   `sudo pacman -U` o `sudo apt install ./…`, y `torvis` lo prepara para cada usuario.
@@ -131,6 +138,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   lo tienes, usa el tuyo.
 
 ### Cambiado
+
+- **Cada orden empieza antes**: los conectores propios están listos en 0,2 segundos y no en casi 1,
+  en Linux y en Windows. En Windows, leer la pantalla y poner música en Spotify ya no abren un
+  PowerShell nuevo cada vez.
+
+- **Claude, ChatGPT y Gemini van primero** en la bienvenida y al conectar una IA. Los demás, también
+  Ollama, están en «Otros servicios».
+
+- **Tavily pasa a ser opcional**: las IA sin buscador propio buscan con tu navegador, si tiene la extensión.
+  En Ajustes → Asistente, Tavily está ahora en «Más opciones».
+
+- Torvis abre su ventana antes de cargar el reconocimiento de voz: se ve que está arrancando.
 
 - El motor abierto ya no interrumpe las tareas al llegar a 1000 pasos ni pide
   «sigue» por su duración. Detecta también ciclos de varias herramientas que

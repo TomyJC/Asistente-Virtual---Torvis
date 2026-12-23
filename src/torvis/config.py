@@ -80,6 +80,8 @@ SETTINGS = [
     Setting("apps", "desktop.apps", list, DEFAULT_APPS),
     # La ventana propia (torvis.interfaz): auto la abre si no hay Noctalia.
     Setting("interface", "desktop.interfaz", str, "auto", choices=("auto", "siempre", "nunca")),
+    # El aviso flotante con lo que hace Torvis, donde se puede colocar (Windows y X11).
+    Setting("floating", "desktop.flotante", bool, True),
     # Las letras de los atajos Windows + Alt + letra (atajos.py). Sin repetir: si dos
     # coinciden, atajos.active() usa las de serie.
     Setting("shortcut_ventana", "shortcuts.ventana", str, "T", choices=LETTERS),
@@ -312,6 +314,9 @@ system = {system}
 # uv sync --inexact --extra interfaz. "auto" la abre en la bandeja al arrancar
 # si no tienes Noctalia; "siempre" o "nunca".
 # interfaz = "auto"
+# Aviso flotante con lo que hace Torvis mientras su ventana no está delante
+# (Windows y X11; en Noctalia ya lo dice la barra).
+# flotante = true
 
 [shortcuts]
 # Letras de los atajos Super + Alt + letra en KDE, GNOME y Windows (Ajustes → Atajos).

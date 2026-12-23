@@ -8,6 +8,7 @@ ColumnLayout {
     id: page
     spacing: 12
     readonly property string paso: bienvenida.paso
+    property bool masIA: false      // las IA que no son Claude, ChatGPT ni Gemini
 
     RowLayout {
         spacing: 6
@@ -84,11 +85,13 @@ ColumnLayout {
         ColumnLayout {
             spacing: 8
             IaConectar { Layout.fillWidth: true }
+            IaClave { Layout.fillWidth: true }
             Repeater {
                 model: ajustes.iaVista.vista === "" ? ajustes.guia : []
                 Tarjeta {
                     id: service
                     required property var modelData
+                    visible: modelData.principal || page.masIA
                     border.color: modelData.elegida ? Tema.accent : Tema.outline
                     GridLayout {
                         // En una ventana estrecha, los botones pasan debajo.
@@ -127,6 +130,13 @@ ColumnLayout {
                         }
                     }
                 }
+            }
+            Boton {
+                visible: ajustes.iaVista.vista === ""
+                small: true
+                glyph: page.masIA ? "chevron-down" : "chevron-right"
+                text: torvis.tr("engine.guided_others")
+                onClicked: page.masIA = !page.masIA
             }
         }
     }

@@ -125,16 +125,29 @@ def windows_menu_path():
     return base / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Torvis.lnk"
 
 
-def make_shortcut(path, target, arguments, workdir, run=subprocess.run, minimized=False):
+def windows_icon():
+    """El logo como .ico, que es lo que admite un acceso directo. None si no se pudo hacer."""
+    path = sistema.data_home() / "torvis" / "torvis.ico"
+    try:
+        from PIL import Image
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with Image.open(service.robot_source() / "torvis-logo.png") as logo:
+            logo.save(path, sizes=[(size, size) for size in (16, 24, 32, 48, 64, 128, 256)])
+    except (ImportError, OSError, ValueError):
+        return None
+    return path
+
+
+def make_shortcut(path, target, arguments, workdir, run=subprocess.run, icon=None):
     """Un acceso directo con el COM de Windows (WScript.Shell). Los valores van
     en variables de entorno: así ninguna ruta con comillas o espacios rompe el guion."""
     script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:TORVIS_LNK); "
               "$s.TargetPath = $env:TORVIS_TARGET; $s.Arguments = $env:TORVIS_ARGS; "
               "$s.WorkingDirectory = $env:TORVIS_DIR; $s.Description = 'Torvis'; "
-              "$s.WindowStyle = $(if ($env:TORVIS_MIN -eq '1') { 7 } else { 1 }); $s.Save()")
+              "if ($env:TORVIS_ICON) { $s.IconLocation = $env:TORVIS_ICON }; $s.Save()")
     path.parent.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "TORVIS_LNK": str(path), "TORVIS_TARGET": str(target),
-           "TORVIS_ARGS": arguments, "TORVIS_DIR": str(workdir), "TORVIS_MIN": "1" if minimized else "0"}
+           "TORVIS_ARGS": arguments, "TORVIS_DIR": str(workdir), "TORVIS_ICON": str(icon or "")}
     run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], env=env, check=True,
         capture_output=True, timeout=60)
 
@@ -175,7 +188,9 @@ def install_windows(echo, pending, environ=None):
     ensure_whisper(echo)
     ensure_windows_command(echo)
     try:
-        make_shortcut(windows_menu_path(), Path(sys.executable), "-m torvis", Path.home(), minimized=True)
+        front, *arguments = service.windows_front("--interfaz")
+        make_shortcut(windows_menu_path(), front, subprocess.list2cmdline(arguments), Path.home(),
+                      icon=windows_icon())
     except (OSError, subprocess.SubprocessError) as exc:
         echo(f"Aviso: no pude poner Torvis en el menú Inicio ({exc}).")
     try:

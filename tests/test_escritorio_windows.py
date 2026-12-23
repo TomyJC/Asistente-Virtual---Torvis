@@ -46,7 +46,8 @@ class StartMenuTests(unittest.TestCase):
         self.assertTrue(found["Steam"]["command"].startswith('start "" "'))
 
     def test_the_model_sees_them(self):
-        with patch.object(sistema, "WINDOWS", True), patch.dict(os.environ, self.environ):
+        with patch.object(sistema, "WINDOWS", True), patch.dict(os.environ, self.environ), \
+                patch.object(escritorio_windows, "store_apps", return_value=[]):
             text = apps.summary()
         self.assertIn("Spotify", text)
         self.assertNotIn(".lnk", text)      # se abren por su nombre: la ruta solo ocuparía sitio
@@ -135,6 +136,12 @@ class OpenToolTests(unittest.TestCase):
         self.assertIn("herramienta abrir", escritorio.WINDOWS.prompt())
 
 
+class NoSound:
+    """Windows sin controles multimedia: quedan las teclas."""
+    now_playing = staticmethod(lambda: None)
+    control = staticmethod(lambda action: False)
+
+
 class MediaTests(unittest.TestCase):
     def media(self, apps_found=()):
         self.pressed, self.opened = [], []
@@ -154,7 +161,8 @@ class MediaTests(unittest.TestCase):
                 return None
         self.assertIs(opened, self.opened)
         return multimedia.WindowsMedia(press=lambda key, times=1: self.pressed.append((key, times)),
-                                       apps=lambda: list(apps_found), opener=self.opened.append, spotify=Spotify)
+                                       apps=lambda: list(apps_found), opener=self.opened.append, spotify=Spotify,
+                                       sound=NoSound)
 
     def test_keys(self):
         media = self.media()
@@ -194,14 +202,16 @@ class ShortcutTests(unittest.TestCase):
         bus.state = "speaking"
         made = {}
         with patch.object(escritorio_windows, "Hotkeys",
-                          side_effect=lambda actions, out: made.setdefault("h", type(
-                              "H", (), {"start": lambda self: self, "actions": actions})())):
+                          side_effect=lambda actions, letters, moved, out: made.setdefault("h", type(
+                              "H", (), {"start": lambda self: self, "actions": actions, "warnings": ["Cambió."],
+                                        "reload": lambda self: []})())):
             keys = cli.windows_hotkeys(bus)
         keys.actions["pausa"]()
         keys.actions["callar"]()
         self.assertEqual(bus.pause.toggled, 1)
         self.assertTrue(bus.interrupt_requested.is_set())
-        self.assertEqual(set(keys.actions), {"ventana", "pausa", "callar"} & {s.id for s in atajos.SHORTCUTS})
+        self.assertEqual(set(keys.actions), {s.id for s in atajos.SHORTCUTS})
+        self.assertEqual(bus.reload_shortcuts, keys.reload)
 
     def test_pausing_from_the_command_line(self):
         with patch.object(sistema, "WINDOWS", True), patch.object(service, "running_pid", return_value=7), \
@@ -219,8 +229,7 @@ class ShortcutTests(unittest.TestCase):
             # Otro programa, o un Torvis ya en marcha, tiene la tecla: no se puede probar aquí.
             self.skipTest("Windows + Alt + Z ya lo usa otro programa (¿hay un Torvis en marcha?)")
         self.assertEqual([s.id for s in keys.taken], ["pausa"])
-        number = [s.id for s in atajos.SHORTCUTS].index("pausa") + 1
-        ctypes.WinDLL("user32").PostThreadMessageW(keys.thread_id, escritorio_windows.WM_HOTKEY, number, 0)
+        ctypes.WinDLL("user32").PostThreadMessageW(keys.thread_id, escritorio_windows.WM_HOTKEY, 1, 0)
         self.assertTrue(done.wait(5))
         keys.stop()
         time.sleep(0.2)

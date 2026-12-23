@@ -66,6 +66,10 @@ GridLayout {
                 target: fields.item
                 ignoreUnknownSignals: true
                 function onToTop() { scroller.contentY = 0 }
+                function onVerNavegador() {
+                    integraciones.abrir("navegador", "")
+                    page.section = "connectors"
+                }
             }
         }
         Etiqueta { visible: text !== ""; text: ajustes.fallo; color: Tema.error; Layout.fillWidth: true }

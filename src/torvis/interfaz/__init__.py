@@ -51,6 +51,15 @@ def clean_env(env=None):
     return {k: v for k, v in env.items() if k not in UNSAFE_ENV}
 
 
+def errors():
+    """Dónde escribe la ventana sus errores: donde Torvis, si tiene dónde."""
+    try:
+        sys.stderr.fileno()
+    except (AttributeError, OSError, ValueError):
+        return subprocess.DEVNULL
+    return sys.stderr
+
+
 class Launcher:
     """Abre la interfaz o, si ya está abierta, le pide que se muestre."""
 
@@ -76,7 +85,8 @@ class Launcher:
                 self.bus.forget_frontend(self.process.pid)
                 self.process = None
             argv = self.argv(hidden, self.config) + (["--canal"] if self.piped else [])
-            pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE} if self.piped \
+            # Sin salidas propias (pythonw), Windows no sabe qué heredar y no abre la ventana.
+            pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE, "stderr": errors()} if self.piped \
                 else {"stdin": subprocess.DEVNULL}
             try:
                 self.process = self.popen(argv, env=clean_env(), **pipes, **sistema.apart())

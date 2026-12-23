@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, catalogo, config, events, huella, lanzador, memory, oido, resumen, service, sistema
+from . import __version__, audio, catalogo, config, events, huella, lanzador, memory, oido, resumen, service, sistema
 from . import history as history_module
 from .agent import Agent, check_version
 from .app import Assistant, echo
@@ -56,6 +56,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--interrupt", action="store_true",
                      help="Interrumpir lo que el Torvis en marcha está haciendo o diciendo "
                           "(para un atajo de teclado)")
+    pre.add_argument("--arrancar", action="store_true",
+                     help="Arrancar Torvis en segundo plano, si no lo está ya, y salir")
     pre.add_argument("--interfaz", action="store_true",
                      help="Abrir la ventana de Torvis (la interfaz propia, sin Noctalia)")
     pre.add_argument("--conectar-ia", metavar="SERVICIO",
@@ -77,12 +79,6 @@ def parse_args(argv=None, environ=None):
                           "(lo usa la ventana, sin terminal)")
     pre.add_argument("--clave-busqueda", action="store_true",
                      help="Guardar la clave del buscador (Tavily); llega por la entrada estándar (lo usa la ventana)")
-    pre.add_argument("--preparar-ia", action="store_true",
-                     help="Dejar Torvis listo con el modelo gratuito que cabe en este equipo (lo usa la ventana)")
-    pre.add_argument("--instalar-ollama", action="store_true",
-                     help="Instalar Ollama con winget, en una ventana (lo usa la ventana de la IA)")
-    pre.add_argument("--descargar-modelo", metavar="MODELO",
-                     help="Descargar un modelo en Ollama (lo usa la ventana de la IA)")
     pre.add_argument("--conectar-busqueda", action="store_true",
                      help="Conectar el buscador de internet de esas IA (Tavily): pide su clave y la guarda "
                           "en el llavero")
@@ -190,7 +186,7 @@ def parse_args(argv=None, environ=None):
         browser_command(early.conectar_navegador)
     if early.conectar or early.desconectar:
         connect_command(early, environ)
-    frontend_command(early)
+    frontend_command(early, rest)
     mail_command(early)
     moodle_command(early)
     if early.toggle_pause:
@@ -269,7 +265,7 @@ def print_json(value):
     print(json.dumps(value, ensure_ascii=False), flush=True)
 
 
-def frontend_command(early):
+def frontend_command(early, rest=()):
     """Órdenes cortas para el plugin: hacen una cosa, escriben JSON y salen."""
     if early.migrate_azure_key:
         try:
@@ -293,6 +289,10 @@ def frontend_command(early):
         if error and not sys.stderr.isatty():
             alert(error)       # desde el menú de aplicaciones no hay terminal
         raise SystemExit(error or 0)
+    if early.arrancar:
+        if not service.start(args=[*rest, *(["--config", early.config] if early.config else [])]):
+            raise SystemExit("Torvis no está instalado como servicio: torvis --instalar")
+        raise SystemExit(0)
     if early.modelos_motor:
         raise SystemExit(engine_models(early.config))
     if early.modelo_favorito:
@@ -306,16 +306,10 @@ def frontend_command(early):
         raise SystemExit(account_cancel())
     if early.desconectar_ia:
         raise SystemExit(engine_disconnect(early.desconectar_ia, early.config))
-    if early.descargar_modelo:
-        raise SystemExit(engine_pull(early.descargar_modelo, early.config))
-    if early.instalar_ollama:
-        raise SystemExit(engine_install_ollama())
     if early.clave_ia:
         raise SystemExit(engine_key(early.clave_ia, early.config))
     if early.clave_busqueda:
         raise SystemExit(engine_search_key(early.config))
-    if early.preparar_ia:
-        raise SystemExit(engine_prepare(early.config))
     if early.conectar_busqueda:
         raise SystemExit(engine_connect("tavily", early.config))
     if early.desconectar_busqueda:
@@ -540,7 +534,12 @@ def apply_shortcuts_command():
     """Lo que guarda Ajustes → Atajos: las letras nuevas, en lugar de las que Torvis puso."""
     from . import atajos, sistema
     if sistema.WINDOWS:
-        echo("Los atajos de Windows usan las letras nuevas al reiniciar Torvis.")
+        try:
+            reply = events.request({"cmd": "reload_shortcuts"})
+        except OSError:
+            raise SystemExit(0) from None       # al arrancar los leerá
+        if not reply.get("ok") or reply.get("avisos"):
+            raise SystemExit(str(reply.get("error") or "\n".join(reply["avisos"])))
         raise SystemExit(0)
     done = atajos.reassign()
     if done is None:
@@ -657,6 +656,11 @@ def reexec_with_cuda():
     os.execve(sys.executable, [sys.executable, "-m", "torvis", *sys.argv[1:]], env)
 
 
+def heard_notice(reply):
+    return reply.get("error") or ("Escucho lo que suena en el equipo." if reply.get("active")
+                                  else "Ya no escucho lo que suena en el equipo.")
+
+
 def hear_command(action):
     """Oír lo que suena en el equipo, desde una tecla o el panel."""
     names = {"toggle": "toggle", "empezar": "start", "parar": "stop", "borrar": "clear"}
@@ -666,8 +670,7 @@ def hear_command(action):
         reply = {"ok": False, "error": "Torvis no está en marcha."}
     print_json(reply)
     if action == "toggle":      # una tecla: sin panel a la vista, se avisa
-        notify(reply.get("error") or ("Escucho lo que suena en el equipo." if reply.get("active")
-                                      else "Ya no escucho lo que suena en el equipo."))
+        notify(heard_notice(reply))
     return 0 if reply.get("ok") else 1
 
 
@@ -898,7 +901,22 @@ def build_voice(args):
                  whisper_model=whisper_model(args.whisper_model, args.whisper_device),
                  whisper_device=args.whisper_device,
                  silence=args.silence, echo=filtro, vad=args.vad, owner=build_owner(args),
-                 ducker=Ducker() if args.duck and shutil.which("busctl") else None)
+                 ducker=build_ducker() if args.duck else None)
+
+
+def build_ducker():
+    """Quien baja la música mientras hablas: el mezclador en Windows, MPRIS en Linux."""
+    if sistema.WINDOWS:
+        from . import sonido_windows
+        return sonido_windows.Ducker(state_dir() / "musica-bajada.json")
+    return Ducker() if shutil.which("busctl") else None
+
+
+def music_probe():
+    if sistema.WINDOWS:
+        from . import sonido_windows
+        return sonido_windows.music_playing
+    return music_playing if shutil.which("busctl") else None
 
 
 AUTO_GPU_MIB = 6000   # memoria de GPU desde la que «auto» elige medium
@@ -1024,33 +1042,6 @@ def elevenlabs_voices(path=None):
         return 1
 
 
-def engine_install_ollama():
-    """Instala Ollama con winget, sin ventana de consola: la ventana de Torvis
-    muestra el resultado. Solo lo pide la ventana de Torvis."""
-    from . import mcp_propios
-    if not mcp_propios.from_panel():
-        print_json({"ok": False, "error": "Se instala desde la ventana de Torvis."})
-        return 1
-    if not sistema.WINDOWS:
-        print_json({"ok": False, "error": "Aquí instala Ollama tu gestor de paquetes; mira ollama.com."})
-        return 1
-    if shutil.which("winget") is None:
-        print_json({"ok": False, "error": "No encuentro winget en este Windows. Instala Ollama desde ollama.com."})
-        return 1
-    command = ["winget", "install", "--id", "Ollama.Ollama", "-e", "--silent",
-               "--accept-source-agreements", "--accept-package-agreements"]
-    try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=1800,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (OSError, subprocess.SubprocessError):
-        done = None
-    if done is None or done.returncode != 0:
-        print_json({"ok": False, "error": "No pude instalar Ollama con winget. Puedes instalarlo desde ollama.com."})
-        return 1
-    print_json({"ok": True})
-    return 0
-
-
 def engine_search_key(path=None):
     """La clave del buscador, desde la ventana, por la entrada estándar."""
     from . import mcp_propios
@@ -1082,74 +1073,6 @@ def engine_key(provider, path=None):
         print_json({"ok": ok, "error": why, "modelos": count})
         return 0 if ok else 1
     except (config.ConfigError, ValueError) as exc:
-        print_json({"ok": False, "error": str(exc)})
-        return 1
-
-
-def ensure_local_engine(path=None, start_thread=threading.Thread):
-    """Si la IA elegida es Ollama en este equipo, lo enciende al arrancar Torvis, en segundo
-    plano: el usuario no tiene que abrirlo a mano."""
-    from .motores import ollama_local
-    try:
-        values, _ = config.resolve(path, load_secrets=False)
-    except (config.ConfigError, OSError, ValueError):
-        return False
-    if values.get("motor.tipo") != "abierto" or values.get("motor.proveedor") != "ollama":
-        return False
-    exe = ollama_local.executable()
-    if exe is None or ollama_local.running():
-        return False
-    start_thread(target=ollama_local.start, args=(exe,), daemon=True).start()
-    return True
-
-
-def engine_prepare(path=None):
-    """Deja Torvis listo sin que el usuario sepa qué es Ollama: instala Ollama si falta,
-    lo enciende, descarga el modelo que cabe en este equipo y lo pone en uso."""
-    from . import equipo, mcp_propios
-    from .interfaz import ia
-    from .motores import ollama_local
-    from .motores.proveedores import ProviderError
-    if not mcp_propios.from_panel():
-        print_json({"ok": False, "error": "Se prepara desde la ventana de Torvis."})
-        return 1
-    try:
-        exe = ollama_local.executable()
-        if exe is None:
-            if not ollama_local.install():
-                raise ProviderError("No pude instalar Ollama en este equipo. "
-                                    "Instálalo desde ollama.com y vuelve a intentarlo.")
-            exe = ollama_local.executable()
-        if not ollama_local.start(exe):
-            raise ProviderError("Ollama no se encendió. Ábrelo desde el menú Inicio y vuelve a intentarlo.")
-        model = equipo.hardware()["modelo"]
-        if model not in (ollama_local.models() or []):
-            from .motores import proveedores
-            proveedores.pull(ollama_local.ADDRESS, model)
-        for key, value in ia.elegir("ollama", model).items():
-            config.set_value(key, str(value), path)
-        print_json({"ok": True, "modelo": model})
-        return 0
-    except (config.ConfigError, ProviderError, ValueError) as exc:
-        print_json({"ok": False, "error": str(exc)})
-        return 1
-
-
-def engine_pull(model, path=None):
-    """Descarga un modelo en Ollama para la ventana (sin pasar por Noctalia)."""
-    from . import mcp_propios
-    from .motores import modelos, proveedores
-    from .motores.proveedores import ProviderError
-    if not mcp_propios.from_panel():
-        print_json({"ok": False, "error": "Se descarga desde la ventana de Torvis."})
-        return 1
-    try:
-        values, _ = config.resolve(path, load_secrets=False)
-        address = modelos.address_of(values, "ollama") or proveedores.PROVIDERS["ollama"][1]
-        proveedores.pull(address, model)
-        print_json({"ok": True, "modelo": model})
-        return 0
-    except (config.ConfigError, ProviderError, ValueError) as exc:
         print_json({"ok": False, "error": str(exc)})
         return 1
 
@@ -1775,10 +1698,19 @@ def run(argv=None):
         args.whisper_device = whisper_device(args.whisper_device)
     for warning in args.config_warnings:
         echo(warning)
-
-    engine, cli, chosen = choose_engine(args)
-
     lock = service.single_instance()  # noqa: F841 — vive mientras dure el proceso
+    try:
+        assist(args, argv)
+    except (Exception, SystemExit) as exc:
+        # En Windows no hay nadie mirando el registro: que se vea por qué no arrancó.
+        if sistema.WINDOWS and str(exc) not in ("", "0", "None") and not sys.stderr.isatty():
+            alert(f"Torvis se cerró: {exc}\n\nEl registro está en {service.log_path()}")
+        raise
+
+
+def assist(args, argv):
+    """Torvis en marcha, hasta que se cierre."""
+    engine, cli, chosen = choose_engine(args)
     hear = args.hear_system and not args.text and oido.available()
     agent = Agent(cli, args.workdir, state_dir(), args.model, args.timeout,
                   manual=args.manual, verbose=args.verbose, name=args.name,
@@ -1813,25 +1745,37 @@ def run(argv=None):
         echo(f"Aviso: la memoria pasa de {memory.LIMIT} caracteres y se podará automáticamente "
              "antes de la siguiente petición.")
 
-    ears = Console() if args.text else build_voice(args)
+    # El frontend: estado en vivo y aprobación con clic. El proceso de Claude
+    # en curso, ni el de una tarea en segundo plano, puede aprobar (Agent.running).
+    # Va antes que Whisper, que tarda en cargar: así se ve que Torvis está arrancando.
+    bus = events.EventBus(forbidden=lambda: set(agent.running))
+    window = interface_launcher(bus, args.config)
+    if sistema.WINDOWS:
+        bus.finish = finisher(window)
+        audio.notifier = bus.notice
+    bus.start()
+    if window:
+        from .interfaz import reopen
+        asked = reopen()
+        if asked or open_interface(args.interface):
+            window.show(hidden=not asked)
+    try:
+        ears = Console() if args.text else build_voice(args)
+    except BaseException:
+        if window:
+            window.stop()
+        bus.stop()
+        raise
+    bus.pause = getattr(ears, "pause", None)
     # systemctl stop manda SIGTERM: salir limpiamente, terminando la tarea de
     # Claude en curso (Agent.run la mata en su finally).
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if ears.is_voice:
         sistema.on_pause_signal(lambda *_: ears.pause.toggle())
-    # El frontend: estado en vivo y aprobación con clic. El proceso de Claude
-    # en curso, ni el de una tarea en segundo plano, puede aprobar (Agent.running).
-    bus = events.EventBus(pause=getattr(ears, "pause", None),
-                          forbidden=lambda: set(agent.running))
     bus.on_change_engine(engine_changer(agent, argv, lambda result: bus.publish({"event": "engine", **result})))
     if hear:
         bus.listener = build_listener(args, ears, bus)
-    window = interface_launcher(bus, args.config)
     keys = None
-    if sistema.WINDOWS:
-        bus.finish = finisher(window)
-    bus.start()
-    ensure_local_engine(args.config)
     try:
         from . import navegador
         if navegador.refresh():
@@ -1839,12 +1783,9 @@ def run(argv=None):
     except OSError:
         pass
     if sistema.WINDOWS:
-        keys = windows_hotkeys(bus)
-    if window:
-        from .interfaz import reopen
-        asked = reopen()
-        if asked or open_interface(args.interface):
-            window.show(hidden=not asked)
+        from . import escritorio_windows
+        threading.Thread(target=escritorio_windows.refresh_store_apps, daemon=True).start()
+        keys = windows_hotkeys(bus, args.config)
     history = History(agent.state_dir / history_module.FILENAME, enabled=args.history)
     try:
         Assistant(agent, ears, args.name, verbose=args.verbose,
@@ -1853,7 +1794,7 @@ def run(argv=None):
                   conversation=args.conversation, interruptible=args.interrupt_voice,
                   notices=startup_notices(args),
                   briefing=build_briefing(args, agent),
-                  music_playing=music_playing if shutil.which("busctl") else None,
+                  music_playing=music_probe(),
                   voiceprint={"file": voiceprint_file(), "enabled": args.voiceprint,
                               "strictness": args.voiceprint_strictness} if huella.available() else None
                   ).converse()
@@ -1865,15 +1806,31 @@ def run(argv=None):
         bus.stop()
 
 
-def windows_hotkeys(bus):
+def windows_hotkeys(bus, path=None):
     """Los atajos de atajos.SHORTCUTS, que en Windows registra Torvis mismo.
     Los pulsa el usuario con su teclado: hablan con el bus como su ventana."""
-    from . import escritorio_windows
-    orders = {"ventana": "show_interface", "pausa": "toggle_pause", "callar": "interrupt"}
+    from . import atajos, escritorio_windows
+    orders = {"ventana": {"cmd": "show_interface"}, "pausa": {"cmd": "toggle_pause"},
+              "callar": {"cmd": "interrupt"}, "equipo": {"cmd": "listen", "action": "toggle"}}
 
     def order(name):
-        return lambda: bus._answer(events.WINDOW, {"cmd": orders[name]})
-    return escritorio_windows.Hotkeys({name: order(name) for name in orders}, out=echo).start()
+        def do():
+            reply = bus._answer(events.WINDOW, orders[name])
+            if name == "equipo":
+                bus.notice(heard_notice(reply))
+        return do
+
+    def letters():
+        return atajos.active(config.resolve(path, environ={}, load_secrets=False)[0])
+
+    def moved(shortcut):
+        """Otro programa usa esa tecla: se queda la que sí se pudo poner."""
+        config.set_value(f"shortcuts.{shortcut.id}", shortcut.letter, path)
+    keys = escritorio_windows.Hotkeys({name: order(name) for name in orders}, letters, moved, out=echo).start()
+    bus.reload_shortcuts = keys.reload
+    for text in keys.warnings:
+        bus.notice(text)
+    return keys
 
 
 def finisher(window, interrupt=None, relaunch=None, die=os._exit, wait=5):
@@ -1917,11 +1874,12 @@ def show_interface(wait=60, sleep=time.sleep):
     except OSError:
         reply = None
         if not service.start():
-            return "Torvis no está en marcha. Arráncalo con: systemctl --user start torvis"
+            return "Torvis no está en marcha. Arráncalo con: " + service.by_hand("start")
     deadline = time.monotonic() + wait
     while reply is None:
         if time.monotonic() >= deadline:
-            return "Torvis no terminó de arrancar. Mira por qué con: journalctl --user -u torvis"
+            return "Torvis no terminó de arrancar. Mira por qué " + (
+                f"en {service.log_path()}" if sistema.WINDOWS else "con: journalctl --user -u torvis")
         sleep(0.5)
         try:
             reply = events.request({"cmd": "show_interface"})

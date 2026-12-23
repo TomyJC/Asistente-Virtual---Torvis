@@ -29,8 +29,8 @@ KEY_PAGES = {"openrouter": "https://openrouter.ai/keys", "groq": "https://consol
              "anthropic": "https://platform.claude.com/settings/keys",
              "gemini": "https://aistudio.google.com/apikey", "mistral": "https://console.mistral.ai/api-keys",
              "deepseek": "https://platform.deepseek.com/api_keys", "xai": "https://console.x.ai"}
-CLOUD = ("chatgpt", "codex", "antigravity", "copilot", "grok", "openrouter", "groq", "openai", "anthropic",
-         "gemini", "mistral", "deepseek", "xai", "compatible")
+CLOUD = ("chatgpt", "codex", "openai", "anthropic", "antigravity", "gemini", "copilot", "grok", "xai", "openrouter",
+         "groq", "mistral", "deepseek", "compatible")
 # Se entra con la cuenta, en el navegador: no hay clave que escribir.
 ACCOUNT = ("chatgpt", "codex", "antigravity", "copilot", "grok")
 # Los que van por el programa de su empresa, que guarda la sesión.
@@ -87,7 +87,7 @@ def listing(path=None, state=None):
     """Los proveedores conectados con sus modelos, para el selector."""
     path = Path(path or config.config_path()).resolve()
     values = config.resolve(path, environ={}, load_secrets=False)[0]
-    providers = [CLAUDE, "ollama"] + [p for p in CLOUD if connected(values, p)]
+    providers = [CLAUDE, *(p for p in CLOUD if connected(values, p)), "ollama"]
     with ThreadPoolExecutor(len(providers)) as pool:
         groups = list(pool.map(lambda p: group(values, p, path), providers))
     return {"ok": True, "grupos": groups, **preferences(state)}

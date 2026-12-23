@@ -252,9 +252,15 @@ def by_hand(verb):
 
 
 def windows_command(args=()):
-    """Torvis con python.exe. pythonw (sin consola) no deja abrir la ventana: al
-    lanzar la interfaz, Windows rechaza el proceso con «Solicitud no compatible»."""
-    return [sys.executable, "-m", "torvis", *args]
+    """Torvis con python.exe y no con pythonw: con una consola oculta (sistema.detached), los
+    programas que arranca la heredan y no hacen parpadear una ventana negra cada uno."""
+    return [str(Path(sys.executable).with_name("python.exe")), "-m", "torvis", *args]
+
+
+def windows_front(option, args=()):
+    """La orden del menú Inicio y del arranque con la sesión: pythonw, sin consola a la vista.
+    Vive un momento: arranca a Torvis aparte (start) o le pide que se muestre."""
+    return [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "torvis", option, *args]
 
 
 def relaunch():
@@ -271,9 +277,8 @@ def start_with_windows(on=True, args=()):
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
         if on:
-            # cmd lo deja minimizado: la consola no estorba al iniciar sesión.
-            command = ["cmd", "/c", "start", "", "/min", *windows_command(args)]
-            winreg.SetValueEx(key, "Torvis", 0, winreg.REG_SZ, subprocess.list2cmdline(command))
+            command = subprocess.list2cmdline(windows_front("--arrancar", args))
+            winreg.SetValueEx(key, "Torvis", 0, winreg.REG_SZ, command)
             return
         try:
             winreg.DeleteValue(key, "Torvis")
@@ -281,11 +286,12 @@ def start_with_windows(on=True, args=()):
             pass
 
 
-def start(run=subprocess.run):
+def start(run=subprocess.run, args=()):
     """Arranca el servicio si está instalado. Devuelve si se pudo."""
     if sistema.WINDOWS:
-        with open_log() as log:
-            sistema.detached(windows_command(), output=log)
+        if running_pid() is None:
+            with open_log() as log:
+                sistema.detached(windows_command(args), output=log)
         return True
     if not unit_path().exists() or not shutil.which("systemctl"):
         return False

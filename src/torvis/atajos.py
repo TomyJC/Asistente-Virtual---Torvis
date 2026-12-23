@@ -44,7 +44,7 @@ def active(values=None):
     for item in SHORTCUTS:
         letter = str(values.get(f"shortcut_{item.id}") or "").upper()
         if letter not in config.LETTERS or letter in used:
-            letter = item.letter
+            letter = next(x for x in (item.letter, *config.LETTERS) if x not in used)
         used.add(letter)
         out.append(replace(item, letter=letter))
     return tuple(out)

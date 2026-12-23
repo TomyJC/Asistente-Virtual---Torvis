@@ -15,11 +15,15 @@ from functools import partial
 from .policy import extract_command
 from .voz import para_voz
 
+notifier = None      # quién avisa donde no hay notify-send: la ventana (Windows, lo pone cli.run)
+
 
 def notify(text):
-    """Notificación de escritorio, si hay notify-send. Como servicio no hay
-    terminal: es la única forma de ver que Torvis cambió de estado."""
-    if shutil.which("notify-send"):
+    """Notificación de escritorio. Como servicio no hay terminal: es la única
+    forma de ver que Torvis cambió de estado."""
+    if notifier:
+        notifier(text)
+    elif shutil.which("notify-send"):
         subprocess.Popen(["notify-send", "--app-name=Torvis", "Torvis", text],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

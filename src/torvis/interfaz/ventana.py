@@ -16,7 +16,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtGui import QCursor, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
@@ -38,8 +38,10 @@ class Puente(QObject):
 
     changed = Signal()
     show_requested = Signal()
+    approval_asked = Signal()
     level_changed = Signal()
     notice = Signal(str)
+    balloon = Signal(str)        # un aviso fuera de la ventana (en Linux los da notify-send)
     engine_changed = Signal()
     enrolled = Signal()          # terminó de grabar la huella de voz
     finished = Signal()          # una orden terminó: ya está en el historial
@@ -82,6 +84,9 @@ class Puente(QObject):
         if event.get("event") == "show_interface":
             self.show_requested.emit()
             return
+        if event.get("event") == "notice":
+            self.balloon.emit(str(event.get("text") or ""))
+            return
         if event.get("event") == "level":
             # Once por segundo: solo repinta el medidor.
             self.estado.level = (float(event.get("rms") or 0), float(event.get("threshold") or 0))
@@ -104,7 +109,7 @@ class Puente(QObject):
         if before == "enrolling" and self.estado.state != before:
             self.enrolled.emit()
         if self.estado.approval is not None and not had_approval:
-            self.show_requested.emit()
+            self.approval_asked.emit()
 
     @Slot()
     def _on_lost(self):
@@ -270,6 +275,53 @@ class Puente(QObject):
         self._send({"cmd": "reset_conversation"})
 
 
+class Flotante(QObject):
+    """Lo que necesita el aviso flotante (Flotante.qml) y QML no sabe."""
+
+    changed = Signal()
+    aviso = Signal(str)
+
+    def __init__(self, puente, window, show, platform=None):
+        super().__init__()
+        self.puente, self.window, self.show = puente, window, show
+        # En Wayland una aplicación no elige dónde sale su ventana: allí no se usa.
+        self.able = (platform or QGuiApplication.platformName()) in ("windows", "xcb", "offscreen")
+        puente.changed.connect(self.changed)
+        window.activeChanged.connect(self.changed)
+
+    @Property(bool, constant=True)
+    def puede(self):
+        return self.able
+
+    @Property(bool, notify=changed)
+    def tapado(self):
+        """Con la ventana de Torvis delante ya se ve todo en ella."""
+        return self.window.isActive()
+
+    @Property(str, notify=changed)
+    def texto(self):
+        """Lo que contesta, por el final; mientras no contesta, lo que oyó."""
+        turns = self.puente.estado.turns
+        if not turns or self.puente.state == "hearing":
+            return ""
+        answer = " ".join((turns[-1]["error"] or turns[-1]["respuesta"]).split())
+        if not answer:
+            return f"«{turns[-1]['orden']}»" if turns[-1]["orden"] else ""
+        return answer if len(answer) <= 150 else "…" + answer[-150:].split(" ", 1)[-1]
+
+    @Slot(QObject)
+    def colocar(self, pill):
+        """Abajo y en el centro de la pantalla donde está el ratón."""
+        screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+        area = screen.availableGeometry()
+        pill.setX(area.x() + (area.width() - pill.width()) // 2)
+        pill.setY(area.y() + area.height() - pill.height() - 24)
+
+    @Slot()
+    def abrir(self):
+        self.show()
+
+
 class Filas(QAbstractListModel):
     """El historial como lista que solo cambia donde cambia: al llegar una
     respuesta o pedir más, la vista no pierde su sitio."""
@@ -404,15 +456,9 @@ def tray(app, puente, window):
     pause = menu.addAction(puente.tr("action.pause"), puente.togglePause)
     menu.addAction(puente.tr("action.interrupt"), puente.interrupt)
 
-    was = {"paused": puente.paused}
-
     def refresh():
         pause.setText(puente.tr("action.resume" if puente.paused else "action.pause"))
         icon.setToolTip("Torvis · " + puente.tr("state." + puente.state))
-        # En Linux avisa el propio Torvis (notify-send); en Windows, la bandeja.
-        if sys.platform == "win32" and puente.paused != was["paused"]:
-            icon.showMessage("Torvis", puente.tr("tray.paused" if puente.paused else "tray.resumed"))
-        was["paused"] = puente.paused
     puente.changed.connect(refresh)
     refresh()
     icon.setContextMenu(menu)
@@ -470,6 +516,24 @@ def main(argv=None):
         window.raise_()
         window.requestActivate()
     puente.show_requested.connect(show)
+    flotante = Flotante(puente, window, show)
+    engine.rootContext().setContextProperty("flotante", flotante)
+    if flotante.able:
+        engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Flotante.qml")))
+    pill = engine.rootObjects()[-1] if len(engine.rootObjects()) > 1 else None
+
+    def balloon(text):
+        if pill is not None and ajustes.flotante:
+            flotante.aviso.emit(text)
+        elif icon is not None:
+            icon.showMessage("Torvis", text)
+    puente.balloon.connect(balloon)
+
+    def approval_wanted():
+        # La pregunta sale en el aviso flotante; sin él, la ventana se pone delante.
+        if pill is None or not pill.property("wanted"):
+            show()
+    puente.approval_asked.connect(approval_wanted)
     bienvenida.first_time.connect(show)     # la primera vez, aunque arranque en la bandeja
     if private:
         # Su canal es de un solo Torvis: sin él, la ventana no puede volver a conectar.

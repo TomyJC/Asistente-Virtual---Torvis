@@ -116,8 +116,13 @@ al iniciar sesión y con el comando `torvis` en una terminal nueva.
 - Lo que funciona en Windows: ver y controlar la pantalla, oír lo que suena en el equipo,
   tareas de administrador (Windows pide permiso con su aviso de UAC), la extensión del
   navegador, y los programas Copilot, Grok, Codex y Antigravity (solo con procesador x64).
+- También: saber qué suena en cualquier reproductor y controlarlo, bajar la música
+  mientras le hablas, y los atajos Windows + Alt + T, Z, X y A (si otro programa usa uno,
+  Torvis toma otra letra y te avisa).
+- Mientras te escucha, piensa o habla, un **aviso flotante** enseña qué hace, aunque la
+  ventana esté cerrada; ahí mismo se para o se aprueba. Se quita en Ajustes → Personal.
 - Lo que todavía no: mover ventanas a otros escritorios virtuales de Windows (Torvis
-  responde que no puede hacerlo) y registrar la extensión en Vivaldi u Opera.
+  responde que no puede hacerlo) y quitar del micrófono la voz del propio Torvis.
 
 ### A mano
 
@@ -557,18 +562,19 @@ Grok. No instalas nada: la primera vez, Torvis descarga el programa oficial de
 cada empresa a su propia carpeta, con la versión y la huella fijadas, y él abre
 el navegador y guarda tu sesión. Torvis solo le da sus herramientas; las suyas
 (ejecutar, leer y escribir archivos, abrir páginas) no se le ofrecen al modelo.
-Para buscar en internet usan Tavily, si lo conectas.
+Para buscar en internet usan tu navegador, con la extensión, o Tavily, si lo conectas.
 
 **OpenRouter con tu cuenta:** **Conectar servicio → OpenRouter → Entrar con
 OpenRouter** (`torvis --conectar-ia openrouter-cuenta`). Permites el acceso en el
 navegador y OpenRouter crea una clave solo para Torvis, que va al llavero.
 
 **Buscar en internet.** Claude, ChatGPT (también con Codex) y Gemini con cuenta de
-Google traen su buscador y no hay que configurar nada. A las demás IA se lo da Torvis con [Tavily](https://www.tavily.com/pricing): 1000 búsquedas al mes gratis, sin
-tarjeta (diciembre de 2026). Pulsa **Conectar** en **Ajustes → Asistente →
-Buscar en internet** con una de esas IA elegida, o escribe
-`torvis --conectar-busqueda`: pide la clave en una terminal, la prueba y la
-guarda en el llavero. Desde entonces «¿quién ganó ayer?» se busca solo, sin
+Google traen su buscador y no hay que configurar nada. Las demás IA buscan con tu navegador, si tiene
+la extensión de Torvis: abren una pestaña con los resultados. [Tavily](https://www.tavily.com/pricing)
+es opcional y busca sin abrir pestañas: 1000 búsquedas al mes gratis, sin tarjeta (diciembre de 2026).
+Se conecta en **Ajustes → Asistente → Más opciones** con una de esas IA elegida (en el panel de
+Noctalia, en **Buscar en internet**) o con `torvis --conectar-busqueda`, que pide la clave en una
+terminal; la prueba y la guarda en el llavero. Desde entonces «¿quién ganó ayer?» se busca solo, sin
 preguntarte; abrir una página concreta sí se pregunta. El modelo puede seguir en
 tu equipo, pero lo que busca llega a Tavily, que según su política puede usar
 las consultas para mejorar su servicio. Un texto que parezca una clave no se

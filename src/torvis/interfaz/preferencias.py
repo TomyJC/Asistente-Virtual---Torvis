@@ -11,9 +11,8 @@ import sys
 import threading
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from .. import sistema
 from . import ajustes as opciones
 from . import ask_reopen
 from . import ia as motores
@@ -199,8 +198,7 @@ class Ajustes(QObject):
                 if any(key.startswith("shortcuts.") for key in saved):
                     # En Linux los atajos cambian al momento; en Windows los registra Torvis al arrancar.
                     self._ask(lambda reply: self._shortcuts(reply), "--aplicar-atajos", por=self.orden)
-                needs_restart = [key for key in saved if not opciones.al_momento(key)
-                                 and not (key.startswith("shortcuts.") and not sistema.WINDOWS)]
+                needs_restart = [key for key in saved if not opciones.al_momento(key)]
                 self.restart = self.restart or bool(needs_restart)
             else:
                 self.error = str(reply.get("error") or self.t("settings.failed"))
@@ -322,38 +320,12 @@ class Ajustes(QObject):
         self._go("")
 
     @Slot(str)
-    def descargarModelo(self, model):
-        """Descarga un modelo de Ollama. Tarda según su tamaño: se avisa al empezar y al acabar."""
-        self.puente.notice.emit(self.t("engine.downloading", model=model))
-
-        def done(reply):
-            if reply.get("ok"):
-                self.puente.notice.emit(self.t("engine.downloaded", model=model))
-            else:
-                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
-            self._refresh()
-        self._ask(done, "--descargar-modelo", model)
-
-    @Slot(str)
     def favorito(self, identifier):
         def done(reply):
             if reply.get("ok") and self.models:
                 self.models = {**self.models, "favoritos": reply.get("favoritos") or []}
                 self.ia_changed.emit()
         self._ask(done, "--modelo-favorito", identifier)
-
-    @Slot()
-    def prepararIA(self):
-        """Deja Torvis listo con el modelo recomendado. Puede tardar varios minutos."""
-        def done(reply):
-            if reply.get("ok"):
-                self.puente.notice.emit(self.t("engine.prepared", model=reply.get("modelo", "")))
-                self._load("config", "--get-config")
-            else:
-                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
-            self._refresh()
-        self.puente.notice.emit(self.t("engine.preparing"))
-        self._ask(done, "--preparar-ia")
 
     @Slot(str, str, str)
     def conectarClave(self, provider, key, address):
@@ -368,8 +340,11 @@ class Ajustes(QObject):
                 self.key_for = ""
                 if search:
                     self.puente.notice.emit(self.t("search.key_saved"))
+                    self._apply()           # se usa ya, sin reiniciar
+                    self._go("")
                 else:
                     self.puente.notice.emit(self.t("engine.key_saved", count=reply.get("modelos", 0)))
+                    self._connected(provider)
                 self._load("config", "--get-config")
             else:
                 self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
@@ -387,20 +362,8 @@ class Ajustes(QObject):
         except (OSError, subprocess.TimeoutExpired, ValueError):
             return {"ok": False, "error": self.puente.tr("notify.failed")}
 
-    @Slot()
-    def instalarOllama(self):
-        def done(reply):
-            if not reply.get("ok"):
-                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
-            self._refresh()
-        self.puente.notice.emit(self.t("engine.installing_ollama"))
-        self._ask(done, "--instalar-ollama")
-
     @Slot(str)
     def conectar(self, provider):
-        if provider == "ollama" and sistema.WINDOWS and not motores.ollama_installed():
-            self.instalarOllama()
-            return
         if provider in KEY_FORM:       # la clave se pega aquí, no en una terminal
             self.key_for = provider
             self.ia_changed.emit()
@@ -513,6 +476,15 @@ class Ajustes(QObject):
     @Property("QVariantMap", notify=changed)
     def listas(self):
         return self.data
+
+    @Property(bool, notify=changed)
+    def flotante(self):
+        """El aviso flotante, mientras el usuario no lo apague."""
+        return str(self._values().get("desktop.flotante", True)).lower() != "false"
+
+    @Property(bool, constant=True)
+    def flotantePosible(self):
+        return QGuiApplication.platformName() in ("windows", "xcb")
 
     @Property(bool, notify=changed)
     def lista(self):

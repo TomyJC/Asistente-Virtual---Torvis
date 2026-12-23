@@ -139,7 +139,7 @@ class WindowsTests(unittest.TestCase):
                     return None
         with patch.object(service, "RUN_KEY", r"Software\TorvisPrueba"):
             service.start_with_windows(True, ["--config", r"C:\Mis cosas\config.toml"])
-            self.assertIn(r'-m torvis --config "C:\Mis cosas\config.toml"', value())
+            self.assertIn(r'-m torvis --arrancar --config "C:\Mis cosas\config.toml"', value())
             service.start_with_windows(False)
             service.start_with_windows(False)       # quitarlo dos veces no falla
             self.assertIsNone(value())

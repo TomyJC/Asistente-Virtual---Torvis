@@ -100,7 +100,8 @@ class ProcessTests(unittest.TestCase):
     def test_unknown_origin_is_never_trusted(self):
         """En Windows, quien llama se identifica por su proceso. Un proceso conocido que no
         cuelga de la IA es de confianza; quien no se puede identificar (sin PID) cuenta como la IA."""
-        with patch.object(sistema, "WINDOWS", True):
+        parents = {os.getpid(): 4}
+        with patch.object(sistema, "WINDOWS", True), patch.object(sistema, "parent_of", side_effect=parents.get):
             # Este proceso de prueba no cuelga del «motor» (pid 1 aquí): no es la IA.
             self.assertFalse(events.from_engine(os.getpid(), {1}))
             # Sin saber quién llama, es la IA: el bus lo trata así (EventBus._from_engine).

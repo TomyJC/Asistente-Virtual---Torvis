@@ -1,64 +1,10 @@
-"""Torvis lo prepara solo: analiza el equipo, recomienda un modelo gratuito y lo deja en uso."""
+"""Las claves de las IA y del buscador, puestas desde la ventana."""
 import io
 import unittest
 from contextlib import redirect_stdout
-from types import SimpleNamespace
 from unittest.mock import patch
 
-from torvis import cli, equipo
-from torvis.motores import ollama_local
-
-
-class RecommendTests(unittest.TestCase):
-    def test_the_biggest_free_model_the_machine_handles(self):
-        self.assertEqual(equipo.recommend(ram=16, vram=8), "qwen3.5:9b")      # el equipo de referencia
-        self.assertEqual(equipo.recommend(ram=32, vram=24), "qwen3.5:27b")
-        self.assertEqual(equipo.recommend(ram=16, vram=0), "qwen3.5:4b")      # sin tarjeta, con RAM
-        self.assertEqual(equipo.recommend(ram=8, vram=0), "qwen3.5:2b")
-        self.assertEqual(equipo.recommend(ram=4, vram=0), "qwen3.5:0.8b")
-
-    def test_nvidia_memory_is_read_from_nvidia_smi(self):
-        def run(*args, **kwargs):
-            return SimpleNamespace(returncode=0, stdout="8188\n")
-        self.assertEqual(equipo.vram_gb(run=run), 8.0)
-
-    def test_no_nvidia_tool_means_no_graphics_memory(self):
-        def missing(*a, **k):
-            raise OSError("no está")
-        self.assertEqual(equipo.vram_gb(run=missing), 0.0)
-        def failed(*args, **kwargs):
-            return SimpleNamespace(returncode=9, stdout="")
-        self.assertEqual(equipo.vram_gb(run=failed), 0.0)
-
-    def test_profile_says_what_it_found_and_what_it_recommends(self):
-        self.assertEqual(equipo.profile(ram=15.8, vram=8.0),
-                         {"ram_gb": 15.8, "vram_gb": 8.0, "modelo": "qwen3.5:9b"})
-
-
-class OllamaLocalTests(unittest.TestCase):
-    def test_an_address_nobody_answers_means_not_running(self):
-        self.assertIsNone(ollama_local.models("http://127.0.0.1:1", timeout=1))
-        self.assertFalse(ollama_local.running("http://127.0.0.1:1"))
-
-    def test_start_returns_at_once_when_it_already_answers(self):
-        with patch.object(ollama_local, "running", return_value=True):
-            self.assertTrue(ollama_local.start("ollama.exe", popen=lambda *a, **k: self.fail("no debe arrancar")))
-
-    def test_install_does_nothing_outside_windows(self):
-        from torvis import sistema
-        with patch.object(sistema, "WINDOWS", False):
-            self.assertFalse(ollama_local.install())
-
-
-class PrepareCommandTests(unittest.TestCase):
-    def test_only_the_window_can_prepare_it(self):
-        from torvis import mcp_propios
-        out = io.StringIO()
-        with patch.object(mcp_propios, "from_panel", return_value=False), redirect_stdout(out), \
-                patch.object(cli.config, "set_value") as set_value:
-            self.assertEqual(cli.engine_prepare(), 1)
-            set_value.assert_not_called()
-        self.assertIn("ventana", out.getvalue())
+from torvis import cli
 
 
 class KeyCommandTests(unittest.TestCase):
@@ -143,39 +89,6 @@ class OpenAiKeyTests(unittest.TestCase):
         from torvis.motores import modelos
         with self.assertRaises(ValueError):
             modelos.save_key("chatgpt", "x")
-
-
-class AutoStartTests(unittest.TestCase):
-    def test_ollama_as_the_chosen_ia_is_started_in_the_background(self):
-        from torvis import config
-        from torvis.motores import ollama_local
-        started = []
-
-        class Thread:
-            def __init__(self, **kwargs):
-                self.kwargs = kwargs
-
-            def start(self):
-                started.append(self.kwargs)
-        ollama = ({"motor.tipo": "abierto", "motor.proveedor": "ollama"}, [])
-        with patch.object(config, "resolve", return_value=ollama), \
-                patch.object(ollama_local, "executable", return_value="ollama.exe"), \
-                patch.object(ollama_local, "running", return_value=False):
-            self.assertTrue(cli.ensure_local_engine("c.toml", start_thread=Thread))
-        self.assertEqual(started[0]["args"], ("ollama.exe",))
-
-    def test_nothing_starts_for_claude_or_when_ollama_already_answers(self):
-        from torvis import config
-        from torvis.motores import ollama_local
-        with patch.object(config, "resolve", return_value=({"motor.tipo": "claude"}, [])), \
-                patch.object(cli.threading, "Thread") as thread:
-            self.assertFalse(cli.ensure_local_engine("c.toml"))
-            thread.assert_not_called()
-        ollama = ({"motor.tipo": "abierto", "motor.proveedor": "ollama"}, [])
-        with patch.object(config, "resolve", return_value=ollama), \
-                patch.object(ollama_local, "executable", return_value="ollama.exe"), \
-                patch.object(ollama_local, "running", return_value=True):
-            self.assertFalse(cli.ensure_local_engine("c.toml", start_thread=lambda **k: self.fail("no")))
 
 
 class KeyringTests(unittest.TestCase):

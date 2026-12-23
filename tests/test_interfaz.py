@@ -356,8 +356,6 @@ class IaTests(unittest.TestCase):
 
     def test_favourites_and_recents_go_first_without_repeating(self):
         rows = self.rows(data={"favoritos": ["codex/gpt-b"], "recientes": ["codex/gpt-b", "claude/sonnet", "x/no"]})
-        self.assertEqual(rows[0]["tipo"], "recomendado")     # lo primero: lo que el equipo recomienda
-        rows = rows[1:]
         self.assertEqual([(r["tipo"], r["texto"]) for r in rows[:1]], [("titulo", "Favoritos")])
         models = [(r["proveedor"], r["valor"]) for r in rows if r["tipo"] == "modelo"]
         self.assertEqual(models[:2], [("codex", "gpt-b"), ("claude", "sonnet")])
@@ -401,6 +399,23 @@ class IaTests(unittest.TestCase):
         rows = self.guia("ollama", engine_programs={"claude": True, "ollama": True})
         self.assertEqual([k for k, r in rows.items() if r["elegida"]], ["claude-menu"])
         self.assertEqual((rows["ollama"]["usar"], rows["ollama"]["cargando"]), ("ollama", True))
+
+    def test_tavily_is_only_needed_without_the_browser_extension(self):
+        def search(**config):
+            found = ia.resumen({**CONFIG, "motor.tipo": "abierto", "motor.proveedor": "groq", **config}, {}, self.t)
+            return found["falta_buscador"], found["tavily"], found["buscador"]
+        self.assertEqual(search(), (True, False, self.t("engine.search_missing")))
+        self.assertEqual(search(navegador={"preparada": True}), (False, False, self.t("engine.search_browser")))
+        self.assertEqual(search(engine_key_tavily_set=True), (False, True, self.t("engine.search_on")))
+
+    def test_claude_chatgpt_and_gemini_go_first(self):
+        rows = list(self.guia().values())
+        self.assertEqual([r["id"] for r in rows if r["principal"]], ["claude-menu", "openai-menu", "gemini-menu"])
+        self.assertEqual([r["id"] for r in rows][:3], ["claude-menu", "openai-menu", "gemini-menu"])
+        self.assertEqual(rows[-1]["id"], "ollama")
+        self.assertTrue(self.guia(engine_key_groq_set=True)["groq"]["principal"], "conectado: a la vista")
+        self.assertEqual([r["id"] for r in ia.conectar({}, None, self.t)][:3],
+                         ["claude-menu", "openai-menu", "gemini-menu"])
 
     def test_torvis_picks_the_recommended_model(self):
         self.assertEqual(ia.recomendado(MODELOS, "codex"), ("gpt-b", ""))

@@ -519,7 +519,9 @@ for key in pairs(cfg) do
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
       and key ~= "panel.bienvenida" and key ~= "navegador"
       -- La ventana propia es para quien no tiene Noctalia: no va en su panel.
-      and key ~= "desktop.interfaz"
+      and key ~= "desktop.interfaz" and key ~= "desktop.flotante"
+      -- Las letras de los atajos que pone Torvis (KDE, GNOME, Windows): con Noctalia van en el compositor.
+      and not string.match(key, "^shortcuts%.")
       -- La IA se elige en su selector, que fija las cuatro; la clave y la
       -- dirección de un servicio se escriben en una terminal.
       and key ~= "motor.tipo" and key ~= "motor.proveedor" and key ~= "motor.modelo" and key ~= "model"

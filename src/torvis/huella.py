@@ -26,7 +26,9 @@ from .storage import atomic_json
 FILENAME = "huella.json"
 MODEL = "wespeaker_en_voxceleb_resnet34_LM.onnx"
 MODEL_URL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/" + MODEL)
-MODEL_SHA256 = "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"
+# El publicado hoy y el de antes del 7 de diciembre de 2026 (quien ya lo tiene no lo baja otra vez).
+MODEL_SHA256 = ("ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b",
+                "e9848563da86f263117134dfd7ad63c92355b37de492b55e325400c9d9c39012")
 RATE = 16000
 
 # Parecido mínimo (coseno) con la huella para aceptar una frase. Medido con
@@ -80,7 +82,7 @@ def ensure_model(out=print, urlopen=urllib.request.urlopen):
     """Descarga el modelo si falta y comprueba que sea el esperado."""
     path = model_path()
     if path.exists():
-        if sha256(path) == MODEL_SHA256:
+        if sha256(path) in MODEL_SHA256:
             return path
         path.unlink()   # dañado o alterado: se vuelve a bajar
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -93,7 +95,7 @@ def ensure_model(out=print, urlopen=urllib.request.urlopen):
     except OSError as exc:
         partial.unlink(missing_ok=True)
         raise VoiceprintError(f"No pude descargar el modelo de voz ({type(exc).__name__}).") from None
-    if sha256(partial) != MODEL_SHA256:
+    if sha256(partial) not in MODEL_SHA256:
         partial.unlink(missing_ok=True)
         raise VoiceprintError("El modelo de voz descargado no es el esperado; no lo uso.")
     partial.replace(path)

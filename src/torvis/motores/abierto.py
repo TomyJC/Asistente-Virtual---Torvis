@@ -46,27 +46,6 @@ class RepetitionGuard:
         return False
 
 
-# Los modelos locales a veces dicen «Abro Facebook» sin llamar a ninguna herramienta (visto
-# con qwen3.5:9b el 23 de diciembre de 2026): no se hizo nada. Se les devuelve una vez.
-CLAIMED = re.compile(
-    r"\b(?:abro|pongo|reproduzco|busco|lanzo|enciendo|apago|cierro|env[ií]o|mando|guardo|borro|subo|bajo|"
-    r"activo|desactivo|silencio|abr[ií]|puse|busqu[eé]|cerr[eé]|envi[eé]|mand[eé]|guard[eé]|borr[eé]|"
-    r"he (?:abierto|puesto|buscado|cerrado|enviado|mandado|guardado|creado|borrado|reproducido|activado|"
-    r"desactivado|subido|bajado|silenciado)|voy a (?:abrir|poner|reproducir|buscar|cerrar|enviar))\b", re.I)
-# poner_musica es Spotify: si el usuario nombró YouTube, se le dice al modelo que use el navegador
-# (visto el 23 de diciembre: lo puso en Spotify y luego en YouTube, y sonaron las dos).
-YOUTUBE = re.compile(r"you ?tube|yutub", re.I)
-NOT_SPOTIFY = ("Error: el usuario pidió YouTube y poner_musica es Spotify. Usa el navegador: buscar o ir_a "
-               "(https://www.youtube.com/results?search_query=…) y pulsa el vídeo.")
-UNDONE = ("[Torvis] No llamaste a ninguna herramienta, así que no se hizo nada de lo que dices. Hazlo ahora "
-          "con la herramienta que corresponda o, si no puedes, dilo sin afirmar que está hecho.")
-
-
-def claims_action(text):
-    """Si la respuesta anuncia una acción (sin preguntar nada al usuario)."""
-    return bool(CLAIMED.search(text)) and not text.rstrip().endswith("?")
-
-
 OUTPUT_RESERVE = 1024        # tokens que se dejan libres para la respuesta
 CHARS_PER_TOKEN = 3.2        # en español, a la baja: mejor recortar de más
 TRIMMED = "[Resultado anterior recortado para ahorrar espacio.]"
@@ -289,7 +268,7 @@ class OpenEngine:
         granted, tokens, active = set(), 0, set()
         guard = RepetitionGuard()
         connectors, own = self.lease()
-        answered = acted = nudged = False
+        answered = False
         # Codex abre algo propio para cada orden; los demás, una petición por paso.
         order = getattr(self.client, "order", None)
         talk = order(agent.running) if order else self.client
@@ -312,23 +291,8 @@ class OpenEngine:
                     answer = reply.text.strip()
                     if not answer:
                         raise RuntimeError("El modelo terminó sin respuesta.")
-                    if tools and not acted and not nudged and claims_action(answer):
-                        nudged = True
-                        messages.append({"role": "user", "content": UNDONE})
-                        # Con Ollama, la repetición obliga a elegir una herramienta (salida
-                        # estructurada): medido el 23 de diciembre de 2026 con qwen3.5:9b, 10 de
-                        # 10 frente a 3 de 10 pidiéndolo solo con palabras.
-                        choose = getattr(talk, "choose_tool", None)
-                        forced = choose(messages, tools, cancel=turn.cancel, deadline=context.deadline) \
-                            if choose else None
-                        if forced is None:
-                            continue
-                        reply = forced
-                        messages.append({"role": "assistant", "content": "", "tool_calls": reply.calls})
-                    else:
-                        answered = True
-                        return Resultado(answer, session, tokens)
-                acted = True
+                    answered = True
+                    return Resultado(answer, session, tokens)
                 step = []
                 for call in reply.calls:
                     result, images = self.call(call, turn, granted, context, active, connectors, messages)
@@ -365,8 +329,6 @@ class OpenEngine:
             return f"Error: no existe la herramienta {tool}. Usa: {', '.join(known)}, o busca con {SEARCH}.", []
         if not isinstance(data, dict):
             return "Error: los argumentos no son un JSON válido. Vuelve a intentarlo.", []
-        if full == "mcp__torvis-multimedia__poner_musica" and YOUTUBE.search(str(getattr(turn, "prompt", "") or "")):
-            return NOT_SPOTIFY, []
         if agent.verbose:
             title, detail = describe(full, data)
             turn.progress(f"Herramienta: {title}\n{detail[:1500]}")

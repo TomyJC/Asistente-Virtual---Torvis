@@ -75,8 +75,9 @@ def trusted_program_windows(name, which=shutil.which):
     if not found:
         raise AdminError(f"No encuentro el programa «{name}» en el sistema.")
     real = os.path.normcase(os.path.realpath(found))
-    roots = [os.path.normcase(os.environ[var]).rstrip("\\") for var in WINDOWS_TRUSTED if os.environ.get(var)]
-    if not any(real.startswith(root + "\\") for root in roots):
+    roots = [os.path.normcase(os.path.realpath(os.environ[var])).rstrip(os.sep)
+             for var in WINDOWS_TRUSTED if os.environ.get(var)]
+    if not any(real.startswith(root + os.sep) for root in roots):
         raise AdminError(f"«{name}» no es un programa del sistema ({real}); no lo ejecuto como administrador.")
     return real
 

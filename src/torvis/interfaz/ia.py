@@ -1,13 +1,10 @@
 """La IA en la ventana, sin Qt: el modelo en uso, el buscador de modelos y las
 formas de conectar cada servicio. Los mismos servicios que el panel de Noctalia.
 
-Las claves nunca pasan por aquí: se escriben en una terminal o se entra en el
-navegador, y solo llega si cada servicio está conectado.
+Las claves nunca pasan por aquí: van directas a la orden que las guarda o se entra en
+el navegador, y solo llega si cada servicio está conectado.
 """
 import re
-
-from .. import equipo, sistema
-from ..motores import ollama_local
 
 CLOUD = ("claude-menu", "openai-menu", "gemini-menu", "copilot", "grok-menu", "openrouter-menu", "groq", "mistral",
          "deepseek", "compatible")
@@ -43,12 +40,7 @@ ABOUT = {
 WAYS = {"claude": "claude", "claude-consola": "claude_console", "chatgpt": "chatgpt", "codex": "codex",
         "codex-codigo": "codex_code", "antigravity": "google", "grok": "grok", "openrouter-cuenta": "openrouter"}
 EXAMPLE = "ollama pull qwen3.5:4b"
-RECOMMENDED = "qwen3.5:4b"      # el de ejemplo del README; gratuito, en el equipo
 PAGE, RESULTS = 5, 15       # modelos de cada servicio a la vista y resultados al buscar
-
-
-def ollama_installed():
-    return ollama_local.executable() is not None
 
 
 def nombre(provider, t):
@@ -92,7 +84,16 @@ def resumen(config, draft, t):
             "editada": bool({"motor.tipo", "motor.proveedor", "motor.modelo", "model"} & set(draft)),
             "automatico": auto, "permisos": t("engine.automatic_hint" if auto else "engine.permissions_hint"),
             "nube": t("engine.cloud_hint", name=name), "chatgpt": provider in CHATGPT,
-            "busca_sola": provider in SEARCHES, "tavily": conectado("tavily", config)}
+            "busca_sola": provider in SEARCHES, **buscador(config, t)}
+
+
+def buscador(config, t):
+    """Con qué buscan las IA que no traen buscador: Tavily si se conectó; si no, el navegador con su extensión."""
+    tavily = conectado("tavily", config)
+    browser = (config.get("navegador") or {}).get("preparada") is True
+    return {"tavily": tavily, "falta_buscador": not tavily and not browser,
+            "buscador": t("engine.search_on" if tavily else "engine.search_browser" if browser
+                          else "engine.search_missing")}
 
 
 # --- elegir modelo
@@ -121,15 +122,6 @@ def _error(text):
     return {"tipo": "error", "texto": str(text)}
 
 
-def _recomendado(t):
-    """Lo que tiene el equipo y el modelo gratuito que le recomienda Torvis."""
-    hardware = equipo.hardware()
-    return {"tipo": "recomendado", "valor": hardware["modelo"],
-            "texto": t("engine.recommended_text", ram=round(hardware["ram_gb"]), vram=round(hardware["vram_gb"]),
-                       model=hardware["modelo"]),
-            "boton": t("engine.prepare_button", model=hardware["modelo"])}
-
-
 def modelos(data, config, t, query="", only="", shown=None):
     """Las filas del selector: favoritos, recientes y un grupo por servicio,
     o lo que coincida con la búsqueda."""
@@ -141,8 +133,6 @@ def modelos(data, config, t, query="", only="", shown=None):
     if query.strip():
         return _buscar(groups, data, config, t, query.strip())
     rows, skip, shown = [], set(), shown or {}
-    if not only:
-        rows.append(_recomendado(t))
     by_id = {f"{g['id']}/{item['value']}": (g["id"], item) for g in groups for item in g.get("modelos") or []}
     if not only:
         for key, title in (("favoritos", "engine.favorites"), ("recientes", "engine.recent")):
@@ -161,12 +151,8 @@ def modelos(data, config, t, query="", only="", shown=None):
         rows.append(_titulo(nombre(gid, t)))
         if error:
             rows.append(_error(error))
-        elif gid == "ollama":
-            if not models:
-                rows += [_nota(t("engine.no_models")), {"tipo": "copiar", "texto": EXAMPLE}]
-            if RECOMMENDED not in {item["value"] for item in models}:
-                rows.append({"tipo": "descargar", "proveedor": gid, "valor": RECOMMENDED,
-                             "texto": t("engine.download", model=RECOMMENDED)})
+        elif gid == "ollama" and not models:
+            rows += [_nota(t("engine.no_models")), {"tipo": "copiar", "texto": EXAMPLE}]
         limit = shown.get(gid) or (RESULTS if only else PAGE)
         rows += [_modelo(gid, item, config, data, t) for item in rest[:limit]]
         if len(rest) > limit:
@@ -202,15 +188,6 @@ def _buscar(groups, data, config, t, query):
 def conectar(config, data, t, menu=""):
     """Los servicios (o, con menu, las formas de entrar en uno)."""
     rows = []
-    if not menu:
-        ollama = next((g for g in (data or {}).get("grupos") or [] if g["id"] == "ollama"), None)
-        off = bool(ollama and ollama.get("error"))
-        # Sin Ollama instalado en Windows, el botón lo instala (con winget, en una ventana).
-        install = not ollama and sistema.WINDOWS and not ollama_installed()
-        rows.append({"id": "ollama", "nombre": "Ollama", "menu": False, "quitar": False,
-                     "boton": t("engine.install_ollama") if install else "",
-                     "pista": t("engine.no_ollama" if off else "engine.about_ollama"),
-                     "conectado": bool(ollama) and not off})
     no_claude = not conectado("claude", config)
     for provider in MENUS.get(menu, CLOUD):
         account, own = ACCOUNT.get(provider), provider in OWN_LOGIN
@@ -229,11 +206,18 @@ def conectar(config, data, t, menu=""):
         rows.append({"id": provider, "menu": provider in MENUS, "conectado": on, "pista": t(hint),
                      "nombre": t("engine.way_" + WAYS.get(provider, "key")) if menu else nombre(provider, t),
                      "boton": t(text) if text else "", "quitar": on and not own and provider not in MENUS})
+    if not menu:
+        ollama = next((g for g in (data or {}).get("grupos") or [] if g["id"] == "ollama"), None)
+        off = bool(ollama and ollama.get("error"))
+        rows.append({"id": "ollama", "nombre": "Ollama", "boton": "", "menu": False, "quitar": False,
+                     "pista": t("engine.no_ollama" if off else "engine.about_ollama"),
+                     "conectado": bool(ollama) and not off})
     return rows
 
 
-GUIDE = ("openai-menu", "claude-menu", "gemini-menu", "copilot", "grok-menu", "openrouter-menu", "ollama", "groq",
-         "mistral", "deepseek", "compatible")
+GUIDE = ("claude-menu", "openai-menu", "gemini-menu", "copilot", "grok-menu", "openrouter-menu", "groq",
+         "mistral", "deepseek", "compatible", "ollama")
+MAIN = 3        # Claude, ChatGPT y Gemini: los demás, plegados en la bienvenida
 
 
 def guia(config, t, choosing=""):
@@ -241,7 +225,7 @@ def guia(config, t, choosing=""):
     lo elige Torvis. «usar» es el servicio ya conectado, para un solo toque."""
     current, model = en_uso(config)
     rows = []
-    for provider in GUIDE:
+    for place, provider in enumerate(GUIDE):
         ways = [ACCOUNT.get(way, way) for way in MENUS.get(provider, (provider,))]
         local = provider == "ollama"
         if local:
@@ -252,7 +236,9 @@ def guia(config, t, choosing=""):
         # La de fábrica es Claude: sin Claude Code no cuenta como elegida.
         chosen = current in ways and bool(model) and not missing and (local or conectado(current, config))
         enter = not local and (provider in MENUS or not ready)
-        rows.append({"id": provider, "nombre": t("engine.guided_local") if local else nombre(provider, t),
+        # Uno plegado que ya está en uso o listo para usar sale con los principales.
+        rows.append({"id": provider, "principal": place < MAIN or chosen or bool(ready) and not local,
+                     "nombre": t("engine.guided_local") if local else nombre(provider, t),
                      "pista": CLAUDE.get(model, model) if chosen else
                      t("engine.guided_local_hint" if local else "engine.about_" + ABOUT[provider]),
                      "elegida": chosen, "usar": "" if chosen else ready, "cargando": bool(ready) and ready == choosing,

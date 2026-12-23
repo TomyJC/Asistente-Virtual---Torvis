@@ -89,23 +89,6 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(sent["body"]["messages"][3], {"role": "tool", "content": "texto", "tool_name": "Read"})
         self.assertNotIn("Authorization", sent["headers"])
 
-    def test_a_forced_choice_is_always_a_tool_call_and_is_not_spoken(self):
-        answers = iter([{"herramienta": "Bash", "argumentos": {"command": "df -h"}},
-                        {"herramienta": "ninguna", "argumentos": {}}, {"herramienta": "Inventada", "argumentos": {}}])
-        server = self.serve(lambda body: (200, ndjson({"message": {"content": json.dumps(next(answers))}},
-                                                      {"done": True})))
-        client = Client("ollama", "qwen3.5:9b", server.address, context=8192)
-        messages = [{"role": "user", "content": "mira el disco"}]
-        reply = client.choose_tool(messages, herramientas.SCHEMAS)
-        self.assertEqual((reply.calls[0]["name"], reply.calls[0]["arguments"]), ("Bash", {"command": "df -h"}))
-        sent = server.seen[0]["body"]
-        self.assertEqual(sent["format"]["properties"]["herramienta"]["enum"][-1], "ninguna")
-        self.assertIn("Bash", sent["format"]["properties"]["herramienta"]["enum"])
-        self.assertIs(sent["think"], False)
-        self.assertIsNone(client.choose_tool(messages, herramientas.SCHEMAS), "«ninguna»: contesta con palabras")
-        self.assertIsNone(client.choose_tool(messages, herramientas.SCHEMAS), "una herramienta que no existe")
-        self.assertIsNone(Client("openai", "gpt", "http://127.0.0.1:1").choose_tool(messages, herramientas.SCHEMAS))
-
     def test_openai_compatible_joins_fragmented_tool_calls(self):
         server = self.serve(lambda body: (200, sse(
             {"choices": [{"delta": {"content": "Voy."}}]},
@@ -561,55 +544,6 @@ class EngineTests(EngineBase):
         results = [m["content"] for m in self.client.sent[-1] if m["role"] == "tool"]
         self.assertFalse([r for r in results if "se detuvo" in r], results)
 
-    def test_an_action_announced_without_any_tool_is_sent_back_once(self):
-        from torvis.motores.abierto import UNDONE
-        client = FakeClient(Reply("Abro Facebook para ti."), call("Bash", command="echo abierto"),
-                            Reply("Ya abrí Facebook."))
-        run, _ = self.agent(client)
-        self.assertEqual(run("ábreme facebook"), "Ya abrí Facebook.")
-        self.assertIn(UNDONE, [m["content"] for m in client.sent[1] if m["role"] == "user"])
-        # Una vez: si insiste, se queda su respuesta (no hay bucle).
-        client = FakeClient(Reply("Pongo la canción."), Reply("Pongo la canción."))
-        run, _ = self.agent(client)
-        self.assertEqual(run("pon algo"), "Pongo la canción.")
-        self.assertEqual(len(client.sent), 2)
-
-    def test_with_a_forced_choice_the_retry_does_the_action(self):
-        client = FakeClient(Reply("Abro Facebook para ti."), Reply("Ya está."))
-        client.choose_tool = lambda messages, tools, cancel=None, deadline=None: call("Bash", command="echo abierto")
-        run, _ = self.agent(client)
-        self.assertEqual(run("ábreme facebook"), "Ya está.")
-        sent = client.sent[-1]
-        self.assertEqual([m["name"] for m in sent if m["role"] == "tool"], ["Bash"])
-        self.assertEqual(len(client.sent), 2, "la elección forzada no es otra respuesta hablada")
-
-    def test_youtube_is_not_played_in_spotify(self):
-        from torvis.motores.abierto import NOT_SPOTIFY
-        _, agent = self.agent(FakeClient(Reply("ok")))
-
-        class Connectors:
-            always = {"poner_musica"}
-
-            @staticmethod
-            def full_name(short):
-                return "mcp__torvis-multimedia__poner_musica" if short == "poner_musica" else None
-        turn = type("Turn", (), {"prompt": "[Ahora: …]\npon en YouTube mint car de the cure"})()
-        result = agent.engine.call({"id": "c", "name": "poner_musica", "arguments": {"buscar": "mint car"}},
-                                   turn, set(), None, set(), Connectors())
-        self.assertEqual(result, (NOT_SPOTIFY, []))
-
-    def test_answers_and_questions_are_not_sent_back(self):
-        from torvis.motores.abierto import claims_action
-        for text in ("Son las tres.", "¿Abro Facebook o Instagram?", "No puedo abrirlo: no tengo navegador.",
-                     "El documento habla de abrojos."):
-            self.assertFalse(claims_action(text), text)
-        for text in ("Abro Facebook para ti.", "He puesto la canción.", "Voy a abrir YouTube.", "Pongo Audioslave."):
-            self.assertTrue(claims_action(text), text)
-        client = FakeClient(call("Bash", command="echo hola"), Reply("He abierto el archivo."))
-        run, _ = self.agent(client)
-        self.assertEqual(run("abre el archivo"), "He abierto el archivo.")
-        self.assertEqual(len(client.sent), 2, "si ya usó herramientas, su respuesta vale")
-
     def test_an_empty_answer_is_an_error(self):
         run, _ = self.agent(FakeClient(Reply("")))
         with self.assertRaises(RuntimeError):
@@ -960,7 +894,7 @@ class PickerTests(unittest.TestCase):
             ("groq", "https://api.groq.com/openai/v1", "k-groq"), ("compatible", "https://otro.example.com/v1", None),
         ], key=str))
         groups = {g["id"]: g for g in reply["grupos"]}
-        self.assertEqual(list(groups), ["claude", "ollama", "openrouter", "groq", "compatible"], "OpenAI no: sin clave")
+        self.assertEqual(list(groups), ["claude", "openrouter", "groq", "compatible", "ollama"], "OpenAI no: sin clave")
         # El fallo de uno no tapa a los demás, y ninguna clave llega al panel.
         self.assertEqual(groups["groq"]["error"], "Groq no responde.")
         self.assertNotIn("k-", json.dumps([g["modelos"] for g in reply["grupos"]]))

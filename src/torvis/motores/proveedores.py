@@ -148,35 +148,6 @@ class Client:
         self.native_search = False   # esta cuenta o este modelo no admite el buscador: seguir sin él
         return self.chat(messages, tools, on_text, cancel, deadline)
 
-    def choose_tool(self, messages, tools, cancel=None, deadline=None):
-        """Una respuesta que es por fuerza una llamada a herramienta, o None. Solo con
-        Ollama (salida estructurada); el JSON no se lee en voz alta. «ninguna» deja que el
-        modelo conteste con palabras."""
-        if self.protocol != "ollama" or not tools:
-            return None
-        names = [tool["function"]["name"] for tool in tools]
-        schema = {"type": "object", "required": ["herramienta", "argumentos"], "properties": {
-            "herramienta": {"type": "string", "enum": [*names, "ninguna"]}, "argumentos": {"type": "object"}}}
-        body = {"model": self.model, "stream": True, "think": False, "format": schema,
-                "options": {"num_ctx": self.context, **PRECISE},
-                "messages": [ollama_message(m) for m in messages], "tools": tools}
-        try:
-            reply = self.receive(self.stream("/api/chat", body, cancel, deadline), None)
-        except ProviderError:
-            return None
-        if reply.calls:
-            return reply
-        try:
-            chosen = json.loads(reply.text or "{}")
-        except ValueError:
-            return None
-        name = chosen.get("herramienta") if isinstance(chosen, dict) else None
-        if name not in names:
-            return None
-        arguments = chosen.get("argumentos")
-        return Reply(tokens=reply.tokens, calls=[{"id": new_id(), "name": name,
-                                                  "arguments": arguments if isinstance(arguments, dict) else {}}])
-
     def receive(self, lines, on_text):
         reply, partial = Reply(), {}
         for line in lines:
@@ -511,25 +482,3 @@ def service_message(raw):
 
 def new_id():
     return "call_" + uuid.uuid4().hex[:12]
-
-
-def pull(address, model, timeout=3600):
-    """Pide a Ollama que descargue un modelo. Tarda lo que pese; no hay progreso
-    aquí, solo el resultado. Lanza ProviderError si no se pudo."""
-    if not MODEL.fullmatch(model or ""):
-        raise ProviderError("Nombre de modelo no válido.")
-    url = urlsplit(address)
-    kind = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
-    connection = kind(url.hostname, url.port, timeout=timeout)
-    try:
-        body = json.dumps({"model": model, "stream": False}).encode()
-        connection.request("POST", url.path + "/api/pull", body=body, headers={"Content-Type": "application/json"})
-        response = connection.getresponse()
-        data = decode(response.read()) or {}
-    except OSError as exc:
-        raise ProviderError("No llego a Ollama. ¿Está abierto?") from exc
-    finally:
-        connection.close()
-    if response.status != 200 or data.get("error"):
-        raise ProviderError(str(data.get("error") or "Ollama no pudo descargar el modelo."))
-

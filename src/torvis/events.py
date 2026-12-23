@@ -268,6 +268,7 @@ class EventBus(NullBus):
         self.day = None                    # el resumen del día, para la tarjeta del panel
         self.frontends = {}                # interfaces que arrancó este Torvis: PID → inicio
         self.show_interface = None         # abre o muestra la interfaz propia (lo pone cli.run)
+        self.reload_shortcuts = None       # vuelve a poner los atajos (Windows, lo pone cli.run)
         self.finish = None                 # cierra Torvis, y con True lo vuelve a arrancar (lo pone cli.run)
         self.passes = {}                   # pases vigentes de la ventana → cuándo caducan
         self.server = None
@@ -389,6 +390,10 @@ class EventBus(NullBus):
         self.day = {"items": list(items or [])[:10],
                     "correos": [{"de": m.get("de", ""), "asunto": m.get("asunto", "")} for m in (mails or [])][:5]}
         self.publish({"event": "day", **self.day})
+
+    def notice(self, text):
+        """Un aviso corto fuera de la conversación, donde no hay notify-send (Windows)."""
+        self.publish({"event": "notice", "text": str(text)})
 
     def set_microphone(self, name):
         if name != self.microphone:
@@ -618,6 +623,11 @@ class EventBus(NullBus):
             else:
                 reply = self.show_interface()
             return reply
+        elif command == "reload_shortcuts":
+            # Solo relee la configuración, pero no es cosa de la IA.
+            if self._from_engine(pid) or self.reload_shortcuts is None:
+                return {"ok": False, "error": "Torvis no pone atajos aquí."}
+            return {"ok": True, "avisos": self.reload_shortcuts()}
         elif command == "listen":
             return self._listen(pid, request)
         elif command == "change_engine":

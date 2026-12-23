@@ -9,6 +9,7 @@ ColumnLayout {
     readonly property var ia: ajustes.ia
     readonly property var vista: ajustes.iaVista
     signal toTop()
+    signal verNavegador()       // Integraciones → Navegador
     onVistaChanged: if (vista.titulo !== title) { title = vista.titulo || ""; toTop() }
     property string title: ""
 
@@ -40,18 +41,10 @@ ColumnLayout {
                 id: slot
                 required property var modelData
                 Layout.fillWidth: true
-                sourceComponent: ({ titulo: heading, nota: plain, error: failure, modelo: entry, copiar: command, recomendado: suggested })[modelData.tipo] || action
+                sourceComponent: ({ titulo: heading, nota: plain, error: failure, modelo: entry, copiar: command })[modelData.tipo] || action
                 Component { id: heading; Etiqueta { text: slot.modelData.texto; size: 12; font.bold: true; color: Tema.accent; topPadding: 6 } }
                 Component { id: plain; Etiqueta { text: slot.modelData.texto; size: 12; color: Tema.muted } }
                 Component { id: failure; Etiqueta { text: slot.modelData.texto; size: 12; color: Tema.error } }
-                Component {
-                    id: suggested
-                    ColumnLayout {
-                        spacing: 6
-                        Etiqueta { text: slot.modelData.texto; size: 12; color: Tema.muted; Layout.fillWidth: true }
-                        Boton { small: true; variant: "outline"; glyph: "check"; text: slot.modelData.boton; onClicked: ajustes.prepararIA() }
-                    }
-                }
                 Component { id: command; RowLayout { Copiar { text: slot.modelData.texto; content: slot.modelData.texto; hint: torvis.tr("voices.copy_command") } } }
                 Component {
                     id: action
@@ -61,8 +54,7 @@ ColumnLayout {
                             glyph: slot.modelData.tipo === "mas" ? "chevron-down" : ""
                             text: slot.modelData.texto
                             onClicked: slot.modelData.tipo === "mas" ? ajustes.verMas(slot.modelData.proveedor, slot.modelData.hasta)
-                                       : slot.modelData.tipo === "descargar" ? ajustes.descargarModelo(slot.modelData.valor)
-                                       : ajustes.elegirModelo(slot.modelData.proveedor, slot.modelData.valor)
+                                                                     : ajustes.elegirModelo(slot.modelData.proveedor, slot.modelData.valor)
                         }
                     }
                 }
@@ -129,16 +121,22 @@ ColumnLayout {
                 ColumnLayout {
                     spacing: 2
                     Etiqueta { text: torvis.tr("engine.search_title"); font.bold: true; Layout.fillWidth: true }
-                    Nota { text: torvis.tr(page.ia.tavily ? "engine.search_on" : "engine.search_off") }
+                    Nota { text: page.ia.buscador }
                 }
                 IaQuitar { visible: page.ia.tavily; provider: "tavily" }
-                Boton { visible: !page.ia.tavily; small: true; variant: "outline"; text: torvis.tr("integ.connect"); onClicked: ajustes.conectar("tavily") }
+                Boton { visible: page.ia.falta_buscador; small: true; variant: "outline"; text: torvis.tr("integ.connect"); onClicked: page.verNavegador() }
             }
             MasOpciones {
-                visible: page.ia.local
-                AjusteTexto { key: "motor.contexto"; label: torvis.tr("engine.context") }
-                Nota { text: torvis.tr("engine.context_hint") }
-                AjusteTexto { key: "motor.ollama"; label: torvis.tr("engine.address"); placeholder: "http://127.0.0.1:11434" }
+                visible: page.ia.local || !page.ia.busca_sola && !page.ia.tavily
+                RowLayout {
+                    visible: !page.ia.busca_sola && !page.ia.tavily
+                    spacing: 8
+                    Nota { text: torvis.tr("engine.search_tavily") }
+                    Boton { small: true; variant: "outline"; text: torvis.tr("integ.connect"); onClicked: ajustes.conectar("tavily") }
+                }
+                AjusteTexto { visible: page.ia.local; key: "motor.contexto"; label: torvis.tr("engine.context") }
+                Nota { visible: page.ia.local; text: torvis.tr("engine.context_hint") }
+                AjusteTexto { visible: page.ia.local; key: "motor.ollama"; label: torvis.tr("engine.address"); placeholder: "http://127.0.0.1:11434" }
             }
         }
         Linea {}

@@ -19,9 +19,11 @@ import os
 import re
 import subprocess
 import threading
+from dataclasses import replace
 from pathlib import Path
 
-from . import atajos
+from . import atajos, config, sistema
+from .storage import atomic_json
 
 MOD_ALT, MOD_WIN, MOD_NOREPEAT = 0x1, 0x8, 0x4000
 WM_HOTKEY, WM_QUIT = 0x312, 0x12
@@ -31,19 +33,54 @@ MEDIA_KEYS = {"siguiente": 0xB0, "anterior": 0xB1, "detener": 0xB2, "alternar": 
 VOLUME_STEP = 2         # puntos por pulsación: lo que sube o baja Windows con cada tecla
 
 
-class Hotkeys:
-    """Los atajos de Torvis mientras está en marcha. actions: id de atajos.SHORTCUTS → función."""
+# Si otro programa usa la letra (la barra de juegos de Xbox, Windows + Alt + T), la primera libre de estas.
+SPARE = "VJUNYHOPQSFEC"
 
-    def __init__(self, actions, out=print):
-        self.actions, self.out = actions, out
-        self.thread_id = None
-        self.taken = []
-        self.ready = threading.Event()
+
+class Hotkeys:
+    """Los atajos de Torvis mientras está en marcha. actions: id de atajos.SHORTCUTS → función;
+    letters: los atajos con sus letras; moved(atajo): se puso en otra letra."""
+
+    def __init__(self, actions, letters=atajos.active, moved=lambda shortcut: None, out=print):
+        self.actions, self.letters, self.moved, self.out = actions, letters, moved, out
+        self.thread = None
+        self.lock = threading.Lock()
 
     def start(self):
-        threading.Thread(target=self._run, daemon=True).start()
+        self.taken, self.warnings, self.thread_id = [], [], None
+        self.ready = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
         self.ready.wait(5)
         return self
+
+    def reload(self):
+        """Las letras recién guardadas, sin reiniciar. Devuelve los avisos."""
+        with self.lock:
+            self.stop()
+            self.thread.join(5)
+            return self.start().warnings
+
+    def place(self, register):
+        """Pone los atajos con register(número, letra) → si se pudo. Devuelve número → id."""
+        wanted = [s for s in self.letters() if s.id in self.actions]
+        by_number, used = {}, {s.letter for s in wanted}
+        for number, shortcut in enumerate(wanted, 1):
+            letter = shortcut.letter if register(number, shortcut.letter) else next(
+                (x for x in SPARE if x not in used and register(number, x)), None)
+            if letter is None:
+                self.warnings.append(f"Windows + Alt + {shortcut.letter} ya lo usa otro programa; "
+                                     f"«{shortcut.name}» queda sin atajo.")
+                continue
+            by_number[number] = shortcut.id
+            placed = replace(shortcut, letter=letter)
+            self.taken.append(placed)
+            if letter != shortcut.letter:
+                used.add(letter)
+                self.warnings.append(f"Windows + Alt + {shortcut.letter} ya lo usa otro programa. "
+                                     f"«{shortcut.name}» es ahora Windows + Alt + {letter}.")
+                self.moved(placed)
+        return by_number
 
     def _run(self):
         import ctypes
@@ -53,15 +90,13 @@ class Hotkeys:
         user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
         self.thread_id = kernel32.GetCurrentThreadId()
         by_number = {}
-        for number, shortcut in enumerate(atajos.active(), 1):
-            if shortcut.id not in self.actions:
-                continue
-            if user32.RegisterHotKey(None, number, MOD_WIN | MOD_ALT | MOD_NOREPEAT, ord(shortcut.letter)):
-                by_number[number] = shortcut.id
-                self.taken.append(shortcut)
-            else:
-                self.out(f"Aviso: Windows + Alt + {shortcut.letter} ya lo usa otro programa; "
-                         f"«{shortcut.name}» queda sin atajo.")
+        try:
+            by_number = self.place(lambda number, letter: bool(
+                user32.RegisterHotKey(None, number, MOD_WIN | MOD_ALT | MOD_NOREPEAT, ord(letter))))
+        except (config.ConfigError, OSError) as exc:
+            self.warnings.append(f"No pude poner los atajos: {exc}")
+        for text in self.warnings:
+            self.out("Aviso: " + text)
         self.ready.set()
         message = wintypes.MSG()
         try:
@@ -132,26 +167,63 @@ def launch_command(path):
     return f'start "" "{str(path).replace(os.sep, "/")}"'
 
 
+STORE_APP = re.compile(r"shell:AppsFolder\\[^\"$`\r\n]+")
 _store = None
 _store_lock = threading.Lock()
 
 
+def store_file():
+    return sistema.state_home() / "torvis" / "apps-tienda.json"
+
+
 def store_apps():
     """Las apps de la tienda (Calculadora, Fotos, Configuración…): no tienen
-    acceso directo en el menú Inicio, así que se piden a Windows una vez y se
-    guardan. Lista vacía si PowerShell no responde."""
+    acceso directo en el menú Inicio, así que se piden a Windows. PowerShell tarda
+    segundos y las usan procesos que viven una orden (el portero, los conectores):
+    se guardan en un archivo que Torvis renueva al arrancar."""
     global _store
     with _store_lock:
         if _store is None:
-            _store = _read_store_apps()
+            _store = _saved_store_apps()
+        if _store is None:
+            _store = _renew()
         return _store
+
+
+def refresh_store_apps():
+    """Al arrancar Torvis, en segundo plano: lo que se instaló o quitó desde la última vez."""
+    global _store
+    found = _renew()
+    with _store_lock:
+        _store = found or _store
+
+
+def _renew():
+    found = _read_store_apps()
+    if found:
+        try:
+            store_file().parent.mkdir(parents=True, exist_ok=True)
+            atomic_json(store_file(), found)
+        except OSError:
+            pass
+    return found
+
+
+def _saved_store_apps():
+    try:
+        data = json.loads(store_file().read_text("utf-8"))
+        apps = [{"name": str(app["name"]), "path": str(app["path"])} for app in data]
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    # Solo apps de la tienda: lo que esté en esta lista se abre sin preguntar.
+    return [app for app in apps if STORE_APP.fullmatch(app["path"])] or None
 
 
 def _read_store_apps():
     script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress"
     try:
         done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                              capture_output=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+                              capture_output=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         data = json.loads(done.stdout.decode("utf-8-sig", errors="replace") or "[]")
     except (OSError, subprocess.SubprocessError, ValueError):
         return []
@@ -161,8 +233,9 @@ def _read_store_apps():
     for app in data if isinstance(data, list) else []:
         name = str(app.get("Name") or "").strip()
         app_id = str(app.get("AppID") or "").strip()
-        if name and app_id:
-            apps.append({"name": name, "path": "shell:AppsFolder\\" + app_id})
+        path = "shell:AppsFolder\\" + app_id
+        if name and STORE_APP.fullmatch(path):
+            apps.append({"name": name, "path": path})
     return apps
 
 

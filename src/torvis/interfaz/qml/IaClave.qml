@@ -7,7 +7,7 @@ Dialogo {
     readonly property var vista: ajustes.iaVista
     visible: vista.vista === "clave"
     titulo: torvis.tr("engine.key_title")
-    texto: torvis.tr("engine.key_hint")
+    texto: torvis.tr("engine.key_hint_window")
     onBack: ajustes.cancelarClave()
 
     Etiqueta { text: dialog.vista.nombre || ""; size: 14; font.bold: true }

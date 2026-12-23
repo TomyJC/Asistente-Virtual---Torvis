@@ -72,7 +72,7 @@ class ProgramTests(Base):
     def test_every_list_of_terminals_is_the_same(self):
         from torvis import config
         from torvis.interfaz import ajustes
-        known = ("auto", *admin.TERMINALS)
+        known = ("auto", *(name for name in admin.TERMINALS if name != admin.WINDOWS_CONSOLE))
         self.assertEqual(config.BY_KEY["admin.terminal"].choices, known)
         self.assertEqual(ajustes.ADMIN_TERMINALS, known)
         panel = (Path(admin.__file__).parent / "noctalia_plugin/panel.luau").read_text("utf-8")
@@ -243,10 +243,12 @@ class AdminWindowsTests(unittest.TestCase):
         self.assertEqual(folder, self.home / "AppData" / "Local" / "torvis" / "admin")
         self.assertTrue(folder.is_dir())
 
+    @patch.object(sistema, "WINDOWS", True)
     def test_the_terminal_is_a_new_console_on_windows(self):
         self.assertEqual(admin.pick_terminal("auto", lambda name: None), admin.WINDOWS_CONSOLE)
         self.assertIsNone(admin.pick_terminal("kitty", lambda name: None))
 
+    @patch.object(sistema, "WINDOWS", True)
     def test_admin_orders_ask_with_the_windows_prompt(self):
         from torvis import admin_mcp
         launched = []
@@ -286,6 +288,7 @@ class AdminWindowsTests(unittest.TestCase):
             decision, _ = hook.decide(ADMIN_TOOL, {"comando": ["winget", "list"]}, mode)
             self.assertEqual(decision, hook.ASK, mode)
 
+    @patch.object(sistema, "WINDOWS", True)
     def test_a_cancelled_prompt_is_reported_as_cancelled(self):
         from torvis import admin_mcp
         directory = self.home / "jobs"
