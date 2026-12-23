@@ -4,14 +4,15 @@ import unittest
 
 from torvis import pantalla, sistema
 
-if not sistema.WINDOWS:
-    raise unittest.SkipTest("Solo Windows: el backend de pantalla usa user32 y el OCR de Windows")
+if sistema.WINDOWS:
+    from PIL import Image, ImageDraw, ImageFont
 
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+    from torvis import pantalla_windows
 
-from torvis import pantalla_windows  # noqa: E402
+ONLY_WINDOWS = "Solo Windows: el backend de pantalla usa user32 y el OCR de Windows"
 
 
+@unittest.skipUnless(sistema.WINDOWS, ONLY_WINDOWS)
 class WindowsDesktopTests(unittest.TestCase):
     def setUp(self):
         self.desk = pantalla_windows.Windows()
@@ -67,6 +68,7 @@ class WindowsDesktopTests(unittest.TestCase):
         self.assertIsInstance(pantalla.desktop(), pantalla_windows.Windows)
 
 
+@unittest.skipUnless(sistema.WINDOWS, ONLY_WINDOWS)
 class RecognizeTests(unittest.TestCase):
     def test_the_windows_ocr_reads_printed_text_with_accents(self):
         image = Image.new("RGB", (900, 140), "white")

@@ -7,13 +7,13 @@ el usuario: se abre la búsqueda en la aplicación de Spotify y se pulsa el bot�
 Automation, desde PowerShell: no hace falta instalar nada). Lo que suena se lee del
 título de su ventana, que Spotify cambia a «Artista - Canción» mientras reproduce.
 """
-import json
 import os
 import re
-import subprocess
 import time
 import unicodedata
 from urllib.parse import quote
+
+from . import sonido_windows
 
 # El botón de cada resultado: «Reproducir Be Yourself», «Play Be Yourself»…
 PLAY = re.compile(r"^(?:Reproducir|Play|Tocar|Reproduzir|Lecture|Lire|Riproduci|Abspielen|Wiedergeben)\b\s*(.*)$")
@@ -49,19 +49,21 @@ do {
         if ($name -ceq $wanted) {
           $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
           @{ pulsado = $name } | ConvertTo-Json -Compress
-          exit 0
+          return
         }
       } elseif ($name -match $env:TORVIS_PATRON) { $names += $name }
     }
     if (-not $wanted -and ($names | Where-Object { $_ -match ($env:TORVIS_PATRON + '\s+\S') })) {
       @{ botones = $names } | ConvertTo-Json -Compress
-      exit 0
+      return
     }
   }
   Start-Sleep -Milliseconds 500
 } while ((Get-Date) -lt $until)
 @{ botones = @() } | ConvertTo-Json -Compress
 """
+
+_worker = None
 
 
 class SpotifyError(RuntimeError):
@@ -104,14 +106,17 @@ def choose(names, query):
 
 
 def run_script(env_extra, timeout=WAIT + 15):
-    env = {**os.environ, "TORVIS_PATRON": PLAY.pattern.split(r"\b")[0] + r"\b", **env_extra}
+    """El resultado del script. PowerShell se abre una vez y se queda: buscar y pulsar son dos órdenes."""
+    from . import apps_windows
+    global _worker
+    if _worker is None:
+        _worker = apps_windows.Worker(script=apps_windows.repeated(SCRIPT))
     try:
-        done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", SCRIPT],
-                              capture_output=True, timeout=timeout, env=env,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return json.loads(done.stdout.decode("utf-8-sig", errors="replace").strip() or "{}")
-    except (OSError, subprocess.SubprocessError, ValueError):
+        found = _worker.ask({"env": {"TORVIS_BOTON": "", "TORVIS_PATRON": PLAY.pattern.split(r"\b")[0] + r"\b",
+                                     **env_extra}}, timeout)
+    except (OSError, apps_windows.AppError):
         return {}
+    return found if isinstance(found, dict) and "error" not in found else {}
 
 
 def titles():
@@ -175,8 +180,10 @@ def play(text, kind="cancion", opener=None, script=run_script, read=titles, slee
     return out
 
 
-def pause(script=run_script, read=titles):
+def pause(script=run_script, read=titles, control=sonido_windows.control):
     """Pausa Spotify si está sonando (para no oír dos cosas a la vez). True si lo pausó."""
     if not now_playing(read):
         return False
+    if control("pausar", "Spotify"):
+        return True
     return any(script({"TORVIS_BOTON": name, "TORVIS_ESPERA": "3"}).get("pulsado") for name in PAUSE)

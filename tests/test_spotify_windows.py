@@ -81,7 +81,7 @@ class PlayTests(unittest.TestCase):
             return {"pulsado": env["TORVIS_BOTON"]}
         self.assertFalse(sw.pause(script, read=lambda: ["Spotify Premium"]))
         self.assertEqual(pressed, [])
-        self.assertTrue(sw.pause(script, read=lambda: ["The Cure - Mint Car"]))
+        self.assertTrue(sw.pause(script, read=lambda: ["The Cure - Mint Car"], control=lambda *a: False))
         self.assertEqual(pressed, ["Pausar"])
 
     def test_nothing_to_press_or_unconfirmed_is_said(self):

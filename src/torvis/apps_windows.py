@@ -127,6 +127,33 @@ while ($true) {
 """
 
 
+# Un script que contesta una vez, convertido en uno que contesta siempre: cada petición
+# trae sus variables de entorno. Abrir PowerShell y cargar sus piezas cuesta cerca de un
+# segundo; así se paga una vez y no en cada lectura.
+REPEATED = r"""
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+$torvisBody = {
+%s
+}
+while ($true) {
+  $torvisLine = [Console]::In.ReadLine()
+  if ($null -eq $torvisLine) { break }
+  try {
+    foreach ($torvisVar in ($torvisLine | ConvertFrom-Json).env.PSObject.Properties) {
+      [Environment]::SetEnvironmentVariable($torvisVar.Name, [string]$torvisVar.Value)
+    }
+    $torvisOut = [string](& $torvisBody | Select-Object -Last 1)
+  } catch { $torvisOut = @{ error = 'fallo'; detalle = $_.Exception.Message } | ConvertTo-Json -Compress }
+  [Console]::Out.WriteLine($torvisOut)
+  [Console]::Out.Flush()
+}
+"""
+
+
+def repeated(script):
+    return REPEATED % script
+
+
 class AppError(pantalla.ScreenError):
     pass
 
@@ -134,15 +161,16 @@ class AppError(pantalla.ScreenError):
 class Worker:
     """El PowerShell que contesta. Se arranca una vez y, si se cuelga, se cambia por otro."""
 
-    def __init__(self, start=None):
+    def __init__(self, start=None, script=SCRIPT):
         self.start = start or self._start
+        self.script = script
         self.process = None
         self.lock = threading.Lock()
         self.lines = queue.Queue()
 
     def _start(self):
         # El script va codificado en la orden: la entrada queda para las peticiones.
-        encoded = base64.b64encode(SCRIPT.encode("utf-16-le")).decode()
+        encoded = base64.b64encode(self.script.encode("utf-16-le")).decode()
         return subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -352,6 +380,11 @@ class Apps:
         if error:
             raise AppError(f"No pude usar ese elemento: {result.get('detalle') or error}. Prueba con la pantalla.")
         done = result.get("hecho")
+        if done == "enfocado" and policy.newline(texto) and not envia and not policy.app_search(name):
+            # Aquí solo se puede teclear, y cada salto de línea sería un Enter.
+            raise AppError(f"En «{name or 'ese campo'}» cada salto de línea pulsa Enter y puede enviar. No escribí "
+                           f"nada. Quita los saltos o, si el usuario lo quiere así, repite con envia=true y "
+                           f"que=«{name}»: Torvis se lo preguntará.")
         if done in ("enfocado", "clic") or intro:
             self.by_hand(result, texto if done == "enfocado" else None, intro)
             done = {"enfocado": "escrito", "clic": "pulsado"}.get(done, done)
@@ -367,12 +400,11 @@ class Apps:
     def by_hand(self, result, texto, intro):
         """Lo que UI Automation no hace solo: clic en el centro, teclear o Enter, con la
         ventana delante (y comprobando que sigue delante)."""
-        from . import pantalla_windows as pw
         hwnd = self.window["id"]
         self.windows._focus(hwnd)
 
         def check():
-            if pw.user32.GetForegroundWindow() != hwnd:
+            if not self.windows.in_front(hwnd):
                 raise AppError("Otra ventana se puso delante; no escribo ni pulso en ella.")
         if result.get("hecho") == "clic":
             check()

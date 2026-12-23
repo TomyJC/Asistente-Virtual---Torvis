@@ -35,7 +35,11 @@ class Desk:
     def _focus(self, hwnd):
         self.focused.append(hwnd)
 
+    def in_front(self, hwnd):
+        return self.focused[-1:] == [hwnd]
+
     def type_text(self, text, check):
+        check()
         self.typed.append(text)
 
     def press(self, combos, check):

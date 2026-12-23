@@ -11,7 +11,7 @@ import ctypes
 import os
 from ctypes import wintypes
 
-from .pantalla import Output, ScreenError
+from .pantalla import Output, ScreenError, own_window, sensitive_window
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -23,6 +23,7 @@ MONITOR_DEFAULTTONEAREST = 2
 SW_MAXIMIZE, SW_RESTORE = 3, 9
 DWMWA_CLOAKED = 14
 GWL_EXSTYLE = -20
+GA_ROOT, GA_ROOTOWNER = 2, 3
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_TOPMOST = 0x00000008
 HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
@@ -97,6 +98,8 @@ user32.GetWindowLongPtrW.restype = LONG_PTR
 user32.WindowFromPoint.argtypes = [POINT]
 user32.WindowFromPoint.restype = wintypes.HWND
 user32.GetForegroundWindow.restype = wintypes.HWND
+user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+user32.GetAncestor.restype = wintypes.HWND
 user32.VkKeyScanW.argtypes = [wintypes.WCHAR]
 
 
@@ -243,32 +246,28 @@ class Windows:
     def windows(self):
         found = []
         foreground = user32.GetForegroundWindow()
-        shell_monitors = {o.name: f"monitor:{o.name}" for o in self.outputs()}
 
         @EnumWindowsProc
         def visit(hwnd, _data):
             if not user32.IsWindowVisible(hwnd) or _cloaked(hwnd):
                 return True
-            title = _title(hwnd)
-            if not title or _class(hwnd) in SHELL_CLASSES:
+            if not _title(hwnd) or _class(hwnd) in SHELL_CLASSES:
                 return True
-            if user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW:
-                return True
-            app = _app(hwnd)
-            monitor = self._monitor_of(hwnd)
-            if app in ("python", "pythonw") and "torvis" in title.lower():
-                app = "torvis"       # la ventana de Torvis: ahí se autoriza lo que él mismo pide
-            found.append({
-                "id": int(hwnd), "app_id": app, "title": title, "names": [title],
-                "workspace_id": shell_monitors.get(monitor.name) if monitor else None,
-                "output": monitor.name if monitor else None,
-                "is_focused": hwnd == foreground, "is_hidden": bool(user32.IsIconic(hwnd)),
-                "is_floating": True,
-            })
+            if not user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW:
+                found.append(self._describe(hwnd, foreground))
             return True
 
         user32.EnumWindows(visit, 0)
         return found
+
+    def _describe(self, hwnd, foreground=None):
+        title, app, monitor = _title(hwnd), _app(hwnd), self._monitor_of(hwnd)
+        if app in ("python", "pythonw") and "torvis" in title.lower():
+            app = "torvis"       # la ventana de Torvis: ahí se autoriza lo que él mismo pide
+        return {"id": int(hwnd), "app_id": app, "title": title, "names": [title],
+                "workspace_id": f"monitor:{monitor.name}" if monitor else None,
+                "output": monitor.name if monitor else None,
+                "is_focused": hwnd == foreground, "is_hidden": bool(user32.IsIconic(hwnd)), "is_floating": True}
 
     def visible_windows(self, outputs=None):
         return [w for w in self.windows() if outputs is None or w.get("output") in outputs]
@@ -295,10 +294,14 @@ class Windows:
         return left, top, right - left, bottom - top
 
     def window_at(self, x, y):
+        """La ventana bajo un punto. Windows da el control concreto (un campo, un menú, el aviso
+        flotante de Torvis): cuenta la ventana a la que pertenece, y su dueña si es la de Torvis
+        o una de contraseñas, para no pulsar ahí."""
         hwnd = user32.WindowFromPoint(POINT(x, y))
         if not hwnd:
             return None
-        return next((w for w in self.windows() if w["id"] == int(hwnd)), None)
+        family = [self._describe(user32.GetAncestor(hwnd, kind) or hwnd) for kind in (GA_ROOT, GA_ROOTOWNER)]
+        return next((w for w in family if own_window(w) or sensitive_window(w)), family[0])
 
     # --- captura
 
@@ -369,6 +372,9 @@ class Windows:
             _send([_key(c) for c in codes] + [_key(c, up=True) for c in reversed(codes)])
 
     # --- acciones sobre ventanas
+
+    def in_front(self, hwnd):
+        return user32.GetForegroundWindow() == hwnd
 
     def _focus(self, hwnd):
         # Windows deja enfocar a un proceso que acaba de pulsar una tecla: un Alt lo consigue.
@@ -471,29 +477,30 @@ ConvertTo-Json -InputObject @($lines) -Compress
 """
 
 
-def recognize(image, language=None):
+_ocr = None
+
+
+def recognize(image, language=None, worker=None):
     """Las líneas de texto de una imagen de Pillow, como las da el OCR de Tesseract:
     texto, centro (x, y) y caja [x, y, ancho, alto], en píxeles de la imagen."""
-    import json
-    import subprocess
     import tempfile
     from pathlib import Path
+
+    from . import apps_windows
+    global _ocr
+    if worker is None:
+        worker = _ocr = _ocr or apps_windows.Worker(script=apps_windows.repeated(OCR_SCRIPT))
     folder = Path(tempfile.mkdtemp(prefix="torvis-ocr-"))   # privada: se borra al acabar
     try:
-        picture, script = folder / "captura.png", folder / "ocr.ps1"
-        image.convert("RGB").save(picture, "PNG")
-        script.write_text(OCR_SCRIPT, encoding="utf-8-sig")
-        environ = {**os.environ, "TORVIS_OCR_IMAGE": str(picture), "TORVIS_OCR_LANG": language or ""}
+        picture = folder / "captura.png"
+        image.convert("RGB").save(picture, "PNG", compress_level=1)
         try:
-            done = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                                   "-File", str(script)], env=environ, capture_output=True, timeout=60)
-        except (OSError, subprocess.TimeoutExpired) as exc:
+            raw = worker.ask({"env": {"TORVIS_OCR_IMAGE": str(picture), "TORVIS_OCR_LANG": language or ""}}, 60)
+        except (OSError, apps_windows.AppError) as exc:
             raise ScreenError(f"No pude leer el texto de la pantalla ({type(exc).__name__}).") from None
-        output = done.stdout.decode("utf-8", errors="replace").strip()
-        if done.returncode != 0 or not output:
-            detail = done.stderr.decode("utf-8", errors="replace").strip()[-200:] or "sin respuesta"
-            raise ScreenError(f"No pude leer el texto de la pantalla: {detail}")
-        raw = json.loads(output)
+        if not isinstance(raw, list):
+            detail = str(raw.get("detalle") or "")[-200:] if isinstance(raw, dict) else ""
+            raise ScreenError(f"No pude leer el texto de la pantalla: {detail or 'sin respuesta'}")
     finally:
         for path in folder.glob("*"):
             path.unlink(missing_ok=True)

@@ -186,8 +186,11 @@ def browser_risky(tool, data):
         not isinstance(data.get("que"), str) or browser_sends(data["que"], submits=True))
 
 
-# «¿Qué quieres reproducir?» (Spotify), «What do you want to play?»: también son buscadores.
-APP_SEARCH = re.compile(r"busca|search|filtr|find|encontr|consulta|query|qu[eé] quieres|what do you want", re.I)
+# «¿Qué quieres reproducir?» (Spotify), «What do you want to play?» también son buscadores; «¿Qué quieres
+# compartir?» o «What do you want to say?», no: ahí Enter publica.
+APP_SEARCH = re.compile(r"\bbusca|\bsearch|\bfiltr|\bfind\b|\bencontr|\bquery\b|"
+                        r"qu[eé] quieres (?:reproducir|escuchar|o[ií]r|ver|buscar|encontrar|abrir)\b|"
+                        r"what do you want to (?:play|listen|hear|watch|find|open)\b", re.I)
 
 
 def app_search(name):
@@ -198,6 +201,10 @@ def app_search(name):
 def app_sends(name, kind="botón"):
     """Si pulsar ese elemento de una aplicación puede enviar, pagar, publicar o borrar."""
     return browser_sends(name, kind)
+
+
+def newline(text):
+    return "\n" in str(text) or "\r" in str(text)
 
 
 def app_risky(data):
@@ -213,7 +220,8 @@ def app_risky(data):
     if not isinstance(que, str):
         return True
     if data.get("texto") is not None:
-        return bool(data.get("intro")) and not app_search(que)
+        # Un salto de línea, tecleado, es otro Enter.
+        return (bool(data.get("intro")) or newline(data["texto"])) and not app_search(que)
     return browser_sends(que, submits=True)
 
 

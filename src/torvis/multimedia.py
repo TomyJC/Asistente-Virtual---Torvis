@@ -332,29 +332,37 @@ class Media:
 
 class WindowsMedia:
     """Windows: las teclas multimedia, que entiende cualquier reproductor. No
-    dicen qué suena ni si obedeció: las respuestas lo dicen (sin_confirmar)."""
+    dicen si obedeció: las respuestas lo dicen (sin_confirmar). Con los controles
+    multimedia de Windows (sonido_windows) sí se sabe; las teclas son el repuesto."""
 
     KEYS = {"alternar": "alternar", "reproducir": "alternar", "pausar": "alternar", "siguiente": "siguiente",
             "anterior": "anterior", "detener": "detener"}
     VOLUME = {"subir": "subir", "bajar": "bajar", "silenciar": "silenciar"}
 
-    def __init__(self, press=None, apps=None, opener=None, spotify=None):
-        from . import escritorio_windows, spotify_windows
+    def __init__(self, press=None, apps=None, opener=None, spotify=None, sound=None):
+        from . import escritorio_windows, sonido_windows, spotify_windows
+        self.sound = sound or sonido_windows
         self.press = press or escritorio_windows.press
         self.apps = apps or escritorio_windows.installed
         self.opener = opener or os.startfile
         self.spotify = spotify or spotify_windows
 
     def now_playing(self):
+        found = self.sound.now_playing()
+        if found:
+            return found
         playing = self.spotify.now_playing()
         if playing:
             return {"estado": "reproduciendo", "reproductor": "Spotify", **playing}
-        return {"estado": "No sé de nada que esté sonando: Spotify está parado o cerrado, y de otros "
-                          "reproductores aún no lo sé en Windows."}
+        return {"estado": "No hay ningún reproductor abierto." if found is not None else
+                "No sé de nada que esté sonando: Spotify está parado o cerrado."}
 
     def control(self, action):
         if action not in ACTIONS:
             raise MediaError("Acción desconocida. Usa: " + ", ".join(ACTIONS) + ".")
+        if self.sound.control(action):
+            return {"estado": f"Hecho: {action}.", **(self.sound.now_playing() or {})} \
+                if action in ("pausar", "reproducir", "detener") else {"estado": f"Hecho: {action}."}
         self.press(self.KEYS[action])
         note = {"reproducir": " Es la tecla de reproducir o pausar: si ya sonaba, lo habré pausado.",
                 "pausar": " Es la tecla de reproducir o pausar: si no sonaba, lo habré puesto."}.get(action, "")
