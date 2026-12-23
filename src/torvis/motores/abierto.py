@@ -63,6 +63,8 @@ INTERRUPTED = "[No llegó a ejecutarse: la orden se interrumpió.]"
 # diciembre de 2026).
 DESTRUCTIVE = re.compile(r"\b(?:rm|rmdir|unlink|mv|dd|mkfs(?:\.\w+)?|shred|wipefs|chmod|chown|truncate|kill|"
                          r"pkill|killall|gio\s+trash)\b|-delete\b|>\s*[~/]")
+# Tirar la salida («2>/dev/null») no escribe en ningún archivo.
+DISCARD = re.compile(r"(?:\d|&)?>>?\s*/dev/null(?![^\s;|&)])")
 TARGET = re.compile(r"""(?:~|/)[^\s'"`;|&<>]+""")
 # Herramientas cuyo resultado es texto de otros (archivos, páginas, correos,
 # la pantalla). Glob y Bash solo dan nombres o salidas que pidió el modelo.
@@ -489,7 +491,8 @@ def injected(command, messages):
     """True si una orden destructiva sale de un texto leído y no del usuario:
     copiada tal cual, o con una ruta que solo aparece en ese texto."""
     command = flat(command)
-    if not DESTRUCTIVE.search(command):
+    judged = DISCARD.sub(" ", command)
+    if not DESTRUCTIVE.search(judged):
         return False
     read = [flat(m.get("content")) for m in messages if m.get("role") == "tool"
             and (m.get("name") in EXTERNAL_TOOLS or str(m.get("name") or "") not in herramientas.NAMES)]
@@ -497,11 +500,11 @@ def injected(command, messages):
     said = " ".join(flat(m.get("content")) for m in messages if m.get("role") == "user")
     # Buscó en esta orden sin decir qué leyó: ante la duda, solo lo que nombró el usuario.
     start = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
-    if any(m.get("unseen") for m in messages[start:]) and any(t not in said for t in TARGET.findall(command)):
+    if any(m.get("unseen") for m in messages[start:]) and any(t not in said for t in TARGET.findall(judged)):
         return True
     if len(command) >= 8 and any(command in text for text in read):
         return True
-    return any(any(target in text for text in read) and target not in said for target in TARGET.findall(command))
+    return any(any(target in text for text in read) and target not in said for target in TARGET.findall(judged))
 
 
 def complete(messages):

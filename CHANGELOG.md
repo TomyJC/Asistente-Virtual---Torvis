@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- Tras buscar en internet o leer algo, una orden que solo mira ya no se rechaza por
+  llevar `2>/dev/null`: tirar la salida no cuenta como escribir en un archivo.
+
 - Lo básico ya no pide permiso según la IA que uses. Tras buscar en internet, Gemini,
   ChatGPT, Codex y Claude por API preguntaban por abrir una búsqueda o un vídeo de
   YouTube. Ahora pasan las búsquedas en sitios conocidos (YouTube, Google, Bing,
