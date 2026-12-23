@@ -58,6 +58,51 @@ class Base(unittest.TestCase):
         return order
 
 
+class RaceTests(unittest.TestCase):
+    """La llamada a una herramienta llega por otro hilo y puede adelantarse al texto que la precede."""
+
+    def order(self, *messages):
+        import queue as queue_module
+
+        class Agy:
+            name, calls, announced = "Antigravity", 0, 0
+            messages = queue_module.Queue()
+
+            def read(self, deadline, stop):
+                return self.messages.get(timeout=2)
+
+            def said(self, text):
+                return text
+
+            def allowed(self, update):
+                return True
+        agy = Agy()
+        agy.messages = queue_module.Queue()
+        for message in messages:
+            agy.messages.put(message)
+        order = antigravity.Order(None)
+        order.agy, order.tools = agy, [BASH]
+        return order
+
+    def notice(self, update):
+        return {"method": "session/update", "params": update}
+
+    def test_text_said_before_a_tool_stays_in_its_reply_even_if_the_call_comes_first(self):
+        call = {"herramienta": "Bash", "argumentos": {"command": "df"}, "responder": lambda answer: None}
+        order = self.order(call, self.notice(say("Miro. ")), self.notice(tool("mcp_torvis_Bash")))
+        reply = order.listen(None, lambda: False, time.monotonic() + 5)
+        self.assertEqual(reply.text, "Miro. ")
+        self.assertEqual([c["name"] for c in reply.calls], ["Bash"])
+
+    def test_a_call_whose_announcement_never_comes_waits_only_a_moment(self):
+        call = {"herramienta": "Bash", "argumentos": {"command": "df"}, "responder": lambda answer: None}
+        order = self.order(call)
+        started = time.monotonic()
+        reply = order.listen(None, lambda: False, started + 5)
+        self.assertEqual([c["name"] for c in reply.calls], ["Bash"])
+        self.assertLess(time.monotonic() - started, antigravity.ANNOUNCE_WAIT + 1)
+
+
 class OrderTests(Base):
     def test_each_tool_goes_back_to_torvis(self):
         self.plan([say("Miro. "), tool("mcp_torvis_Bash"),

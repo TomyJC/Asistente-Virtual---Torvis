@@ -134,6 +134,7 @@ class Server(codex.Server):
         self.folder = Path(tempfile.mkdtemp(prefix="orden-", dir=base))
         self.work = str(self.folder / "vacio")
         self.messages, self.count, self.calls = queue.Queue(), 0, 0
+        self.announced = 0      # herramientas de Torvis que Antigravity ya anunció en su salida
         self.tools, self.ready, self.process, self.socket = list(tools), threading.Event(), None, None
         self.closing = False
         # La ruta de un socket es corta: no cabe en la carpeta de datos.
@@ -365,6 +366,9 @@ def models(folder=None, server=Server):
 
 # --- Conversar ----------------------------------------------------------------------------
 
+ANNOUNCE_WAIT = 1.0     # segundos que una llamada espera a su anuncio (ver Order.listen)
+
+
 class AntigravityClient:
     """Lo que el motor abierto espera de un proveedor (proveedores.Client)."""
     protocol, label, provider, context = PROVIDER, LABEL, PROVIDER, CONTEXT
@@ -430,19 +434,45 @@ class Order:
         talk = [m for m in messages if m["role"] != "system"]
         self.turn = self.agy.request("session/prompt", {"sessionId": number, "prompt": prompt(talk)})
 
+    def call(self, reply, message):
+        """La llamada a una herramienta de Torvis, como respuesta del turno."""
+        self.agy.calls += 1
+        name, arguments = message["herramienta"], message["argumentos"]
+        self.waiting = (message["responder"], f"torvis-{self.agy.calls}")
+        tool = next((t for t in self.tools if t["function"]["name"] == name), None)
+        if isinstance(arguments, dict) and tool and "toolSummary" not in (schema(tool).get("properties") or {}):
+            arguments = {k: v for k, v in arguments.items() if k != "toolSummary"}   # lo añade Antigravity
+        reply.calls = [{"id": self.waiting[1], "name": name, "arguments": arguments}]
+        return reply
+
     def listen(self, on_text, stop, deadline):
         reply, heard = Reply(), None
+        # El texto llega por la salida de Antigravity y la llamada a una herramienta por su
+        # conexión con Torvis, en otro hilo: la llamada puede adelantarse al texto que la precede.
+        # Antigravity anuncia cada herramienta en su salida después de ese texto; si la llamada
+        # llega antes que su anuncio, se espera un poco (ANNOUNCE_WAIT) a que llegue.
+        pending, grace = None, 0.0
         while True:
-            message = self.agy.read(deadline, stop)
+            if pending is not None:
+                if self.agy.announced > self.agy.calls or time.monotonic() > grace:
+                    return self.call(reply, pending)
+                if stop():
+                    raise Interrupted()
+                try:
+                    message = self.agy.messages.get(timeout=0.05)
+                except queue.Empty:
+                    continue
+                if message is None:
+                    self.agy.messages.put(None)
+                    return self.call(reply, pending)
+            else:
+                message = self.agy.read(deadline, stop)
             if "herramienta" in message:
-                self.agy.calls += 1
-                name, arguments = message["herramienta"], message["argumentos"]
-                self.waiting = (message["responder"], f"torvis-{self.agy.calls}")
-                tool = next((t for t in self.tools if t["function"]["name"] == name), None)
-                if isinstance(arguments, dict) and tool and "toolSummary" not in (schema(tool).get("properties") or {}):
-                    arguments = {k: v for k, v in arguments.items() if k != "toolSummary"}   # lo añade Antigravity
-                reply.calls = [{"id": self.waiting[1], "name": name, "arguments": arguments}]
-                return reply
+                if pending is not None:          # dos seguidas: la primera ya no espera más
+                    self.agy.messages.put(message)
+                    return self.call(reply, pending)
+                pending, grace = message, time.monotonic() + ANNOUNCE_WAIT
+                continue
             method = message.get("method")
             if not method:
                 if message.get("id") != self.turn:
@@ -474,6 +504,8 @@ class Order:
                 if on_text and text:
                     on_text(text)
             elif kind in ("tool_call", "tool_call_update"):
+                if kind == "tool_call" and str(update.get("name") or "").startswith("mcp_torvis_"):
+                    self.agy.announced += 1
                 if not self.agy.allowed(update):
                     name = self.agy.name
                     self.close()
