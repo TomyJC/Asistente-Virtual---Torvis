@@ -544,6 +544,31 @@ class EngineTests(EngineBase):
         results = [m["content"] for m in self.client.sent[-1] if m["role"] == "tool"]
         self.assertFalse([r for r in results if "se detuvo" in r], results)
 
+    def test_an_action_announced_without_any_tool_is_sent_back_once(self):
+        from torvis.motores.abierto import UNDONE
+        client = FakeClient(Reply("Abro Facebook para ti."), call("Bash", command="echo abierto"),
+                            Reply("Ya abrí Facebook."))
+        run, _ = self.agent(client)
+        self.assertEqual(run("ábreme facebook"), "Ya abrí Facebook.")
+        self.assertIn(UNDONE, [m["content"] for m in client.sent[1] if m["role"] == "user"])
+        # Una vez: si insiste, se queda su respuesta (no hay bucle).
+        client = FakeClient(Reply("Pongo la canción."), Reply("Pongo la canción."))
+        run, _ = self.agent(client)
+        self.assertEqual(run("pon algo"), "Pongo la canción.")
+        self.assertEqual(len(client.sent), 2)
+
+    def test_answers_and_questions_are_not_sent_back(self):
+        from torvis.motores.abierto import claims_action
+        for text in ("Son las tres.", "¿Abro Facebook o Instagram?", "No puedo abrirlo: no tengo navegador.",
+                     "El documento habla de abrojos."):
+            self.assertFalse(claims_action(text), text)
+        for text in ("Abro Facebook para ti.", "He puesto la canción.", "Voy a abrir YouTube.", "Pongo Audioslave."):
+            self.assertTrue(claims_action(text), text)
+        client = FakeClient(call("Bash", command="echo hola"), Reply("He abierto el archivo."))
+        run, _ = self.agent(client)
+        self.assertEqual(run("abre el archivo"), "He abierto el archivo.")
+        self.assertEqual(len(client.sent), 2, "si ya usó herramientas, su respuesta vale")
+
     def test_an_empty_answer_is_an_error(self):
         run, _ = self.agent(FakeClient(Reply("")))
         with self.assertRaises(RuntimeError):

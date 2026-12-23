@@ -59,7 +59,9 @@ def build(preferred=None):
                     + ", ".join(multimedia.KINDS) + " (por defecto cancion; un artista, álbum o lista se "
                     "reproduce desde el principio). Si el usuario no dice qué, no la uses: usa "
                     "controlar_musica con reproducir. Devuelve lo que suena; con sin_confirmar, el "
-                    "reproductor no confirmó la reproducción: dilo así, no anuncies éxito.",
+                    "reproductor no confirmó la reproducción: dilo así, no anuncies éxito. Es para Spotify y "
+                    "los reproductores del equipo: si el usuario nombra YouTube u otra web, no la uses; ábrelo en "
+                    "su navegador (buscar o ir_a) y pulsa el vídeo.",
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
     def poner_musica(buscar: str, tipo: str = "cancion") -> str:
         return answer(media.play, buscar, tipo)

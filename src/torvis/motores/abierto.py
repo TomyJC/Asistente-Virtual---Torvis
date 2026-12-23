@@ -46,6 +46,22 @@ class RepetitionGuard:
         return False
 
 
+# Los modelos locales a veces dicen «Abro Facebook» sin llamar a ninguna herramienta (visto
+# con qwen3.5:9b el 23 de diciembre de 2026): no se hizo nada. Se les devuelve una vez.
+CLAIMED = re.compile(
+    r"\b(?:abro|pongo|reproduzco|busco|lanzo|enciendo|apago|cierro|env[ií]o|mando|guardo|borro|subo|bajo|"
+    r"activo|desactivo|silencio|abr[ií]|puse|busqu[eé]|cerr[eé]|envi[eé]|mand[eé]|guard[eé]|borr[eé]|"
+    r"he (?:abierto|puesto|buscado|cerrado|enviado|mandado|guardado|creado|borrado|reproducido|activado|"
+    r"desactivado|subido|bajado|silenciado)|voy a (?:abrir|poner|reproducir|buscar|cerrar|enviar))\b", re.I)
+UNDONE = ("[Torvis] No llamaste a ninguna herramienta, así que no se hizo nada de lo que dices. Hazlo ahora "
+          "con la herramienta que corresponda o, si no puedes, dilo sin afirmar que está hecho.")
+
+
+def claims_action(text):
+    """Si la respuesta anuncia una acción (sin preguntar nada al usuario)."""
+    return bool(CLAIMED.search(text)) and not text.rstrip().endswith("?")
+
+
 OUTPUT_RESERVE = 1024        # tokens que se dejan libres para la respuesta
 CHARS_PER_TOKEN = 3.2        # en español, a la baja: mejor recortar de más
 TRIMMED = "[Resultado anterior recortado para ahorrar espacio.]"
@@ -268,7 +284,7 @@ class OpenEngine:
         granted, tokens, active = set(), 0, set()
         guard = RepetitionGuard()
         connectors, own = self.lease()
-        answered = False
+        answered = acted = nudged = False
         # Codex abre algo propio para cada orden; los demás, una petición por paso.
         order = getattr(self.client, "order", None)
         talk = order(agent.running) if order else self.client
@@ -291,8 +307,13 @@ class OpenEngine:
                     answer = reply.text.strip()
                     if not answer:
                         raise RuntimeError("El modelo terminó sin respuesta.")
+                    if tools and not acted and not nudged and claims_action(answer):
+                        nudged = True
+                        messages.append({"role": "user", "content": UNDONE})
+                        continue
                     answered = True
                     return Resultado(answer, session, tokens)
+                acted = True
                 step = []
                 for call in reply.calls:
                     result, images = self.call(call, turn, granted, context, active, connectors, messages)
