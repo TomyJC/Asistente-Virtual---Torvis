@@ -520,6 +520,8 @@ for key in pairs(cfg) do
       and key ~= "panel.bienvenida" and key ~= "navegador"
       -- La ventana propia es para quien no tiene Noctalia: no va en su panel.
       and key ~= "desktop.interfaz" and key ~= "desktop.flotante"
+      -- Solo en config.toml: el sistema se detecta y la lista es del modo --manual.
+      and key ~= "desktop.system" and key ~= "desktop.apps"
       -- Las letras de los atajos que pone Torvis (KDE, GNOME, Windows): con Noctalia van en el compositor.
       and not string.match(key, "^shortcuts%.")
       -- La IA se elige en su selector, que fija las cuatro; la clave y la
@@ -970,16 +972,11 @@ assert(#requests == before)
 assert(text("settings.timeout_hint"))
 click("action.discard")
 
--- Guardar una lista transmite el texto separado por comas al núcleo.
+-- El sistema se detecta solo y la lista de aplicaciones es del modo --manual: solo en config.toml.
 category(0)
-if not find(function(n) return string.find(n.props.key or "", "in-desktop.apps-", 1, true) == 1 end) then
-  click("settings.advanced")
-end
-edit("desktop.apps", "zen, kitty")
-click("action.save")
-assert(last().changes[1].key == "desktop.apps")
-assert(last().changes[1].value == "zen, kitty")
-result("save", true)
+assert(not find(function(n) return string.find(n.props.key or "", "in-desktop.apps-", 1, true) == 1 end))
+assert(not find(function(n) return string.find(n.props.key or "", "in-desktop.system-", 1, true) == 1 end))
+assert(text("welcome.reopen") and not text("settings.advanced"))
 
 -- Autorización visible incluso en ajustes, doble clic bloqueado y reintento.
 -- La tarjeta enseña la operación recortada y avisa; la entera, en Conversación.

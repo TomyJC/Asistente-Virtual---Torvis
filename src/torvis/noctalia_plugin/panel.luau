@@ -3383,20 +3383,17 @@ end
 
 local function settingsFields()
   if section == "personal" then
-    return moreFields({
+    return {
       input("name", "settings.name"),
       choiceField("desktop.browser", "settings.browser", options and options.browsers and options.browsers.items,
         "choice.system"), detectionNote("browsers"),
-    }, {
-      input("desktop.system", "settings.system"),
-      input("desktop.apps", "settings.apps"), note(tr("settings.apps_hint")),
       ui.button({ text = tr("welcome.reopen"), glyph = "sparkles", variant = "ghost", onClick = function()
         welcomeForced = true
         welcomeClosed = false
         welcomeStep = 1
         render()
       end }),
-    })
+    }
   elseif section == "voice" then
     return voiceSection()
   elseif section == "listen" then
