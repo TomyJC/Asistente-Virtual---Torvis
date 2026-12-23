@@ -53,6 +53,9 @@ OS_PATH_READS = {"join", "exists", "isfile", "isdir", "basename", "dirname", "sp
 # Un programa entero entre comillas simples: bash no cambia nada de dentro,
 # tenga las líneas que tenga.
 PYTHON_SCRIPT = re.compile(r"\s*python3?\s+-c\s+'([^']*)'\s*")
+# Entre comillas dobles, bash cambia $ y ` (con ellos no se juzga) y quita la
+# barra de \" y de \\; lo demás llega igual.
+PYTHON_DOUBLE = re.compile(r'\s*python3?\s+-c\s+"((?:[^"\\$`]|\\[^\n$`])*)"\s*')
 # Los marcos de ejecución (gi_frame.f_globals) llevan a todo lo demás.
 PYTHON_INSIDES = re.compile(r"_|(?:gi|cr|ag|tb|f|co)_|(?:buffer|raw|modules)$")
 PYTHON_BANNED = {"exec", "eval", "compile", "getattr", "setattr", "delattr", "globals", "locals", "vars", "breakpoint",
@@ -249,6 +252,9 @@ class Cotidiano:
         script = PYTHON_SCRIPT.fullmatch(command) if isinstance(command, str) and len(command) < 20000 else None
         if script:
             return calculation(script[1], self.workdir)
+        script = PYTHON_DOUBLE.fullmatch(command) if isinstance(command, str) and len(command) < 20000 else None
+        if script:
+            return calculation(re.sub(r'\\(["\\])', r"\1", script[1]), self.workdir)
         tokens = shell_tokens(command)
         if tokens is None:
             return False

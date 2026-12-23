@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- Un programa de Python de varias líneas que solo lee y calcula ya no pregunta cuando va
+  entre comillas dobles; antes solo se reconocía entre comillas simples.
+
 - Tras buscar en internet o leer algo, una orden que solo mira ya no se rechaza por
   llevar `2>/dev/null`: tirar la salida no cuenta como escribir en un archivo.
 

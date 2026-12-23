@@ -157,6 +157,25 @@ print(datetime.fromtimestamp(rows[0]["time"]).strftime("%Y-%m-%d"), len(rows))
                 self.assertFalse(judge.bash(script.rstrip()[:-1] + bad))
         self.assertFalse(judge.bash(script.replace('"r"', '"w"')))
 
+    def test_the_same_script_between_double_quotes(self):
+        script = r'''python3 -c "
+import re
+for p in ['/home/ana/.local/state/torvis/antigravity/orden-x/output.txt']:
+    t = open(p).read().replace('\\\\n', '\n')
+    for line in t.splitlines():
+        print(\"->\", re.sub(r'\[f\d+ «([^»]*)»\]', r'\1', line)[:140])
+"'''
+        judge = Cotidiano("resume la página", ["texto de fuera"], unseen=True, workdir=self.home)
+        self.assertTrue(judge.bash(script))
+        for old, new in (("open(p)", "open(p, 'w')"), ("import re", "import re, subprocess"),
+                         ("import re", "import re; print('$HOME')"), ("import re", "import re; print('$(rm a)')"),
+                         ("import re", "import re; print('`rm a`')"), ("import re", "import re\" ; rm a; echo \""),
+                         ("import re", "import re; print('\\$')"), ("import re", "import urllib.request")):
+            with self.subTest(new):
+                self.assertFalse(judge.bash(script.replace(old, new)))
+        self.assertFalse(judge.bash(script + "; rm a"))
+        self.assertFalse(judge.bash(script + " > nota.txt"))
+
     def test_an_address_dictated_by_something_read_is_asked(self):
         def page(url, **context):
             return Cotidiano(**context).page(url)
