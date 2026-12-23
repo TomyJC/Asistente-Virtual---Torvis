@@ -117,8 +117,8 @@ al iniciar sesión y con el comando `torvis` en una terminal nueva.
   tareas de administrador (Windows pide permiso con su aviso de UAC), la extensión del
   navegador, y los programas Copilot, Grok, Codex y Antigravity (solo con procesador x64).
 - También: saber qué suena en cualquier reproductor y controlarlo, bajar la música
-  mientras le hablas, y los atajos Windows + Alt + T, Z, X y A (si otro programa usa uno,
-  Torvis toma otra letra y te avisa).
+  mientras le hablas, y los atajos Windows + Alt + T, Z, X y A, que cambias tecleando otros en
+  Ajustes → Atajos (si otro programa usa uno, Torvis toma otro libre y te avisa).
 - Mientras te escucha, piensa o habla, un **aviso flotante** enseña qué hace, aunque la
   ventana esté cerrada; ahí mismo se para o se aprueba. Se quita en Ajustes → Personal.
 - Lo que todavía no: mover ventanas a otros escritorios virtuales de Windows (Torvis

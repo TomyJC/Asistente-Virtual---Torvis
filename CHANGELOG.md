@@ -27,10 +27,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
-- **Ajustes → Atajos**: elige la letra de cada atajo (Super + Alt + letra en KDE, GNOME y Windows).
-  Las letras usadas por otro atajo de Torvis no salen en la lista. En Linux se aplican al guardar
-  (`torvis --aplicar-atajos`); en Windows, al momento. Si otro programa tiene la combinación,
-  Torvis lo dice junto a Guardar, y en Windows toma otra letra libre.
+- **Ajustes → Atajos**: pulsa «Cambiar» y teclea la combinación que quieras (Ctrl, Alt, Mayús o la
+  tecla Windows con una letra, un número, F1–F12 o Espacio), en KDE, GNOME y Windows. Torvis dice al momento
+  si ya la usa otro programa, si la necesitan los demás (Ctrl + C) o si escribe un carácter en tu
+  teclado (Alt Gr + Q). También se puede quitar un atajo. Se aplican al guardar, sin reiniciar.
 
 - **Aviso flotante** en Windows (y en Linux con X11; en Wayland no): mientras Torvis te escucha, piensa o habla, enseña
   qué hace sin abrir la ventana, y ahí se para o se aprueba. Se quita en Ajustes → Personal
@@ -145,6 +145,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - **Claude, ChatGPT y Gemini van primero** en la bienvenida y al conectar una IA. Los demás, también
   Ollama, están en «Otros servicios».
+
+- «Sistema de escritorio» y «Aplicaciones permitidas en modo manual» ya no están en Ajustes: Torvis detecta
+  el sistema y la lista solo cuenta con `--manual`. Siguen en `config.toml` (`desktop.system`, `desktop.apps`).
 
 - **Tavily pasa a ser opcional**: las IA sin buscador propio buscan con tu navegador, si tiene la extensión.
   En Ajustes → Asistente, Tavily está ahora en «Más opciones».

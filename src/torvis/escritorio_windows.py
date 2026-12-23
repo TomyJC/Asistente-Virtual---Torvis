@@ -4,7 +4,7 @@ En Linux esto lo dan el escritorio (KGlobalAccel, gsettings), MPRIS y las
 entradas .desktop. En Windows:
 
 - Los atajos los registra el propio Torvis con RegisterHotKey, mientras está
-  en marcha. Son los mismos de atajos.SHORTCUTS: Windows + Alt + letra.
+  en marcha. Son los mismos de atajos.SHORTCUTS.
 - La música y el volumen van con las teclas multimedia, como las de un
   teclado: las entiende cualquier reproductor (Spotify, el navegador…) sin
   saber cuál es. Pulsar una tecla multimedia no teclea nada en ninguna ventana.
@@ -33,18 +33,57 @@ MEDIA_KEYS = {"siguiente": 0xB0, "anterior": 0xB1, "detener": 0xB2, "alternar": 
 VOLUME_STEP = 2         # puntos por pulsación: lo que sube o baja Windows con cada tecla
 
 
-# Si otro programa usa la letra (la barra de juegos de Xbox, Windows + Alt + T), la primera libre de estas.
-SPARE = "VJUNYHOPQSFEC"
+MODIFIERS = {"Alt": MOD_ALT, "Ctrl": 0x2, "Shift": 0x4, "Super": MOD_WIN}
+RELEASED = 30           # segundos que se sueltan los atajos, como mucho, mientras se teclea uno nuevo
+
+
+def key_code(keys):
+    """«Ctrl+Alt+K» → (modificadores, tecla) para RegisterHotKey."""
+    mods, key = atajos.split(keys)
+    code = 0x20 if key == "Space" else ord(key) if len(key) == 1 else 0x70 + int(key[1:]) - 1
+    return sum(MODIFIERS[mod] for mod in mods), code
+
+
+def key_busy(keys):
+    """Si Windows u otro programa ya usan esa combinación: se pide un momento y se suelta."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+    modifiers, code = key_code(keys)
+    if not user32.RegisterHotKey(None, 0xB000, modifiers | MOD_NOREPEAT, code):
+        return True
+    user32.UnregisterHotKey(None, 0xB000)
+    return False
+
+
+def key_writes(keys):
+    """El carácter que escribe esa combinación, o "". Ctrl + Alt es la tecla Alt Gr: en un
+    teclado latinoamericano, Ctrl + Alt + Q es la arroba y como atajo no se podría escribir."""
+    import ctypes
+    mods, _ = atajos.split(keys)
+    if not {"Ctrl", "Alt"} <= mods or "Super" in mods:
+        return ""
+    user32 = ctypes.WinDLL("user32")
+    state, out = (ctypes.c_ubyte * 256)(), ctypes.create_unicode_buffer(8)
+    for key in (0x11, 0x12, *((0x10,) if "Shift" in mods else ())):
+        state[key] = 0x80
+    code = key_code(keys)[1]
+    # 4: sin tocar el estado del teclado (una tilde a medias).
+    found = user32.ToUnicode(code, user32.MapVirtualKeyW(code, 0), state, out, 8, 4)
+    text = out.value[:1] if found else ""
+    return text if text.isprintable() else ""
 
 
 class Hotkeys:
     """Los atajos de Torvis mientras está en marcha. actions: id de atajos.SHORTCUTS → función;
-    letters: los atajos con sus letras; moved(atajo): se puso en otra letra."""
+    wanted: los atajos con sus teclas; moved(atajo): se puso en otras."""
 
-    def __init__(self, actions, letters=atajos.active, moved=lambda shortcut: None, out=print):
-        self.actions, self.letters, self.moved, self.out = actions, letters, moved, out
-        self.thread = None
+    def __init__(self, actions, wanted=atajos.active, moved=lambda shortcut: None, out=print):
+        self.actions, self.wanted, self.moved, self.out = actions, wanted, moved, out
+        self.thread = self.timer = None
         self.lock = threading.Lock()
+        self.before = {}        # id → las últimas teclas que funcionaron
 
     def start(self):
         self.taken, self.warnings, self.thread_id = [], [], None
@@ -55,30 +94,47 @@ class Hotkeys:
         return self
 
     def reload(self):
-        """Las letras recién guardadas, sin reiniciar. Devuelve los avisos."""
+        """Los recién guardados, sin reiniciar. Devuelve los avisos."""
         with self.lock:
-            self.stop()
-            self.thread.join(5)
+            self._drop()
             return self.start().warnings
 
+    def release(self):
+        """Los suelta mientras el usuario teclea uno nuevo: si no, Windows se quedaría con las teclas.
+        Vuelven con reload() o solos, si la ventana se cerró a medias."""
+        with self.lock:
+            self._drop()
+            self.timer = threading.Timer(RELEASED, self.reload)
+            self.timer.daemon = True
+            self.timer.start()
+
+    def _drop(self):
+        if self.timer:
+            self.timer.cancel()
+            self.timer = None
+        self.stop()
+        self.thread.join(5)
+
     def place(self, register):
-        """Pone los atajos con register(número, letra) → si se pudo. Devuelve número → id."""
-        wanted = [s for s in self.letters() if s.id in self.actions]
-        by_number, used = {}, {s.letter for s in wanted}
+        """Pone los atajos con register(número, teclas) → si se pudo. Devuelve número → id.
+        Si otro programa usa unas, siguen las que ya funcionaban o van otras libres."""
+        wanted = [s for s in self.wanted() if s.id in self.actions]
+        by_number, used = {}, {s.keys for s in wanted}
         for number, shortcut in enumerate(wanted, 1):
-            letter = shortcut.letter if register(number, shortcut.letter) else next(
-                (x for x in SPARE if x not in used and register(number, x)), None)
-            if letter is None:
-                self.warnings.append(f"Windows + Alt + {shortcut.letter} ya lo usa otro programa; "
-                                     f"«{shortcut.name}» queda sin atajo.")
+            others = (x for x in (self.before.get(shortcut.id), *atajos.SPARE) if x and x not in used)
+            keys = shortcut.keys if register(number, shortcut.keys) else next(
+                (x for x in others if register(number, x)), None)
+            if keys is None:
+                self.warnings.append(f"{shortcut.shown} ya lo usa otro programa; «{shortcut.name}» queda sin atajo.")
                 continue
             by_number[number] = shortcut.id
-            placed = replace(shortcut, letter=letter)
+            placed = replace(shortcut, keys=keys)
             self.taken.append(placed)
-            if letter != shortcut.letter:
-                used.add(letter)
-                self.warnings.append(f"Windows + Alt + {shortcut.letter} ya lo usa otro programa. "
-                                     f"«{shortcut.name}» es ahora Windows + Alt + {letter}.")
+            self.before[shortcut.id] = keys
+            if keys != shortcut.keys:
+                used.add(keys)
+                self.warnings.append(f"{shortcut.shown} ya lo usa otro programa. "
+                                     f"«{shortcut.name}» queda en {placed.shown}.")
                 self.moved(placed)
         return by_number
 
@@ -91,8 +147,10 @@ class Hotkeys:
         self.thread_id = kernel32.GetCurrentThreadId()
         by_number = {}
         try:
-            by_number = self.place(lambda number, letter: bool(
-                user32.RegisterHotKey(None, number, MOD_WIN | MOD_ALT | MOD_NOREPEAT, ord(letter))))
+            def register(number, keys):
+                modifiers, code = key_code(keys)
+                return bool(user32.RegisterHotKey(None, number, modifiers | MOD_NOREPEAT, code))
+            by_number = self.place(register)
         except (config.ConfigError, OSError) as exc:
             self.warnings.append(f"No pude poner los atajos: {exc}")
         for text in self.warnings:

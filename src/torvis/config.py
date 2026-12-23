@@ -13,7 +13,6 @@ import os
 import platform
 import re
 import shutil
-import string
 import tempfile
 import tomllib
 from dataclasses import dataclass
@@ -54,7 +53,8 @@ def default_system():
 
 DEFAULT_APPS = list(policy.DEFAULT_APPS)
 
-LETTERS = tuple(string.ascii_uppercase)
+# Una combinación de teclas (atajos.py), «ninguno» o, como antes, solo la letra de Super + Alt + letra.
+SHORTCUT = r"(?:Super\+)?(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:[A-Z0-9]|F[1-9]|F1[0-2]|Space)|ninguno"
 
 
 @dataclass(frozen=True)
@@ -82,12 +82,11 @@ SETTINGS = [
     Setting("interface", "desktop.interfaz", str, "auto", choices=("auto", "siempre", "nunca")),
     # El aviso flotante con lo que hace Torvis, donde se puede colocar (Windows y X11).
     Setting("floating", "desktop.flotante", bool, True),
-    # Las letras de los atajos Windows + Alt + letra (atajos.py). Sin repetir: si dos
-    # coinciden, atajos.active() usa las de serie.
-    Setting("shortcut_ventana", "shortcuts.ventana", str, "T", choices=LETTERS),
-    Setting("shortcut_pausa", "shortcuts.pausa", str, "Z", choices=LETTERS),
-    Setting("shortcut_callar", "shortcuts.callar", str, "X", choices=LETTERS),
-    Setting("shortcut_equipo", "shortcuts.equipo", str, "A", choices=LETTERS),
+    # Los atajos de teclado (atajos.py). Sin repetir: si dos coinciden, atajos.active() usa los de serie.
+    Setting("shortcut_ventana", "shortcuts.ventana", str, "Super+Alt+T", pattern=SHORTCUT, example="Ctrl+Alt+T"),
+    Setting("shortcut_pausa", "shortcuts.pausa", str, "Super+Alt+Z", pattern=SHORTCUT, example="Ctrl+Alt+Z"),
+    Setting("shortcut_callar", "shortcuts.callar", str, "Super+Alt+X", pattern=SHORTCUT, example="Ctrl+Alt+X"),
+    Setting("shortcut_equipo", "shortcuts.equipo", str, "Super+Alt+A", pattern=SHORTCUT, example="Ctrl+Alt+A"),
     Setting("threshold", "audio.threshold", float, 0.008),
     Setting("silence", "audio.silence", float, 1.0),
     Setting("echo_cancel", "audio.echo_cancel", bool, True),
@@ -319,12 +318,13 @@ system = {system}
 # flotante = true
 
 [shortcuts]
-# Letras de los atajos Super + Alt + letra en KDE, GNOME y Windows (Ajustes → Atajos).
-# Cada una debe ser distinta; si se repite, Torvis usa la de serie.
-# ventana = "T"
-# pausa = "Z"
-# callar = "X"
-# equipo = "A"
+# Atajos de teclado en KDE, GNOME y Windows. Es más fácil en Ajustes → Atajos: se teclean.
+# Super (la tecla Windows), Ctrl, Alt y Shift, en ese orden, y una letra, un número, F1–F12
+# o Space. "ninguno" lo quita. Si dos se repiten, Torvis usa el de serie.
+# ventana = "Super+Alt+T"
+# pausa = "Super+Alt+Z"
+# callar = "Super+Alt+X"
+# equipo = "Super+Alt+A"
 
 [audio]
 # Sensibilidad del micrófono: menos es más sensible.

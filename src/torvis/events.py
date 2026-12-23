@@ -269,6 +269,7 @@ class EventBus(NullBus):
         self.frontends = {}                # interfaces que arrancó este Torvis: PID → inicio
         self.show_interface = None         # abre o muestra la interfaz propia (lo pone cli.run)
         self.reload_shortcuts = None       # vuelve a poner los atajos (Windows, lo pone cli.run)
+        self.release_shortcuts = None      # los suelta un momento, para teclear uno nuevo en Ajustes
         self.finish = None                 # cierra Torvis, y con True lo vuelve a arrancar (lo pone cli.run)
         self.passes = {}                   # pases vigentes de la ventana → cuándo caducan
         self.server = None
@@ -628,6 +629,11 @@ class EventBus(NullBus):
             if self._from_engine(pid) or self.reload_shortcuts is None:
                 return {"ok": False, "error": "Torvis no pone atajos aquí."}
             return {"ok": True, "avisos": self.reload_shortcuts()}
+        elif command == "release_shortcuts":
+            if self._from_engine(pid) or self.release_shortcuts is None:
+                return {"ok": False, "error": "Torvis no pone atajos aquí."}
+            self.release_shortcuts()
+            return {"ok": True}
         elif command == "listen":
             return self._listen(pid, request)
         elif command == "change_engine":

@@ -13,6 +13,8 @@ import threading
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
+from .. import atajos as teclas
+from .. import sistema
 from . import ajustes as opciones
 from . import ask_reopen
 from . import ia as motores
@@ -40,6 +42,7 @@ class Ajustes(QObject):
         self.loading, self.again = set(), set()
         self.saving = self.restart = self.previewing = self.changing = False
         self.error = self.sample = ""
+        self.recording = {}             # el atajo que se está tecleando
         self.downloads = set()          # voces recién pedidas: aún no salen como descargando
         # La IA: qué pantalla se ve ("", modelos, conectar, formas) y a quién se espera.
         self.view = self.menu = self.only = self.query = self.waiting = self.key_for = ""
@@ -163,6 +166,66 @@ class Ajustes(QObject):
         self.error = self.sample = ""
         self._refresh()
 
+    # --- atajos: se pulsa «Cambiar» y se teclea la combinación
+
+    @Slot(str)
+    def grabarAtajo(self, name):
+        if self.saving or self.config is None:
+            return
+        self.recording = {"id": name, "teclas": [], "error": ""}
+        if sistema.WINDOWS:
+            self.puente._send({"cmd": "release_shortcuts"})
+        self._refresh()
+
+    @Slot(int, int, int)
+    def teclaAtajo(self, key, modifiers, scan):
+        """Una tecla mientras se graba. Con la combinación completa y libre, queda en el borrador."""
+        if not self.recording:
+            return
+        name = self.recording["id"]
+        mods, last = opciones.tecleado(key, modifiers, scan)
+        if not last:
+            shown = opciones.nombres("+".join(mods), self.puente.tr) if mods else []
+            self.recording = {"id": name, "teclas": shown, "error": ""}
+            self._refresh()
+            return
+        keys = "+".join([*mods, last])
+        error = opciones.atajo_mal(name, keys, self._values(), self.config, self.puente.tr)
+        if error:
+            self.recording = {"id": name, "teclas": [], "error": error}
+            self._refresh()
+            return
+        self.dejarAtajo()
+        self.cambiar(f"shortcuts.{name}", keys)
+
+    @Slot()
+    def dejarAtajo(self):
+        if self.recording:
+            self.recording = {}
+            if sistema.WINDOWS:
+                self.puente._send({"cmd": "reload_shortcuts"})
+            self._refresh()
+
+    @Slot(str)
+    def quitarAtajo(self, name):
+        self.cambiar(f"shortcuts.{name}", teclas.NONE)
+
+    @Slot(str)
+    def restaurarAtajo(self, name):
+        """El de serie, si no lo tiene ya otro."""
+        keys = next(item.keys for item in teclas.SHORTCUTS if item.id == name)
+        error = opciones.atajo_mal(name, keys, self._values(), self.config, self.puente.tr, busy=lambda keys: False)
+        if error:
+            self.error = error
+            self._refresh()
+        else:
+            self.cambiar(f"shortcuts.{name}", keys)
+
+    @Property("QVariantMap", notify=changed)
+    def atajo(self):
+        """El que se está tecleando: {id, teclas, error}; vacío si ninguno."""
+        return self.recording
+
     @Slot(str)
     def elegirVoz(self, value):
         for key, name in opciones.elegir_voz(value, self._values()).items():
@@ -196,7 +259,6 @@ class Ajustes(QObject):
                 if any(map(opciones.al_momento, saved)) and then is None:
                     self._apply()       # quien pasa then() reinicia Torvis
                 if any(key.startswith("shortcuts.") for key in saved):
-                    # En Linux los atajos cambian al momento; en Windows los registra Torvis al arrancar.
                     self._ask(lambda reply: self._shortcuts(reply), "--aplicar-atajos", por=self.orden)
                 needs_restart = [key for key in saved if not opciones.al_momento(key)]
                 self.restart = self.restart or bool(needs_restart)
@@ -214,6 +276,7 @@ class Ajustes(QObject):
         """Un atajo sin tecla (otro programa lo usa) se dice junto a Guardar."""
         if not reply.get("ok"):
             self.error = str(reply.get("error") or self.t("settings.failed"))
+            self._load("config", "--get-config")        # Torvis pudo dejar otras teclas
         self._refresh()
 
     def _apply(self):

@@ -5,13 +5,14 @@ Solo se pone una combinación que esté libre, y no se cambia ninguno que ya
 exista: el usuario lo pudo haber elegido en las Preferencias del sistema.
 """
 import ast
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, replace
 
-from . import config, escritorio
+from . import config, escritorio, sistema
 
 
 @dataclass(frozen=True)
@@ -20,33 +21,89 @@ class Shortcut:
     name: str
     name_en: str
     option: str
-    letter: str
+    keys: str               # «Super+Alt+T»; Super es la tecla Windows
 
     @property
-    def keys(self):
-        return f"Super+Alt+{self.letter}"
+    def shown(self):
+        return show(self.keys)
 
 
 SHORTCUTS = (
-    Shortcut("ventana", "Abrir la ventana", "Open the window", "--interfaz", "T"),
-    Shortcut("pausa", "Pausar o reanudar la escucha", "Pause or resume listening", "--toggle-pause", "Z"),
-    Shortcut("callar", "Callar", "Stop talking", "--interrupt", "X"),
-    Shortcut("equipo", "Escuchar el equipo", "Listen to the computer", "--escuchar-equipo", "A"),
+    Shortcut("ventana", "Abrir la ventana", "Open the window", "--interfaz", "Super+Alt+T"),
+    Shortcut("pausa", "Pausar o reanudar la escucha", "Pause or resume listening", "--toggle-pause", "Super+Alt+Z"),
+    Shortcut("callar", "Callar", "Stop talking", "--interrupt", "Super+Alt+X"),
+    Shortcut("equipo", "Escuchar el equipo", "Listen to the computer", "--escuchar-equipo", "Super+Alt+A"),
 )
 
 
+NONE = "ninguno"
+ORDER = ("Super", "Ctrl", "Alt", "Shift")
+SPARE = tuple(f"Super+Alt+{letter}" for letter in "VJUNYHOPQSFECBDGIKLMRWTZXA")
+
+
+def normal(text):
+    """La combinación como se guarda, NONE, o None si no lo es. Una letra sola es la de antes: Super + Alt + letra."""
+    text = str(text or "")
+    if text.lower() == NONE:
+        return NONE
+    if re.fullmatch("[A-Za-z]", text):
+        return f"Super+Alt+{text.upper()}"
+    return text if re.fullmatch(config.SHORTCUT, text) else None
+
+
+def split(keys):
+    """«Ctrl+Alt+K» → ({"Ctrl", "Alt"}, "K")."""
+    *mods, key = keys.split("+")
+    return frozenset(mods), key
+
+
+def names(keys, shift="Mayús", space="Espacio"):
+    """Las teclas con el nombre que llevan escrito, en lista."""
+    own = {"Super": "Windows" if sistema.WINDOWS else "Super", "Shift": shift, "Space": space}
+    return [own.get(part, part) for part in keys.split("+")]
+
+
+def show(keys):
+    return " + ".join(names(keys))
+
+
+def unsuitable(keys):
+    """Por qué esa combinación molestaría, como clave de traducción; "" si está bien.
+    Un atajo global se lo quita a todos los programas: Ctrl + C o F5 dejarían de funcionar en ellos."""
+    mods, key = split(keys)
+    function = re.fullmatch(r"F\d+", key) is not None
+    if not mods - {"Shift"}:
+        return "shortcuts.need_modifier"
+    if len(mods) == 1 and not function and "Super" not in mods or keys == "Alt+F4":
+        return "shortcuts.common"
+    if function and mods == {"Ctrl", "Alt"} and not sistema.WINDOWS:
+        return "shortcuts.common"       # cambia de consola en Linux
+    return ""
+
+
+def busy(keys, desktop=None, run=subprocess.run):
+    """Si esa combinación ya la usa otro programa o el sistema."""
+    if sistema.WINDOWS:
+        from . import escritorio_windows
+        return escritorio_windows.key_busy(keys)
+    desk = backend(desktop, run)
+    return desk is not None and not desk.free(replace(SHORTCUTS[0], keys=keys))
+
+
 def active(values=None):
-    """Los atajos con las letras de config.toml ([shortcuts]). Una letra repetida o
-    que no exista usa la de serie: dos atajos nunca comparten tecla."""
+    """Los atajos de config.toml ([shortcuts]), sin los quitados. Uno repetido o que
+    no se entiende usa el de serie: dos atajos nunca comparten teclas."""
     if values is None:
         values, _ = config.resolve(environ={}, load_secrets=False)
     out, used = [], set()
     for item in SHORTCUTS:
-        letter = str(values.get(f"shortcut_{item.id}") or "").upper()
-        if letter not in config.LETTERS or letter in used:
-            letter = next(x for x in (item.letter, *config.LETTERS) if x not in used)
-        used.add(letter)
-        out.append(replace(item, letter=letter))
+        keys = normal(values.get(f"shortcut_{item.id}"))
+        if keys == NONE:
+            continue
+        if keys is None or keys in used:
+            keys = next(x for x in (item.keys, *SPARE) if x not in used)
+        used.add(keys)
+        out.append(replace(item, keys=keys))
     return tuple(out)
 
 
@@ -68,7 +125,17 @@ def _run(args, run):
 # que salen en Preferencias → Atajos con el nombre y el icono de Torvis.
 
 COMPONENT = "torvis.desktop"
-SUPER_ALT = 0x10000000 + 0x08000000     # Qt.MetaModifier + Qt.AltModifier
+QT_MODIFIERS = {"Super": 0x10000000, "Ctrl": 0x04000000, "Alt": 0x08000000, "Shift": 0x02000000}
+QT_F1 = 0x01000030
+
+
+def qt_code(keys):
+    """La combinación como el número de Qt, que es lo que guarda KDE."""
+    mods, key = split(keys)
+    code = 0x20 if key == "Space" else ord(key) if len(key) == 1 else QT_F1 + int(key[1:]) - 1
+    return sum(QT_MODIFIERS[mod] for mod in mods) + code
+
+
 # SetPresent + NoAutoloading: sin el segundo, KDE conserva el «sin tecla» que
 # recuerde de otra vez y descarta lo que se le pide.
 SET_FLAGS = "6"
@@ -125,7 +192,7 @@ class Kde:
 
     @staticmethod
     def key(item):
-        return str(SUPER_ALT + ord(item.letter))
+        return str(qt_code(item.keys))
 
 
 # --- GNOME -----------------------------------------------------------------------
@@ -146,6 +213,12 @@ def accelerator(text):
         name, text = text[1:].split(">", 1)
         mods.add(MODIFIERS.get(name.lower(), name.lower()))
     return (frozenset(mods), text.lower()) if text else None
+
+
+def gnome_keys(keys):
+    mods, key = split(keys)
+    written = {"Super": "<Super>", "Ctrl": "<Control>", "Alt": "<Alt>", "Shift": "<Shift>"}
+    return "".join(written[mod] for mod in ORDER if mod in mods) + (key if key[1:].isdigit() else key.lower())
 
 
 def _value(text):
@@ -195,16 +268,17 @@ class Gnome:
                     for key in value if isinstance(value, list) else [value]:
                         if isinstance(key, str):
                             self.used.add(accelerator(key))
-            for path in self.paths() or []:
+            ours = {self.path(other) for other in SHORTCUTS}
+            for path in (p for p in self.paths() or [] if p not in ours):
                 self.used.add(accelerator(_value(self.gsettings("get", f"{CUSTOM}:{path}", "binding")) or ""))
-        return accelerator(f"<Super><Alt>{item.letter}") not in self.used
+        return accelerator(gnome_keys(item.keys)) not in self.used
 
     def add(self, item):
         paths, path = self.paths(), self.path(item)
         if paths is None:
             return False
         for key, value in (("name", f"Torvis: {item.name}"), ("command", shlex.join(command(item))),
-                           ("binding", f"<Super><Alt>{item.letter.lower()}")):
+                           ("binding", gnome_keys(item.keys))):
             if self.gsettings("set", f"{CUSTOM}:{path}", key, repr(value)) is None:
                 return False
         # Al final: GNOME lee el atajo cuando su ruta entra en la lista.
@@ -244,7 +318,7 @@ def install(desktop=None, run=subprocess.run):
 
 
 def reassign(desktop=None, run=subprocess.run):
-    """Tras cambiar las letras en Ajustes: quita los atajos de Torvis y pone los
+    """Tras cambiarlos en Ajustes: quita los atajos de Torvis y pone los
     configurados. Devuelve lo mismo que install(), o None si no se puede."""
     desk = backend(desktop, run)
     if desk is None:
@@ -270,11 +344,11 @@ def uninstall(desktop=None, run=subprocess.run):
 def describe(result):
     """Qué pasó, en líneas para la terminal."""
     done, busy, failed = result
-    lines = [f"  {item.keys}  {item.name}" for item in done]
+    lines = [f"  {item.shown}  {item.name}" for item in done]
     if lines:
         lines.insert(0, "Atajos de teclado:")
     for items, why in ((busy, "ya usas esa combinación"), (failed, "el escritorio no lo aceptó")):
-        lines += [f"No puse {item.keys} ({item.name}): {why}." for item in items]
+        lines += [f"No puse {item.shown} ({item.name}): {why}." for item in items]
     return lines or ["Los atajos de Torvis ya estaban puestos."]
 
 

@@ -45,10 +45,10 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--desinstalar", action="store_true",
                      help="Quitar Torvis del menú y del inicio de sesión, sin borrar tus datos")
     pre.add_argument("--atajos", action="store_true",
-                     help="Poner los atajos de teclado de Torvis en KDE Plasma o GNOME (Super+Alt+letra)")
+                     help="Poner los atajos de teclado de Torvis en KDE Plasma o GNOME (de serie, Super+Alt+letra)")
     pre.add_argument("--quitar-atajos", action="store_true", help="Quitar los atajos de teclado de Torvis")
     pre.add_argument("--aplicar-atajos", action="store_true",
-                     help="Poner los atajos con las letras de la configuración ([shortcuts]); los de Torvis se cambian")
+                     help="Poner los atajos de la configuración ([shortcuts]) en lugar de los que Torvis puso")
     pre.add_argument("--toggle-pause", action="store_true",
                      help="Pausar o reanudar la escucha del Torvis en marcha (para un atajo de teclado)")
     pre.add_argument("--escuchar-equipo", nargs="?", const="toggle", choices=("toggle", "empezar", "parar", "borrar"),
@@ -531,7 +531,7 @@ def print_json_line(line):
 
 
 def apply_shortcuts_command():
-    """Lo que guarda Ajustes → Atajos: las letras nuevas, en lugar de las que Torvis puso."""
+    """Lo que guarda Ajustes → Atajos: los nuevos, en lugar de los que Torvis puso."""
     from . import atajos, sistema
     if sistema.WINDOWS:
         try:
@@ -547,7 +547,7 @@ def apply_shortcuts_command():
         raise SystemExit(0)
     busy = done[1] + done[2]
     if busy:
-        # Ajustes muestra este texto: sin tecla, el usuario elige otra letra.
+        # Ajustes muestra este texto: sin tecla, el usuario elige otras.
         raise SystemExit("\n".join(atajos.describe(done)))
     echo("\n".join(atajos.describe(done)))
     raise SystemExit(0)
@@ -1820,14 +1820,14 @@ def windows_hotkeys(bus, path=None):
                 bus.notice(heard_notice(reply))
         return do
 
-    def letters():
+    def wanted():
         return atajos.active(config.resolve(path, environ={}, load_secrets=False)[0])
 
     def moved(shortcut):
         """Otro programa usa esa tecla: se queda la que sí se pudo poner."""
-        config.set_value(f"shortcuts.{shortcut.id}", shortcut.letter, path)
-    keys = escritorio_windows.Hotkeys({name: order(name) for name in orders}, letters, moved, out=echo).start()
-    bus.reload_shortcuts = keys.reload
+        config.set_value(f"shortcuts.{shortcut.id}", shortcut.keys, path)
+    keys = escritorio_windows.Hotkeys({name: order(name) for name in orders}, wanted, moved, out=echo).start()
+    bus.reload_shortcuts, bus.release_shortcuts = keys.reload, keys.release
     for text in keys.warnings:
         bus.notice(text)
     return keys

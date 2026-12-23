@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from torvis import atajos, config, escritorio, service
+from torvis import atajos, config, escritorio, escritorio_windows, service
 from torvis.interfaz import ajustes
 
 
@@ -164,64 +164,112 @@ class OtherTests(unittest.TestCase):
             self.assertIn(item.option, text)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def chosen(**values):
+    """Como la configuración: shortcut_<id> → teclas."""
+    return {f"shortcut_{name}": keys for name, keys in values.items()}
 
 
-def letters(**values):
-    """Como la configuración: shortcut_<id> → letra."""
-    return {f"shortcut_{name}": letter for name, letter in values.items()}
+def tr(key):
+    return key + " {keys} {name} {char}" if key.startswith("shortcuts.") else key
 
 
-class LettersTests(unittest.TestCase):
-    def test_without_settings_the_defaults_are_used(self):
-        self.assertEqual([s.letter for s in atajos.active({})], ["T", "Z", "X", "A"])
+class ChosenTests(unittest.TestCase):
+    def keys(self, **values):
+        return [s.keys.removeprefix("Super+Alt+") for s in atajos.active(chosen(**values))]
 
-    def test_the_configured_letters_are_used(self):
-        got = atajos.active(letters(pausa="Q", equipo="M"))
-        self.assertEqual([s.letter for s in got], ["T", "Q", "X", "M"])
+    def test_the_users_combination_wins_over_the_default(self):
+        self.assertEqual(self.keys(), ["T", "Z", "X", "A"])
+        self.assertEqual(self.keys(pausa="Ctrl+Shift+F9", equipo="Super+Alt+M"), ["T", "Ctrl+Shift+F9", "X", "M"])
 
-    def test_a_repeated_letter_falls_back_to_the_default(self):
-        got = atajos.active(letters(pausa="Q", callar="Q"))
-        self.assertEqual([s.letter for s in got], ["T", "Q", "X", "A"])
+    def test_a_letter_alone_is_the_one_from_before(self):
+        self.assertEqual(self.keys(pausa="Q"), ["T", "Q", "X", "A"])
 
-    def test_something_that_is_not_a_letter_is_ignored(self):
-        self.assertEqual([s.letter for s in atajos.active(letters(pausa="ñ", callar="ab"))],
-                         ["T", "Z", "X", "A"])
+    def test_repeated_or_wrong_ones_fall_back_and_never_collide(self):
+        self.assertEqual(self.keys(pausa="Q", callar="Super+Alt+Q"), ["T", "Q", "X", "A"])
+        self.assertEqual(self.keys(pausa="ñ", callar="Alt+Ctrl+K"), ["T", "Z", "X", "A"])
+        self.assertEqual(len(set(self.keys(ventana="Z", pausa="Z"))), 4)
 
-    def test_install_registers_the_configured_letter(self):
-        kde = FakeKde()
-        with patch.object(config, "resolve", return_value=(letters(pausa="Q"), [])):
-            atajos.install(escritorio.KDE, kde)
-        self.assertEqual(kde.keys["pausa"], str(0x18000000 + ord("Q")))
+    def test_one_can_be_removed(self):
+        self.assertEqual([s.id for s in atajos.active(chosen(callar="ninguno"))], ["ventana", "pausa", "equipo"])
 
-    def test_applying_a_new_letter_moves_the_shortcut(self):
+    def test_what_would_bother_other_programs_is_refused(self):
+        for keys, reason in (("T", "shortcuts.need_modifier"), ("Shift+T", "shortcuts.need_modifier"),
+                             ("F5", "shortcuts.need_modifier"), ("Ctrl+C", "shortcuts.common"),
+                             ("Alt+F4", "shortcuts.common"), ("Ctrl+Alt+K", ""), ("Super+J", ""),
+                             ("Ctrl+F9", ""), ("Ctrl+Shift+1", "")):
+            self.assertEqual(atajos.unsuitable(keys), reason, keys)
+
+    def test_each_desktop_gets_it_in_its_own_language(self):
+        self.assertEqual(atajos.qt_code("Super+Alt+T"), 0x18000000 + ord("T"))
+        self.assertEqual(atajos.qt_code("Ctrl+Shift+F9"), 0x06000000 + 0x01000038)
+        self.assertEqual(atajos.gnome_keys("Ctrl+Alt+K"), "<Control><Alt>k")
+        self.assertEqual(atajos.gnome_keys("Super+Shift+F9"), "<Super><Shift>F9")
+        self.assertEqual(atajos.gnome_keys("Super+Space"), "<Super>space")
+        self.assertEqual(atajos.accelerator("<Primary><Alt>k"), atajos.accelerator(atajos.gnome_keys("Ctrl+Alt+K")))
+        self.assertEqual(escritorio_windows.key_code("Ctrl+Alt+K"), (3, ord("K")))
+        self.assertEqual(escritorio_windows.key_code("Super+Shift+F9"), (12, 0x78))
+
+    def test_applying_a_new_one_moves_the_shortcut(self):
         kde = FakeKde()
         atajos.install(escritorio.KDE, kde)
-        with patch.object(config, "resolve", return_value=(letters(pausa="Q"), [])):
+        with patch.object(config, "resolve", return_value=(chosen(pausa="Ctrl+Alt+K", callar="ninguno"), [])):
             done, busy, failed = atajos.reassign(escritorio.KDE, kde)
         self.assertEqual((busy, failed), ([], []))
-        self.assertEqual(kde.keys["pausa"], str(0x18000000 + ord("Q")))
-        self.assertNotEqual(kde.keys["pausa"], str(0x18000000 + ord("Z")))
+        self.assertEqual(kde.keys["pausa"], str(atajos.qt_code("Ctrl+Alt+K")))
+        self.assertNotIn("callar", kde.keys)
+
+    @patch.object(atajos.sistema, "WINDOWS", False)
+    def test_a_combination_in_use_is_known_before_saving(self):
+        kde = FakeKde(taken=[str(atajos.qt_code("Ctrl+Alt+K"))])
+        self.assertTrue(atajos.busy("Ctrl+Alt+K", escritorio.KDE, kde))
+        self.assertFalse(atajos.busy("Ctrl+Alt+J", escritorio.KDE, kde))
+        gnome = FakeGnome(["['<Primary><Alt>k']"])
+        self.assertTrue(atajos.busy("Ctrl+Alt+K", escritorio.GNOME, gnome))
+        self.assertFalse(atajos.busy("Ctrl+Alt+K", escritorio.NIRI, None), "Niri: no se sabe")
 
     def test_reassigning_on_an_unsupported_desktop_says_so(self):
         self.assertIsNone(atajos.reassign(escritorio.NIRI, FakeKde()))
 
-    def test_the_settings_offer_only_the_free_letters(self):
-        config_values = {"shortcuts.ventana": "T", "shortcuts.pausa": "Z", "shortcuts.callar": "X",
-                         "shortcuts.equipo": "A"}
-        rows = ajustes.atajos(config_values, lambda key: key)
-        self.assertNotIn("Z", [o["value"] for o in rows["ventana"]["opciones"]])
-        self.assertNotIn("T", [o["value"] for o in rows["pausa"]["opciones"]])
-        current = rows["pausa"]["opciones"][rows["pausa"]["actual"]]["value"]
-        self.assertEqual(current, "Z")
+    def test_the_config_takes_combinations_and_the_old_letters(self):
+        setting = config.BY_KEY["shortcuts.pausa"]
+        for good in ("Q", "Ctrl+Alt+K", "Super+F12", "ninguno", "Ctrl+Shift+Space"):
+            self.assertEqual(config.check(setting, good, "--set"), good)
+        for bad in ("q", "Alt+Ctrl+K", "Ctrl+", "Ctrl+Alt+Ñ", "F13", "Ctrl+Alt+K; rm"):
+            with self.assertRaises(config.ConfigError, msg=bad):
+                config.check(setting, bad, "--set")
 
-    def test_the_settings_mark_the_default_letter(self):
-        rows = ajustes.atajos({}, lambda key: key)
-        labels = [o["label"] for o in rows["callar"]["opciones"]]
-        self.assertIn("X · choice.default", labels)
 
-    def test_a_letter_outside_the_alphabet_is_refused_by_the_config(self):
-        with self.assertRaises(config.ConfigError):
-            config.check(config.BY_KEY["shortcuts.pausa"], "q", "--set")
-        self.assertEqual(config.check(config.BY_KEY["shortcuts.pausa"], "Q", "--set"), "Q")
+class TypedTests(unittest.TestCase):
+    """Lo que se teclea en Ajustes → Atajos."""
+    CTRL, SHIFT, ALT, SUPER = 0x04000000, 0x02000000, 0x08000000, 0x10000000
+
+    def test_from_qt_to_a_combination(self):
+        self.assertEqual(ajustes.tecleado(ord("K"), self.CTRL | self.ALT), (["Ctrl", "Alt"], "K"))
+        self.assertEqual(ajustes.tecleado(0x01000021, self.CTRL), (["Ctrl"], ""), "solo Ctrl: falta la tecla")
+        self.assertEqual(ajustes.tecleado(0x01000038, self.SUPER | 0x20000000), (["Super"], "F9"))
+        # Ctrl + Mayús + 1 llega como «!»: se sabe por el sitio de la tecla.
+        self.assertEqual(ajustes.tecleado(0x21, self.CTRL | self.SHIFT, ajustes.FIRST_DIGIT), (["Ctrl", "Shift"], "1"))
+        self.assertEqual(ajustes.tecleado(0xD1, self.CTRL), (["Ctrl"], ""), "la ñ no está en todos los teclados")
+
+    def wrong(self, keys, busy=False, char="", **values):
+        saved = {f"shortcuts.{k}": v for k, v in values.items()}
+        return ajustes.atajo_mal("pausa", keys, saved, saved, tr, busy=lambda k: busy, writes=lambda k: char)
+
+    def test_each_problem_is_told_at_once(self):
+        self.assertEqual(self.wrong("Ctrl+Alt+K"), "")
+        self.assertIn("shortcuts.common Ctrl + C", self.wrong("Ctrl+C"))
+        self.assertIn("shortcuts.busy", self.wrong("Ctrl+Alt+K", busy=True))
+        self.assertIn("shortcuts.writes Ctrl + Alt + Q", self.wrong("Ctrl+Alt+Q", char="@"))
+        self.assertIn("shortcut.callar", self.wrong("Ctrl+Alt+K", callar="Ctrl+Alt+K"))
+        self.assertEqual(self.wrong("Ctrl+Alt+K", busy=True, pausa="Ctrl+Alt+K"), "", "ocupada por Torvis mismo")
+
+    def test_the_page_shows_the_keys(self):
+        rows = ajustes.atajos({"shortcuts.pausa": "Ctrl+Shift+F9", "shortcuts.callar": "ninguno",
+                               "shortcuts.equipo": "A"}, lambda key: key)
+        self.assertEqual(rows["pausa"], {"teclas": ["Ctrl", "key.shift", "F9"], "serie": False})
+        self.assertEqual(rows["callar"], {"teclas": [], "serie": False})
+        self.assertTrue(rows["ventana"]["serie"] and rows["equipo"]["serie"])
+
+
+if __name__ == "__main__":
+    unittest.main()

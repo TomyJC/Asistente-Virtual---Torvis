@@ -5,8 +5,8 @@ Los datos son los que ya usa el panel: --get-config, --get-options y
 --voces-elevenlabs. Lo cambiado queda en un borrador hasta Guardar, que es
 siempre «torvis --set». La IA (sección Asistente) está en ia.py.
 """
-import string
 
+from .. import atajos as teclas
 from .. import sistema
 
 ADMIN_TERMINALS = ("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "ptyxis",
@@ -146,20 +146,63 @@ def _voz(config, draft, options, eleven, pending, tr):
             "error": str((eleven or {}).get("error") or "") if config.get("elevenlabs_key_set") else ""}
 
 
-SHORTCUTS = {"ventana": "T", "pausa": "Z", "callar": "X", "equipo": "A"}   # las de serie (atajos.SHORTCUTS)
-LETTERS = tuple(string.ascii_uppercase)
+QT = {0x10000000: "Super", 0x04000000: "Ctrl", 0x08000000: "Alt", 0x02000000: "Shift"}
+QT_F1 = 0x01000030
+FIRST_DIGIT = 2 if sistema.WINDOWS else 10      # el sitio del 1 en el teclado, según el sistema
+
+
+def tecleado(key, modifiers, scan=0):
+    """Lo pulsado, de Qt a «Ctrl+Alt+K». (modificadores, tecla): la tecla es "" si aún no hay o no sirve.
+    Con Mayús, un número llega como su signo: se reconoce por su sitio en el teclado."""
+    mods = [name for bit, name in QT.items() if modifiers & bit]
+    if 0x41 <= key <= 0x5A or 0x30 <= key <= 0x39:
+        return mods, chr(key)
+    if QT_F1 <= key < QT_F1 + 12:
+        return mods, f"F{key - QT_F1 + 1}"
+    if key == 0x20:
+        return mods, "Space"
+    if "Shift" in mods and key < 0x01000000 and 0 <= scan - FIRST_DIGIT < 10:
+        return mods, "1234567890"[scan - FIRST_DIGIT]
+    return mods, ""
 
 
 def atajos(config, tr):
-    """Una lista por atajo: sus letras, sin las que ya usa otro de Torvis. La de
-    serie va marcada; una letra usada no aparece, así que no se repite."""
+    """Por cada atajo, sus teclas para dibujarlas y si es el de serie."""
     rows = {}
-    for name, default in SHORTCUTS.items():
-        taken = {texto(config.get(f"shortcuts.{other}")).upper() for other in SHORTCUTS if other != name}
-        options = [_opcion(letter, letter + (" · " + tr("choice.default") if letter == default else ""))
-                   for letter in LETTERS if letter not in taken]
-        rows[name] = _fila(options, texto(config.get(f"shortcuts.{name}")).upper() or default)
+    for item in teclas.SHORTCUTS:
+        keys = teclas.normal(texto(config.get(f"shortcuts.{item.id}"))) or item.keys
+        rows[item.id] = {"teclas": [] if keys == teclas.NONE else nombres(keys, tr), "serie": keys == item.keys}
     return rows
+
+
+def nombres(keys, tr):
+    return teclas.names(keys, tr("key.shift"), tr("key.space"))
+
+
+def atajo_mal(name, keys, config, saved, tr, busy=None, writes=None):
+    """Por qué no sirve la combinación recién tecleada, o "". saved son las guardadas: las
+    tiene Torvis, así que preguntar al sistema diría que están ocupadas."""
+    shown = " + ".join(nombres(keys, tr))
+    reason = teclas.unsuitable(keys)
+    if reason:
+        return tr(reason).replace("{keys}", shown)
+    for other in teclas.SHORTCUTS:
+        if other.id != name and teclas.normal(texto(config.get(f"shortcuts.{other.id}"))) == keys:
+            return tr("shortcuts.repeated").replace("{keys}", shown).replace("{name}", tr("shortcut." + other.id))
+    char = (writes or _escribe)(keys)
+    if char:
+        return tr("shortcuts.writes").replace("{keys}", shown).replace("{char}", char)
+    own = {teclas.normal(texto(saved.get(f"shortcuts.{item.id}"))) for item in teclas.SHORTCUTS}
+    if keys not in own and (busy or teclas.busy)(keys):
+        return tr("shortcuts.busy").replace("{keys}", shown)
+    return ""
+
+
+def _escribe(keys):
+    if not sistema.WINDOWS:
+        return ""
+    from ..escritorio_windows import key_writes
+    return key_writes(keys)
 
 
 def vista(config, draft, options, eleven, pending, tr):
@@ -186,7 +229,7 @@ def vista(config, draft, options, eleven, pending, tr):
                            *(_opcion(v, v) for v in ADMIN_TERMINALS[1:])], texto(config.get("admin.terminal"))),
         "huella": {"disponible": bool(print_.get("available")), "configurada": bool(print_.get("configured"))},
         "voz": _voz(config, draft, options, eleven, pending, tr),
-        "atajos": {"letras": atajos(config, tr), "windows": sistema.WINDOWS}}
+        "atajos": atajos(config, tr)}
 
 
 def problema(draft, tr):

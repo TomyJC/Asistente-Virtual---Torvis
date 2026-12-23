@@ -796,6 +796,30 @@ class WindowTests(unittest.TestCase):
         page.descartar()
         self.assertEqual((page.fallo, page.pendientes), ("", 0))
 
+    def test_a_shortcut_is_typed_checked_and_saved(self):
+        from torvis import sistema
+        page = self.page({"--get-config": CONFIG, "--get-options": OPTIONS})
+        ctrl, alt = 0x04000000, 0x08000000
+        with patch.object(sistema, "WINDOWS", True), patch.object(ajustes, "_escribe", return_value=""), \
+                patch.object(ajustes.teclas, "busy", side_effect=lambda keys: keys == "Ctrl+Alt+B"):
+            page.grabarAtajo("pausa")
+            page.teclaAtajo(0x01000023, ctrl | alt, 0)          # aún sin la última tecla
+            self.assertEqual(page.atajo["teclas"], ["Ctrl", "Alt"])
+            for key, mods in (("C", ctrl), ("B", ctrl | alt)):
+                page.teclaAtajo(ord(key), mods, 0)
+                self.assertTrue(page.atajo["error"], key)       # se dice y se sigue esperando otra
+                self.assertEqual(page.pendientes, 0)
+            page.teclaAtajo(ord("K"), ctrl | alt, 0)
+            self.assertEqual((page.atajo, page.valores["shortcuts.pausa"]), ({}, "Ctrl+Alt+K"))
+            page.teclaAtajo(ord("J"), ctrl | alt, 0)            # ya no se graba
+            self.assertEqual(page.valores["shortcuts.pausa"], "Ctrl+Alt+K")
+            self.assertTrue(wait(lambda: len(self.sent) == 2))
+        self.assertEqual({p["cmd"] for p in self.sent}, {"release_shortcuts", "reload_shortcuts"})
+        page.guardar()
+        self.assertTrue(wait(lambda: ["--aplicar-atajos"] in self.calls))
+        self.assertIn(["--set", "shortcuts.pausa", "Ctrl+Alt+K"], self.calls)
+        self.assertFalse(page.reiniciar)
+
     def test_the_ai_changes_on_saving_without_a_restart(self):
         page = self.page({"--get-config": CONFIG, "--get-options": OPTIONS,
                           "--modelos-motor": {"ok": True, **MODELOS}})

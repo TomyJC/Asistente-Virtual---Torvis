@@ -5,8 +5,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from torvis import (
     apps_windows,
@@ -63,6 +64,8 @@ class NoticeTests(unittest.TestCase):
         self.assertEqual(self.bus._answer(events.WINDOW, {"cmd": "reload_shortcuts"}), {"ok": True, "avisos": ["uno"]})
         with patch.object(self.bus, "_from_engine", return_value=True):
             self.assertFalse(self.bus._answer(events.WINDOW, {"cmd": "reload_shortcuts"})["ok"])
+            self.bus.release_shortcuts = lambda: self.fail("la IA no puede dejar al usuario sin atajos")
+            self.assertFalse(self.bus._answer(events.WINDOW, {"cmd": "release_shortcuts"})["ok"])
 
 
 class HotkeyTests(unittest.TestCase):
@@ -73,11 +76,12 @@ class HotkeyTests(unittest.TestCase):
         keys.taken, keys.warnings = [], []
         used = set(taken)
 
-        def register(_number, letter):
-            if letter in used:
+        def register(_number, combination):
+            if combination in used or combination[-1] in used:
                 return False
-            used.add(letter)
+            used.add(combination)
             return True
+        keys.register = register
         return keys, keys.place(register), moved
 
     def test_all_free(self):
@@ -87,23 +91,36 @@ class HotkeyTests(unittest.TestCase):
 
     def test_a_taken_key_gets_another_one_and_is_told(self):
         first = atajos.SHORTCUTS[0]
-        keys, by_number, moved = self.place((first.letter,))
+        keys, by_number, moved = self.place((first.keys,))
         self.assertEqual(len(by_number), len(atajos.SHORTCUTS))
         self.assertEqual(moved[0].id, first.id)
-        self.assertNotIn(moved[0].letter, {s.letter for s in atajos.SHORTCUTS})
-        self.assertIn(moved[0].letter, keys.warnings[0])
+        self.assertNotIn(moved[0].keys, {s.keys for s in atajos.SHORTCUTS})
+        self.assertIn(moved[0].shown, keys.warnings[0])
 
     def test_no_key_left_is_told(self):
         keys, by_number, moved = self.place("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
         self.assertEqual((by_number, moved), ({}, []))
         self.assertIn("queda sin atajo", keys.warnings[0])
 
-    def test_two_shortcuts_never_share_a_letter(self):
-        one, two = atajos.SHORTCUTS[:2]
-        found = atajos.active({f"shortcut_{one.id}": two.letter, f"shortcut_{two.id}": two.letter})
-        letters = [s.letter for s in found]
-        self.assertEqual(len(set(letters)), len(letters))
-        self.assertEqual(found[0].letter, two.letter)
+    def test_if_the_new_one_is_taken_the_one_that_worked_stays(self):
+        first = atajos.SHORTCUTS[0]
+        keys, _, moved = self.place(("Ctrl+Alt+K",))
+        keys.wanted = lambda: [replace(first, keys="Ctrl+Alt+K")]
+        keys.warnings = []
+        keys.place(lambda _number, combination: combination != "Ctrl+Alt+K")
+        self.assertEqual([s.keys for s in moved], [first.keys])
+        self.assertIn(first.shown, keys.warnings[0])
+
+    def test_they_are_released_while_a_new_one_is_typed_and_come_back(self):
+        keys = escritorio_windows.Hotkeys({})
+        keys.thread, keys.thread_id = Mock(), None
+        with patch.object(escritorio_windows.threading, "Timer") as timer, patch.object(keys, "start") as start:
+            start.return_value.warnings = ["x"]
+            keys.release()
+            self.assertEqual(timer.call_args.args, (escritorio_windows.RELEASED, keys.reload))
+            start.assert_not_called()
+            self.assertEqual(keys.reload(), ["x"])
+        timer.return_value.cancel.assert_called_once()
 
 
 class StoreAppsTests(unittest.TestCase):

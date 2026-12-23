@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -202,9 +203,9 @@ class ShortcutTests(unittest.TestCase):
         bus.state = "speaking"
         made = {}
         with patch.object(escritorio_windows, "Hotkeys",
-                          side_effect=lambda actions, letters, moved, out: made.setdefault("h", type(
+                          side_effect=lambda actions, wanted, moved, out: made.setdefault("h", type(
                               "H", (), {"start": lambda self: self, "actions": actions, "warnings": ["Cambió."],
-                                        "reload": lambda self: []})())):
+                                        "reload": lambda self: [], "release": lambda self: None})())):
             keys = cli.windows_hotkeys(bus)
         keys.actions["pausa"]()
         keys.actions["callar"]()
@@ -218,6 +219,20 @@ class ShortcutTests(unittest.TestCase):
                 patch.object(events, "request", return_value={"ok": True}) as sent:
             self.assertEqual(service.toggle_pause(), 7)
         sent.assert_called_once_with({"cmd": "toggle_pause"})
+
+    @unittest.skipUnless(sistema.WINDOWS, "RegisterHotKey es de Windows")
+    def test_a_combination_in_use_is_noticed_and_released_after_asking(self):
+        keys = escritorio_windows.Hotkeys({"pausa": lambda: None}, lambda: [
+            replace(atajos.SHORTCUTS[1], keys="Ctrl+Alt+Shift+F11")]).start()
+        self.assertEqual([s.keys for s in keys.taken], ["Ctrl+Alt+Shift+F11"])
+        self.assertTrue(escritorio_windows.key_busy("Ctrl+Alt+Shift+F11"))
+        keys.release()
+        self.assertFalse(escritorio_windows.key_busy("Ctrl+Alt+Shift+F11"))
+        self.assertFalse(escritorio_windows.key_busy("Ctrl+Alt+Shift+F11"), "preguntar no se la queda")
+        self.assertEqual(keys.reload(), [])
+        self.assertTrue(escritorio_windows.key_busy("Ctrl+Alt+Shift+F11"))
+        keys.stop()
+        self.assertIsInstance(escritorio_windows.key_writes("Ctrl+Alt+Q"), str)
 
     @unittest.skipUnless(sistema.WINDOWS, "RegisterHotKey es de Windows")
     def test_a_registered_key_calls_its_action(self):
