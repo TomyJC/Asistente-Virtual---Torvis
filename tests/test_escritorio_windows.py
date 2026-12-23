@@ -138,8 +138,23 @@ class OpenToolTests(unittest.TestCase):
 class MediaTests(unittest.TestCase):
     def media(self, apps_found=()):
         self.pressed, self.opened = [], []
+        from torvis import spotify_windows
+        opened = self.opened
+
+        class Spotify:      # nunca el Spotify de verdad: nada de PowerShell en las pruebas
+            SpotifyError = spotify_windows.SpotifyError
+
+            @staticmethod
+            def play(text, kind, opener):
+                opener("spotify:search:" + spotify_windows.quote(text))
+                return {"estado": "reproduciendo", "artista": "Soda Stereo", "titulo": "De música ligera"}
+
+            @staticmethod
+            def now_playing():
+                return None
+        self.assertIs(opened, self.opened)
         return multimedia.WindowsMedia(press=lambda key, times=1: self.pressed.append((key, times)),
-                                       apps=lambda: list(apps_found), opener=self.opened.append)
+                                       apps=lambda: list(apps_found), opener=self.opened.append, spotify=Spotify)
 
     def test_keys(self):
         media = self.media()
@@ -157,8 +172,9 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(self.pressed, [("subir", 5), ("bajar", 50), ("silenciar", 1)])
 
     def test_searching_music(self):
-        self.media([{"name": "Spotify"}]).play("soda stereo", "artista")
+        result = self.media([{"name": "Spotify"}]).play("soda stereo", "artista")
         self.assertEqual(self.opened, ["spotify:search:soda%20stereo"])
+        self.assertEqual((result["reproductor"], result["estado"]), ("Spotify", "reproduciendo"))
         self.media().play("la flaca & más")
         self.assertEqual(self.opened, ["https://music.youtube.com/search?q=la%20flaca%20%26%20m%C3%A1s"])
 

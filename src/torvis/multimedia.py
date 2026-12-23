@@ -338,15 +338,19 @@ class WindowsMedia:
             "anterior": "anterior", "detener": "detener"}
     VOLUME = {"subir": "subir", "bajar": "bajar", "silenciar": "silenciar"}
 
-    def __init__(self, press=None, apps=None, opener=None):
-        from . import escritorio_windows
+    def __init__(self, press=None, apps=None, opener=None, spotify=None):
+        from . import escritorio_windows, spotify_windows
         self.press = press or escritorio_windows.press
         self.apps = apps or escritorio_windows.installed
         self.opener = opener or os.startfile
+        self.spotify = spotify or spotify_windows
 
     def now_playing(self):
-        return {"estado": "En Windows aún no sé qué suena. Puedo pausar, reanudar, pasar de canción y "
-                          "cambiar el volumen."}
+        playing = self.spotify.now_playing()
+        if playing:
+            return {"estado": "reproduciendo", "reproductor": "Spotify", **playing}
+        return {"estado": "No sé de nada que esté sonando: Spotify está parado o cerrado, y de otros "
+                          "reproductores aún no lo sé en Windows."}
 
     def control(self, action):
         if action not in ACTIONS:
@@ -367,7 +371,7 @@ class WindowsMedia:
         return {"estado": done + "."}
 
     def play(self, text, kind="cancion"):
-        """Spotify, si está, abre la búsqueda; si no, YouTube Music en el navegador."""
+        """Spotify, si está, busca y pone el resultado (spotify_windows); si no, YouTube Music en el navegador."""
         from urllib.parse import quote
         text = " ".join(str(text or "").split())[:200]
         if not text:
@@ -375,14 +379,17 @@ class WindowsMedia:
         if kind not in KINDS:
             raise MediaError("Tipo desconocido. Usa: " + ", ".join(KINDS) + ".")
         spotify = any(item["name"].casefold().startswith("spotify") for item in self.apps())
-        address = (f"spotify:search:{quote(text)}" if spotify
-                   else f"https://music.youtube.com/search?q={quote(text)}")
+        if spotify:
+            try:
+                return {"reproductor": "Spotify", **self.spotify.play(text, kind, opener=self.opener)}
+            except self.spotify.SpotifyError as exc:
+                return {"estado": f"{exc} Elige ahí qué escuchar.", "sin_confirmar": True}
+        address = f"https://music.youtube.com/search?q={quote(text)}"
         try:
             self.opener(address)
         except OSError:
             raise MediaError("No pude abrir el reproductor.") from None
-        where = "Spotify" if spotify else "YouTube Music, en el navegador"
-        return {"estado": f"Abrí la búsqueda de «{text}» en {where}. Elige ahí qué escuchar.",
+        return {"estado": f"Abrí la búsqueda de «{text}» en YouTube Music, en el navegador. Elige ahí qué escuchar.",
                 "sin_confirmar": True}
 
 
