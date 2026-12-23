@@ -9,9 +9,11 @@ Solo biblioteca estándar: lo usa el hook. Las comprobaciones de texto usan
 ntpath, así que también se prueban en Linux.
 
 El dueño decidió el 21 de diciembre de 2026 que en Windows nada se rechace
-por precaución: lo que antes se rechazaba (administrador, la configuración de
-Torvis, rutas raras o de red) se pregunta siempre, también en modo
-automático. Solo se rechaza lo que aún no funciona en Windows.
+por precaución, y el 23 de diciembre que en modo automático solo se pregunte
+siempre por administrador y por la configuración de Torvis, como en Linux.
+Las rutas de red, raras o relativas siguen las reglas de siempre (la
+herramienta de abrir, por su parte, no abre rutas de red). Solo se rechaza
+lo que aún no funciona en Windows.
 """
 import ntpath
 import os
@@ -59,25 +61,13 @@ def unavailable(tool):
 
 
 def always_ask(tool, data):
-    """Por qué se pregunta siempre, en cualquier modo, o None si siguen las reglas de siempre."""
+    """Por qué se pregunta siempre, en cualquier modo, o None. Solo administrador y la
+    configuración de Torvis (esta última la marca hook.touches_config). Las rutas de red,
+    las raras o relativas siguen las mismas reglas que en Linux."""
     if tool == "Bash":
         command = data.get("command")
         if isinstance(command, str) and ELEVATE.search(command):
             return "Pide permisos de administrador."
-        return None
-    if tool in FILE_FIELDS:
-        path = data.get(FILE_FIELDS[tool])
-        if path is None and tool in ("Glob", "Grep"):
-            why = None      # la carpeta de trabajo
-        else:
-            why = path_problem(path)
-        if why is None and tool in ("Glob", "Grep"):
-            pattern = data.get("pattern" if tool == "Glob" else "glob")
-            if pattern is not None and (not isinstance(pattern, str) or REMOTE.match(pattern)):
-                why = path_problem(pattern)
-        return why
-    if tool.startswith("mcp__") and any(REMOTE.match(text) for text in _texts(data)):
-        return path_problem("\\\\x")
     return None
 
 

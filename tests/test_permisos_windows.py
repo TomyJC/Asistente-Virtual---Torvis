@@ -24,6 +24,11 @@ class Windows(unittest.TestCase):
     def decide(self, tool, data, mode="manual", **rest):
         return hook.decide(tool, data, mode, **rest)[0]
 
+    def not_forced(self, tool, data, **rest):
+        """Desde el 23 de diciembre, las rutas de red o raras no se preguntan siempre: siguen las reglas de Linux."""
+        for mode in ("manual", "auto"):
+            self.assertNotEqual(hook.decide(tool, data, mode, **rest)[1], hook.ALWAYS, (tool, data, mode))
+
     def always(self, tool, data, **rest):
         """Se pregunta en cualquier modo, y ningún motor se lo salta."""
         for mode in ("manual", "auto"):
@@ -39,9 +44,9 @@ class PathTests(Windows):
     def test_one_way_to_write_a_path(self):
         for path in self.BAD:
             for tool in ("Read", "Write", "Edit"):
-                self.always(tool, {"file_path": path})
+                self.not_forced(tool, {"file_path": path})
             if path is not None:
-                self.always("Grep", {"pattern": "x", "path": path})
+                self.not_forced("Grep", {"pattern": "x", "path": path})
         for path in (r"C:\Users\ana\Documents\notas.txt", "D:/Fotos/año.jpg", r"c:\a\..\b.txt", r"C:\concierto\x"):
             self.assertEqual(self.decide("Read", {"file_path": path}), hook.ALLOW, path)
             self.assertEqual(self.decide("Write", {"file_path": path}), hook.ASK, path)
@@ -59,15 +64,15 @@ class PathTests(Windows):
         self.assertEqual([p for p in opened if windows.path_problem(p)], [])
 
     def test_a_pattern_cannot_reach_another_computer(self):
-        self.always("Glob", {"pattern": r"\\malo\c\*"})
-        self.always("Grep", {"pattern": "x", "glob": "//malo/c/*"})
+        self.not_forced("Glob", {"pattern": r"\\malo\c\*"})
+        self.not_forced("Grep", {"pattern": "x", "glob": "//malo/c/*"})
         self.assertEqual(self.decide("Glob", {"pattern": "**/*.pdf"}), hook.ALLOW)
         self.assertEqual(self.decide("Grep", {"pattern": r"\\\\servidor"}), hook.ALLOW)     # es texto
 
     def test_other_connectors_neither(self):
         servers = {"archivos"}
         for value in (r"\\malo\c\x", ["a", {"b": "//malo/x"}]):
-            self.always("mcp__ext-archivos__leer", {"x": value}, servers=servers)
+            self.not_forced("mcp__ext-archivos__leer", {"x": value}, servers=servers)
         self.assertEqual(self.decide("mcp__ext-archivos__leer", {"x": "// un comentario"}, servers=servers), hook.ASK)
 
     def test_the_configuration_with_any_capitals(self):

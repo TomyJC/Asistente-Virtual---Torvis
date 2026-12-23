@@ -118,7 +118,11 @@ class OpenToolTests(unittest.TestCase):
         self.assertEqual(hook.decide(self.TOOL, {"que": "Spotify"})[0], hook.ALLOW)
         for what in ("https://es.wikipedia.org", DOC):
             self.assertEqual(hook.decide(self.TOOL, {"que": what})[0], hook.ASK)
-        self.assertEqual(hook.decide(self.TOOL, {"que": r"\\malo\c\x"}), (hook.ASK, hook.ALWAYS))
+        # Desde el 23 de diciembre no se pregunta por rutas de red: la herramienta, sin más, no las abre.
+        self.assertEqual(hook.decide(self.TOOL, {"que": r"\\malo\c\x"})[0], hook.ALLOW)
+        from torvis import escritorio_mcp
+        with self.assertRaises(ValueError):
+            escritorio_mcp.target(r"\\malo\c\x")
         judge = cotidiano.Cotidiano("abre wikipedia", workdir="/tmp")
         self.assertTrue(judge.allows(self.TOOL, {"que": "https://es.wikipedia.org"}))
         self.assertTrue(judge.allows(self.TOOL, {"que": DOC}))
