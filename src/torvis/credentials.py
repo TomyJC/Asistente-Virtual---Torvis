@@ -1,6 +1,9 @@
-"""Claves de los servicios de voz y de las IA en la nube en Secret Service, nunca
-en un backend de archivos."""
+"""Claves de los servicios de voz y de las IA en la nube en el llavero del sistema
+(Secret Service en Linux, el Administrador de credenciales en Windows), nunca en un
+backend de archivos."""
 from pathlib import Path
+
+from . import sistema
 
 SERVICE = "torvis.azure"
 REFERENCE = "@keyring"
@@ -29,8 +32,12 @@ class CredentialError(ValueError):
 
 
 def backend():
-    # Elegir explícitamente Secret Service: no aceptar backends alternativos
-    # que puedan escribir secretos sin cifrar en archivos.
+    # Elegir explícitamente el llavero del sistema: no aceptar backends alternativos
+    # que puedan escribir secretos sin cifrar en archivos. En Windows, el Administrador
+    # de credenciales (cifrado con la cuenta del usuario); en Linux, Secret Service.
+    if sistema.WINDOWS:
+        from keyring.backends.Windows import WinVaultKeyring
+        return WinVaultKeyring()
     from keyring.backends.SecretService import Keyring
     return Keyring()
 

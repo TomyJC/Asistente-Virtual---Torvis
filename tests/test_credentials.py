@@ -193,6 +193,10 @@ class CredentialTests(unittest.TestCase):
 
 class BackendTests(unittest.TestCase):
     def test_backend_is_secret_service_even_if_default_is_unsafe(self):
-        with patch("keyring.get_keyring") as autodetect:
+        from torvis import sistema
+        with patch("keyring.get_keyring") as autodetect, patch.object(sistema, "WINDOWS", False):
             self.assertEqual(type(credentials.backend()).__module__, "keyring.backends.SecretService")
+        with patch("keyring.get_keyring") as autodetect_windows, patch.object(sistema, "WINDOWS", True):
+            self.assertEqual(type(credentials.backend()).__name__, "WinVaultKeyring")
         autodetect.assert_not_called()
+        autodetect_windows.assert_not_called()

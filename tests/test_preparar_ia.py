@@ -178,5 +178,14 @@ class AutoStartTests(unittest.TestCase):
             self.assertFalse(cli.ensure_local_engine("c.toml", start_thread=lambda **k: self.fail("no")))
 
 
+class KeyringTests(unittest.TestCase):
+    def test_windows_keeps_keys_in_its_credential_manager_and_linux_in_secret_service(self):
+        from torvis import credentials, sistema
+        with patch.object(sistema, "WINDOWS", True):
+            self.assertEqual(type(credentials.backend()).__name__, "WinVaultKeyring")
+        with patch.object(sistema, "WINDOWS", False):
+            self.assertEqual(type(credentials.backend()).__module__, "keyring.backends.SecretService")
+
+
 if __name__ == "__main__":
     unittest.main()
