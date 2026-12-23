@@ -8,7 +8,7 @@ un vídeo o una canción. Lista cerrada: sitio, ruta y parámetros exactos. Nada
 que redirija a otro sitio (google.com/url) cabe aquí.
 """
 import re
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from .policy import looks_secret
 
@@ -23,6 +23,13 @@ SEARCHES = {
     "duckduckgo.com": ("/", "q"),
 }
 WIKIPEDIA = re.compile(r"[a-z]{2,3}\.wikipedia\.org")
+# Una página de Especial: puede hacer algo (salir, borrar); un artículo, no.
+SPECIAL = re.compile(r"(?:special|especial):", re.I)
+# Una dirección que hace algo al abrirla, con la sesión del usuario.
+ACTIONS = re.compile(r"(?:delete|remove|destroy|log-?out|sign-?out|unsubscribe|confirm|approve|"
+                     r"pay|payment|checkout|buy|purchase|send|publish|transfer|"
+                     r"borrar|eliminar|salir|cerrar-?sesion|confirmar|aprobar|pagar|pago|comprar|"
+                     r"enviar|publicar|transferir)", re.I)
 VIDEO = re.compile(r"[\w-]{11}", re.ASCII)
 SECONDS = re.compile(r"\d{1,6}s?", re.ASCII)
 SPOTIFY_KINDS = "track|album|artist|playlist|episode|show"
@@ -83,8 +90,25 @@ def media(url):
     return host == "open.spotify.com" and SPOTIFY_PATH.fullmatch(path) is not None
 
 
+def article(url):
+    """Un artículo de Wikipedia: lo que lleve la dirección solo llega allí."""
+    found = split(url.partition("#")[0])        # la sección (#Historia) no se envía
+    if found is None or not WIKIPEDIA.fullmatch(found[0]) or not found[1].startswith("/wiki/") or found[2]:
+        return False
+    title = unquote(found[1].removeprefix("/wiki/"))
+    return 0 < len(title) <= QUERY_LIMIT and not SPECIAL.match(title) \
+        and not any(looks_secret(word) for word in title.split("_"))
+
+
 def harmless(url):
-    return isinstance(url, str) and (search(url) or media(url))
+    return isinstance(url, str) and (search(url) or media(url) or article(url))
+
+
+def acts(url):
+    """True si parece que abrirla ya hace algo: un trozo de la ruta o un
+    parámetro que se llama «borrar», «pagar», «logout»…"""
+    parts = urlsplit(url)
+    return any(ACTIONS.fullmatch(piece) for piece in re.split(r"[/&=?;]", unquote(f"{parts.path}?{parts.query}")))
 
 
 def lookup(url):

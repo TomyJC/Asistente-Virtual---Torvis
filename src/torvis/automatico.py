@@ -9,6 +9,10 @@ pagar) o saca datos del equipo (enviar, publicar, subir).
 Excepción elegida por el dueño: el borrado local pedido explícitamente en la
 orden actual no requiere otra confirmación (requested_deletion).
 
+Desde el 23 de diciembre de 2026, lo que se puede rehacer (instalar, cerrar un
+programa, un servicio) también pasa si en la orden actual no se leyó nada de
+fuera (SOFT): entonces solo pudo pedirlo el usuario.
+
 No es una barrera perfecta: una lista de órdenes peligrosas no puede verlo
 todo, por ejemplo lo que hace por dentro un programa. Por eso es una elección.
 """
@@ -62,6 +66,16 @@ WINDOWS_PRIVATE = re.compile(r"appdata|start menu|men[uú] inicio|startup|curren
 # Programas que están arriba pero que muchas veces solo consultan.
 QUERY = re.compile(r"(?<![^\s;&|(])(?:pacman|paru|yay|flatpak|snap|pip3?|npm|apt|dnf|systemctl|git|command|which|type)"
                    r"[ \t]+[^;&|\n<>()`]*")
+# Lo que se puede rehacer: pasa si solo pudo pedirlo el usuario (soft).
+SOFT = re.compile(r"(?:" + PREFIX + r"(?:kill|pkill|killall|chmod|systemctl|loginctl|reboot|poweroff|shutdown|"
+                  r"gsettings|pacman|paru|yay|pip3?|pipx|npm|npx|pnpm|yarn|bun|bunx|uvx|cargo|gem|brew|makepkg|apt|dnf)(?![\w-])"
+                  r"|\b(uv|flatpak|snap)\s+(?:pip|add|sync|tool|install|update)\b)[^;&|\n<>()`$]*", re.I)
+# De lo anterior, lo que borra o publica: se pregunta igual.
+SOFT_ASK = re.compile(r"\b(?:uninstall|remove|rm|un|purge|autoremove|clean|prune|publish|unpublish|yank|rimraf|"
+                      r"login|logout|owner|reset|mask|terminate-\w+|kill-(?:user|session))\b"
+                      r"|(?<![\w-])-(?:R\w*|S\w*c\w*)\b", re.I)
+POWER = re.compile(r"\b(?:reboot|poweroff|shutdown|halt|kexec|soft-reboot|exit)\b", re.I)
+POWER_ASKED = re.compile(r"\b(?:apaga|apagar|apagues|reinicia|reiniciar|reinicies)\b", re.I)
 GIT_QUERY = re.compile(r"git (?:branch(?: (?:-a|-v|-vv|-r|--show-current|--list))*|remote(?: -v)?|stash list|"
                        r"config (?:--global )?(?:--list|--get [\w.-]+))")
 # Claves y lo que se ejecuta solo al entrar en el equipo: leerlo o cambiarlo se pregunta.
@@ -88,14 +102,15 @@ TOOL_ASK = re.compile(r"delete|remove|destroy|drop|purge|erase|send|publish|post
                       r"exec|shell|command|eval|sql|run", re.I)
 
 
-def allows(tool, data, judge, typed=(), servers=frozenset(), packages=frozenset()):
+def allows(tool, data, judge, typed=(), servers=frozenset(), packages=frozenset(), order=None):
     """True si en modo automático esta llamada pasa sin preguntar. judge: el
     Cotidiano de la orden, que sabe qué se leyó; typed: lo que ya se tecleó en
-    esta orden sin pulsar Enter."""
+    esta orden sin pulsar Enter; order: lo que dijo el usuario en esta orden, si
+    en ella no se leyó nada de fuera."""
     if not isinstance(data, dict) or tool == ADMIN_TOOL:
         return False
     if tool == "Bash":
-        return bash(data.get("command"), judge)
+        return bash(data.get("command"), judge, order)
     if tool in ("Write", "Edit"):
         return file(data.get("file_path"))
     if tool == "WebFetch":
@@ -103,8 +118,7 @@ def allows(tool, data, judge, typed=(), servers=frozenset(), packages=frozenset(
     if tool == "mcp__torvis-escritorio__abrir":
         return judge.opens_on_windows(data.get("que"))
     if tool == "mcp__torvis-navegador__ir_a":
-        # Con la sesión del usuario: como abrir, no como WebFetch, lo leído no elige adónde va.
-        return judge.page(data.get("direccion"), ("http", "https"))
+        return judge.page(data.get("direccion"), ("http", "https"), free=True)
     if tool in SCREEN_CONTROL:
         return screen(tool, data, typed)
     if external(tool, servers):
@@ -171,12 +185,20 @@ def requested_deletion(command, judge):
     return bool(paths) and (name != "unlink" or len(paths) == 1)
 
 
-def bash(command, judge):
+def soft(command, order):
+    """La orden sin lo que se puede rehacer, si solo pudo pedirlo el usuario."""
+    if order is None or not SOFT.search(command) or SOFT_ASK.search(command) \
+            or POWER.search(command) and not POWER_ASKED.search(order):
+        return command
+    return SOFT.sub("true ", command)
+
+
+def bash(command, judge, order=None):
     if not isinstance(command, str) or PRIVATE.search(command) or elevates(command):
         return False
     if descargas.only_reads(command, judge):
         return True         # va antes: sus «$x» y sus comillas ya se han entendido
-    if BASH_ASK.search(QUERY.sub(consults, command)):
+    if BASH_ASK.search(soft(QUERY.sub(consults, command), order)):
         return False
     if sistema.WINDOWS and (WINDOWS_ASK.search(command) or WINDOWS_PRIVATE.search(command)
                             or re.search(r"(?<![A-Za-z]{2}:)[\\/]{2}|[\\/]\?\?[\\/]", command)):

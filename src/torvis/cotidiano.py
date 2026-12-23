@@ -191,6 +191,8 @@ class Cotidiano:
             return False
         if direcciones.harmless(url):
             return True         # una búsqueda, un vídeo o una canción: no se lleva datos a nadie
+        if (self.read or self.unseen) and url not in self.said and direcciones.acts(url):
+            return False        # abrirla ya borra, paga o confirma algo, y pudo dictarla un texto leído
         if any(url in text for text in (self.said, *self.read)):
             return True
         if parts.scheme in ("http", "https"):

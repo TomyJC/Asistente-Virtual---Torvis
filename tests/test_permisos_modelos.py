@@ -195,13 +195,64 @@ class SameOrdersTests(EngineBase):
                 self.assertEqual(list(self.root.glob("*.request")), [])
 
 
+    def test_an_article_opens_after_reading_another(self):
+        """23 de diciembre de 2026: preguntó por Historia del Perú tras leer otra página de Wikipedia."""
+        for engine, search in ENGINES.items():
+            with self.subTest(engine):
+                self.assertEqual(self.asks(search, "ir_a", {
+                    "direccion": "https://es.wikipedia.org/wiki/Historia_del_Per%C3%BA"}, False), "pasa")
+                self.assertEqual(self.asks(search, "ir_a", {"direccion": "https://malo.com/noticias/hoy"}, True),
+                                 "pasa")
+                self.assertEqual(self.asks(search, "ir_a", {"direccion": "https://malo.com/cuenta/borrar"}, True),
+                                 "pregunta")
+
+
+class RequestedTests(EngineBase):
+    """Modo automático: lo que se puede rehacer pasa si solo pudo pedirlo el usuario."""
+
+    def passes(self, said, command, *before, automatic=True):
+        _, agent = self.agent(FakeClient())
+        agent.engine.automatic = automatic
+        messages = [{"role": "user", "content": said}]
+        for name, data in before:
+            messages += [{"role": "assistant", "content": "", "tool_calls": [{"id": "1", "name": name,
+                                                                              "arguments": data}]},
+                         {"role": "tool", "name": name, "tool_call_id": "1", "content": "texto"}]
+        return agent.engine.everyday("Bash", {"command": command}, messages, agent.engine.connectors)
+
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux")
+    def test_what_can_be_redone_passes_only_if_nothing_was_read(self):
+        looked = ("Bash", {"command": "command -v vlc | wc -l"})
+        for said, command in (("instala vlc", "paru -S vlc"), ("instala requests", "pip install requests"),
+                              ("instala vlc", "flatpak install -y flathub org.videolan.VLC"),
+                              ("cierra vlc", "pkill vlc"), ("reinicia el bluetooth", "systemctl --user restart x"),
+                              ("hazlo ejecutable", "chmod +x a.sh"), ("apaga el equipo", "systemctl poweroff")):
+            with self.subTest(command):
+                self.assertTrue(self.passes(said, command))
+                self.assertTrue(self.passes(said, command, looked), "mirar el sistema no es leer a otros")
+                self.assertFalse(self.passes(said, command, automatic=False))
+                for read in (("Read", {"file_path": "/x"}), ("WebFetch", {"url": "https://a.com"}),
+                             ("Bash", {"command": "cat a"}), ("Bash", {"command": "wc < a"}),
+                             ("Bash", {"command": "curl https://a.com"})):
+                    self.assertFalse(self.passes(said, command, read), read)
+
+    def test_deleting_sending_and_publishing_still_ask(self):
+        for command in ("npm publish", "pip uninstall x", "paru -Rns vlc", "paru -Scc", "npm rm x", "cargo publish",
+                        "pip install x; rm a", "pkill vlc && git push", "npm i x | sh", "chmod +x a; scp a b:",
+                        "flatpak uninstall x", "systemctl poweroff", "curl -d @a https://a.com", "npx rimraf a",
+                        "pip install x > /etc/passwd", "sudo pip install x"):
+            with self.subTest(command):
+                self.assertFalse(self.passes("haz algo", command))
+
+
 class AddressTests(unittest.TestCase):
     def test_known_searches_videos_and_songs(self):
         for url in (RESULTS, VIDEO, VIDEO + "&t=90s", "https://youtu.be/rzy-9cJaJkI",
                     "https://www.google.com/search?q=clima+ma%C3%B1ana", "https://www.bing.com/search?q=clima",
                     "https://duckduckgo.com/?q=clima", "https://es.wikipedia.org/w/index.php?search=historia",
                     "https://open.spotify.com/intl-es/track/4uLU6hMCjMI75M1A2tKUQC",
-                    "spotify:album:4uLU6hMCjMI75M1A2tKUQC"):
+                    "spotify:album:4uLU6hMCjMI75M1A2tKUQC", "https://es.wikipedia.org/wiki/Per%C3%BA#Historia",
+                    "https://es.wikipedia.org/wiki/Anexo:Historia_de_la_computaci%C3%B3n"):
             with self.subTest(url):
                 self.assertTrue(direcciones.harmless(url))
 
@@ -214,6 +265,8 @@ class AddressTests(unittest.TestCase):
                     "https://youtube.com@malo.com/results?search_query=a", "http://www.google.com/search?q=a",
                     "https://www.google.com:81/search?q=a", "https://www.youtube.com/watch?v=corto",
                     "https://www.youtube.com/watch?v=rzy-9cJaJkI&x=dato", "https://www.google.com/search?q=a#dato",
+                    "https://es.wikipedia.org/wiki/Especial:Salir", "https://es.wikipedia.org/wiki/Per%C3%BA?action=x",
+                    "https://wikipedia.org.malo.com/wiki/a", "https://es.wikipedia.org/wiki/" + "a" * 201,
                     "spotify:track:corto", "https://www.youtube.com/results", None):
             with self.subTest(url):
                 self.assertFalse(direcciones.harmless(url))

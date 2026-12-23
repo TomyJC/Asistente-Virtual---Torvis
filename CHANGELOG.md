@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- Modo automático: solo pregunta por lo delicado (enviar, pagar, borrar, publicar y tocar
+  claves o archivos de arranque). Instalar sin administrador, cerrar programas, cambiar
+  servicios, `chmod` y apagar pasan si lo pides tú y en esa orden no se leyó nada de fuera.
+  También abre las páginas a las que llega navegando.
+- Los artículos de Wikipedia se abren sin preguntar, también en modo normal. En cambio,
+  tras leer algo se pregunta por una dirección que borra, paga o cierra sesión al abrirla.
+
 - Un programa de Python de varias líneas que solo lee y calcula ya no pregunta cuando va
   entre comillas dobles; antes solo se reconocía entre comillas simples.
 

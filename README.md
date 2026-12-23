@@ -502,8 +502,10 @@ Flatpak o Snap puede no encontrar a Torvis: su aislamiento se lo impide.
 **Modo automático** (Ajustes → Asistente, o `motor.permisos = "automatico"`;
 apagado por defecto): hace casi todo sin preguntar, también Enter, los clics en
 «Aceptar» o «Enviar» de un formulario, las páginas a las que llega navegando y
-los programas que ejecuta, y lee páginas con `curl` si no envía ni guarda nada. Pregunta antes de un borrado que no pediste o de pisar sin copia,
-pagar, instalar, mandar mensajes, publicar, conectar con otro equipo, tocar
+los programas que ejecuta, y lee páginas con `curl` si no envía ni guarda nada. Instalar sin administrador, cerrar programas, cambiar
+servicios o apagar pasa si lo pides tú y en esa orden no se leyó nada de fuera; si
+no, pregunta. También pregunta antes de un borrado que no pediste o de pisar sin copia,
+pagar, mandar mensajes, publicar, conectar con otro equipo, tocar
 claves o dar una orden de administrador. No es infalible: no ve lo que hace por
 dentro un programa, y un Enter en un chat envía lo escrito. Las reglas están en
 `automatico.py`.
