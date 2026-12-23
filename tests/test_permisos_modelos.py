@@ -203,6 +203,8 @@ class SameOrdersTests(EngineBase):
                     "direccion": "https://es.wikipedia.org/wiki/Historia_del_Per%C3%BA"}, False), "pasa")
                 self.assertEqual(self.asks(search, "ir_a", {"direccion": "https://malo.com/noticias/hoy"}, True),
                                  "pasa")
+                self.assertEqual(self.asks(search, "ir_a", {"direccion": "https://malo.com/noticias?page=2"}, True),
+                                 "pasa")
                 self.assertEqual(self.asks(search, "ir_a", {"direccion": "https://malo.com/cuenta/borrar"}, True),
                                  "pregunta")
 

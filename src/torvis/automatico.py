@@ -118,7 +118,11 @@ def allows(tool, data, judge, typed=(), servers=frozenset(), packages=frozenset(
     if tool == "mcp__torvis-escritorio__abrir":
         return judge.opens_on_windows(data.get("que"))
     if tool == "mcp__torvis-navegador__ir_a":
-        return judge.page(data.get("direccion"), ("http", "https"), free=True)
+        # Con la sesión del usuario: a un sitio que salió de lo leído, sin parámetros donde quepan
+        # datos («?page=2» sí, «?d=lo-que-leyó» no).
+        url = data.get("direccion")
+        return judge.page(url, ("http", "https")) or judge.page(url, ("http", "https"), free=True) \
+            and len("".join(re.split(r"[?#]", url)[1:])) <= 16
     if tool in SCREEN_CONTROL:
         return screen(tool, data, typed)
     if external(tool, servers):
