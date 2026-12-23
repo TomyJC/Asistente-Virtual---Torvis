@@ -28,7 +28,14 @@ async function connect() {
   }
   port = opened;
   opened.onMessage.addListener(async (message) => {
-    if (message?.hola) { error = null; wait = 1000; mark(); return; }
+    if (message?.hola) {
+      error = null; wait = 1000; mark();
+      // Torvis trae una versión nueva (ya copiada en su carpeta): se recarga sola. Solo la
+      // familia de Chrome carga la carpeta; la de Firefox se actualiza con su paquete.
+      if (message.version && message.version !== api.runtime.getManifest().version
+          && api.runtime.getURL("").startsWith("chrome-extension:")) api.runtime.reload();
+      return;
+    }
     let reply;
     try {
       reply = { id: message.id, datos: await answer(message) };
@@ -116,6 +123,41 @@ async function one(message, op, data) {
   return { tab, value: result.result };
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Abre una pestaña nueva en la ventana que el usuario usó último y la pone delante:
+// lo que tenía abierto no se pierde.
+async function show(tab) {
+  await api.windows.update(tab.windowId, { focused: true }).catch(() => null);
+  const after = await settle(tab.id, 15000);
+  if (!after) throw new Error("La pestaña se cerró.");
+  return { pestana: after.id, titulo: after.title, direccion: after.url };
+}
+
+async function go(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { throw new Error("Esa dirección no es válida."); }
+  if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Solo abro direcciones http o https.");
+  if (PRIVATE.test(parsed.hostname)) throw new Error("Es un gestor de contraseñas: ahí no entro.");
+  const window = await api.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => null);
+  return show(await api.tabs.create({ url: parsed.href, active: true, ...(window ? { windowId: window.id } : {}) }));
+}
+
+async function search(text) {
+  text = String(text ?? "").trim();
+  if (!text) throw new Error("¿Qué busco?");
+  if (!api.search?.query) return go("https://duckduckgo.com/?q=" + encodeURIComponent(text));
+  // Con el buscador que el usuario eligió en su navegador.
+  const before = new Set((await api.tabs.query({})).map((t) => t.id));
+  await api.search.query({ text, disposition: "NEW_TAB" });
+  for (let i = 0; i < 50; i++) {
+    const fresh = (await api.tabs.query({})).find((t) => !before.has(t.id));
+    if (fresh) return show(fresh);
+    await sleep(150);
+  }
+  throw new Error("El navegador no abrió la búsqueda.");
+}
+
 async function answer(message) {
   if (await paused()) throw new Error("El usuario puso en pausa la extensión.");
   if (message.op === "estado") {
@@ -149,6 +191,8 @@ async function answer(message) {
     }
     return { campos: out };
   }
+  if (message.op === "ir") return go(message.direccion);
+  if (message.op === "buscar") return search(message.texto);
   if (message.op === "describir") return (await one(message, "describir", {})).value;
   if (message.op === "pulsar") {
     const before = await api.tabs.query({});

@@ -115,6 +115,10 @@ CLOCK_CLOUD = """Torvis pone la fecha y la hora actuales delante de lo que dice 
 dato para ti: si te preguntan la hora, contesta ese «Son las …» sin ejecutar nada. No escribas nunca esa
 marca en tus respuestas, en Bash ni en archivos."""
 NO_SEARCH = "No tienes buscador de internet (se conecta en el panel de Torvis)."
+# Sin Tavily, el navegador del usuario hace de buscador: nada que dar de alta.
+BROWSER_SEARCH = """Para buscar en internet usa buscar (del navegador): te devuelve los resultados leídos.
+  Búscalo siempre que pregunten por noticias, resultados, precios, horarios o algo que pueda haber
+  cambiado: no respondas eso de memoria. Para ampliar, pulsa un resultado y lee la página."""
 NATIVE_SEARCH = """También puedes buscar en internet.
   Búscalo siempre que pregunten por noticias, resultados, precios, horarios o algo que pueda haber
   cambiado, y di solo lo que encuentres. Se lee en voz alta: no pongas enlaces, citas ni direcciones."""
@@ -161,7 +165,8 @@ class OpenEngine:
                                home=str(Path.home()),
                                clock=CLOCK_LOCAL if self.client.protocol == "ollama" else CLOCK_CLOUD,
                                search=NATIVE_SEARCH if self.native_search
-                               else WITH_SEARCH if self.search_engine else NO_SEARCH,
+                               else WITH_SEARCH if self.search_engine
+                               else BROWSER_SEARCH if agent.browser_tab else NO_SEARCH,
                                admin=WITH_ADMIN if self.has("ejecutar_como_admin")
                                else NO_ADMIN) + agent.connector_prompt()
         deferred = sorted({self.connectors.tools[n][0].name for n in self.connectors.deferred()})

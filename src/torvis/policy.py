@@ -51,7 +51,11 @@ SCREEN_ASK = SCREEN_LOOK | SCREEN_CONTROL
 # tarjetas nunca. Pulsar algo que envía, paga, publica o borra se pregunta
 # siempre (browser_risky), también en modo automático; el conector comprueba
 # con la página que la llamada lo reconoció.
-BROWSER_LOOK = {"mcp__torvis-navegador__leer_pagina"}
+# Buscar en el navegador es una consulta a un buscador, como WebSearch: no pregunta.
+# Ir a una dirección, como abrir una página (cotidiano.py): según de dónde salió.
+BROWSER_SEARCH = "mcp__torvis-navegador__buscar"
+BROWSER_GO = "mcp__torvis-navegador__ir_a"
+BROWSER_LOOK = {"mcp__torvis-navegador__leer_pagina", BROWSER_SEARCH}
 BROWSER_CONTROL = {"mcp__torvis-navegador__rellenar", "mcp__torvis-navegador__pulsar"}
 # Oír lo que suena en el equipo (oido.py): como mirar la pantalla, sin pregunta.
 # No se guarda el audio, y la barra y el panel muestran que está escuchando.
@@ -64,7 +68,7 @@ ADMIN_TOOL = "mcp__torvis-admin__ejecutar_como_admin"
 # pregunta; una página o un documento, según de dónde salió (cotidiano.py).
 OPEN_TOOL = "mcp__torvis-escritorio__abrir"
 ALLOWED = TOOLS | {TOOL_SEARCH} | CONNECTOR_AUTO | CONNECTOR_CONFIRM | SCREEN_ASK \
-    | BROWSER_LOOK | BROWSER_CONTROL | HEAR | {ADMIN_TOOL, OPEN_TOOL}
+    | BROWSER_LOOK | BROWSER_CONTROL | HEAR | {ADMIN_TOOL, OPEN_TOOL, BROWSER_GO}
 # De CONNECTOR_CONFIRM, las que el usuario puede dejar sin pregunta con un
 # ajuste explícito (apagado por defecto). Solo acciones locales que crean
 # archivos en una carpeta propia, sin pisar nada fuera ni enviar datos, o que
@@ -705,6 +709,11 @@ def preview(text, limit=PREVIEW_LIMIT):
 def describe_browser(name, data):
     if name == "leer_pagina":
         return "Leer la página que tienes abierta", "El texto de esa pestaña, sin claves"
+    if name == "buscar":
+        return "Buscar en tu navegador", " ".join(str(data.get("texto", "")).split())[:200]
+    if name == "ir_a":
+        return "Abrir en tu navegador: " + " ".join(str(data.get("direccion", "")).split())[:200], \
+            "Una pestaña nueva; lo que tenías abierto sigue ahí"
     if name == "rellenar":
         fields = data.get("campos") if isinstance(data.get("campos"), list) else []
         fields = [f for f in fields if isinstance(f, dict)]

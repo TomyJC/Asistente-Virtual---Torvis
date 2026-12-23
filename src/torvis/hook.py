@@ -134,7 +134,7 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
     if tool in HEAR:
         return ALLOW, "Oír lo que suena en el equipo no necesita confirmación."
     if tool in BROWSER_LOOK:
-        return ALLOW, "Leer la pestaña que el usuario tiene delante no necesita confirmación."
+        return ALLOW, "Leer la pestaña o buscar en el navegador no necesita confirmación."
     if tool in BROWSER_CONTROL:
         # Lo decide Torvis, no el clasificador: enviar, pagar, publicar o
         # borrar se pregunta también en modo auto.

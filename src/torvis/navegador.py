@@ -252,6 +252,37 @@ def installed():
     return launcher().is_file()
 
 
+def installed_version():
+    """La versión de la copia que carga el navegador (familia de Chrome), o None."""
+    try:
+        return json.loads((data_dir() / "extension" / "manifest.json").read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def refresh():
+    """Si la extensión está instalada y Torvis trae otra versión, actualiza la copia que
+    carga el navegador; la extensión se recarga sola cuando el puente se lo dice. True si
+    cambió algo."""
+    if not installed():
+        return False
+    folder = data_dir() / "extension"
+    changed = False
+    for file in source().iterdir():
+        if not file.is_file():
+            continue
+        target = folder / file.name
+        try:
+            if target.is_file() and target.read_bytes() == file.read_bytes():
+                continue
+            folder.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, target)
+            changed = True
+        except OSError:
+            continue
+    return changed
+
+
 # --- Hablar con la extensión ----------------------------------------------------------
 
 def ask(path, op, timeout=30, **data):

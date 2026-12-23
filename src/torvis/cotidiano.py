@@ -151,6 +151,8 @@ class Cotidiano:
             return self.page(data.get("url"), ("http", "https"))
         if tool == "mcp__torvis-escritorio__abrir":
             return self.opens_on_windows(data.get("que"))
+        if tool == "mcp__torvis-navegador__ir_a":
+            return self.page(data.get("direccion"), ("http", "https"))
         # Crear o cambiar algo tuyo en un servicio conectado, si no lo pudo
         # pedir un texto leído. Enviar, invitar y borrar no están en este grupo.
         return catalogo.grupo(tool, packages, data) == "preguntar" and not self.read and not self.unseen

@@ -100,6 +100,9 @@ def allows(tool, data, judge, typed=(), servers=frozenset(), packages=frozenset(
         return judge.page(data.get("url"), ("http", "https"), free=True)
     if tool == "mcp__torvis-escritorio__abrir":
         return judge.opens_on_windows(data.get("que"))
+    if tool == "mcp__torvis-navegador__ir_a":
+        # Con la sesión del usuario: como abrir, no como WebFetch, lo leído no elige adónde va.
+        return judge.page(data.get("direccion"), ("http", "https"))
     if tool in SCREEN_CONTROL:
         return screen(tool, data, typed)
     if external(tool, servers):

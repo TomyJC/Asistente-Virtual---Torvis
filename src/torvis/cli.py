@@ -1832,6 +1832,12 @@ def run(argv=None):
         bus.finish = finisher(window)
     bus.start()
     ensure_local_engine(args.config)
+    try:
+        from . import navegador
+        if navegador.refresh():
+            print("Extensión del navegador actualizada: se recarga sola al conectarse.", file=sys.stderr)
+    except OSError:
+        pass
     if sistema.WINDOWS:
         keys = windows_hotkeys(bus)
     if window:

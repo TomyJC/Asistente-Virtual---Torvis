@@ -118,7 +118,7 @@ def main():
         path.write_text(str(os.getpid()), encoding="utf-8")   # la lista de canales; el canal es la tubería
     threading.Thread(target=host.accept, args=(server,), daemon=True).start()
     try:
-        host.send({"hola": 1})
+        host.send({"hola": 1, **({"version": version} if (version := navegador.installed_version()) else {})})
         host.listen_browser()
     finally:
         host.closed = True
