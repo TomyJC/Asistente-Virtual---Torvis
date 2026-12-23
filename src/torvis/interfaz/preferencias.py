@@ -19,7 +19,7 @@ from . import ask_reopen
 from . import ia as motores
 
 # Servicios que se conectan pegando su clave en la ventana (el resto entra por su cuenta o su menú).
-KEY_FORM = ("groq", "mistral", "deepseek", "compatible")
+KEY_FORM = ("groq", "mistral", "deepseek", "compatible", "openai", "tavily")
 
 USAGE = "https://chatgpt.com/settings/usage"      # la única página que se abre desde aquí
 
@@ -359,16 +359,21 @@ class Ajustes(QObject):
         """Prueba la clave y la guarda. La clave viaja por la entrada estándar del comando, no por
         sus argumentos, y no se guarda en ninguna parte de la ventana."""
         payload = json.dumps({"clave": key, "direccion": address})
+        search = provider == "tavily"
+        args = ("--clave-busqueda",) if search else ("--clave-ia", provider)
 
         def done(reply):
             if reply.get("ok"):
                 self.key_for = ""
-                self.puente.notice.emit(self.t("engine.key_saved", count=reply.get("modelos", 0)))
+                if search:
+                    self.puente.notice.emit(self.t("search.key_saved"))
+                else:
+                    self.puente.notice.emit(self.t("engine.key_saved", count=reply.get("modelos", 0)))
                 self._load("config", "--get-config")
             else:
                 self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
             self._refresh()
-        self._ask(done, "--clave-ia", provider, por=lambda *args: self._torvis_input(args, payload))
+        self._ask(done, *args, por=lambda *a: self._torvis_input(a, payload))
 
     @Slot()
     def cancelarClave(self):

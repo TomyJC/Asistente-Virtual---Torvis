@@ -608,5 +608,6 @@
   "engine.key_address": "Address, for example http://127.0.0.1:1234/v1",
   "engine.key_connect": "Connect",
   "engine.key_cancel": "Cancel",
-  "engine.key_saved": "Done: connected, with {count} models. Pick it from the list."
+  "engine.key_saved": "Done: connected, with {count} models. Pick it from the list.",
+  "search.key_saved": "Search connected. Restart Torvis to use it."
 }

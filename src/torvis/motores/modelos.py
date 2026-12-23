@@ -155,7 +155,7 @@ def in_terminal(arguments, title, path=None, choice="auto", popen=subprocess.Pop
 def save_key(provider, key, path=None, address=None):
     """Prueba la clave con el servicio y, si funciona, la guarda en el llavero.
     Devuelve (ok, motivo si no, número de modelos). No muestra la clave en ningún sitio."""
-    if provider not in CLOUD or provider in ACCOUNT:
+    if (provider not in CLOUD and provider != "openai") or provider in ACCOUNT:
         raise ValueError("Ese servicio no se conecta con una clave.")
     path = Path(path or config.config_path()).resolve()
     key, address = (key or "").strip(), (address or "").strip() or None

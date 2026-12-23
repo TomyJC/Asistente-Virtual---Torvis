@@ -608,5 +608,6 @@
   "engine.key_address": "Dirección, por ejemplo http://127.0.0.1:1234/v1",
   "engine.key_connect": "Conectar",
   "engine.key_cancel": "Cancelar",
-  "engine.key_saved": "Listo: conectado, con {count} modelos. Elígelo en la lista."
+  "engine.key_saved": "Listo: conectado, con {count} modelos. Elígelo en la lista.",
+  "search.key_saved": "Buscador conectado. Reinicia Torvis para usarlo."
 }

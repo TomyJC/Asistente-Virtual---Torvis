@@ -103,6 +103,19 @@ def from_values(values, path):
     return Tavily(key) if key else None
 
 
+def save_key(key, path=None, client=Tavily):
+    """Prueba la clave del buscador y la guarda en el llavero. Devuelve (ok, motivo, búsquedas que quedan)."""
+    key = (key or "").strip()
+    if not key:
+        return False, "Escribe una clave.", None
+    try:
+        left = client(key).left()
+    except SearchError as exc:
+        return False, f"No funcionó: {exc}", None
+    config.set_value(SETTING, key, Path(path or config.config_path()).resolve(), from_stdin=True)
+    return True, "", left
+
+
 def ask_key(path=None, echo=print, secret_reader=None, attempts=3, client=Tavily):
     """En la terminal: pide la clave sin mostrarla, la prueba y la guarda."""
     import getpass
@@ -115,12 +128,10 @@ def ask_key(path=None, echo=print, secret_reader=None, attempts=3, client=Tavily
         key = secret_reader("Clave: ").strip()
         if not key:
             break
-        try:
-            left = client(key).left()
-        except SearchError as exc:
-            echo(f"\nNo funcionó: {exc}\n")
+        ok, why, left = save_key(key, path, client)
+        if not ok:
+            echo(f"\n{why}\n")
             continue
-        config.set_value(SETTING, key, path, from_stdin=True)
         echo("\nListo: buscador conectado" + (f", te quedan {left} búsquedas este mes." if left is not None else ".")
              + " Reinicia Torvis para usarlo.")
         return True

@@ -75,6 +75,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--clave-ia", metavar="SERVICIO",
                      help="Guardar la clave de una IA en la nube; la clave llega por la entrada estándar "
                           "(lo usa la ventana, sin terminal)")
+    pre.add_argument("--clave-busqueda", action="store_true",
+                     help="Guardar la clave del buscador (Tavily); llega por la entrada estándar (lo usa la ventana)")
     pre.add_argument("--preparar-ia", action="store_true",
                      help="Dejar Torvis listo con el modelo gratuito que cabe en este equipo (lo usa la ventana)")
     pre.add_argument("--instalar-ollama", action="store_true",
@@ -310,6 +312,8 @@ def frontend_command(early):
         raise SystemExit(engine_install_ollama())
     if early.clave_ia:
         raise SystemExit(engine_key(early.clave_ia, early.config))
+    if early.clave_busqueda:
+        raise SystemExit(engine_search_key(early.config))
     if early.preparar_ia:
         raise SystemExit(engine_prepare(early.config))
     if early.conectar_busqueda:
@@ -1045,6 +1049,23 @@ def engine_install_ollama():
         return 1
     print_json({"ok": True})
     return 0
+
+
+def engine_search_key(path=None):
+    """La clave del buscador, desde la ventana, por la entrada estándar."""
+    from . import mcp_propios
+    from .motores import busqueda
+    if not mcp_propios.from_panel():
+        print_json({"ok": False, "error": "La clave se pone desde la ventana de Torvis."})
+        return 1
+    try:
+        data = json.loads(sys.stdin.read() or "{}")
+        ok, why, left = busqueda.save_key(str(data.get("clave") or ""), path)
+        print_json({"ok": ok, "error": why, "busquedas": left})
+        return 0 if ok else 1
+    except (config.ConfigError, ValueError) as exc:
+        print_json({"ok": False, "error": str(exc)})
+        return 1
 
 
 def engine_key(provider, path=None):
