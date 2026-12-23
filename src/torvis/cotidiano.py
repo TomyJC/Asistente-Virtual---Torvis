@@ -22,7 +22,7 @@ import types
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import apps, catalogo, escritorio, permisos_windows, sistema
+from . import apps, catalogo, direcciones, escritorio, permisos_windows, sistema
 from .policy import ADMIN_WRAPPERS, config_dir, read_only_command, reads_file, shell_tokens
 
 COPY_LIMIT = 5 * 1024 * 1024      # de un archivo más grande no se guarda copia: se pregunta
@@ -43,6 +43,7 @@ SOUND = {"wpctl": re.compile(r"set-(?:volume|mute|default)|get-volume|status|ins
                                  r"shuffle|loop"),
          "brightnessctl": re.compile(r"set|s|get|g|max|m|info|i")}
 PLAIN = re.compile(r"[^$`*?\[\]{}]*")       # sin nada que la shell cambie por otra cosa
+QUOTED = re.compile(r"[^$`*?]*")            # entre comillas, [ ] y { } son letras del nombre
 PYTHON_MODULES = {"math", "cmath", "datetime", "json", "csv", "statistics", "re", "collections", "itertools", "decimal",
                   "fractions", "calendar", "random", "time", "textwrap", "glob"}
 # De os, solo mirar: nombres, tamaños y fechas. El módulo no se puede pasar a otra variable.
@@ -77,10 +78,11 @@ def home():
     return Path(os.path.realpath(Path.home()))
 
 
-def own_path(text, cwd=None):
+def own_path(text, cwd=None, quoted=False):
     """La ruta real de un archivo corriente del usuario, o None: nada oculto
-    (configuración, claves, ~/.bashrc), ni la carpeta personal entera."""
-    if not isinstance(text, str) or not text or not PLAIN.fullmatch(text.removeprefix("$HOME")):
+    (configuración, claves, ~/.bashrc), ni la carpeta personal entera. quoted:
+    el nombre iba entre comillas."""
+    if not isinstance(text, str) or not text or not (QUOTED if quoted else PLAIN).fullmatch(text.removeprefix("$HOME")):
         return None
     if text.startswith("$HOME/") or text.startswith("~/"):
         text = str(home()) + text[text.index("/"):]
@@ -100,6 +102,16 @@ def writable(text):
     """Escribir aquí no pierde nada: es nuevo, o se guarda copia antes."""
     path = own_path(text)
     return path is not None and (not path.exists() or path.is_file() and path.stat().st_size <= COPY_LIMIT)
+
+
+def between_quotes(token, command):
+    """True si esa pieza sale siempre entera entre comillas en la orden: «'Tarea
+    [2].pdf'» es un nombre; sin comillas, bash buscaría otros archivos."""
+    if not isinstance(command, str):
+        return False
+    name = re.escape(token)
+    whole = re.findall(rf"""(?<!\S)(?:'{name}'|"{name}")(?=[\s;&|)]|$)""", command)
+    return bool(whole) and len(whole) == command.count(token)
 
 
 def programs():
@@ -129,6 +141,7 @@ class Cotidiano:
         self.said, self.read, self.unseen = said, list(read), unseen
         self.workdir = str(workdir or Path.home())
         self.notes = {os.path.realpath(note) for note in notes}
+        self.command_text = None       # la orden de Bash que se juzga, con sus comillas
 
     def allows(self, tool, data, packages=frozenset()):
         if not isinstance(data, dict) or data.get("run_in_background"):
@@ -173,6 +186,8 @@ class Cotidiano:
             return False
         if parts.scheme not in schemes or "@" in parts.netloc:
             return False
+        if direcciones.harmless(url):
+            return True         # una búsqueda, un vídeo o una canción: no se lleva datos a nadie
         if any(url in text for text in (self.said, *self.read)):
             return True
         if parts.scheme in ("http", "https"):
@@ -237,6 +252,7 @@ class Cotidiano:
         tokens = shell_tokens(command)
         if tokens is None:
             return False
+        self.command_text = command
         cwd, current, index = self.workdir, [], 0
         while index <= len(tokens):
             token = tokens[index] if index < len(tokens) else ";"
@@ -365,7 +381,8 @@ class Cotidiano:
             return False        # bash la cambiaría por el valor de una variable
         if re.match(r"[a-z][a-z0-9+.-]*:", target):
             return self.page(target)
-        path = own_path(target, cwd) or (home() if target in ("~", "$HOME", str(home())) else None)
+        path = own_path(target, cwd, between_quotes(target, self.command_text)) or (
+            home() if target in ("~", "$HOME", str(home())) else None)
         if path is None or path.suffix.lower() in ACTIVE and (self.read or self.unseen):
             return False
         return path.exists() and path.suffix.lower() not in RUNNABLE and \
@@ -392,9 +409,10 @@ class Cotidiano:
 
 # --- Python para calcular ------------------------------------------------------------
 
-def calculation(code, cwd):
+def calculation(code, cwd, stdin=False):
     """True si el código solo calcula y lee: módulos de una lista corta, sin
-    escribir, sin ejecutar nada y sin llegar por otro camino al sistema."""
+    escribir, sin ejecutar nada y sin llegar por otro camino al sistema. stdin:
+    puede usar sys.stdin (y nada más de sys), lo que le llega por una tubería."""
     if "$" in code:
         return False            # entre comillas dobles, bash lo cambiaría antes
     try:
@@ -405,10 +423,13 @@ def calculation(code, cwd):
     system = any(isinstance(node, ast.Import) and any(n.name == "os" and not n.asname for n in node.names)
                  for node in ast.walk(tree))
     looks = os_reads(tree) if system else set()
+    piped = {id(node.value) for node in ast.walk(tree) if stdin and isinstance(node, ast.Attribute)
+             and node.attr == "stdin" and isinstance(node.ctx, ast.Load)
+             and isinstance(node.value, ast.Name) and node.value.id == "sys"}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for name in node.names:
-                if name.name == "os" and not name.asname:
+                if (name.name == "os" or stdin and name.name == "sys") and not name.asname:
                     continue
                 if name.name not in PYTHON_MODULES:
                     return False
@@ -435,7 +456,8 @@ def calculation(code, cwd):
         if isinstance(node, ast.Name):
             if node.id.startswith("_") and node.id != "_" or node.id in PYTHON_BANNED \
                     or node.id == "open" and id(node) not in calls \
-                    or system and node.id == "os" and id(node) not in looks:
+                    or system and node.id == "os" and id(node) not in looks \
+                    or stdin and node.id == "sys" and id(node) not in piped:
                 return False
         elif isinstance(node, ast.Attribute):
             if PYTHON_INSIDES.match(node.attr):

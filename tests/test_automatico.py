@@ -37,6 +37,16 @@ class AutomaticTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
 
+    def test_overwriting_is_seen_whatever_the_name_looks_like(self):
+        (self.home / "Informe final.txt").write_text("x", encoding="utf-8")
+        for command in ("echo x > 'Informe final.txt'", 'echo x > "Informe final.txt"', "echo x > Informe\\ final.txt",
+                        "echo x > nota.txt; ls", "echo x >nota.txt&& ls", "echo x > no'ta'.txt"):
+            with self.subTest(command):
+                self.assertFalse(self.bash(command))
+        for command in ("make > 'Informe nuevo.txt'", "make >/dev/null; ls", "node -e 'a.map(x=>x+1)'"):
+            with self.subTest(command):
+                self.assertTrue(self.bash(command))
+
     def test_requested_local_deletion(self):
         # Los archivos del usuario viven en una subcarpeta (Documentos), como en la práctica.
         folder = self.home / "Documentos"

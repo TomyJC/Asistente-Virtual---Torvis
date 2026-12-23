@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- Lo básico ya no pide permiso según la IA que uses. Tras buscar en internet, Gemini,
+  ChatGPT, Codex y Claude por API preguntaban por abrir una búsqueda o un vídeo de
+  YouTube. Ahora pasan las búsquedas en sitios conocidos (YouTube, Google, Bing,
+  DuckDuckGo y Wikipedia), un vídeo o una canción de Spotify y los documentos con
+  corchetes o llaves en el nombre. En modo automático, también `curl` cuando solo
+  lee páginas. Borrar, instalar, enviar o abrir una dirección donde quepan datos
+  se decide como antes, y `--manual` no cambia.
+
+- El modo automático ya pregunta antes de pisar un archivo con espacios en el nombre
+  (`> 'Informe final.txt'`) o seguido de otra orden (`> nota.txt; ls`). Antes no lo veía.
+
 - Una orden que lee de `/dev/tcp` o `/dev/udp` (`cat < /dev/tcp/equipo/80`) ya no pasa
   sin preguntar con el motor abierto: abre una conexión, no lee un archivo.
 

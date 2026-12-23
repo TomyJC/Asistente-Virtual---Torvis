@@ -488,7 +488,8 @@ Claude, así que Torvis lleva su propia lista de lo cotidiano (`cotidiano.py`):
 - **Te pregunta**: borrar del todo, pisar un archivo desde Bash, tocar archivos
   ocultos (donde viven configuraciones y claves), instalar, enviar, ejecutar un
   programa que no reconoce, y abrir una dirección que pudo salir de un texto
-  leído y no de ti.
+  leído y no de ti. No cuentan las búsquedas en YouTube, Google, Bing, DuckDuckGo
+  y Wikipedia, ni un vídeo de YouTube o una canción de Spotify.
 
 **Navegador.** Con la extensión de Torvis (Integraciones → Navegador, o
 `torvis --conectar-navegador`) lee, rellena y pulsa en la pestaña que tienes
@@ -501,7 +502,7 @@ Flatpak o Snap puede no encontrar a Torvis: su aislamiento se lo impide.
 **Modo automático** (Ajustes → Asistente, o `motor.permisos = "automatico"`;
 apagado por defecto): hace casi todo sin preguntar, también Enter, los clics en
 «Aceptar» o «Enviar» de un formulario, las páginas a las que llega navegando y
-los programas que ejecuta. Pregunta antes de un borrado que no pediste o de pisar sin copia,
+los programas que ejecuta, y lee páginas con `curl` si no envía ni guarda nada. Pregunta antes de un borrado que no pediste o de pisar sin copia,
 pagar, instalar, mandar mensajes, publicar, conectar con otro equipo, tocar
 claves o dar una orden de administrador. No es infalible: no ve lo que hace por
 dentro un programa, y un Enter en un chat envía lo escrito. Las reglas están en
@@ -1564,6 +1565,8 @@ claro y oscuro.
 | `motores/ninguno.py` | Sin una IA elegida todavía: contesta qué falta. |
 | `motores/claude.py` | El motor Claude Code: lanza `claude -p` aislado y clasifica sus errores. |
 | `cotidiano.py` | Lo que el motor abierto hace sin preguntar. |
+| `direcciones.py` | Búsquedas, vídeos y canciones que se abren sin preguntar. |
+| `descargas.py` | `curl` que solo lee, en modo automático. |
 | `motores/acp.py` | GitHub Copilot y Grok con la cuenta del usuario, por sus programas (ACP). |
 | `motores/programas.py` | Descarga esos programas, con versión y huella fijas. |
 | `motores/abierto.py` | El motor abierto: el bucle con la IA, cada herramienta por el portero. |

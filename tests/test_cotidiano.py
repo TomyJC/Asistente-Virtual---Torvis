@@ -111,6 +111,18 @@ class CotidianoTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertFalse(self.bash(command))
 
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: órdenes con systemctl, setsid, xdg-open o niri")
+    def test_brackets_in_a_name_need_quotes(self):
+        (self.home / "Documentos" / "Tarea[2].docx").write_text("x", encoding="utf-8")
+        for command in ("xdg-open 'Documentos/Tarea[2].docx'", 'xdg-open "Documentos/Tarea[2].docx"'):
+            with self.subTest(command):
+                self.assertTrue(self.bash(command))
+        for command in ("xdg-open Documentos/Tarea[2].docx", "xdg-open ''Documentos/Tarea[2].docx''",
+                        "echo 'Documentos/Tarea[2].docx'; xdg-open Documentos/Tarea[2].docx",
+                        "xdg-open 'Documentos/Tarea*'", "rm 'Documentos/Tarea[2].docx'"):
+            with self.subTest(command):
+                self.assertFalse(self.bash(command))
+
     def test_python_only_calculates(self):
         for code in ("import os; os.system('ls')", "import os; os.remove('x')", "import os as o; o.remove('x')",
                      "import os; x = os; x.remove('x')", "import os; print('{0.environ}'.format(os))",

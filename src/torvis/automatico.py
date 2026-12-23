@@ -17,7 +17,7 @@ import os
 import re
 import shlex
 
-from . import catalogo, permisos_windows, sistema
+from . import catalogo, descargas, permisos_windows, sistema
 from .cotidiano import COPY_LIMIT, own_path
 from .policy import ADMIN_TOOL, SCREEN_CONTROL, elevates, external, looks_secret, read_only_command, shell_tokens
 
@@ -73,8 +73,10 @@ URL = re.compile(r"[a-z][a-z0-9+.-]*://[^\s'\"<>|;)]+", re.I)
 FETCH = re.compile(PREFIX + r"(?:curl|wget|aria2c|http|https|xh)(?![\w-])")
 UPLOAD = re.compile(r"\s-(?:\w*[dFTXHubK]|-(?:data|form|json|upload|post|body|request|header|user|cookie|method|"
                     r"config))")
-REDIRECT = re.compile(r"(?:(?<![>&])(?:\d|&)?>(?![>&])\|?|\s-\w*[oO]\b|\s--output(?:-document)?=?)\s*(\S*)")
-PLAIN_REDIRECT = re.compile(r"(?<![>&])(?:\d|&)?>(?![>&])\|?\s*(\S*)")
+# El nombre entero: con sus espacios si va entre comillas, y sin el «;» que venga detrás.
+WRITTEN = r"""\s*(\(|(?:'[^']*'|"[^"]*"|[^\s;|&<>()])*)"""
+REDIRECT = re.compile(r"(?:(?<![>&])(?:\d|&)?>(?![>&])\|?|\s-\w*[oO]\b|\s--output(?:-document)?=?)" + WRITTEN)
+PLAIN_REDIRECT = re.compile(r"(?<![>&])(?:\d|&)?>(?![>&])\|?" + WRITTEN)
 TARGET_ASK = re.compile(
     r"pagar|paga\b|pago|comprar|compra\b|checkout|\bbuy|\bpay|purchase|transferir|transfer|donar|suscrib|subscrib|"
     r"borrar|borra\b|eliminar|elimina\b|delete|remove|vaciar|formatear|desinstalar|uninstall|publicar|publica\b|"
@@ -170,8 +172,11 @@ def requested_deletion(command, judge):
 
 
 def bash(command, judge):
-    if not isinstance(command, str) or BASH_ASK.search(QUERY.sub(consults, command)) \
-            or PRIVATE.search(command) or elevates(command):
+    if not isinstance(command, str) or PRIVATE.search(command) or elevates(command):
+        return False
+    if descargas.only_reads(command, judge):
+        return True         # va antes: sus «$x» y sus comillas ya se han entendido
+    if BASH_ASK.search(QUERY.sub(consults, command)):
         return False
     if sistema.WINDOWS and (WINDOWS_ASK.search(command) or WINDOWS_PRIVATE.search(command)
                             or re.search(r"(?<![A-Za-z]{2}:)[\\/]{2}|[\\/]\?\?[\\/]", command)):
@@ -185,11 +190,11 @@ def bash(command, judge):
             return False
     outputs = REDIRECT if FETCH.search(command) else PLAIN_REDIRECT
     for target in outputs.findall(command):
-        path = os.path.expanduser(target.strip("'\""))
+        path = os.path.expanduser(re.sub("['\"]", "", target))
         if path == "/dev/null":
             continue
         moved = not os.path.isabs(path) and re.search(r"\b(?:cd|pushd)\b", command)
-        if not path or re.search(r"[$`*?]", path) or moved:
+        if not path or re.search(r"[$`*?\\]", path) or moved:
             return False
         if os.path.lexists(os.path.join(judge.workdir, path)):
             return False        # lo pisaría sin copia
