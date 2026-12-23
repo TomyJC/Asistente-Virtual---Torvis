@@ -148,6 +148,35 @@ class Client:
         self.native_search = False   # esta cuenta o este modelo no admite el buscador: seguir sin él
         return self.chat(messages, tools, on_text, cancel, deadline)
 
+    def choose_tool(self, messages, tools, cancel=None, deadline=None):
+        """Una respuesta que es por fuerza una llamada a herramienta, o None. Solo con
+        Ollama (salida estructurada); el JSON no se lee en voz alta. «ninguna» deja que el
+        modelo conteste con palabras."""
+        if self.protocol != "ollama" or not tools:
+            return None
+        names = [tool["function"]["name"] for tool in tools]
+        schema = {"type": "object", "required": ["herramienta", "argumentos"], "properties": {
+            "herramienta": {"type": "string", "enum": [*names, "ninguna"]}, "argumentos": {"type": "object"}}}
+        body = {"model": self.model, "stream": True, "think": False, "format": schema,
+                "options": {"num_ctx": self.context, **PRECISE},
+                "messages": [ollama_message(m) for m in messages], "tools": tools}
+        try:
+            reply = self.receive(self.stream("/api/chat", body, cancel, deadline), None)
+        except ProviderError:
+            return None
+        if reply.calls:
+            return reply
+        try:
+            chosen = json.loads(reply.text or "{}")
+        except ValueError:
+            return None
+        name = chosen.get("herramienta") if isinstance(chosen, dict) else None
+        if name not in names:
+            return None
+        arguments = chosen.get("argumentos")
+        return Reply(tokens=reply.tokens, calls=[{"id": new_id(), "name": name,
+                                                  "arguments": arguments if isinstance(arguments, dict) else {}}])
+
     def receive(self, lines, on_text):
         reply, partial = Reply(), {}
         for line in lines:

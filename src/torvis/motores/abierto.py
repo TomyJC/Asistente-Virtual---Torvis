@@ -310,9 +310,19 @@ class OpenEngine:
                     if tools and not acted and not nudged and claims_action(answer):
                         nudged = True
                         messages.append({"role": "user", "content": UNDONE})
-                        continue
-                    answered = True
-                    return Resultado(answer, session, tokens)
+                        # Con Ollama, la repetición obliga a elegir una herramienta (salida
+                        # estructurada): medido el 23 de diciembre de 2026 con qwen3.5:9b, 10 de
+                        # 10 frente a 3 de 10 pidiéndolo solo con palabras.
+                        choose = getattr(talk, "choose_tool", None)
+                        forced = choose(messages, tools, cancel=turn.cancel, deadline=context.deadline) \
+                            if choose else None
+                        if forced is None:
+                            continue
+                        reply = forced
+                        messages.append({"role": "assistant", "content": "", "tool_calls": reply.calls})
+                    else:
+                        answered = True
+                        return Resultado(answer, session, tokens)
                 acted = True
                 step = []
                 for call in reply.calls:
