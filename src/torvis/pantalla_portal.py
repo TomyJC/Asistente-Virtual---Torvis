@@ -83,7 +83,8 @@ class Portal:
         desk = current if not w["escritorios"] or current in w["escritorios"] else w["escritorios"][0]
         return {"id": self._number(w["id"]), "uuid": w["id"], "app_id": w["app"] or w["clase"], "title": w["titulo"],
                 "names": [w["clase"], w["nombre"]], "workspace_id": f"{desk}@{w['monitor']}",
-                "is_focused": w["activa"], "is_floating": False, "is_hidden": w["oculta"], "rect": w["rect"]}
+                "is_focused": w["activa"], "is_floating": False, "is_hidden": w["oculta"], "rect": w["rect"],
+                "pid": w.get("pid")}
 
     def layers(self):
         """Lo que no son ventanas normales (diálogos del sistema, avisos) y el bloqueo."""

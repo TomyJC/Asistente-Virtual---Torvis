@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import pantalla, policy, sistema
+from torvis import apps_linux, pantalla, policy, sistema
 from torvis.agent import Agent
 from torvis.pantalla import Capture, Output, Screen, ScreenError
 
@@ -447,9 +447,9 @@ class ServerTests(unittest.TestCase):
         return {tool.name for tool in asyncio.run(server.list_tools())}
 
     def test_without_control_only_looking_tools_exist(self):
-        # En Windows, además, las aplicaciones por sus botones (test_apps_windows).
-        look = {"leer_app"} if sistema.WINDOWS else set()
-        control = {"usar_app"} if sistema.WINDOWS else set()
+        # Las aplicaciones por sus botones (test_apps_windows y test_apps_linux).
+        buttons = sistema.WINDOWS or apps_linux.available()
+        look, control = ({"leer_app"}, {"usar_app"}) if buttons else (set(), set())
         self.assertEqual(self.tools(control=False), {"ver_escritorio", "capturar_pantalla", "leer_pantalla"} | look)
         self.assertEqual(self.tools(), {"ver_escritorio", "capturar_pantalla", "leer_pantalla", "ventanas",
                                         "desplazar", "clic", "escribir", "pulsar_teclas"} | look | control)

@@ -1002,10 +1002,19 @@ programas de [Requisitos](#requisitos). El conector `torvis-pantalla` ofrece:
 | `ver_escritorio` | Monitores, escritorios y ventanas (sin imagen) | Sin preguntar |
 | `capturar_pantalla` | Imagen de un monitor, de la ventana enfocada o de una zona | Sin preguntar |
 | `leer_pantalla` | Texto con OCR y la posición de cada línea | Igual que capturar |
+| `leer_app` | Botones, campos y textos de una aplicación, sin captura | Sin preguntar |
+| `usar_app` | Pulsar o escribir en uno de ellos | Sin preguntar, salvo lo que envía, paga, publica o borra |
 | `ventanas` | Enfocar, mover de escritorio o monitor, flotar, maximizar | Sin preguntar (se deshace) |
 | `desplazar` | Rueda del ratón | Sin preguntar |
 | `escribir`, `pulsar_teclas`, `clic` | Teclado y ratón | Modo auto: sin preguntar, los revisa el filtro del modo auto como un comando. `--manual`: sin preguntar, salvo Enter, saltos de línea, textos que parecen una clave, Supr, Ctrl+W, Alt+F4 y los clics que envían, borran o pagan |
 
+- **Las aplicaciones, por sus botones.** Antes que mirar una captura, Torvis lee la ventana como un
+  lector de pantalla («botón Reproducir», «campo Buscar») y usa cada cosa por su nombre: es más rápido
+  y no falla si la ventana se mueve. En Linux depende de la aplicación: las GTK y Qt suelen ir bien; Obsidian,
+  Discord y otras Electron, si se abren con `--force-renderer-accessibility` (Torvis lo hace cuando las abre
+  él). A VS Code no se la pone, porque cambia el editor al modo de lector de pantalla. Para despertar a una
+  aplicación Qt enciende la accesibilidad del escritorio un momento y la deja como estaba. Donde no hay
+  botones, usa capturas.
 - **Las capturas no se guardan ni se notan.** Se leen en memoria
   (en KDE pasan por una carpeta en RAM que se borra en el acto): no tocan el disco
   ni el portapapeles y no aparece ninguna notificación.
@@ -1604,6 +1613,7 @@ claro y oscuro.
 | `pantalla_kde.py` | KDE Plasma: ventanas (KWin) y capturas (Spectacle). |
 | `pantalla_gnome.py` · `gnome_extension/` | GNOME: ventanas y diálogos (la extensión) y capturas (PipeWire). |
 | `pantalla_mcp.py` | Conector de pantalla: servidor MCP con `capturar_pantalla`, `leer_pantalla`, `clic`, `escribir`… |
+| `apps_windows.py` · `apps_linux.py` | Leer y usar aplicaciones por sus botones: UI Automation en Windows, AT-SPI en Linux. |
 | `oido.py` · `oido_mcp.py` | Oír lo que suena en el equipo: captura, frases y texto en memoria, y su conector. |
 | `lanzador.py` | Arranca un MCP de otra herramienta leyéndolo de su archivo, sin pasar su entorno por argumentos. |
 | `storage.py` | Escritura atómica del estado. |

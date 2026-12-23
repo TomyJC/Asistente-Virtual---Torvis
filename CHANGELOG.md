@@ -21,6 +21,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - El modo automático ya pregunta antes de pisar un archivo con espacios en el nombre
   (`> 'Informe final.txt'`) o seguido de otra orden (`> nota.txt; ls`). Antes no lo veía.
 
+- **Linux: las aplicaciones, por sus botones.** Torvis lee la ventana de un programa («botón Guardar»,
+  «campo Buscar») y lo usa sin capturas ni coordenadas, como ya hacía en Windows y con las mismas reglas:
+  nada de contraseñas ni de tocar su ventana, y pregunta antes de enviar, pagar, publicar o borrar. Si una
+  aplicación no enseña sus botones, sigue con la pantalla.
+
 - Una orden que lee de `/dev/tcp` o `/dev/udp` (`cat < /dev/tcp/equipo/80`) ya no pasa
   sin preguntar con el motor abierto: abre una conexión, no lee un archivo.
 

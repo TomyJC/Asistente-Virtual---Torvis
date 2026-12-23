@@ -47,7 +47,7 @@ function escritorioDe(s) {
 responder({
   ventanas: workspace.stackingOrder.map(function (w) { return {
     id: String(w.internalId), clase: String(w.resourceClass), nombre: String(w.resourceName),
-    app: String(w.desktopFileName), titulo: String(w.caption), activa: w === workspace.activeWindow,
+    app: String(w.desktopFileName), titulo: String(w.caption), activa: w === workspace.activeWindow, pid: w.pid,
     oculta: w.minimized || w.hidden === true, especial: w.specialWindow || w.skipTaskbar,
     bloqueo: w.lockScreen === true, escritorios: w.desktops.map(function (d) { return d.id; }),
     monitor: w.output ? w.output.name : null, rect: rect(w.frameGeometry) }; }),

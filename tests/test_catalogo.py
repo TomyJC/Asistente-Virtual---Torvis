@@ -22,7 +22,7 @@ TOOL_LISTS = {
 }
 HOOK = [sys.executable, "-m", "torvis.hook"]
 # Caracteres del prompt de Torvis con todo activo (unos 3 por token).
-PROMPT_BUDGET = 10_500   # 9 700 el 17 de noviembre de 2026
+PROMPT_BUDGET = 10_700   # 10 650 el 23 de diciembre de 2026, con las aplicaciones por sus botones
 # En Windows el prompt suma la herramienta torvis-escritorio (abrir apps): ~150 caracteres más.
 PROMPT_BUDGET_WINDOWS = PROMPT_BUDGET + 300
 

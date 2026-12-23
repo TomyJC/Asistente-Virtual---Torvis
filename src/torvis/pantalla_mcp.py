@@ -14,7 +14,7 @@ import tempfile
 import time
 from typing import Literal
 
-from . import pantalla, sistema
+from . import apps_linux, pantalla, sistema
 from .conector import Image, MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-pantalla"
@@ -101,14 +101,14 @@ def build(control=True, screen=None, turn=None, apps=None):
     def applications():
         if state["apps"] is None:
             from . import apps_windows
-            state["apps"] = apps_windows.Apps()
+            state["apps"] = apps_windows.Apps() if sistema.WINDOWS else apps_linux.Apps()
         return state["apps"]
 
     server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS)
     read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
-    windows_apps = sistema.WINDOWS or apps is not None
+    by_buttons = sistema.WINDOWS or apps is not None or apps_linux.available()
 
-    if windows_apps:
+    if by_buttons:
         @server.tool(
             name="leer_app",
             description="Lee una aplicación por sus botones, campos, casillas, pestañas y textos, como un lector "
@@ -122,12 +122,13 @@ def build(control=True, screen=None, turn=None, apps=None):
                      desde: int = 0) -> str:
             return answer(lambda: applications().read(ventana, buscar, todo, desde))
 
-    if windows_apps and control:
+    if by_buttons and control:
         @server.tool(
             name="usar_app",
             description="Usa un elemento de la última lectura de leer_app. ref: su referencia (a12); que: su "
                         "nombre tal cual. Sin texto, lo pulsa (botón, enlace, menú, pestaña), lo marca (casilla) o "
-                        "lo elige (opción, elemento). Con texto, lo escribe en ese campo; intro=true pulsa Enter "
+                        "lo elige (opción, elemento; con intro=true, además lo abre). "
+                        "Con texto, lo escribe en ese campo; intro=true pulsa Enter "
                         "después (en un buscador, busca). Llama sin envia: si envía, paga, publica o borra, no se "
                         "hace y la respuesta dice cómo repetirlo para que Torvis pregunte. Nunca escribas "
                         "contraseñas ni códigos.",

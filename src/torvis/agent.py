@@ -14,7 +14,19 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from . import agenda, catalogo, continuity, escritorio, fuentes, learned, memory, navegador, pantalla, sistema
+from . import (
+    agenda,
+    apps_linux,
+    catalogo,
+    continuity,
+    escritorio,
+    fuentes,
+    learned,
+    memory,
+    navegador,
+    pantalla,
+    sistema,
+)
 from . import apps as installed_apps
 from .history import FILENAME as HISTORY_FILE
 from .history import History
@@ -215,8 +227,12 @@ mirando de nuevo; no afirmes que funcionó sin verlo.
 """
 
 
-# Windows: los programas por sus botones (apps_windows.py), antes que capturas y clics.
+# Los programas por sus botones (apps_windows.py y apps_linux.py), antes que capturas y clics.
 APPS = """Para usar un programa, leer_app y usar_app antes que capturas.
+"""
+# En Linux (apps_linux.py), las hechas como una web solo los enseñan si se abren así. VS Code
+# no: con esa opción se pone en modo de lector de pantalla y cambia el editor.
+APPS_LINUX = """Obsidian, Discord y otras Electron (VS Code no) ábrelas con --force-renderer-accessibility.
 """
 
 BROWSER = """Tienes el navegador del usuario, con su sesión: buscar e ir_a abren una pestaña y te dan la
@@ -417,8 +433,8 @@ class Agent:
             prompt += MEDIA
         if self.screen:
             prompt += SCREEN.format(control=SCREEN_CONTROL_TEXT if self.screen_control else "")
-            if sistema.WINDOWS and self.screen_control:
-                prompt += APPS
+            if self.screen_control and (sistema.WINDOWS or apps_linux.available()):
+                prompt += APPS if sistema.WINDOWS else APPS + APPS_LINUX
         if self.browser_tab:
             prompt += BROWSER
         if self.hear:
