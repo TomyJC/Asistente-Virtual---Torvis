@@ -18,6 +18,21 @@ class ChooseTests(unittest.TestCase):
         self.assertIsNone(sw.choose(["Reproducir", "Pausar"], "x"))
 
 
+class MeaningTests(unittest.TestCase):
+    def test_little_words_do_not_choose_a_song(self):
+        page = ["Reproducir I Am the Highway", "Reproducir Mint Car", "Reproducir The Same Deep Water As You"]
+        self.assertEqual(sw.choose(page, "Mint Car The Cure"), "Reproducir Mint Car")
+
+    def test_what_plays_must_be_what_was_asked(self):
+        for query, title, artist, expected in (
+                ("Mint Car The Cure", "Mint Car", "The Cure", True),
+                ("Mint Car The Cure", "I Am the Highway", "Audioslave", False),
+                ("soda stereo", "De música ligera", "Soda Stereo", True),
+                ("pictures of you the cure", "Lovesong", "The Cure", False)):
+            with self.subTest(query=query, title=title):
+                self.assertEqual(sw.asked_for({"titulo": title, "artista": artist}, query), expected)
+
+
 class NowPlayingTests(unittest.TestCase):
     def test_the_window_title_says_what_plays(self):
         self.assertEqual(sw.now_playing(lambda: ["Audioslave - Be Yourself"]),
@@ -51,6 +66,23 @@ class PlayTests(unittest.TestCase):
     def test_the_previous_search_still_on_screen_is_not_played(self):
         sw.play("be yourself audioslave", **self.fake([["Reproducir Despacito"], PAGE]))
         self.assertEqual(self.scripts[-1]["TORVIS_BOTON"], "Reproducir Be Yourself")
+
+    def test_another_song_is_reported_not_announced(self):
+        fake = self.fake([["Reproducir Mint Car"]], after="Audioslave - I Am the Highway")
+        result = sw.play("mint car the cure", **fake)
+        self.assertTrue(result["sin_confirmar"])
+        self.assertIn("no parece lo pedido", result["aviso"])
+
+    def test_pausing_only_when_something_plays(self):
+        pressed = []
+
+        def script(env):
+            pressed.append(env["TORVIS_BOTON"])
+            return {"pulsado": env["TORVIS_BOTON"]}
+        self.assertFalse(sw.pause(script, read=lambda: ["Spotify Premium"]))
+        self.assertEqual(pressed, [])
+        self.assertTrue(sw.pause(script, read=lambda: ["The Cure - Mint Car"]))
+        self.assertEqual(pressed, ["Pausar"])
 
     def test_nothing_to_press_or_unconfirmed_is_said(self):
         with self.assertRaisesRegex(sw.SpotifyError, "no vi resultados"):

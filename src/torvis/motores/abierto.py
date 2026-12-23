@@ -53,6 +53,11 @@ CLAIMED = re.compile(
     r"activo|desactivo|silencio|abr[ií]|puse|busqu[eé]|cerr[eé]|envi[eé]|mand[eé]|guard[eé]|borr[eé]|"
     r"he (?:abierto|puesto|buscado|cerrado|enviado|mandado|guardado|creado|borrado|reproducido|activado|"
     r"desactivado|subido|bajado|silenciado)|voy a (?:abrir|poner|reproducir|buscar|cerrar|enviar))\b", re.I)
+# poner_musica es Spotify: si el usuario nombró YouTube, se le dice al modelo que use el navegador
+# (visto el 23 de diciembre: lo puso en Spotify y luego en YouTube, y sonaron las dos).
+YOUTUBE = re.compile(r"you ?tube|yutub", re.I)
+NOT_SPOTIFY = ("Error: el usuario pidió YouTube y poner_musica es Spotify. Usa el navegador: buscar o ir_a "
+               "(https://www.youtube.com/results?search_query=…) y pulsa el vídeo.")
 UNDONE = ("[Torvis] No llamaste a ninguna herramienta, así que no se hizo nada de lo que dices. Hazlo ahora "
           "con la herramienta que corresponda o, si no puedes, dilo sin afirmar que está hecho.")
 
@@ -360,6 +365,8 @@ class OpenEngine:
             return f"Error: no existe la herramienta {tool}. Usa: {', '.join(known)}, o busca con {SEARCH}.", []
         if not isinstance(data, dict):
             return "Error: los argumentos no son un JSON válido. Vuelve a intentarlo.", []
+        if full == "mcp__torvis-multimedia__poner_musica" and YOUTUBE.search(str(getattr(turn, "prompt", "") or "")):
+            return NOT_SPOTIFY, []
         if agent.verbose:
             title, detail = describe(full, data)
             turn.progress(f"Herramienta: {title}\n{detail[:1500]}")

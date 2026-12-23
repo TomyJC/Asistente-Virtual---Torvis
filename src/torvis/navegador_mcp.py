@@ -81,7 +81,7 @@ class Browser:
             parts = None
         if parts is None or parts.scheme not in ("http", "https") or not parts.hostname:
             raise navegador.BrowserError("Esa no es una dirección web (https://…). Para buscar algo, usa buscar.")
-        return self.open("ir", direccion=url)
+        return quiet_other_players(self.open("ir", direccion=url))
 
     def search(self, texto):
         text = " ".join(str(texto or "").split())
@@ -125,7 +125,20 @@ class Browser:
                 f"Si el usuario lo quiere, llama otra vez con que=«{name}» y envia=true: Torvis se lo preguntará.")
         if (envia or inicia_sesion) and not same(que, name):
             raise navegador.BrowserError(f"Ese botón se llama «{name}», no «{que}». Pon su nombre exacto en que.")
-        return self.ask(self.path, "pulsar", lectura=self.reading, ref=ref, etiqueta=name)
+        return quiet_other_players(self.ask(self.path, "pulsar", lectura=self.reading, ref=ref, etiqueta=name))
+
+
+def quiet_other_players(result):
+    """Un vídeo de YouTube en marcha: Spotify, si sonaba, se pausa (en segundo plano)."""
+    if not isinstance(result, dict) or "youtube.com/watch" not in str(result.get("direccion") or ""):
+        return result
+    from . import sistema
+    if sistema.WINDOWS:
+        import threading
+
+        from . import spotify_windows
+        threading.Thread(target=spotify_windows.pause, daemon=True).start()
+    return result
 
 
 def answer(function, *args, **kwargs):

@@ -18,6 +18,12 @@ from urllib.parse import quote
 # El botón de cada resultado: «Reproducir Be Yourself», «Play Be Yourself»…
 PLAY = re.compile(r"^(?:Reproducir|Play|Tocar|Reproduzir|Lecture|Lire|Riproduci|Abspielen|Wiedergeben)\b\s*(.*)$")
 WAIT = 10.0          # segundos para que Spotify muestre los resultados
+# Palabras que no dicen qué canción es: «the» la comparten casi todas (visto el 23 de
+# diciembre: «Mint Car The Cure» puso «I Am the Highway»).
+STOP = {"the", "a", "an", "of", "and", "to", "in", "on", "by", "feat", "ft", "el", "la", "los", "las", "lo", "un",
+        "una", "de", "del", "y", "en", "con", "por", "para", "al", "le", "les", "des", "du", "et", "und", "der", "die",
+        "das", "il", "di", "e", "o"}
+PAUSE = ("Pausar", "Pause")
 
 # Lista los botones de reproducir de la ventana de Spotify o, con TORVIS_BOTON, pulsa
 # el que se llame así. La primera consulta enciende la accesibilidad de Spotify
@@ -67,14 +73,30 @@ def words(text):
     return [w for w in re.split(r"[^a-z0-9]+", text) if w]
 
 
+def meaningful(text):
+    return {w for w in words(text) if w not in STOP}
+
+
+def asked_for(playing, query):
+    """Si lo que suena es lo que se pidió: dos palabras con sentido en común (o todas, si
+    se pidieron menos), alguna del título salvo que se pidiera solo el artista."""
+    wanted = meaningful(query)
+    if not playing or not wanted:
+        return bool(playing)
+    title, artist = meaningful(playing.get("titulo", "")), meaningful(playing.get("artista", ""))
+    hits = (title | artist) & wanted
+    return len(hits) >= min(2, len(wanted)) and bool(title & wanted or wanted <= artist)
+
+
 def choose(names, query):
     """El botón que se pulsa: el primero (en el orden de la página) cuyo título está
     entero en lo que se pidió; si no, el primero que comparte alguna palabra; si no,
     el primer resultado con nombre. None si no hay resultados."""
     asked = set(words(query))
+    useful = meaningful(query)
     titled = [(name, PLAY.match(name).group(1)) for name in names if PLAY.match(name) and PLAY.match(name).group(1)]
-    for test in (lambda title: set(words(title)) <= asked,
-                 lambda title: set(words(title)) & asked):
+    for test in (lambda title: set(words(title)) <= asked and meaningful(title) & useful,
+                 lambda title: meaningful(title) & useful):
         for name, title in titled:
             if words(title) and test(title):
                 return name
@@ -128,7 +150,7 @@ def play(text, kind="cancion", opener=None, script=run_script, read=titles, slee
         # Al principio puede seguir a la vista la búsqueda anterior: si nada encaja, otra vez.
         found = script({"TORVIS_ESPERA": str(WAIT)}).get("botones") or []
         name = choose(found if isinstance(found, list) else [found], text)
-        if name is not None and set(words(PLAY.match(name).group(1))) & set(words(text)):
+        if name is not None and meaningful(PLAY.match(name).group(1)) & meaningful(text):
             break
         if attempt < 2:
             sleep(1.0)
@@ -136,11 +158,25 @@ def play(text, kind="cancion", opener=None, script=run_script, read=titles, slee
         raise SpotifyError(f"Spotify abrió la búsqueda de «{text}», pero no vi resultados que poner.")
     if not script({"TORVIS_BOTON": name, "TORVIS_ESPERA": "4"}).get("pulsado"):
         raise SpotifyError(f"Spotify abrió la búsqueda de «{text}», pero no pude pulsar «{name}».")
+    playing = None
     for _ in range(20):
         sleep(0.3)
         playing = now_playing(read)
-        if playing and playing != before:
+        if playing and playing != before and asked_for(playing, text):
             return {"estado": "reproduciendo", **playing}
     playing = now_playing(read)
-    return {"estado": "reproduciendo" if playing else "pedido", **(playing or {}),
-            "pulsado": PLAY.match(name).group(1), "sin_confirmar": True}
+    if playing and asked_for(playing, text):
+        return {"estado": "reproduciendo", **playing}
+    out = {"estado": "reproduciendo" if playing else "pedido", **(playing or {}),
+           "pulsado": PLAY.match(name).group(1), "sin_confirmar": True}
+    if playing:
+        out["aviso"] = (f"Suena «{playing['titulo']}», de {playing['artista']}, que no parece lo pedido. Díselo al "
+                        "usuario; no digas que suena lo que pidió.")
+    return out
+
+
+def pause(script=run_script, read=titles):
+    """Pausa Spotify si está sonando (para no oír dos cosas a la vez). True si lo pausó."""
+    if not now_playing(read):
+        return False
+    return any(script({"TORVIS_BOTON": name, "TORVIS_ESPERA": "3"}).get("pulsado") for name in PAUSE)

@@ -286,6 +286,16 @@ class OpenTests(unittest.TestCase):
         self.assertIn("reddit.com", policy.describe(go, {"direccion": "https://reddit.com"})[0])
 
 
+class QuietTests(unittest.TestCase):
+    def test_a_youtube_video_pauses_spotify(self):
+        from torvis import navegador_mcp, spotify_windows
+        with patch.object(sistema, "WINDOWS", True), patch.object(spotify_windows, "pause") as pause, \
+                patch("threading.Thread", side_effect=lambda target, daemon: type("T", (), {"start": target})()):
+            navegador_mcp.quiet_other_players({"direccion": "https://www.youtube.com/watch?v=Q7F9LhuMsrQ"})
+            navegador_mcp.quiet_other_players({"direccion": "https://www.youtube.com/results?search_query=x"})
+        self.assertEqual(pause.call_count, 1, "solo al poner un vídeo")
+
+
 class RefreshTests(unittest.TestCase):
     setUp = InstallTests.setUp
 

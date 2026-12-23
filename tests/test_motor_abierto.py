@@ -583,6 +583,21 @@ class EngineTests(EngineBase):
         self.assertEqual([m["name"] for m in sent if m["role"] == "tool"], ["Bash"])
         self.assertEqual(len(client.sent), 2, "la elección forzada no es otra respuesta hablada")
 
+    def test_youtube_is_not_played_in_spotify(self):
+        from torvis.motores.abierto import NOT_SPOTIFY
+        _, agent = self.agent(FakeClient(Reply("ok")))
+
+        class Connectors:
+            always = {"poner_musica"}
+
+            @staticmethod
+            def full_name(short):
+                return "mcp__torvis-multimedia__poner_musica" if short == "poner_musica" else None
+        turn = type("Turn", (), {"prompt": "[Ahora: …]\npon en YouTube mint car de the cure"})()
+        result = agent.engine.call({"id": "c", "name": "poner_musica", "arguments": {"buscar": "mint car"}},
+                                   turn, set(), None, set(), Connectors())
+        self.assertEqual(result, (NOT_SPOTIFY, []))
+
     def test_answers_and_questions_are_not_sent_back(self):
         from torvis.motores.abierto import claims_action
         for text in ("Son las tres.", "¿Abro Facebook o Instagram?", "No puedo abrirlo: no tengo navegador.",
