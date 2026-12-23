@@ -15,6 +15,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Los artículos de Wikipedia se abren sin preguntar, también en modo normal. En cambio,
   tras leer algo se pregunta por una dirección que borra, paga o cierra sesión al abrirla.
 
+- **Windows: instalador con doble clic.** `Torvis-2.1.0.exe` instala, actualiza y quita Torvis sin
+  terminal ni administrador, y aparece en las aplicaciones instaladas. Enseña lo que descarga, deja
+  reintentar si se corta y guarda el detalle en un archivo. Se crea con `scripts/paquetes.py exe`;
+  `instalar.ps1` sigue para quien usa el código.
+
+- Al descargar Whisper, el instalador dice cuánto lleva cada 20 segundos, también en Linux.
+
+- La extensión del navegador 0.2.0 ya está firmada por Mozilla: en Firefox y Zen se instala una vez.
+
 - Un programa de Python de varias líneas que solo lee y calcula ya no pregunta cuando va
   entre comillas dobles; antes solo se reconocía entre comillas simples.
 

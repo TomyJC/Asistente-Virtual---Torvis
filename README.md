@@ -95,6 +95,23 @@ código con `python3 scripts/paquetes.py` y quedan en `dist/` (el de pacman, sol
 
 ### Windows
 
+Abre `Torvis-2.1.0.exe` y pulsa «Siguiente». No pide administrador: todo queda en
+`%LOCALAPPDATA%\Programs\Torvis`. Descarga Python, las bibliotecas, la voz y Whisper
+(cerca de 1 GB; varios más con una tarjeta NVIDIA) y deja Torvis en el menú Inicio, al
+iniciar sesión y con el comando `torvis` en una terminal nueva.
+
+- **Aviso de Windows:** el instalador no lleva una firma de pago, así que Windows puede decir
+  «Windows protegió su PC». Es «Más información» → «Ejecutar de todas formas».
+- **Actualizar:** abre el instalador nuevo. Cierra Torvis y conserva tus ajustes.
+- **Quitar:** Configuración → Aplicaciones → Torvis. No borra tus ajustes, tu historial ni Whisper.
+- **Si falla,** el detalle queda en `instalacion.log`, en esa misma carpeta.
+- Con `/S` se instala sin ventanas.
+
+Se crea con `python3 scripts/paquetes.py exe`, que necesita `makensis` (el paquete `nsis`),
+y queda en `dist/`.
+
+#### Desde el código
+
 En PowerShell, dentro de la carpeta que descargaste:
 
 ```powershell
@@ -113,7 +130,10 @@ al iniciar sesión y con el comando `torvis` en una terminal nueva.
 - **Quitar:** `.\instalar.ps1 -Desinstalar`. No borra tus datos y dice dónde están.
 - `-Si` no pregunta; `-SinPaquetes` no instala uv ni Git.
 - Si Windows no deja ejecutar el guion, una vez: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
-- Lo que funciona en Windows: ver y controlar la pantalla, oír lo que suena en el equipo,
+
+#### Qué funciona en Windows
+
+- Lo que funciona: ver y controlar la pantalla, oír lo que suena en el equipo,
   tareas de administrador (Windows pide permiso con su aviso de UAC), la extensión del
   navegador, y los programas Copilot, Grok, Codex y Antigravity (solo con procesador x64).
 - También: saber qué suena en cualquier reproductor y controlarlo, bajar la música

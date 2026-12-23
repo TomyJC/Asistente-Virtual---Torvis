@@ -241,14 +241,15 @@ def set_console_title(text):
 
 
 def prepare_output(log=None):
-    """En Windows, salidas en UTF-8. Sin consola (pythonw) no hay salidas: lo
+    """En Windows, salidas en UTF-8 (o en TORVIS_SALIDA: el instalador lee la
+    codificación de Windows). Sin consola (pythonw) no hay salidas: lo
     que Torvis diga va a log(), un archivo abierto."""
     if not WINDOWS:
         return
     for name in ("stdin", "stdout", "stderr"):
         stream = getattr(sys, name)
         if stream is not None:
-            stream.reconfigure(encoding="utf-8", errors="replace")
+            stream.reconfigure(encoding=os.environ.get("TORVIS_SALIDA") or "utf-8", errors="replace")
         elif name == "stdin":
             sys.stdin = open(os.devnull, encoding="utf-8")
         else:

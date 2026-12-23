@@ -1,12 +1,15 @@
-"""Los paquetes de pacman y apt: qué llevan y cómo se preparan por usuario."""
+"""Los paquetes de pacman, apt y Windows: qué llevan y cómo se preparan por usuario."""
+import hashlib
 import importlib.util
 import io
 import os
+import re
 import subprocess
 import sys as _sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 
 if _sys.platform == "win32":
     raise unittest.SkipTest("Solo Linux: paquetes pacman y apt")
@@ -57,6 +60,68 @@ class PackageTests(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(parts["data.tar.xz"])) as tar:
             self.assertEqual({(m.uid, m.gid, m.uname) for m in tar}, {(0, 0, "root")})
             self.assertEqual(tar.getmember("./usr/bin/torvis").mode, 0o755)
+
+
+class WindowsInstallerTests(unittest.TestCase):
+    """Torvis-….exe: qué lleva y qué promete. Crearlo de verdad necesita makensis."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = (paquetes.PARTS / "torvis.nsi").read_text("utf-8")
+
+    def test_it_carries_the_program_and_nothing_local(self):
+        names = set(paquetes.windows_files())
+        for name in ("src/torvis/cli.py", "uv.lock", "pyproject.toml", "README.md"):
+            self.assertIn(name, names)
+        self.assertFalse([n for n in names if "__pycache__" in n or n.endswith((".onnx", "AGENTS.md", ".sh"))])
+
+    def test_it_installs_the_same_parts_as_the_script(self):
+        extras = re.findall(r'"--extra", "(\w+)"', (ROOT / "instalar.ps1").read_text("utf-8-sig"))
+        self.assertEqual(set(extras) - {"cuda"}, set(paquetes.WINDOWS_PARTS))
+
+    def test_a_different_uv_is_never_packed(self):
+        with tempfile.TemporaryDirectory() as folder, self.assertRaises(SystemExit):
+            paquetes.windows_uv(Path(folder), fetch=lambda *_, **__: io.BytesIO(b"otro"))
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, "w") as file:
+            file.writestr("uv.exe", b"uv")
+        good, calls = zipped.getvalue(), []
+
+        def fetch(*_, **__):
+            calls.append(1)
+            return io.BytesIO(good)
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(paquetes, "UV_SHA256", hashlib.sha256(good).hexdigest()):
+            self.assertEqual([paquetes.windows_uv(Path(folder), fetch) for _ in range(2)], [b"uv", b"uv"])
+        self.assertEqual(len(calls), 1, "la segunda vez usa el que ya bajó")
+
+    def test_every_value_reaches_the_script(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(paquetes, "find_nsis", return_value="makensis"), \
+                patch.object(paquetes, "windows_uv", return_value=b"uv"), \
+                patch.object(paquetes.subprocess, "run") as run, \
+                patch.object(paquetes, "windows_files", return_value={"src/torvis/cli.py": b""}):
+            path = paquetes.exe({}, "9.9.9", Path(folder))
+        self.assertEqual(path.name, "Torvis-9.9.9.exe")
+        given = {arg[2:].split("=")[0] for arg in run.call_args.args[0] if arg.startswith("-D")}
+        own = set(re.findall(r"!define (\w+)", self.script))
+        used = {name for name in re.findall(r"\$\{([A-Z]+)\}", self.script)}
+        self.assertEqual(used - own - {"LANG"}, given)
+
+    def test_each_text_is_in_both_languages(self):
+        texts = re.findall(r"LangString (\w+) \$\{LANG_(\w+)\}", self.script)
+        self.assertEqual({n for n, lang in texts if lang == "SPANISH"}, {n for n, lang in texts if lang == "ENGLISH"})
+
+    def test_it_only_deletes_its_own_folders(self):
+        """Lo que alguien guarde en la carpeta de Torvis no se borra con él."""
+        deleted = set(re.findall(r'RMDir /r "([^"]+)"', self.script))
+        self.assertEqual(deleted, {rf"$INSTDIR\{name}" for name in ("programa", "entorno", "python", "cache")})
+
+    def test_it_closes_only_torvis_and_with_the_64_bit_powershell(self):
+        close = self.script[self.script.index("!macro Cierra"):].split("!macroend")[0]
+        self.assertIn(r"$WINDIR\Sysnative\WindowsPowerShell", close)
+        self.assertIn(r"'entorno\'", close)
+        self.assertIn(r"'python\'", close)
+        self.assertNotIn("taskkill", close)
 
 
 class PerUserTests(unittest.TestCase):

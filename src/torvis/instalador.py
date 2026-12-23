@@ -9,6 +9,8 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import atajos, catalogo_estado, config, escritorio, service, sistema, voces
@@ -35,6 +37,36 @@ def ensure_voice(echo):
         raise InstallError(f"No pude descargar la voz: {exc} Repite la instalación.") from None
 
 
+@contextmanager
+def counting(echo, folder, every=20):
+    """Mientras dura una descarga larga, cuánto va: así se ve que no se colgó."""
+    def size():
+        total = 0
+        for file in Path(folder).rglob("*"):
+            try:
+                total += file.stat().st_size if file.is_file() and not file.is_symlink() else 0
+            except OSError:
+                pass        # se renombra al terminar
+        return total
+
+    def work():
+        while not done.wait(every):
+            echo(f"  … {(size() - before) // 1_000_000} MB")
+    done, before = threading.Event(), size()
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join()
+
+
+def models_folder():
+    from huggingface_hub import constants
+    return constants.HF_HUB_CACHE
+
+
 def ensure_whisper(echo, download=None, cuda=None):
     """El modelo que entiende lo que dices, el mismo que elegirá al arrancar.
     Si no, lo bajaría entonces, sin que se viera, antes de abrir la ventana."""
@@ -51,7 +83,8 @@ def ensure_whisper(echo, download=None, cuda=None):
             download(name, local_files_only=True)
         except Exception:
             echo(f"Descargo Whisper, que entiende lo que dices ({SIZES.get(name, 'puede tardar')})…")
-            download(name)
+            with counting(echo, models_folder()):
+                download(name)
     except Exception as exc:
         echo(f"Aviso: no pude descargar Whisper ({type(exc).__name__}). Torvis lo intentará al arrancar.")
 
@@ -183,6 +216,9 @@ def ensure_windows_command(echo, target=None):
 
 def install_windows(echo, pending, environ=None):
     """Lo que hace install() en Windows. Devuelve lo que queda por hacer."""
+    from . import navegador
+    if service.packaged() and service.close_running():
+        echo("Cerré el Torvis que estaba abierto.")
     ensure_voice(echo)
     ensure_config(echo)
     ensure_whisper(echo)
@@ -198,6 +234,11 @@ def install_windows(echo, pending, environ=None):
     except OSError as exc:
         echo(f"Aviso: no pude hacer que Torvis arranque con la sesión ({exc}).")
         pending.append("Para que arranque con la sesión, vuelve a ejecutar el instalador.")
+    if navegador.installed():
+        try:
+            navegador.install()     # el puente apunta al Python de esta copia
+        except OSError as exc:
+            echo(f"Aviso: no pude poner al día la extensión del navegador ({exc}).")
     if not sistema.git_bash(environ):
         pending.append("Instala Git para Windows (https://git-scm.com/download/win): Claude lo usa para "
                        "ejecutar órdenes.")
@@ -214,6 +255,9 @@ def uninstall_windows(echo):
     if cmd.is_file() and CMD_MARK in cmd.read_text(errors="replace", encoding="utf-8"):
         cmd.unlink()
     service.start_with_windows(False)
+    if service.packaged():      # el programa se borra después: el navegador no debe buscarlo
+        from . import navegador
+        navegador.uninstall()
     echo("Torvis ya no está en el menú Inicio ni arranca con la sesión.\n"
          "Se quedan, por si vuelves:\n"
          f"  {config.config_path().parent}  tus ajustes\n"

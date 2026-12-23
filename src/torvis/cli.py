@@ -584,7 +584,9 @@ def install_command(add):
     except (instalador.InstallError, config.ConfigError, OSError) as exc:
         raise SystemExit(f"No terminé de instalar Torvis: {exc}") from None
     values, _ = config.read_file(config.config_path())
-    if values.get("welcome_done"):
+    if sistema.WINDOWS:
+        echo("\nTorvis está instalado. Ábrelo desde el menú Inicio.")
+    elif values.get("welcome_done"):
         echo("\nTorvis está al día y arrancando.")
     else:
         echo("\nTorvis está instalado y arrancando. "

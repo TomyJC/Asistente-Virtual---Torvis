@@ -76,6 +76,16 @@ def running_pid(path=None):
         return None
 
 
+def close_running(run=subprocess.run, path=None):
+    """Cierra en Windows el Torvis en marcha: al instalar otra copia, el siguiente ya es
+    el nuevo. Solo ese proceso: el instalador pudo abrirlo él. Devuelve si había uno."""
+    pid = running_pid(path)
+    if pid is None:
+        return False
+    run(["taskkill", "/PID", str(pid), "/F"], check=False, capture_output=True, timeout=30)
+    return True
+
+
 def toggle_pause(path=None):
     pid = running_pid(path)
     if pid is None:
@@ -105,7 +115,10 @@ PACKAGE_COMMAND = Path("/usr/bin/torvis")
 
 
 def environment_dir():
-    """Donde instalar.sh pone el entorno cuando Torvis viene de un paquete."""
+    """Donde queda el entorno cuando Torvis viene de un paquete (instalar.sh) o de
+    Torvis-….exe (scripts/paquete/torvis.nsi)."""
+    if sistema.WINDOWS:
+        return sistema.data_home() / "Programs" / "Torvis" / "entorno"
     return sistema.data_home() / "torvis" / "entorno"
 
 
@@ -115,6 +128,8 @@ def packaged():
 
 def extra_command(name):
     """La orden que añade una parte opcional (moodle, correo…)."""
+    if sistema.WINDOWS and packaged():
+        return "el instalador de Torvis, que ya la trae: ábrelo otra vez"
     return f"torvis --instalar --con {name}" if packaged() else f"uv sync --inexact --extra {name}"
 
 

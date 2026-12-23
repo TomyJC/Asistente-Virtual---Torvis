@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Crea en dist/ los paquetes de Torvis para pacman y apt.
+"""Crea en dist/ los paquetes de Torvis para pacman, apt y Windows.
 
-    python3 scripts/paquetes.py          los dos (el de pacman necesita makepkg)
+    python3 scripts/paquetes.py          pacman y apt (el de pacman necesita makepkg)
     python3 scripts/paquetes.py deb      solo el de Debian y Ubuntu
+    python3 scripts/paquetes.py exe      el instalador de Windows (necesita makensis 3, de NSIS)
 
 Solo entra lo que está en git: nada local, ni claves ni modelos. Los
 paquetes llevan el código; lo de Python y las voces se descargan al
-prepararlo para cada usuario (instalar.sh).
+prepararlo para cada usuario (instalar.sh; en Windows, el propio instalador).
 """
 import hashlib
 import io
@@ -17,11 +18,20 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PARTS = ROOT / "scripts" / "paquete"
 PROGRAM = "usr/share/torvis"
+# El instalador de Windows lleva uv dentro: siempre el mismo, comprobado por su suma.
+UV_VERSION = "0.14.0"
+UV_SHA256 = "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
+UV_URL = f"https://github.com/astral-sh/uv/releases/download/{UV_VERSION}/uv-x86_64-pc-windows-msvc.zip"
+WINDOWS_PYTHON = "3.12"
+WINDOWS_PARTS = ("correo", "huella", "interfaz", "pantalla", "moodle")      # las mismas que instalar.ps1
+WINDOWS_SIZE = 1_500_000        # KB que ocupa instalado, sin la GPU
 DEB_DEPENDS = ("ca-certificates, curl, git, libnotify-bin, libportaudio2, pulseaudio-utils, systemd, "
                "tesseract-ocr, tesseract-ocr-spa")
 DEB_RECOMMENDS = "gstreamer1.0-pipewire, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-tools"
@@ -128,14 +138,58 @@ def pacman(files, number, folder):
         return Path(shutil.copy(built, folder / built.name))
 
 
+def find_nsis():
+    found = shutil.which("makensis") or shutil.which("makensis", path=r"C:\Program Files (x86)\NSIS")
+    if not found:
+        raise SystemExit("Para crear el instalador de Windows falta makensis: el paquete «nsis» de Debian, Ubuntu "
+                         "y Fedora, el del AUR, o https://nsis.sourceforge.io en Windows.")
+    return found
+
+
+def windows_uv(folder, fetch=urllib.request.urlopen):
+    """uv.exe, descargado una vez en dist/ y comprobado siempre."""
+    package = folder / f"uv-{UV_VERSION}-windows.zip"
+    data = package.read_bytes() if package.is_file() else None
+    if data is None or hashlib.sha256(data).hexdigest() != UV_SHA256:
+        with fetch(UV_URL, timeout=120) as reply:
+            data = reply.read()
+        if hashlib.sha256(data).hexdigest() != UV_SHA256:
+            raise SystemExit("El uv descargado no es el esperado: no lo uso.")
+        package.write_bytes(data)
+    with zipfile.ZipFile(io.BytesIO(data)) as file:
+        return file.read("uv.exe")
+
+
+def windows_files(root=ROOT):
+    """Lo que lleva el instalador: ruta en «programa» → contenido."""
+    return {name: (root / name).read_bytes() for name in tracked(root) if name != "instalar.sh"}
+
+
+def exe(_files, number, folder):
+    nsis, target = find_nsis(), folder / f"Torvis-{number}.exe"
+    with tempfile.TemporaryDirectory() as temp:
+        program, uv = Path(temp) / "programa", Path(temp) / "uv.exe"
+        for name, data in windows_files().items():
+            (program / name).parent.mkdir(parents=True, exist_ok=True)
+            (program / name).write_bytes(data)
+        uv.write_bytes(windows_uv(folder))
+        values = {"VERSION": number, "SALIDA": target, "PROGRAMA": program, "UV": uv, "ICONO": PARTS / "torvis.ico",
+                  "LADO": PARTS / "torvis-lado.bmp",
+                  "PYTHON": WINDOWS_PYTHON, "TAMANO": WINDOWS_SIZE,
+                  "PARTES": " ".join(f"--extra {part}" for part in WINDOWS_PARTS)}
+        subprocess.run([nsis, "-V2", "-WX", "-INPUTCHARSET", "UTF8", *(f"-D{k}={v}" for k, v in values.items()),
+                        str(PARTS / "torvis.nsi")], check=True)
+    return target
+
+
 def main(kinds):
-    makers = {"deb": deb, "pacman": pacman}
+    makers = {"deb": deb, "pacman": pacman, "exe": exe}
     if set(kinds) - set(makers):
-        raise SystemExit("Uso: paquetes.py [deb] [pacman]")
+        raise SystemExit("Uso: paquetes.py [deb] [pacman] [exe]")
     folder = ROOT / "dist"
     folder.mkdir(exist_ok=True)
     files, number = contents(), version()
-    for kind in kinds or makers:
+    for kind in kinds or ("deb", "pacman"):
         print(makers[kind](files, number, folder))
 
 
