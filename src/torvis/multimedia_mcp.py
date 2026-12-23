@@ -9,10 +9,8 @@ las aprueba sin preguntar.
 import argparse
 import json
 
-from mcp.server import MCPServer
-from mcp.types import ToolAnnotations
-
 from . import multimedia, sistema
+from .conector import MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-multimedia"
 

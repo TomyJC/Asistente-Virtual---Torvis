@@ -13,10 +13,8 @@ de verdad. Así el usuario aprueba justo lo que se va a pulsar.
 import json
 from urllib.parse import urlsplit
 
-from mcp.server import MCPServer
-from mcp.types import ToolAnnotations
-
 from . import navegador, policy
+from .conector import MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-navegador"
 PIECE = 24000          # caracteres de página por llamada

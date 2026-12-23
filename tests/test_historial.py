@@ -87,7 +87,7 @@ class ConnectorTests(unittest.TestCase):
         log.append("¿Qué es la paginación?", "Divide la memoria en marcos.")
         log.append("¿Y ayer qué vimos?", "Segmentación.", now=(datetime.now() - timedelta(days=1)).timestamp())
         server = historial_mcp.build(state)
-        tool = server._tool_manager.get_tool("buscar_historial").fn
+        tool = server.tools["buscar_historial"].fn
         self.assertIn("marcos", json.loads(tool(consulta="paginacion"))["conversaciones"][0]["torvis"])
         self.assertEqual(json.loads(tool(fecha="ayer"))["conversaciones"][0]["torvis"], "Segmentación.")
         self.assertIn("aviso", json.loads(tool(consulta="criptografía")))

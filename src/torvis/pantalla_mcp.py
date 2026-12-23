@@ -14,11 +14,8 @@ import tempfile
 import time
 from typing import Literal
 
-from mcp.server import MCPServer
-from mcp.server.mcpserver.utilities.types import Image
-from mcp.types import ToolAnnotations
-
 from . import pantalla, sistema
+from .conector import Image, MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-pantalla"
 

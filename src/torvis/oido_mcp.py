@@ -11,10 +11,8 @@ import os
 import sys
 import time
 
-from mcp.server import MCPServer
-from mcp.types import ToolAnnotations
-
 from . import events, multimedia
+from .conector import MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-oido"
 LONGEST_WAIT = 90      # segundos por llamada

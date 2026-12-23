@@ -10,10 +10,8 @@ una dirección o la ruta de un documento. Qué se pregunta lo decide el portero
 import json
 import os
 
-from mcp.server import MCPServer
-from mcp.types import ToolAnnotations
-
 from . import escritorio_windows, permisos_windows
+from .conector import MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-escritorio"
 SCHEMES = ("http", "https", "mailto", "spotify")

@@ -10,10 +10,8 @@ sesión no salen de este proceso.
 import argparse
 import json
 
-from mcp.server import MCPServer
-from mcp.types import ToolAnnotations
-
 from . import moodle
+from .conector import MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-moodle"
 

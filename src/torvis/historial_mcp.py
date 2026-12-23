@@ -11,10 +11,8 @@ import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from mcp.server import MCPServer
-from mcp.types import ToolAnnotations
-
 from . import history
+from .conector import MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-historial"
 MAX_DAYS = 120

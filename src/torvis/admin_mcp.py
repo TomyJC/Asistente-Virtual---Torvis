@@ -16,10 +16,8 @@ import subprocess
 import sys
 import time
 
-from mcp.server import MCPServer
-from mcp.types import ToolAnnotations
-
 from . import admin, sistema
+from .conector import MCPServer, ToolAnnotations
 from .policy import ADMIN_FORBIDDEN, admin_level
 
 SERVER_NAME = "torvis-admin"
@@ -78,8 +76,9 @@ def launch_uac(job_id, python=None):
     info.lpFile = python or sys.executable
     info.lpParameters = arguments
     info.nShow = SW_HIDE + 1          # SW_SHOWNORMAL: la consola de administrador se ve
-    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
-        error = ctypes.get_last_error() or ctypes.windll.kernel32.GetLastError()
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)     # guarda el error: cancelar no es fallar
+    if not shell32.ShellExecuteExW(ctypes.byref(info)):
+        error = ctypes.get_last_error()
         raise OSError(error, "UAC" if error == ERROR_CANCELLED else "No se pudo pedir el permiso de administrador")
     return ElevatedProcess(info.hProcess)
 
