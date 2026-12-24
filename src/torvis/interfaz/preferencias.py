@@ -43,6 +43,7 @@ class Ajustes(QObject):
         self.saving = self.restart = self.previewing = self.changing = False
         self.error = self.sample = ""
         self.recording = {}             # el atajo que se está tecleando
+        self.hand = teclas.by_hand()    # None, si los atajos los pone Torvis
         self.downloads = set()          # voces recién pedidas: aún no salen como descargando
         # La IA: qué pantalla se ve ("", modelos, conectar, formas) y a quién se espera.
         self.view = self.menu = self.only = self.query = self.waiting = self.key_for = ""
@@ -129,7 +130,7 @@ class Ajustes(QObject):
 
     def _compute(self):
         self.data = opciones.vista(self._values(), self.draft, self.options, self.eleven, self.downloads,
-                                   self.puente.tr)
+                                   self.puente.tr, self.hand)
 
     def _refresh(self):
         self._compute()
@@ -149,6 +150,7 @@ class Ajustes(QObject):
     @Slot()
     def cargar(self):
         """Al abrir la página: puede haber otro micrófono u otra IA conectada."""
+        self.hand = teclas.by_hand()
         self._load("config", "--get-config")
         self._load("options", "--get-options")
 

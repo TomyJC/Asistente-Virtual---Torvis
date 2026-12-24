@@ -45,7 +45,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--desinstalar", action="store_true",
                      help="Quitar Torvis del menú y del inicio de sesión, sin borrar tus datos")
     pre.add_argument("--atajos", action="store_true",
-                     help="Poner los atajos de teclado de Torvis en KDE Plasma o GNOME (de serie, Super+Alt+letra)")
+                     help="Poner los atajos de teclado de Torvis en KDE Plasma o GNOME; en otro escritorio, "
+                          "mostrar las líneas para su configuración")
     pre.add_argument("--quitar-atajos", action="store_true", help="Quitar los atajos de teclado de Torvis")
     pre.add_argument("--aplicar-atajos", action="store_true",
                      help="Poner los atajos de la configuración ([shortcuts]) en lugar de los que Torvis puso")
@@ -567,9 +568,11 @@ def shortcuts_command(add):
             except (service.ServiceError, OSError) as exc:
                 raise SystemExit(str(exc)) from None
         done = atajos.install()
+        if done is None:
+            echo("\n".join(atajos.instructions()))
+            raise SystemExit(0)
     if not done:
-        raise SystemExit("Torvis solo gestiona los atajos en KDE Plasma y GNOME. En Niri, ponlos en su "
-                         "configuración: el README trae un ejemplo.")
+        raise SystemExit("Torvis no puso atajos en este escritorio: si los añadiste tú, quítalos de su configuración.")
     echo("\n".join(atajos.describe(done)) if add else "Quité los atajos de Torvis.")
     raise SystemExit(0)
 

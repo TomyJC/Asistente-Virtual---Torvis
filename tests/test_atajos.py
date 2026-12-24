@@ -2,7 +2,10 @@
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
+from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -162,6 +165,102 @@ class OtherTests(unittest.TestCase):
                               env=env).stdout
         for item in atajos.SHORTCUTS:
             self.assertIn(item.option, text)
+
+
+@unittest.skipIf(sys.platform == "win32", "solo en Linux")
+class ByHandTests(unittest.TestCase):
+    """Niri, Hyprland y Sway: la línea para la configuración del usuario. Las cuatro formas
+    se comprobaron con los compositores de verdad (niri, sway 1.12, Hyprland 0.54 y 0.57)."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        env = {"HOME": temp.name, "XDG_CONFIG_HOME": str(self.home / ".config")}
+        for patcher in (patch.dict(os.environ, env),
+                        patch.object(atajos, "_short", side_effect=lambda item: ["/un sitio/torvis", item.option])):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def write(self, name, text):
+        path = self.home / ".config" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def line(self, desktop, keys="Super+Alt+T"):
+        hand = atajos.by_hand(desktop)
+        return hand["linea"](replace(atajos.SHORTCUTS[0], keys=keys)), hand["archivo"]
+
+    def test_only_where_torvis_cannot_set_them(self):
+        self.assertIsNone(atajos.by_hand(escritorio.KDE))
+        self.assertIsNone(atajos.by_hand(escritorio.GNOME))
+        self.assertIsNone(atajos.by_hand(escritorio.WINDOWS))
+
+    def test_niri(self):
+        self.assertEqual(self.line(escritorio.NIRI), (
+            'Super+Alt+T hotkey-overlay-title="Torvis: Abrir la ventana" { spawn "/un sitio/torvis" "--interfaz"; }',
+            "~/.config/niri/config.kdl"))
+
+    def test_hyprland_new_and_old(self):
+        lua = """hl.bind("SUPER + SHIFT + 1", hl.dsp.exec_cmd("'/un sitio/torvis' --interfaz"))"""
+        self.assertEqual(self.line(escritorio.HYPRLAND, "Super+Shift+1"), (lua, "~/.config/hypr/hyprland.lua"))
+        self.write("hypr/hyprland.conf", "")
+        self.assertEqual(self.line(escritorio.HYPRLAND), (
+            "bind = SUPER ALT, T, exec, '/un sitio/torvis' --interfaz", "~/.config/hypr/hyprland.conf"))
+        self.write("hypr/hyprland.lua", "")         # con los dos, Hyprland usa el nuevo
+        self.assertEqual(self.line(escritorio.HYPRLAND, "Super+Shift+1")[0], lua)
+
+    def test_sway(self):
+        for keys, own in (("Super+Alt+T", "Mod4+Mod1+t"), ("Ctrl+Shift+F9", "Ctrl+Shift+F9"),
+                          ("Ctrl+Alt+Space", "Ctrl+Mod1+space")):
+            self.assertEqual(self.line(escritorio.SWAY, keys), (
+                f"bindsym {own} exec '/un sitio/torvis' --interfaz", "~/.config/sway/config"))
+
+    def test_the_file_is_the_one_with_the_shortcuts(self):
+        self.write("niri/config.kdl", 'include "cfg/teclas.kdl"\n')
+        self.write("niri/cfg/teclas.kdl", "binds {\n}\n")
+        self.write("niri/cfg/sin-usar.kdl", "binds {\n}\nbinds {\n}\n")
+        self.assertEqual(self.line(escritorio.NIRI)[1], "~/.config/niri/cfg/teclas.kdl")
+        self.write("niri/config.kdl", 'include "cfg/teclas.kdl"\nbinds {\n}\n')
+        self.assertEqual(self.line(escritorio.NIRI)[1], "~/.config/niri/config.kdl")
+
+    def test_any_other_desktop_gets_the_command(self):
+        self.assertEqual(self.line(escritorio.OTRO), ("'/un sitio/torvis' --interfaz", ""))
+
+    def test_the_terminal_shows_them(self):
+        with patch.object(config, "resolve", return_value=(chosen(callar="ninguno"), [])):
+            lines = atajos.instructions(escritorio.NIRI)
+            self.assertIn("«binds { }», en ~/.config/niri/config.kdl", lines[0])
+            self.assertEqual(len(lines), 4)
+            self.assertIn("Abrir la ventana: ", atajos.instructions(escritorio.OTRO)[1])
+            self.assertEqual(atajos.instructions(escritorio.KDE), [])
+
+    def test_the_page_gives_the_line_and_says_where(self):
+        hand = atajos.by_hand(escritorio.SWAY)
+        rows = ajustes.atajos({"shortcuts.pausa": "Super+J", "shortcuts.callar": "ninguno"}, lambda key: key, hand)
+        self.assertIn("bindsym Mod4+j exec", rows["pausa"]["linea"])
+        self.assertEqual(rows["callar"]["linea"], "")
+        words = {"shortcuts.hint_file": "{desktop}: {file}"}
+        self.assertEqual(ajustes.atajos_pista(hand, lambda key: words.get(key, key)), "Sway: ~/.config/sway/config")
+        for desktop, hint in ((escritorio.NIRI, "shortcuts.hint_niri"), (escritorio.OTRO, "shortcuts.hint_other"),
+                              (escritorio.KDE, "shortcuts.hint")):
+            self.assertEqual(ajustes.atajos_pista(atajos.by_hand(desktop), lambda key: key), hint)
+
+
+@unittest.skipIf(sys.platform == "win32", "solo en Linux")
+class ShortTests(unittest.TestCase):
+    def test_the_command_is_the_one_of_this_copy(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(Path, "home", return_value=Path(temp)):
+            own, link = Path(temp) / "copia" / "bin", Path(temp) / ".local" / "bin" / "torvis"
+            own.mkdir(parents=True)
+            link.parent.mkdir(parents=True)
+            (own / "torvis").touch()
+            with patch.object(sys, "executable", str(own / "python")):
+                item = atajos.SHORTCUTS[0]
+                self.assertEqual(atajos._short(item), [str(own / "python"), "-m", "torvis", "--interfaz"])
+                link.symlink_to(own / "torvis")
+                self.assertEqual(atajos._short(item), [str(link), "--interfaz"])
+            with patch.object(sys, "executable", "/otra/copia/python"):
+                self.assertEqual(atajos._short(item)[0], "/otra/copia/python")
 
 
 def chosen(**values):

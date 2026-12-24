@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- Atajos en Niri, Hyprland, Sway y otros escritorios: Ajustes → Atajos dejaba elegir una combinación
+  que no hacía nada. Ahora da la línea ya escrita para tu configuración, con un botón para copiarla y
+  el archivo donde va; Torvis sigue sin tocarlo. En los demás escritorios da la orden que hay que
+  asignar. `torvis --atajos` enseña lo mismo en la terminal.
+
 - Linux: Torvis te entiende mejor mientras suena algo. El filtro del micrófono resta el eco de los
   altavoces, pero ya no suprime el ruido ni recorta los graves, que deformaban la voz: en una prueba
   con Torvis hablando, las palabras mal entendidas bajaron de 21 a 11 de 69. Con silencio no cambia.

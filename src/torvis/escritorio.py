@@ -1,4 +1,4 @@
-"""El escritorio en que corre Torvis: niri, KDE Plasma, GNOME u otro.
+"""El escritorio en que corre Torvis: niri, KDE Plasma, GNOME, Hyprland, Sway u otro.
 
 El núcleo (voz, motores, conectores) no depende del escritorio. Lo que sí
 cambia de uno a otro se decide aquí: cómo se llama, cómo se abre una
@@ -6,7 +6,8 @@ aplicación y qué le cuenta el prompt al modelo. Solo biblioteca estándar: lo
 usan el agente y las reglas de permisos.
 
 Se detecta con $XDG_CURRENT_DESKTOP, que GNOME, Plasma y niri pasan a los
-servicios de usuario de systemd, y con $NIRI_SOCKET por si acaso.
+servicios de usuario de systemd, y con la variable propia de cada compositor por
+si acaso.
 """
 import os
 import shutil
@@ -37,7 +38,7 @@ ABRIR = "setsid -f " + " ".join(APARTE) if systemd() else "setsid -f"
 
 @dataclass(frozen=True)
 class Escritorio:
-    id: str          # niri, kde, gnome u otro
+    id: str          # niri, kde, gnome, hyprland, sway u otro
     nombre: str      # para el prompt: «el compositor Niri», «KDE Plasma»…
     abrir: str       # orden con que se abre una aplicación, sin el programa
     extra: str = ""  # lo que el modelo debe saber de este escritorio
@@ -56,6 +57,8 @@ NIRI = Escritorio("niri", "el compositor Niri", "niri msg action spawn --",
                   "pestaña del navegador.")
 KDE = Escritorio("kde", "el escritorio KDE Plasma", ABRIR)
 GNOME = Escritorio("gnome", "el escritorio GNOME", ABRIR)
+HYPRLAND = Escritorio("hyprland", "el compositor Hyprland", ABRIR)
+SWAY = Escritorio("sway", "el compositor Sway", ABRIR)
 OTRO = Escritorio("otro", "un escritorio de Linux", ABRIR)
 
 WINDOWS = Escritorio("windows", "Windows", "",
@@ -66,7 +69,7 @@ WINDOWS = Escritorio("windows", "Windows", "",
                      "de multimedia. No hay gio: para borrar, usa rm "
                      "solo si el usuario pidió borrarlo.")
 
-TODOS = {e.id: e for e in (NIRI, KDE, GNOME, OTRO)}      # los de Linux
+TODOS = {e.id: e for e in (NIRI, KDE, GNOME, HYPRLAND, SWAY, OTRO)}      # los de Linux
 
 
 def detect(env=None):
@@ -82,4 +85,8 @@ def detect(env=None):
         return KDE
     if "gnome" in names:
         return GNOME
+    if "hyprland" in names or env.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return HYPRLAND
+    if "sway" in names or env.get("SWAYSOCK"):
+        return SWAY
     return OTRO

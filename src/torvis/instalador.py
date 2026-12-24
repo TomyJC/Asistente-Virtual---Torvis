@@ -297,6 +297,8 @@ def install(echo=print, desktop=None, ctl=systemctl, noctalia=None):
     shortcuts = atajos.install(desktop) if first else None
     if shortcuts:
         echo("\n".join(atajos.describe(shortcuts)))
+    elif first and atajos.by_hand(desktop):
+        pending.append("Si quieres atajos de teclado, «torvis --atajos» te da las líneas para este escritorio.")
     if desktop is escritorio.GNOME:
         try:
             before = service.gnome_extension_files()

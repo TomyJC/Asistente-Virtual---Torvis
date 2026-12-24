@@ -1,4 +1,5 @@
 // Un atajo: sus teclas dibujadas y «Cambiar», que espera la combinación que se pulse.
+// Donde lo pone el usuario, también la línea para su configuración.
 import QtQuick
 import QtQuick.Layouts
 
@@ -12,6 +13,7 @@ Ajuste {
     label: torvis.tr("shortcut." + name)
 
     RowLayout {
+        visible: !ajustes.listas.atajos_solo_orden
         spacing: 6
         Rectangle {
             id: box
@@ -97,5 +99,18 @@ Ajuste {
         size: 12
         color: Tema.error
         Layout.fillWidth: true
+    }
+    RowLayout {
+        visible: !!row.fila.linea && !row.recording
+        spacing: 6
+        Etiqueta {
+            text: row.fila.linea || ""
+            size: 11
+            font.family: "monospace"
+            color: Tema.muted
+            wrapMode: Text.WrapAnywhere
+            Layout.fillWidth: true
+        }
+        Copiar { content: row.fila.linea || ""; hint: torvis.tr("shortcuts.copy"); Layout.alignment: Qt.AlignTop }
     }
 }

@@ -13,7 +13,8 @@ APART = "setsid -f systemd-run --user --scope -q --"
 class DetectTests(unittest.TestCase):
     def test_each_desktop_by_its_variable(self):
         cases = {"niri": "niri", "KDE": "kde", "GNOME": "gnome", "ubuntu:GNOME": "gnome",
-                 "GNOME-Classic:GNOME": "gnome", "Hyprland": "otro", "": "otro"}
+                 "GNOME-Classic:GNOME": "gnome", "Hyprland": "hyprland", "sway": "sway", "XFCE": "otro",
+                 "": "otro"}
         for value, expected in cases.items():
             with self.subTest(value=value):
                 self.assertEqual(escritorio.detect({"XDG_CURRENT_DESKTOP": value}).id, expected)
@@ -21,6 +22,8 @@ class DetectTests(unittest.TestCase):
     def test_niri_socket_or_kde_session_without_the_variable(self):
         self.assertEqual(escritorio.detect({"NIRI_SOCKET": "/run/user/1000/niri.sock"}).id, "niri")
         self.assertEqual(escritorio.detect({"KDE_FULL_SESSION": "true"}).id, "kde")
+        self.assertEqual(escritorio.detect({"HYPRLAND_INSTANCE_SIGNATURE": "x"}).id, "hyprland")
+        self.assertEqual(escritorio.detect({"SWAYSOCK": "/run/user/1000/sway.sock"}).id, "sway")
         self.assertEqual(escritorio.detect({}).id, "otro")
 
 
@@ -39,7 +42,7 @@ class PromptTests(unittest.TestCase):
         self.assertIn("niri msg action spawn -- <programa>", prompt)
 
     def test_kde_and_gnome_never_mention_niri(self):
-        for desktop in (escritorio.KDE, escritorio.GNOME, escritorio.OTRO):
+        for desktop in (escritorio.KDE, escritorio.GNOME, escritorio.HYPRLAND, escritorio.SWAY, escritorio.OTRO):
             with self.subTest(desktop=desktop.id):
                 prompt = self.prompt(desktop)
                 self.assertNotIn("niri", prompt.lower())

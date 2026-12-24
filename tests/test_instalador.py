@@ -71,6 +71,10 @@ class InstallTests(Base):
             self.assertIn("vuelve a entrar", self.install(escritorio.GNOME)[0])
             self.assertEqual(self.install(escritorio.GNOME), [])
 
+    def test_where_the_user_sets_the_shortcuts_it_says_how(self):
+        self.assertIn("torvis --atajos", self.install(escritorio.SWAY)[0])
+        self.assertEqual(self.install(escritorio.SWAY), [], "solo la primera vez")
+
     def test_if_it_does_not_start_it_says_how(self):
         self.assertIn("systemctl --user enable --now torvis", self.install(works=False)[0])
 

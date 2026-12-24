@@ -1,16 +1,21 @@
-"""Atajos de teclado globales en KDE Plasma y GNOME. En Niri van en su
-configuración, que es del usuario: Torvis no la toca.
+"""Atajos de teclado globales. En KDE Plasma y GNOME los pone Torvis; en Niri,
+Hyprland y Sway van en su configuración, que es del usuario: Torvis no la toca,
+da la línea ya escrita (line). En cualquier otro escritorio, solo la orden.
 
 Solo se pone una combinación que esté libre, y no se cambia ninguno que ya
 exista: el usuario lo pudo haber elegido en las Preferencias del sistema.
 """
 import ast
+import json
+import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, replace
+from itertools import islice
+from pathlib import Path
 
 from . import config, escritorio, sistema
 
@@ -109,6 +114,112 @@ def active(values=None):
 
 def command(shortcut, python=None):
     return [python or sys.executable, "-m", "torvis", shortcut.option]
+
+
+# --- Niri, Hyprland y Sway: la línea para su configuración ------------------------
+
+def _short(shortcut):
+    """La orden con el comando «torvis» si es el de esta copia: es más corta que la de command()."""
+    from . import service  # service usa este módulo
+    path = Path("/usr/bin/torvis") if service.packaged() else Path.home() / ".local" / "bin" / "torvis"
+    ours = service.packaged() or path.is_symlink() and path.resolve().parent == Path(sys.executable).parent.resolve()
+    return [str(path), shortcut.option] if ours and path.exists() else command(shortcut)
+
+
+def _niri(item, words):
+    title = json.dumps(f"Torvis: {item.name}", ensure_ascii=False)
+    spawn = " ".join(json.dumps(word, ensure_ascii=False) for word in words)
+    return f"{item.keys} hotkey-overlay-title={title} {{ spawn {spawn}; }}"
+
+
+def _hyprland(item, words):
+    """Desde la 0.55, en Lua."""
+    keys = " + ".join(part.upper() for part in item.keys.split("+"))
+    return f"hl.bind({json.dumps(keys)}, hl.dsp.exec_cmd({json.dumps(shlex.join(words), ensure_ascii=False)}))"
+
+
+def _hyprland_old(item, words):
+    mods, key = split(item.keys)
+    return f"bind = {' '.join(mod.upper() for mod in ORDER if mod in mods)}, {key}, exec, {shlex.join(words)}"
+
+
+def _sway(item, words):
+    mods, key = split(item.keys)
+    own = {"Super": "Mod4", "Ctrl": "Ctrl", "Alt": "Mod1", "Shift": "Shift"}
+    return f"bindsym {'+'.join([*(own[mod] for mod in ORDER if mod in mods), _keysym(key)])} exec {shlex.join(words)}"
+
+
+def _keysym(key):
+    return key if re.fullmatch(r"F\d+", key) else key.lower()
+
+
+# Escritorio → (carpeta, archivo principal, cómo empieza un atajo en él, quién escribe la línea).
+FILES = {"niri": (("niri", "config.kdl", r"^\s*binds\s*\{", _niri),),
+         "hyprland": (("hypr", "hyprland.lua", r"^\s*hl\.bind\(", _hyprland),
+                      ("hypr", "hyprland.conf", r"^\s*bind[a-z]*\s*=", _hyprland_old)),
+         "sway": (("sway", "config", r"^\s*bindsym\s", _sway),)}
+
+
+def _config_home():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+
+
+def _format(desktop):
+    """Cómo se escriben aquí y en qué archivo; (None, None) si no hay dónde."""
+    kinds = FILES.get(desktop.id)
+    if not kinds:
+        return None, None
+    found = next((kind for kind in kinds if (_config_home() / kind[0] / kind[1]).is_file()), kinds[0])
+    folder, name, starts, write = found
+    main = _config_home() / folder / name
+    text = _read(main)
+    if re.search(starts, text, re.MULTILINE):
+        return write, main
+    # Muchos reparten la configuración: vale el archivo con más atajos de los que nombra el principal.
+    others = islice(main.parent.rglob(f"*{main.suffix}" if main.suffix else "*"), 200)
+    count = {path: len(re.findall(starts, _read(path), re.MULTILINE))
+             for path in sorted(others) if path != main and path.stem in text}
+    best = max(count, key=count.get, default=None)
+    return write, best if best and count[best] else main
+
+
+def _read(path):
+    try:
+        small = path.is_file() and path.stat().st_size < 1_000_000
+        return path.read_text(encoding="utf-8", errors="replace") if small else ""
+    except OSError:
+        return ""
+
+
+def by_hand(desktop=None):
+    """Si aquí los atajos los pone el usuario: el escritorio, el archivo y linea(atajo), o None.
+    Sin archivo, la línea es solo la orden."""
+    desktop = desktop or escritorio.detect()
+    if desktop is escritorio.WINDOWS or backend(desktop) is not None:
+        return None
+    write, path = _format(desktop)
+    return {"escritorio": desktop.id, "archivo": _tilde(path) if path else "",
+            "linea": lambda item: write(item, _short(item)) if write else shlex.join(_short(item))}
+
+
+def _tilde(path):
+    return "~/" + str(path.relative_to(Path.home())) if path.is_relative_to(Path.home()) else str(path)
+
+
+def instructions(desktop=None):
+    """Lo mismo, para la terminal."""
+    hand = by_hand(desktop)
+    if not hand:
+        return []
+    if not hand["archivo"]:
+        head = "Asigna estas órdenes en los ajustes de teclado de tu escritorio:"
+    elif hand["escritorio"] == "niri":
+        head = f"Pega estas líneas dentro de «binds {{ }}», en {hand['archivo']}:"
+    else:
+        head = f"Pega estas líneas en {hand['archivo']}:"
+    if hand["archivo"]:
+        return [head, *(hand["linea"](item) for item in active())]
+    return [head, *(f"{item.name}: {hand['linea'](item)}" for item in active())]
 
 
 def _run(args, run):

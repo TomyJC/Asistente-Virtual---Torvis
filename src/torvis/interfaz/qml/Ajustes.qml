@@ -40,7 +40,7 @@ GridLayout {
         spacing: 10
         Etiqueta { text: torvis.tr("section." + page.section); size: 18; font.bold: true }
         RowLayout {
-            Nota { text: torvis.tr(({ agent: "settings.apply_hint_agent", connectors: "integ.subtitle", shortcuts: "shortcuts.hint" })[page.section] || "settings.apply_hint") }
+            Nota { text: page.section === "shortcuts" ? ajustes.listas.atajos_pista : torvis.tr(({ agent: "settings.apply_hint_agent", connectors: "integ.subtitle" })[page.section] || "settings.apply_hint") }
             Boton { small: true; glyph: "refresh"; hint: torvis.tr("discovery.refresh"); onClicked: ajustes.cargar() }
         }
         Nota { visible: !ajustes.lista; text: torvis.tr("settings.loading") }

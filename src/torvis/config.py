@@ -318,7 +318,8 @@ system = {system}
 # flotante = true
 
 [shortcuts]
-# Atajos de teclado en KDE, GNOME y Windows. Es más fácil en Ajustes → Atajos: se teclean.
+# Atajos de teclado en KDE, GNOME y Windows. En Niri, Hyprland y Sway van en su configuración:
+# «torvis --atajos» da las líneas. Es más fácil en Ajustes → Atajos: se teclean.
 # Super (la tecla Windows), Ctrl, Alt y Shift, en ese orden, y una letra, un número, F1–F12
 # o Space. "ninguno" lo quita. Si dos se repiten, Torvis usa el de serie.
 # ventana = "Super+Alt+T"
@@ -338,8 +339,8 @@ system = {system}
 # el filtro de eco de PipeWire. Solo afecta a Torvis, no a otras apps.
 # echo_cancel = true
 # Mientras Torvis trabaja o habla, sigue escuchando: «Torvis, para» lo corta
-# y «Torvis, <otra orden>» lo corta y hace la nueva. Con false, solo se para
-# con Ctrl+C.
+# y «Torvis, <otra orden>» lo deja en segundo plano y hace la nueva. Con false,
+# solo se para con Ctrl+C.
 # interrupt = true
 # Graba solo cuando oye voz humana (Silero VAD), no cualquier sonido fuerte.
 # vad = true

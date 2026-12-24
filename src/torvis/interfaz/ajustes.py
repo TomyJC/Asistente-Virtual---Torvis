@@ -6,6 +6,8 @@ Los datos son los que ya usa el panel: --get-config, --get-options y
 siempre «torvis --set». La IA (sección Asistente) está en ia.py.
 """
 
+from dataclasses import replace
+
 from .. import atajos as teclas
 from .. import sistema
 
@@ -166,13 +168,26 @@ def tecleado(key, modifiers, scan=0):
     return mods, ""
 
 
-def atajos(config, tr):
-    """Por cada atajo, sus teclas para dibujarlas y si es el de serie."""
+def atajos(config, tr, hand=None):
+    """Por cada atajo, sus teclas para dibujarlas y si es el de serie. hand: donde los pone el
+    usuario (atajos.by_hand), la línea que tiene que copiar."""
     rows = {}
     for item in teclas.SHORTCUTS:
         keys = teclas.normal(texto(config.get(f"shortcuts.{item.id}"))) or item.keys
         rows[item.id] = {"teclas": [] if keys == teclas.NONE else nombres(keys, tr), "serie": keys == item.keys}
+        if hand:
+            rows[item.id]["linea"] = "" if keys == teclas.NONE else hand["linea"](replace(item, keys=keys))
     return rows
+
+
+def atajos_pista(hand, tr):
+    """Cómo se ponen los atajos en este escritorio."""
+    if not hand:
+        return tr("shortcuts.hint")
+    if not hand["archivo"]:
+        return tr("shortcuts.hint_other")
+    text = tr("shortcuts.hint_niri" if hand["escritorio"] == "niri" else "shortcuts.hint_file")
+    return text.replace("{desktop}", hand["escritorio"].capitalize()).replace("{file}", hand["archivo"])
 
 
 def nombres(keys, tr):
@@ -205,7 +220,7 @@ def _escribe(keys):
     return key_writes(keys)
 
 
-def vista(config, draft, options, eleven, pending, tr):
+def vista(config, draft, options, eleven, pending, tr, hand=None):
     """Lo que dibujan Personal, Voz, Escucha y Privacidad. config ya lleva
     encima el borrador; draft dice qué está sin guardar."""
     whisper = texto(config.get("whisper.model"))
@@ -229,7 +244,8 @@ def vista(config, draft, options, eleven, pending, tr):
                            *(_opcion(v, v) for v in ADMIN_TERMINALS[1:])], texto(config.get("admin.terminal"))),
         "huella": {"disponible": bool(print_.get("available")), "configurada": bool(print_.get("configured"))},
         "voz": _voz(config, draft, options, eleven, pending, tr),
-        "atajos": atajos(config, tr)}
+        "atajos": atajos(config, tr, hand), "atajos_pista": atajos_pista(hand, tr),
+        "atajos_solo_orden": bool(hand) and not hand["archivo"]}
 
 
 def problema(draft, tr):
