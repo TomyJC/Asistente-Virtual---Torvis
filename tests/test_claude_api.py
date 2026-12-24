@@ -1,11 +1,13 @@
 """Claude con una clave de API, contra un servidor falso con su formato."""
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tests.test_motor_abierto import EngineBase, FakeServer
 from torvis import cli, sistema
-from torvis.motores import claude_api
+from torvis.motores import claude, claude_api
 from torvis.motores.proveedores import Client, ProviderError
 
 TOOL = {"type": "function", "function": {"name": "Bash", "description": "Ejecuta", "parameters": {
@@ -191,6 +193,70 @@ class SignInTests(unittest.TestCase):
             self.assertEqual(cli.engine_connect("claude"), 1)
         self.assertFalse(run.called or opened.called)
         self.assertFalse(said.call_args[0][0]["ok"])
+
+    def signing_in(self, installed):
+        """«Instalar y entrar» sin Claude Code: devuelve (código, instalar, subprocess.run)."""
+        place = "/home/u/.local/bin/claude"
+        state = {"there": False}
+
+        def install():
+            state["there"] = installed
+            return place if installed else None
+        with mock.patch.object(cli, "engine_program", side_effect=lambda _: place if state["there"] else None), \
+                mock.patch.object(claude, "install", side_effect=install) as installing, \
+                mock.patch("torvis.mcp_propios.from_claude", return_value=False), \
+                mock.patch.object(cli.sys, "stdin", mock.Mock(isatty=lambda: True)), \
+                mock.patch("builtins.input", return_value=""), \
+                mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)) as run, \
+                mock.patch.object(cli, "echo"):
+            return cli.engine_connect("claude"), installing, run
+
+    def test_without_claude_code_it_installs_it_and_then_signs_in(self):
+        code, installing, run = self.signing_in(installed=True)
+        self.assertEqual(code, 0)
+        installing.assert_called_once()
+        self.assertEqual(run.call_args[0][0], ["/home/u/.local/bin/claude", "auth", "login", "--claudeai"])
+
+    def test_if_it_cannot_install_it_it_does_not_try_to_sign_in(self):
+        code, installing, run = self.signing_in(installed=False)
+        self.assertEqual(code, 1)
+        installing.assert_called_once()
+        run.assert_not_called()
+
+
+class ClaudeCodeProgramTests(unittest.TestCase):
+    def test_it_is_found_where_its_installer_leaves_it_even_off_the_path(self):
+        """Su instalador no toca el PATH, y en Windows se llama claude.exe."""
+        for windows, name in ((False, "claude"), (True, "claude.exe")):
+            with self.subTest(windows=windows), tempfile.TemporaryDirectory() as home, \
+                    mock.patch.object(claude.sistema, "WINDOWS", windows), \
+                    mock.patch.object(claude.Path, "home", return_value=Path(home)), \
+                    mock.patch.object(claude.shutil, "which", return_value=None):
+                own = Path(home) / ".local" / "bin" / name
+                own.parent.mkdir(parents=True)
+                own.write_bytes(b"")
+                self.assertEqual(claude.program(), str(own))
+                own.unlink()
+                self.assertIsNone(claude.program())
+
+    def test_it_is_installed_with_the_official_installer(self):
+        for windows, url, shell in ((False, "https://claude.ai/install.sh", "bash"),
+                                    (True, "https://claude.ai/install.ps1", "powershell.exe")):
+            fetched, ran = [], []
+
+            def fetch(address, target):
+                fetched.append(address)
+                Path(target).write_text("guion", encoding="utf-8")
+
+            def run(command, **_):
+                self.assertTrue(Path(command[-1]).is_file(), "ejecuta lo que acaba de bajar")
+                ran.append(command)
+            with self.subTest(windows=windows), mock.patch.object(claude.sistema, "WINDOWS", windows), \
+                    mock.patch.object(claude, "program", return_value="/x/claude"):
+                self.assertEqual(claude.install(fetch=fetch, run=run), "/x/claude")
+            self.assertEqual(fetched, [url])
+            self.assertEqual(ran[0][0], shell)
+            self.assertEqual(Path(ran[0][-1]).name, url.rsplit("/", 1)[1])
 
 
 if __name__ == "__main__":

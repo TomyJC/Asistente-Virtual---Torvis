@@ -386,7 +386,9 @@ class IaTests(unittest.TestCase):
         self.assertEqual((rows["groq"]["quitar"], rows["mistral"]["quitar"]), (True, False))
         ways = {r["id"]: r for r in ia.conectar(config, None, self.t, "openai-menu")}
         self.assertEqual((ways["codex"]["conectado"], ways["codex-codigo"]["conectado"]), (True, False))
-        self.assertEqual(ia.conectar(config, None, self.t, "claude-menu")[0]["boton"], "")      # falta Claude Code
+        ways = ia.conectar(config, None, self.t, "claude-menu")
+        self.assertEqual([r["boton"] for r in ways if r["id"] in ia.OWN_LOGIN],        # falta Claude Code: lo instala
+                         [self.t("engine.install_claude")] * 2)
 
     def guia(self, choosing="", **config):
         return {r["id"]: r for r in ia.guia({**CONFIG, **config}, self.t, choosing)}

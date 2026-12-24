@@ -2,7 +2,7 @@
 #
 #   .\instalar.ps1                   instalar, o poner al día tras un «git pull»
 #   .\instalar.ps1 -Si               sin preguntas
-#   .\instalar.ps1 -SinPaquetes      sin instalar programas (uv, Git)
+#   .\instalar.ps1 -SinPaquetes      sin instalar programas (uv, Git, Claude Code)
 #   .\instalar.ps1 -Desinstalar      quitar Torvis del menú y del inicio; tus datos se quedan
 #
 # No hace falta ser administrador: todo queda en tu usuario. Si Windows bloquea el guion,
@@ -45,10 +45,13 @@ $gitBash = @("$env:ProgramFiles\Git\bin\bash.exe", "$env:LOCALAPPDATA\Programs\G
     Where-Object { Test-Path $_ } | Select-Object -First 1
 $faltaUv = -not (Tiene "uv")
 $faltaGit = -not $gitBash
+# Su instalador lo deja en ~\.local\bin y no lo añade al PATH: mirar ahí también.
+$faltaClaude = -not ((Test-Path "$env:USERPROFILE\.local\bin\claude.exe") -or (Tiene "claude"))
 $programas = @()
 if (-not $SinPaquetes) {
     if ($faltaUv) { $programas += "uv (instala Python y las bibliotecas de Torvis)" }
     if ($faltaGit) { $programas += "Git para Windows (Claude lo usa para ejecutar órdenes)" }
+    if ($faltaClaude) { $programas += "Claude Code, de claude.ai (para usar Torvis con tu cuenta de Claude)" }
 }
 
 Write-Host ""
@@ -80,6 +83,13 @@ if (-not $SinPaquetes) {
             winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements
         } else {
             Write-Host "Instala Git para Windows desde https://git-scm.com/download/win y repite este guion."
+        }
+    }
+    if ($faltaClaude) {
+        # Su instalador oficial, solo para tu usuario. Si falla, Torvis lo instala al entrar con Claude.
+        powershell -NoProfile -ExecutionPolicy ByPass -Command "irm https://claude.ai/install.ps1 | iex"
+        if (-not (Test-Path "$env:USERPROFILE\.local\bin\claude.exe")) {
+            Write-Host "Aviso: Claude Code no se instaló. Torvis lo instalará cuando entres con tu cuenta de Claude."
         }
     }
 }

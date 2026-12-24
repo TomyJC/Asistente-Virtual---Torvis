@@ -688,14 +688,11 @@ def build_listener(args, ears, bus):
 
 
 def find_claude():
-    cli = Path.home() / ".local/bin/claude"
-    if cli.exists():
-        return cli
-    found = shutil.which("claude")
+    found = engine_program("claude")
     if not found:
         raise SystemExit("Falta elegir qué IA usa Torvis. Abre su panel y entra con tu cuenta en Ajustes → "
                          "Asistente → Cambiar modelo, o escribe «torvis --conectar-ia chatgpt». "
-                         "Para usar Claude, instala Claude Code.")
+                         "Para usar Claude, escribe «torvis --conectar-ia claude»: instala Claude Code y entra.")
     return Path(found)
 
 
@@ -1117,12 +1114,9 @@ def engine_connect(provider, path=None):
         return account_connect(provider, path)
     search = provider == "tavily"
     account = provider in ("claude", "claude-consola")
-    if account and not engine_program("claude"):
-        print_json({"ok": False, "error": "Falta el programa Claude Code. Instálalo desde claude.com/claude-code."})
-        return 1
     if not mcp_propios.from_claude() and sys.stdin.isatty():
         try:
-            done = claude_login(provider) if account else busqueda.ask_key(path, echo=echo) if search \
+            done = (claude_install() and claude_login(provider)) if account else busqueda.ask_key(path, echo=echo) if search \
                 else modelos.ask_key(provider, path, echo=echo)
         except (config.ConfigError, ValueError) as exc:
             echo(str(exc))
@@ -1155,8 +1149,27 @@ def engine_connect(provider, path=None):
 
 
 def engine_program(name):
-    local = Path.home() / ".local/bin" / name
-    return str(local) if local.exists() else shutil.which(name)
+    from .motores import claude
+    return claude.program() if name == "claude" else shutil.which(name)
+
+
+def claude_install():
+    """Con Claude Code ya instalado, nada. Si falta, lo instala con el instalador oficial de Anthropic,
+    aquí a la vista: para entrar con la cuenta de Claude no hay otra forma."""
+    from .instalar import InstallError
+    from .motores import claude
+    if engine_program("claude"):
+        return True
+    echo("Para entrar con tu cuenta de Claude hace falta Claude Code, el programa oficial de Anthropic.\n"
+         "Lo instalo desde claude.ai, solo para tu usuario…\n")
+    try:
+        done = claude.install()
+    except (OSError, InstallError, subprocess.SubprocessError) as exc:
+        echo(f"No pude instalar Claude Code ({exc}). Revisa la conexión y vuelve a intentarlo.")
+        return False
+    if not done:
+        echo("\nClaude Code no quedó instalado. Lee lo de arriba y vuelve a intentarlo.")
+    return bool(done)
 
 
 def claude_login(way):

@@ -10,6 +10,7 @@ import queue
 import re
 import select
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,9 @@ from ..storage import atomic_json
 from . import MAX_STEPS, Interrupted, Resultado
 
 MIN_VERSION = (2, 1, 295)
+# El instalador oficial: lo deja en ~/.local/bin, solo para el usuario, y se pone al día solo.
+INSTALLER = "https://claude.ai/install.sh"
+INSTALLER_WINDOWS = "https://claude.ai/install.ps1"
 # Derivado de policy.TOOLS: así la lista que recibe Claude y la que acepta el
 # hook no pueden desincronizarse.
 TOOL_ARGUMENT = ",".join(sorted(TOOLS))
@@ -146,6 +150,30 @@ class StreamReader:
             delta = inner.get("delta") or {}
             if inner.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
                 self.on_text(delta.get("text", ""))
+
+
+def program():
+    """La ruta de Claude Code, o None. Primero ~/.local/bin, donde lo deja su instalador: no lo
+    añade al PATH, y el Torvis que abre un instalador hereda el PATH de antes."""
+    own = Path.home() / ".local" / "bin" / ("claude.exe" if sistema.WINDOWS else "claude")
+    return str(own) if own.is_file() else shutil.which("claude")
+
+
+def install(fetch=None, run=subprocess.run):
+    """Instala Claude Code con el instalador oficial, en la terminal que lo ve el usuario.
+    Devuelve su ruta, o None si no quedó instalado."""
+    from ..instalar import download
+    url = INSTALLER_WINDOWS if sistema.WINDOWS else INSTALLER
+    with tempfile.TemporaryDirectory(prefix="torvis-claude-") as temp:
+        script = Path(temp) / url.rsplit("/", 1)[1]
+        (fetch or download)(url, script)
+        if sistema.WINDOWS:
+            command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                       "-File", str(script)]
+        else:
+            command = ["bash", str(script)]
+        run(command, check=False, timeout=900, stdin=subprocess.DEVNULL)
+    return program()
 
 
 def check_version(cli):

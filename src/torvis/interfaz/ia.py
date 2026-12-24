@@ -204,7 +204,7 @@ def conectar(config, data, t, menu=""):
             text = "engine.change_key" if on else "integ.connect"
         hint = "engine.about_" + ABOUT[provider]
         if own and no_claude:
-            text, hint = "", "engine.guided_claude_missing"
+            text, hint = "engine.install_claude", "engine.guided_claude_missing"
         rows.append({"id": provider, "menu": provider in MENUS, "conectado": on, "pista": t(hint),
                      "nombre": t("engine.way_" + WAYS.get(provider, "key")) if menu else nombre(provider, t),
                      "boton": t(text) if text else "", "quitar": on and not own and provider not in MENUS})

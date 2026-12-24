@@ -3177,7 +3177,8 @@ function motor.connectView()
     local ownLogin = id == "claude" or id == "claude-consola"   -- entra Claude Code, en su terminal
     local actions = { button({ key = "connect-" .. id, controlSize = "sm", variant = connected and "ghost" or "outline",
       text = motor.MENUS[id] and tr("engine.openai_options")
-        or ownLogin and (connected and tr("engine.chatgpt_again") or tr("engine.sign_in"))
+        or ownLogin and (noClaude and tr("engine.install_claude")
+          or connected and tr("engine.chatgpt_again") or tr("engine.sign_in"))
         or account and (connected and tr("engine.chatgpt_again")
           or id == "chatgpt" and tr("engine.chatgpt_button") or tr("engine.sign_in"))
         or connected and tr("engine.change_key") or tr("integ.connect"), onClick = function()
@@ -3191,7 +3192,6 @@ function motor.connectView()
         request({ action = "engine_connect", id = id })
         render()
       end }) }
-    if ownLogin and noClaude then actions = {} end
     if connected and not ownLogin and not motor.MENUS[id] then
       local sure = motor.removing == id
       table.insert(actions, ui.button({ key = "disconnect-" .. id, variant = "ghost", controlSize = "sm",

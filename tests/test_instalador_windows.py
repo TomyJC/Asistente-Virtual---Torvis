@@ -142,6 +142,17 @@ class ExeTests(unittest.TestCase):
         self.assertNotEqual(clear, -1, "Abre no quita TORVIS_SALIDA")
         self.assertLess(clear, opens.index("Exec "), "la quita después de abrir Torvis")
 
+    def test_it_offers_claude_code_with_its_official_installer(self):
+        """Marcado si falta y oculto si ya está; con el PowerShell de 64 bits, que es el que ve el sistema."""
+        script = (Path(__file__).resolve().parents[1] / "scripts/paquete/torvis.nsi").read_text("utf-8")
+        section = script[script.index('Section /o "$(SecClaude)" Claude'):].split("SectionEnd")[0]
+        self.assertIn(r"$WINDIR\Sysnative\WindowsPowerShell", section)
+        self.assertIn("irm https://claude.ai/install.ps1 | iex", section)
+        init = script[script.index("Function .onInit"):].split("FunctionEnd")[0]
+        self.assertIn(r'"$PROFILE\.local\bin\claude.exe"', init)
+        self.assertIn("!insertmacro SelectSection ${Claude}", init)
+        self.assertIn('SectionSetText ${Claude} ""', init)
+
     def test_a_long_download_says_how_much(self):
         said, folder = [], Path(tempfile.mkdtemp())
         with instalador.counting(said.append, folder, every=0.02):

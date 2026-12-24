@@ -212,9 +212,11 @@ do
   for _, id in ipairs({ "claude-menu", "openai-menu", "gemini-menu", "copilot", "grok-menu", "openrouter-menu", "groq", "mistral", "deepseek", "compatible" }) do
     assert(hasKey("guide-in-" .. id), "la bienvenida ofrece todos los servicios: " .. id)
   end
-  -- Claude: sin Claude Code queda la clave; con él, también sus dos cuentas.
+  -- Claude: sin Claude Code, sus dos cuentas lo instalan y entran; la clave, como siempre.
   press("guide-in-claude-menu")
-  assert(hasKey("connect-anthropic") and not hasKey("connect-claude") and text("engine.guided_claude_missing"))
+  assert(hasKey("connect-anthropic") and text("engine.guided_claude_missing") and text("engine.install_claude"))
+  press("connect-claude")
+  assert(last().action == "engine_connect" and last().id == "claude", "sin Claude Code, el botón lo instala")
   cfg.engine_programs = { claude = true }
   watchers["torvis.config"](cfg)
   press("connect-claude-consola")

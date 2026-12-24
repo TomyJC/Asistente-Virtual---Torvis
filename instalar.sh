@@ -3,7 +3,7 @@
 #
 #   ./instalar.sh                   instalar, o poner al día tras un «git pull»
 #   ./instalar.sh --si              sin preguntas
-#   ./instalar.sh --sin-paquetes    sin instalar paquetes del sistema
+#   ./instalar.sh --sin-paquetes    sin instalar paquetes del sistema ni Claude Code
 #   ./instalar.sh --con moodle      añadir una parte opcional
 #   ./instalar.sh --desinstalar     quitar Torvis; tus datos y ajustes se quedan
 #
@@ -156,6 +156,9 @@ partes="--extra correo --extra huella --extra pantalla$extra"
 if [ -n "$paquete" ] && [ -f "$anotado" ]; then partes="$(sed -n 2p "$anotado")$extra"; fi
 # Con Noctalia, la interfaz es su panel; sin él, la ventana de Torvis.
 case $partes in *interfaz*) ;; *) tiene noctalia || partes="$partes --extra interfaz" ;; esac
+# Para entrar con la cuenta de Claude. Su instalador lo deja en ~/.local/bin, que no todas las terminales miran.
+claude=no
+if [ $paquetes = si ] && [ ! -x "$HOME/.local/bin/claude" ] && ! tiene claude; then claude=si; fi
 gpu=no
 if tiene nvidia-smi && nvidia-smi -L 2>/dev/null | grep -q GPU; then gpu=si; fi
 
@@ -182,6 +185,9 @@ if [ $gpu = si ]; then
         partes="$partes --extra cuda"
     fi
 fi
+if [ $claude = si ]; then
+    pregunta "¿Instalo también Claude Code, de claude.ai, para usar Torvis con tu cuenta de Claude?" || claude=no
+fi
 
 if [ -n "$falta" ]; then
     tiene sudo || error "falta sudo. Instala como administrador: $falta"
@@ -204,5 +210,17 @@ fi
 tiene uv || error "no encuentro uv después de instalarlo."
 
 python_al_dia "$partes" || error "no se pudo descargar lo de Python. Revisa la conexión y repite."
+
+# Su instalador oficial, solo para tu usuario. Si falla, no para: Torvis lo instala al entrar con Claude.
+if [ $claude = si ]; then
+    guion=$(mktemp)
+    if tiene curl && tiene bash && curl -fsSL https://claude.ai/install.sh -o "$guion" && bash "$guion" \
+            && [ -x "$HOME/.local/bin/claude" ]; then
+        :
+    else
+        echo "Aviso: Claude Code no se instaló. Torvis lo instalará cuando entres con tu cuenta de Claude."
+    fi
+    rm -f "$guion"
+fi
 
 exec "$entorno/bin/python" -m torvis --instalar

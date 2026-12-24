@@ -82,12 +82,16 @@ LangString SecNvidia ${LANG_SPANISH} "Usar la tarjeta NVIDIA"
 LangString SecNvidia ${LANG_ENGLISH} "Use the NVIDIA card"
 LangString SecGit ${LANG_SPANISH} "Git para Windows"
 LangString SecGit ${LANG_ENGLISH} "Git for Windows"
+LangString SecClaude ${LANG_SPANISH} "Claude Code"
+LangString SecClaude ${LANG_ENGLISH} "Claude Code"
 LangString DescTorvis ${LANG_SPANISH} "El programa, la voz y Whisper."
 LangString DescTorvis ${LANG_ENGLISH} "The program, the voice and Whisper."
 LangString DescNvidia ${LANG_SPANISH} "Entiende lo que dices más rápido y mejor. Descarga varios GB más."
 LangString DescNvidia ${LANG_ENGLISH} "Understands you faster and better. Downloads several more GB."
 LangString DescGit ${LANG_SPANISH} "Claude lo usa para ejecutar órdenes. Windows te pedirá permiso para instalarlo."
 LangString DescGit ${LANG_ENGLISH} "Claude uses it to run commands. Windows will ask for permission to install it."
+LangString DescClaude ${LANG_SPANISH} "Para usar Torvis con tu cuenta de Claude. Es el programa oficial de Anthropic y se baja de claude.ai."
+LangString DescClaude ${LANG_ENGLISH} "To use Torvis with your Claude account. It is the official Anthropic program, downloaded from claude.ai."
 
 LangString SinWindows ${LANG_SPANISH} "Torvis necesita Windows 10 o 11 de 64 bits."
 LangString SinWindows ${LANG_ENGLISH} "Torvis needs 64-bit Windows 10 or 11."
@@ -101,6 +105,10 @@ LangString PasoGit ${LANG_SPANISH} "Instalo Git para Windows…"
 LangString PasoGit ${LANG_ENGLISH} "Installing Git for Windows…"
 LangString PasoGitMal ${LANG_SPANISH} "Aviso: Git no se instaló. Puedes hacerlo después desde https://git-scm.com/download/win"
 LangString PasoGitMal ${LANG_ENGLISH} "Warning: Git was not installed. You can do it later from https://git-scm.com/download/win"
+LangString PasoClaude ${LANG_SPANISH} "Instalo Claude Code…"
+LangString PasoClaude ${LANG_ENGLISH} "Installing Claude Code…"
+LangString PasoClaudeMal ${LANG_SPANISH} "Aviso: Claude Code no se instaló. Torvis lo instalará cuando entres con tu cuenta de Claude."
+LangString PasoClaudeMal ${LANG_ENGLISH} "Warning: Claude Code was not installed. Torvis will install it when you sign in with your Claude account."
 LangString PasoTorvis ${LANG_SPANISH} "Preparo la voz, Whisper y el menú Inicio…"
 LangString PasoTorvis ${LANG_ENGLISH} "Preparing the voice, Whisper and the Start menu…"
 LangString FallaCerrar ${LANG_SPANISH} "Torvis sigue abierto y no puedo cambiar sus archivos. Ciérralo y pulsa Reintentar."
@@ -275,6 +283,18 @@ Section /o "$(SecGit)" Git
   ${EndIf}
 SectionEnd
 
+; Con su instalador oficial, que lo deja en %USERPROFILE%\.local\bin y lo pone al día solo. Con el
+; PowerShell de 64 bits: el de 32 haría creer al instalador que este Windows es de 32.
+Section /o "$(SecClaude)" Claude
+  AddSize 250000
+  DetailPrint "$(PasoClaude)"
+  nsExec::ExecToLog `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"`
+  Pop $0
+  ${IfNot} ${FileExists} "$PROFILE\.local\bin\claude.exe"
+    DetailPrint "$(PasoClaudeMal)"
+  ${EndIf}
+SectionEnd
+
 Section "-Preparar"
   StrCpy $R1 ""
   ${If} ${SectionIsSelected} ${Nvidia}
@@ -315,9 +335,10 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${Torvis} "$(DescTorvis)"
   !insertmacro MUI_DESCRIPTION_TEXT ${Nvidia} "$(DescNvidia)"
   !insertmacro MUI_DESCRIPTION_TEXT ${Git} "$(DescGit)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${Claude} "$(DescClaude)"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
-; Lo que este equipo no necesita no se enseña. $R8: tarjeta NVIDIA; $R9: falta Git.
+; Lo que este equipo no necesita no se enseña. $R8: tarjeta NVIDIA; $R9: falta Git; $R7: falta Claude Code.
 Function .onInit
   ${IfNot} ${AtLeastWin10}
   ${OrIfNot} ${RunningX64}
@@ -362,11 +383,27 @@ Function .onInit
   ${Else}
     SectionSetText ${Git} ""
   ${EndIf}
+
+  StrCpy $R7 1
+  ${If} ${FileExists} "$PROFILE\.local\bin\claude.exe"
+    StrCpy $R7 0
+  ${Else}
+    SearchPath $0 "claude.exe"
+    ${If} $0 != ""
+      StrCpy $R7 0
+    ${EndIf}
+  ${EndIf}
+  ${If} $R7 = 1
+    !insertmacro SelectSection ${Claude}
+  ${Else}
+    SectionSetText ${Claude} ""
+  ${EndIf}
 FunctionEnd
 
 Function ComponentesPre
   ${If} $R8 = 0
   ${AndIf} $R9 = 0
+  ${AndIf} $R7 = 0
     Abort
   ${EndIf}
 FunctionEnd
