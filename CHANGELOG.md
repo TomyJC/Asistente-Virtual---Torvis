@@ -4,6 +4,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- Linux: Torvis te entiende mejor mientras suena algo. El filtro del micrófono resta el eco de los
+  altavoces, pero ya no suprime el ruido ni recorta los graves, que deformaban la voz: en una prueba
+  con Torvis hablando, las palabras mal entendidas bajaron de 21 a 11 de 69. Con silencio no cambia.
+
 - Modo automático: solo pregunta por lo delicado (enviar, pagar, borrar, publicar y tocar
   claves o archivos de arranque). Instalar sin administrador, cerrar programas, cambiar
   servicios, `chmod` y apagar pasan si lo pides tú y en esa orden no se leyó nada de fuera.

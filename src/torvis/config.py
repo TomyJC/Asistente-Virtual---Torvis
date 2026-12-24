@@ -334,7 +334,7 @@ system = {system}
 # Segundos que Torvis sigue escuchando tras responder sin que digas «Torvis»
 # (0 lo desactiva, hasta 60). «Gracias, eso es todo» la cierra antes.
 # conversation = 8
-# Quita del micrófono lo que suena por los altavoces y el ruido de fondo, con
+# Quita del micrófono lo que suena por los altavoces (música, vídeos, Torvis), con
 # el filtro de eco de PipeWire. Solo afecta a Torvis, no a otras apps.
 # echo_cancel = true
 # Mientras Torvis trabaja o habla, sigue escuchando: «Torvis, para» lo corta

@@ -1256,8 +1256,8 @@ puede confirmar la reproducción o el cambio, lo dice. La búsqueda admite canci
 artista, álbum o lista concreta; el conector todavía no ofrece favoritas aleatorias.
 Mientras espera al reproductor, el panel muestra «Pensando».
 
-**Escucha.** Torvis quita del micrófono lo que suena por tus altavoces y el
-ruido de fondo (filtro de eco de PipeWire), graba solo cuando oye voz humana y,
+**Escucha.** Torvis quita del micrófono lo que suena por tus altavoces
+(filtro de eco de PipeWire), graba solo cuando oye voz humana y,
 si configuras tu voz («Torvis, configura mi voz»), ignora otras voces como la
 tele. Si te mueves por el cuarto, «Torvis, aprende mi voz desde aquí» añade la
 posición en la que estás. Cuando Torvis espera tu orden (tras «Torvis» a secas o

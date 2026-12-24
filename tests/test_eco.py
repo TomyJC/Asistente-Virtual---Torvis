@@ -1,4 +1,5 @@
 """Micrófono sin eco: se crea si se puede, se usa, y si falla Torvis sigue."""
+import re
 import unittest
 from unittest.mock import patch
 
@@ -50,6 +51,12 @@ class EchoCancelTests(unittest.TestCase):
         self.assertIn("libpipewire-module-echo-cancel", text)
         self.assertIn(f'node.name        = "{eco.NODE}"', text)
         self.assertIn("priority.session = 100", text)   # nunca el predeterminado de otras apps
+
+    def test_it_only_removes_the_echo(self):
+        """Suprimir el ruido o los graves deforma la voz: Whisper falla el doble."""
+        values = dict(re.findall(r"^\s*webrtc\.(\w+)\s*=\s*(\w+)", eco.CONFIG.read_text("utf-8"), re.M))
+        for name in ("noise_suppression", "high_pass_filter", "gain_control"):
+            self.assertEqual(values[name], "false", name)
 
 
 class SourceTests(unittest.TestCase):

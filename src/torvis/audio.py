@@ -104,7 +104,7 @@ class Voice:
         # cada frase reconfigura el audio y da un tirón (en juegos se nota).
         # Lo que llega mientras nadie escucha se descarta al empezar a escuchar.
         self._stream = None
-        # Micrófono sin eco ni ruido (eco.EchoCancel), si está activado.
+        # Micrófono sin eco (eco.EchoCancel), si está activado.
         self.echo = echo
         # Huella de voz (huella.Verifier): solo se transcribe lo que dice el usuario.
         self.owner = owner
@@ -363,7 +363,7 @@ class Voice:
 
     def voice_in(self, chunk, active):
         """¿Este bloque es voz? Con detector: voz humana y no casi silencio
-        (una cuarta parte del umbral, por si el filtro de ruido baja la voz).
+        (una cuarta parte del umbral, por si el filtro de eco baja la voz).
         Sin detector: solo el volumen, como antes."""
         rms = float(self._np.sqrt(self._np.mean(chunk * chunk)))
         if self.vad is None:

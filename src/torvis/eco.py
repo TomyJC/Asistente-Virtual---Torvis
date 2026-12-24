@@ -1,10 +1,10 @@
-"""Micrófono sin eco ni ruido para Torvis, con el filtro de PipeWire.
+"""Micrófono sin eco para Torvis, con el filtro de PipeWire.
 
 Torvis lanza un proceso de PipeWire aparte (eco.conf) que crea el micrófono
 virtual «torvis_mic»: resta de lo que capta el micrófono lo que suena por los
-altavoces (música, vídeos, la propia voz de Torvis) y suprime el ruido de
-fondo. No toca la configuración global de PipeWire ni el micrófono de otras
-apps, y muere con Torvis.
+altavoces (música, vídeos, la propia voz de Torvis). No suprime el ruido de
+fondo: Whisper entiende peor la voz «limpiada». No toca la configuración
+global de PipeWire ni el micrófono de otras apps, y muere con Torvis.
 
 El flujo de Torvis se abre como siempre (PortAudio no deja elegir un nodo de
 PipeWire) y después se le pide a PipeWire que lo mueva a «torvis_mic»: lo
