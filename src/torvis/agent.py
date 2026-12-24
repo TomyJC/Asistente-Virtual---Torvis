@@ -311,7 +311,7 @@ class Agent:
                  media_player=None, moodle_url=None, moodle_folder=None, moodle_auto=False, moodle_unzip=False,
                  recall=True, imported=None, screen=True, screen_control=True, hear=False,
                  admin=True, admin_terminal="auto",
-                 catalog=None, catalog_levels=None, engine=None, desktop=None):
+                 catalog=None, catalog_levels=None, engine=None, desktop=None, never_ask=False):
         self.cli = str(cli)
         self.workdir = Path(workdir).expanduser().resolve()
         if not self.workdir.is_dir():
@@ -325,6 +325,7 @@ class Agent:
         self.model = model
         self.timeout = timeout
         self.manual = manual
+        self.never_ask = never_ask      # motor.permisos = «sin_preguntar»; --manual manda sobre él
         self.verbose = verbose
         self.name = name
         # Los procesos de Claude en curso (la orden y las tareas en segundo
@@ -526,6 +527,13 @@ class Agent:
         if level:
             args += ["--nivel", level]
         return {"command": sys.executable, "args": args}
+
+    def authorize(self, request, approve, granted):
+        """La respuesta a lo que el portero dejó en preguntar. En el modo sin preguntas, que
+        elige el usuario en sus ajustes, es siempre que sí. Lo prohibido no llega aquí."""
+        if self.never_ask and not self.manual:
+            return True
+        return self.decide(request, approve, granted)
 
     @staticmethod
     def decide(request, approve, granted):

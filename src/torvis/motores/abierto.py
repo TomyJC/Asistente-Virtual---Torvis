@@ -353,7 +353,7 @@ class OpenEngine:
                 and self.everyday(full, data, messages, connectors):
             decision = hook.ALLOW
         if decision in (hook.ASK, hook.ENGINE):
-            if agent.decide({"tool": full, "input": data}, turn.approve, granted) is not True:
+            if agent.authorize({"tool": full, "input": data}, turn.approve, granted) is not True:
                 return ("No se hizo: el usuario no autorizó esta acción. Dile en una frase que no lo hiciste "
                         "y no lo intentes por otra vía."), []
         context.deadline = time.monotonic() + agent.timeout   # lo que tardó la IA o el usuario no cuenta

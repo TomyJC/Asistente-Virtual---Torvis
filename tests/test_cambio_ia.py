@@ -84,7 +84,8 @@ class ChangerTests(Base):
         def publish(result):
             results.append(result)
             done.set()
-        args = args or SimpleNamespace(engine="abierto", engine_provider="groq", engine_model="m", model=None)
+        args = args or SimpleNamespace(engine="abierto", engine_provider="groq", engine_model="m", model=None,
+                                       engine_permissions="normal")
         with patch.object(cli, "parse_args", return_value=args), patch.object(cli, "echo"), \
                 patch.object(cli, "state_dir", return_value=self.agent.state_dir), \
                 patch.object(cli, "build_engine", **(build or {"return_value": lambda agent: Other("dos")})), \
@@ -97,12 +98,14 @@ class ChangerTests(Base):
     def test_the_saved_one_is_used_from_now_on(self):
         self.assertEqual(self.change(), {"ok": True, "name": "Groq"})
         self.assertIsInstance(self.agent.engine, Other)
+        self.assertFalse(self.agent.never_ask)
 
     def test_back_to_claude(self):
-        args = SimpleNamespace(engine="claude", model="opus")
+        args = SimpleNamespace(engine="claude", model="opus", engine_permissions="sin_preguntar")
         self.assertTrue(self.change({"return_value": None}, args)["ok"])
         self.assertIsInstance(self.agent.engine, ClaudeEngine)
         self.assertEqual((self.agent.cli, self.agent.model), ("/bin/claude", "opus"))
+        self.assertTrue(self.agent.never_ask, "el modo de permisos cambia a la vez, sin reiniciar")
 
     def test_if_it_cannot_be_used_the_previous_one_stays(self):
         for error in (SystemExit("Groq no está conectado."), RuntimeError("raro"), SystemExit(2)):

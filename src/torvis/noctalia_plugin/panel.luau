@@ -3265,15 +3265,25 @@ function motor.rows()
   if motor.changing or motor.changed then
     table.insert(rows, note(motor.changing and tr("engine.changing") or motor.changed))
   end
-  if provider == "claude" then return rows end
-  local automatic = textValue(value("motor.permisos")) == "automatico"
-  table.insert(rows, ui.row({ gap = 8, align = "center" }, {
-    ui.label({ text = tr("engine.automatic"), flexGrow = 1 }),
-    ui.toggle({ key = "engine-automatic", checked = automatic, onChange = function(checked)
-      change("motor.permisos", (checked == true or checked == "true") and "automatico" or "normal")
-    end }),
-  }))
-  local permissions = tr(automatic and "engine.automatic_hint" or "engine.permissions_hint")
+  local mode = textValue(value("motor.permisos"))
+  local never, automatic = mode == "sin_preguntar", mode == "automatico"
+  local function permission(key, label, checked, on, off)
+    table.insert(rows, ui.row({ key = key .. "-row", gap = 8, align = "center" }, {
+      ui.label({ text = tr(label), flexGrow = 1 }),
+      ui.toggle({ key = key, checked = checked, onChange = function(now)
+        change("motor.permisos", (now == true or now == "true") and on or off)
+      end }),
+    }))
+  end
+  permission("engine-never-ask", "engine.never_ask", never, "sin_preguntar",
+    provider == "claude" and "normal" or "automatico")
+  if provider == "claude" then
+    if never then table.insert(rows, note(tr("engine.never_ask_hint"))) end
+    return rows
+  end
+  if not never then permission("engine-automatic", "engine.automatic", automatic, "automatico", "normal") end
+  local permissions = tr(never and "engine.never_ask_hint" or automatic and "engine.automatic_hint"
+    or "engine.permissions_hint")
   if provider == "ollama" then
     table.insert(rows, note(tr("engine.local_hint") .. " " .. permissions))
     moreOptions(rows, { input("motor.contexto", "engine.context"), note(tr("engine.context_hint")),

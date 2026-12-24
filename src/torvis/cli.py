@@ -732,7 +732,7 @@ def build_engine(args):
     except credentials.CredentialError as exc:
         echo(f"Aviso: sin buscador de internet. {exc}")   # lo demás funciona igual
         search = None
-    return lambda agent: OpenEngine(agent, client, search, automatic=args.engine_permissions == "automatico")
+    return lambda agent: OpenEngine(agent, client, search, automatic=args.engine_permissions != "normal")
 
 
 def engine_warnings(engine):
@@ -816,6 +816,7 @@ def engine_changer(agent, argv, publish):
                     engine = build(agent)
                 for warning in engine_warnings(engine):     # enciende sus conectores
                     echo(warning)
+                agent.never_ask = args.engine_permissions == "sin_preguntar"
                 agent.change_engine(engine)
             except (SystemExit, Exception) as exc:
                 text = str(exc) if not isinstance(getattr(exc, "code", None), int) else ""
@@ -1726,7 +1727,7 @@ def assist(args, argv):
                   recall=args.history, imported=args.imported,
                   screen=args.screen, screen_control=args.screen_control, hear=hear, admin_terminal=args.admin_terminal,
                   catalog=args.catalog, catalog_levels={"google": args.catalog_google_level},
-                  engine=engine)
+                  engine=engine, never_ask=args.engine_permissions == "sin_preguntar")
     from .motores import modelos
     if chosen:
         modelos.used(*(("claude", args.model) if engine is None else (args.engine_provider, args.engine_model)),

@@ -462,6 +462,13 @@ for i = 0, 5 do
     automatic().props.onChange(true)
     assert(automatic().props.checked == true and text("action.save").props.enabled)
     assert(find(function(n) return string.find(tostring(n.props.text), "engine.automatic_hint", 1, true) end))
+    -- «No preguntar nunca» lo sustituye; al apagarlo, vuelve al automático.
+    local function never() return find(function(n) return n.props.key == "engine-never-ask" end) end
+    never().props.onChange(true)
+    assert(never().props.checked == true and automatic() == nil)
+    assert(find(function(n) return string.find(tostring(n.props.text), "engine.never_ask_hint", 1, true) end))
+    never().props.onChange(false)
+    assert(never().props.checked == false and automatic().props.checked == true)
     inputs["motor.permisos"] = true
     click("action.discard")
   end

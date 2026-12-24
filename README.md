@@ -256,7 +256,7 @@ acción pasa, se pregunta o se rechaza son estas reglas.
 
 **Con todas las IA:**
 
-- **Pregunta siempre** antes de enviar un correo o borrar una lista con un conector, de enviar,
+- **Pregunta** (salvo con «No preguntar nunca») antes de enviar un correo o borrar una lista con un conector, de enviar,
   pagar, publicar o borrar en el navegador o en una aplicación, y de una orden de administrador que
   baje la seguridad del equipo.
 - **No hace nunca:** escribir o mirar contraseñas, compartir archivos de Drive, cambiar su propia
@@ -280,6 +280,11 @@ rechaza sin preguntar. Torvis te dice qué no pudo hacer.
 
 El automático no es infalible: no ve lo que un programa hace por dentro. De los archivos que Torvis
 cambia queda una copia durante 30 días.
+
+**«No preguntar nunca»,** en el mismo sitio, vale con cualquier IA y quita todas las preguntas,
+también las de borrar, pagar, enviar y publicar. Lo que Torvis no hace nunca sigue igual, y las tareas
+de administrador piden tu contraseña. El riesgo es real: una página o un correo con instrucciones
+escondidas podría hacer que envíe o borre algo sin que te enteres.
 
 `torvis --manual`, con cualquier IA, arranca preguntando antes de cada cambio.
 

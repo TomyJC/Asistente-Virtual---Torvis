@@ -501,6 +501,8 @@
   "engine.permissions_hint": "Lo cotidiano (abrir, crear, mover) lo hace sin preguntar; antes de borrar, instalar o enviar te pregunta.",
   "engine.no_ollama": "No está encendido en este equipo. Se instala desde ollama.com.",
   "engine.no_models": "No tiene modelos descargados. Descarga uno con esta orden en una terminal:",
+  "engine.never_ask": "No preguntar nunca",
+  "engine.never_ask_hint": "No pregunta nada, tampoco antes de borrar, pagar, enviar o publicar. Una página o un correo que lea podría hacérselo hacer. Las contraseñas y lo que puede destrozar el equipo siguen prohibidos.",
   "engine.automatic": "Modo automático: casi todo sin preguntar",
   "engine.automatic_hint": "Solo pregunta antes de borrar, pisar un archivo sin copia, pagar, instalar, enviar mensajes, publicar o tocar claves. Puede equivocarse: actívalo si te fías de la IA que usas.",
   "engine.context": "Contexto (tokens)",

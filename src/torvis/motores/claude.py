@@ -260,7 +260,7 @@ class ClaudeEngine:
                             if path.name in seen_requests:
                                 continue
                             request = json.loads(path.read_text(encoding="utf-8"))
-                            allowed = agent.decide(request, turn.approve, granted)
+                            allowed = agent.authorize(request, turn.approve, granted)
                             atomic_json(path.with_suffix(".response"), {"approved": allowed is True})
                             seen_requests.add(path.name)
                             reader.moved = time.monotonic()   # esperar al usuario no cuenta

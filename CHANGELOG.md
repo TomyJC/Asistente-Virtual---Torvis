@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- **«No preguntar nunca»** (Ajustes → Asistente, apagado de serie; `motor.permisos = "sin_preguntar"`):
+  con cualquier IA, Torvis hace lo que le pides sin pedir autorización, tampoco para borrar, pagar,
+  enviar o publicar. Lo prohibido sigue prohibido (contraseñas, formatear el equipo) y las tareas de
+  administrador siguen pidiendo tu contraseña. `--manual` manda sobre él.
+
 - Atajos en Niri, Hyprland, Sway y otros escritorios: Ajustes → Atajos dejaba elegir una combinación
   que no hacía nada. Ahora da la línea ya escrita para tu configuración, con un botón para copiarla y
   el archivo donde va; Torvis sigue sin tocarlo. En los demás escritorios da la orden que hay que

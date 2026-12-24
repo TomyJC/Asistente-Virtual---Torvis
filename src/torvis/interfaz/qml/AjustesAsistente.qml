@@ -107,10 +107,17 @@ ColumnLayout {
             }
         }
         Nota { visible: page.ia.cambiando; text: torvis.tr("engine.changing") }
+        AjusteSiNo {
+            key: "motor.permisos"
+            label: torvis.tr("engine.never_ask")
+            on: "sin_preguntar"
+            off: page.ia.claude ? "normal" : "automatico"
+            note: page.ia.claude && page.ia.sin_preguntar ? page.ia.permisos : ""
+        }
         ColumnLayout {
             visible: !page.ia.claude
             spacing: 14
-            AjusteSiNo { key: "motor.permisos"; label: torvis.tr("engine.automatic"); on: "automatico"; off: "normal" }
+            AjusteSiNo { visible: !page.ia.sin_preguntar; key: "motor.permisos"; label: torvis.tr("engine.automatic"); on: "automatico"; off: "normal" }
             Plan { visible: page.ia.chatgpt }
             Recuadro { visible: !page.ia.local; text: page.ia.nube }
             Nota { text: (page.ia.local ? torvis.tr("engine.local_hint") + " " : "") + page.ia.permisos }

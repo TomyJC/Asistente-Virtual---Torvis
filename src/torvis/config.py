@@ -175,7 +175,7 @@ SETTINGS = [
     # memoria y los resultados de las herramientas.
     Setting("engine_context", "motor.contexto", int, 16384),
     # Cuánto pregunta el motor abierto (Claude Code trae su propio modo automático).
-    Setting("engine_permissions", "motor.permisos", str, "normal", choices=("normal", "automatico")),
+    Setting("engine_permissions", "motor.permisos", str, "normal", choices=("normal", "automatico", "sin_preguntar")),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 # Claves de versiones anteriores: se avisan y se ignoran, para que una
@@ -468,6 +468,8 @@ system = {system}
 # Cuánto pregunta el motor abierto. «automatico» hace casi todo sin preguntar:
 # solo avisa antes de borrar, pisar, pagar, instalar, enviar o publicar, y de
 # tocar claves. Con «claude» no cambia nada: ya tiene su modo automático.
+# «sin_preguntar» vale con todas y no pregunta nunca, tampoco antes de borrar, pagar
+# o enviar: una página o un correo que lea Torvis podría hacérselo hacer.
 # permisos = "normal"
 # ollama, chatgpt o codex (con tu plan de ChatGPT), antigravity (Gemini con tu
 # cuenta de Google), copilot (GitHub), grok (con tu cuenta), anthropic

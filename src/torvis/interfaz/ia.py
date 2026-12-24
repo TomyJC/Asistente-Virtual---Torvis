@@ -78,11 +78,13 @@ def resumen(config, draft, t):
     """La cabecera de Asistente: la IA en uso y lo que implica."""
     provider, model = en_uso(config)
     name = nombre(provider, t)
-    auto = config.get("motor.permisos") == "automatico"
+    mode = config.get("motor.permisos")
+    hint = {"automatico": "engine.automatic_hint", "sin_preguntar": "engine.never_ask_hint"}
     return {"proveedor": provider, "servicio": name, "claude": provider == "claude", "local": provider == "ollama",
             "modelo": (CLAUDE.get(model, model) if provider == "claude" else model) or t("engine.none"),
             "editada": bool({"motor.tipo", "motor.proveedor", "motor.modelo", "model"} & set(draft)),
-            "automatico": auto, "permisos": t("engine.automatic_hint" if auto else "engine.permissions_hint"),
+            "automatico": mode == "automatico", "sin_preguntar": mode == "sin_preguntar",
+            "permisos": t(hint.get(mode, "engine.permissions_hint")),
             "nube": t("engine.cloud_hint", name=name), "chatgpt": provider in CHATGPT,
             "busca_sola": provider in SEARCHES, **buscador(config, t)}
 
