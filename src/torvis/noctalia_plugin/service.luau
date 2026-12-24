@@ -434,6 +434,9 @@ local function handle(request)
     run(argv({ "--toggle-pause" }), function(result)
       report(action, result)
     end)
+  elseif action == "welcome" then
+    -- Va por debajo, cada 30 s: sin avisos ni resultado que pise el de otra acción.
+    run(argv({ "--bienvenida", request.open == true and "abierta" or "cerrada" }), function() end)
   elseif action == "enroll" then
     run(argv({ "--enroll", request.mode == "add" and "add" or "new" }), function(result)
       report(action, result)

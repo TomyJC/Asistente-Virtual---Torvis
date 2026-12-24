@@ -119,6 +119,9 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--mcp-secreto", nargs=2, metavar=("ID", "NOMBRE"),
                      help="Escribir en el llavero el valor de una variable o cabecera de un MCP propio "
                           "(pregunta sin eco)")
+    frontend.add_argument("--bienvenida", choices=("abierta", "cerrada"),
+                          help="Decir al Torvis en marcha que la bienvenida se abrió o se cerró: mientras "
+                               "está abierta no habla ni atiende (solo desde el panel)")
     frontend.add_argument("--enroll", nargs="?", const="new", choices=("new", "add"),
                           help="Pedir al Torvis en marcha que configure tu voz; «add» suma otra "
                                "posición del cuarto (solo desde el panel)")
@@ -365,6 +368,14 @@ def frontend_command(early, rest=()):
             reply = events.request({"cmd": "ask", "text": early.ask})
         except OSError:
             raise SystemExit("Torvis no está en marcha.") from None
+        print_json(reply)
+        raise SystemExit(0 if reply.get("ok") else 1)
+    if early.bienvenida:
+        try:
+            # Solo la usa el panel de Noctalia, que la renueva cada 30 s mientras se ve.
+            reply = events.request({"cmd": "welcome", "open": early.bienvenida == "abierta", "seconds": 60})
+        except OSError:
+            reply = {"ok": True}        # sin Torvis en marcha no hay nada que callar
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
     if early.enroll:
@@ -1832,6 +1843,8 @@ def assist(args, argv):
     # en curso, ni el de una tarea en segundo plano, puede aprobar (Agent.running).
     # Va antes que Whisper, que tarda en cargar: así se ve que Torvis está arrancando.
     bus = events.EventBus(forbidden=lambda: set(agent.running))
+    if not getattr(args, "welcome_done", True):
+        bus.begin_setup()       # la bienvenida va a abrirse: sin saludo hasta que termine
     window = interface_launcher(bus, args.config)
     if sistema.WINDOWS:
         bus.finish = finisher(window)

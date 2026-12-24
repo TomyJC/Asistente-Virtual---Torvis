@@ -439,3 +439,41 @@ class WindowsCallerTests(unittest.TestCase):
         out, _ = engine.communicate("go\n", timeout=60)
         self.assertFalse(json.loads(out.strip().splitlines()[-1]).get("ok"), out)
         self.assertEqual(self.listener.calls, [])
+
+
+class WelcomeTests(unittest.TestCase):
+    """Con la bienvenida abierta, Torvis no habla ni atiende."""
+
+    def test_the_window_opens_and_closes_it(self):
+        bus = EventBus()
+        self.assertFalse(bus.setting_up())
+        self.assertTrue(bus._answer(events.WINDOW, {"cmd": "welcome", "open": True})["ok"])
+        self.assertTrue(bus.setting_up())
+        self.assertTrue(bus._answer(events.WINDOW, {"cmd": "welcome", "open": False})["ok"])
+        self.assertFalse(bus.setting_up())
+
+    def test_the_noctalia_panel_renews_it_and_hidden_it_expires(self):
+        bus = EventBus()
+        with patch.object(events.time, "monotonic", return_value=100.0):
+            self.assertTrue(bus._answer(events.WINDOW, {"cmd": "welcome", "open": True, "seconds": 60})["ok"])
+            self.assertTrue(bus.setting_up())
+        with patch.object(events.time, "monotonic", return_value=161.0):
+            self.assertFalse(bus.setting_up(), "el panel se ocultó y ya no la renueva")
+        for seconds in (0, -5, 10_000, True, "60"):        # sin un plazo válido, hasta que se cierre
+            bus._answer(events.WINDOW, {"cmd": "welcome", "open": True, "seconds": seconds})
+            self.assertTrue(bus.welcome_open, seconds)
+        bus._answer(events.WINDOW, {"cmd": "welcome", "open": False, "seconds": 60})
+        self.assertFalse(bus.setting_up())
+
+    def test_at_startup_it_waits_for_the_window_but_not_forever(self):
+        now = [100.0]
+        clock = lambda: now[0]      # noqa: E731
+        bus = EventBus()
+        bus.begin_setup(clock)
+        self.assertTrue(bus.setting_up(clock))
+        now[0] += bus.SETUP_GRACE + 1         # sin ventana que la abra: habla como siempre
+        self.assertFalse(bus.setting_up(clock))
+        bus.begin_setup(clock)
+        bus._answer(events.WINDOW, {"cmd": "welcome", "open": True})
+        now[0] += 10 * bus.SETUP_GRACE        # abierta: hasta que se cierre, tarde lo que tarde
+        self.assertTrue(bus.setting_up(clock))

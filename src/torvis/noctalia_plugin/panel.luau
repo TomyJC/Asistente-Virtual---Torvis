@@ -71,6 +71,9 @@ local welcomeStep = 1
 local welcomeForced = false
 local welcomeClosed = false
 local welcomeFinishing = false
+-- Mientras se ve la bienvenida, Torvis calla: se le renueva cada 30 s y, si el panel
+-- se oculta (no avisa), a los 60 s vuelve a atender solo.
+local welcomeQuietSince = 30000
 local level = noctalia.state.get("torvis.level")
 -- El medidor se anima como un vúmetro: cada evento fija el objetivo y
 -- onFrameTick acerca a él lo que se muestra (sube rápido, baja despacio).
@@ -3504,6 +3507,9 @@ local function closeWelcome(saveDraft)
     for key, item in pairs(draft) do table.insert(changes, { key = key, value = textValue(item) }) end
   end
   welcomeFinishing = saveDraft and #changes > 1
+  -- Si se guarda algo, Torvis se reinicia y el saludo lo da el nuevo.
+  if not welcomeFinishing then request({ action = "welcome", open = false }) end
+  welcomeQuietSince = 30000
   welcomeClosed = true
   welcomeForced = false
   motor.guided, motor.view, motor.waiting, motor.auto = nil, nil, nil, nil
@@ -3898,6 +3904,13 @@ end)
 function onFrameTick(deltaMs)
   -- Noctalia 5.4 entrega los argumentos de callbacks como texto.
   local delta = math.min(tonumber(deltaMs) or 0, 1000)
+  if welcomeVisible() then
+    welcomeQuietSince = welcomeQuietSince + delta
+    if welcomeQuietSince >= 30000 then
+      welcomeQuietSince = 0
+      request({ action = "welcome", open = true })
+    end
+  end
   -- Mientras se descarga una voz, su progreso llega con las opciones.
   if voices.busy() then
     voices.since = voices.since + delta
@@ -3961,6 +3974,7 @@ end
 
 function onOpen(_context)
   panel.setNeedsFrameTick(true)
+  welcomeQuietSince = 30000       -- al volver a verse, avisa en el primer fotograma
   request({ action = "refresh" })
   render()
 end

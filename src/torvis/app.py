@@ -238,7 +238,7 @@ class Assistant:
         try:
             raw = self.ears.hear(timeout=remaining or None, max_seconds=COMMAND_SECONDS,
                                  stop=lambda: self.bus.enroll_pending() or self.bus.reset_pending()
-                                 or self.bus.ask_pending() or self.mail_waiting()
+                                 or self.bus.ask_pending() or self.bus.setting_up() or self.mail_waiting()
                                  or self.tasks_waiting())
         finally:
             self.ears.duck_now = False
@@ -750,14 +750,8 @@ class Assistant:
                 pass
             stop.wait(self.MIC_CHECK_SECONDS)
 
-    def converse(self):
-        stop_watch = threading.Event()
-        if hasattr(self.ears, "microphone"):
-            threading.Thread(target=self.watch_microphone, args=(stop_watch,), daemon=True).start()
-        if self.briefing:
-            threading.Thread(target=self.watch_day, args=(stop_watch,), daemon=True).start()
-        threading.Thread(target=self.watch_tasks, args=(stop_watch,), daemon=True).start()
-        self.bus.on_cancel_task(self.tasks.cancel)
+    def greet(self):
+        """El «Listo, te escucho» y los avisos pendientes; con la bienvenida abierta, al cerrarla."""
         # La primera vez de cada día, el resumen de lo que viene en vez del «listo».
         opening = self.briefing.text() if self.briefing and self.briefing.due() else None
         self.say(f"{opening} Te escucho." if opening else f"Listo, {self.name}. Te escucho.")
@@ -767,6 +761,16 @@ class Assistant:
         for notice in self.notices:
             self.say(notice)
         self.suggest_voiceprint()
+
+    def converse(self):
+        stop_watch = threading.Event()
+        if hasattr(self.ears, "microphone"):
+            threading.Thread(target=self.watch_microphone, args=(stop_watch,), daemon=True).start()
+        if self.briefing:
+            threading.Thread(target=self.watch_day, args=(stop_watch,), daemon=True).start()
+        threading.Thread(target=self.watch_tasks, args=(stop_watch,), daemon=True).start()
+        self.bus.on_cancel_task(self.tasks.cancel)
+        greeted = False
         followup_until = 0
         wake_window = False   # la ventana abierta es la de un «Torvis» a secas
         queued = None   # lo que dijiste al interrumpir: se atiende sin volver a escuchar
@@ -783,6 +787,14 @@ class Assistant:
                 mode = self.bus.take_enroll()
                 if mode:
                     self.enroll(add=mode == "add")
+                # Con la bienvenida abierta, Torvis calla y no atiende: solo graba la huella si se la piden.
+                if self.bus.setting_up():
+                    self.set_state("listening")
+                    time.sleep(0.2)
+                    continue
+                if not greeted:
+                    greeted = True
+                    self.greet()
                 self.offer_position()
                 notice = self.briefing.take_mail() if self.briefing else None
                 if notice:

@@ -193,6 +193,9 @@ class NullBus:
     def enroll_pending(self):
         return False
 
+    def setting_up(self):
+        return False
+
     def take_enroll(self):
         return None
 
@@ -251,6 +254,9 @@ class EventBus(NullBus):
         self.paused = False
         self.enroll = threading.Event()   # el panel pidió configurar la voz
         self.enroll_mode = "new"
+        # La bienvenida está abierta: Torvis no habla ni atiende hasta que termine (sí graba la huella).
+        self.welcome_open = False
+        self.setup_until = 0.0              # al arrancar sin bienvenida hecha, hasta que la ventana confirme
         self.reset_requested = threading.Event()
         self.interrupt_requested = threading.Event()   # el panel o una tecla piden parar
         self.ask_lock = threading.Lock()
@@ -476,6 +482,16 @@ class EventBus(NullBus):
     def enroll_pending(self):
         return self.enroll.is_set()
 
+    SETUP_GRACE = 120
+
+    def begin_setup(self, clock=None):
+        """Al arrancar sin la bienvenida hecha: callado mientras se abre. Si ninguna ventana la abre
+        en SETUP_GRACE segundos (Torvis sin ventana, o el panel cerrado), habla como siempre."""
+        self.setup_until = (clock or time.monotonic)() + self.SETUP_GRACE
+
+    def setting_up(self, clock=None):
+        return self.welcome_open or (clock or time.monotonic)() < self.setup_until
+
     def take_enroll(self):
         """El modo pedido («new» o «add»), o None si no hay petición."""
         if not self.enroll.is_set():
@@ -590,6 +606,18 @@ class EventBus(NullBus):
                 return {"ok": True}
             else:
                 return {"ok": False, "error": "solo desde el panel de Torvis o por voz"}
+        elif command == "welcome":
+            # Que Torvis calle mientras se configura: solo desde el panel o la ventana.
+            if not self.from_frontend(pid):
+                return {"ok": False, "error": "solo desde el panel de Torvis"}
+            # Con «seconds», callado ese rato salvo que se renueve: el panel de Noctalia no avisa al
+            # ocultarse, así que la renueva mientras se ve. Sin él, hasta que la ventana la cierre.
+            seconds = request.get("seconds")
+            timed = isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and 0 < seconds <= 600
+            opened = request.get("open") is True
+            self.welcome_open = opened and not timed
+            self.setup_until = time.monotonic() + seconds if opened and timed else 0.0
+            return {"ok": True}
         elif command == "interrupt":
             # Parar es inofensivo: vale desde el panel, una tecla de Niri o
             # la terminal, pero no desde el propio Claude.

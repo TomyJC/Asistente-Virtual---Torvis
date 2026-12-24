@@ -535,6 +535,7 @@ def main(argv=None):
             show()
     puente.approval_asked.connect(approval_wanted)
     bienvenida.first_time.connect(show)     # la primera vez, aunque arranque en la bandeja
+    window.visibleChanged.connect(bienvenida.ventana)
     if private:
         # Su canal es de un solo Torvis: sin él, la ventana no puede volver a conectar.
         puente._lost.connect(app.quit)

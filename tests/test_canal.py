@@ -170,7 +170,7 @@ class UnknownCallerTests(Base):
         for request in ({"cmd": "approve", "id": approval.id, "answer": True}, {"cmd": "ask", "text": "hola"},
                         {"cmd": "enroll"}, {"cmd": "change_engine"}, {"cmd": "reset_conversation"},
                         {"cmd": "interrupt"}, {"cmd": "cancel_task", "id": 1}, {"cmd": "restart"}, {"cmd": "stop"},
-                        {"cmd": "from_panel"}, {"cmd": "pase"}):
+                        {"cmd": "from_panel"}, {"cmd": "pase"}, {"cmd": "welcome", "open": True}):
             self.assertFalse(self.bus._answer(None, request)["ok"], request)
         self.assertIsNone(self.bus.ask_text)
 

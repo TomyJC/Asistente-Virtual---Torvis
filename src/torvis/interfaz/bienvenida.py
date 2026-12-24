@@ -30,6 +30,7 @@ class Bienvenida(QObject):
         self.open = self.known = False
         self.step = 0
         self.before = {}        # lo que ya estaba sin guardar al abrirla
+        self.shown, self.told = True, None      # si la ventana se ve, y lo último que se le dijo a Torvis
         ajustes.changed.connect(self._on_config)
 
     def _on_config(self):
@@ -51,16 +52,33 @@ class Bienvenida(QObject):
         self._tidy()
         self.changed.emit()
 
-    def _close(self):
+    def _tell(self):
+        """Mientras está abierta y a la vista, Torvis no habla ni atiende: al cerrarla dice «Listo, te
+        escucho». Con la ventana oculta en la bandeja a medias, Torvis vuelve a atender."""
+        open_ = self.open and self.shown
+        if open_ != self.told:
+            self.told = open_
+            self.ajustes.puente._send({"cmd": "welcome", "open": open_})
+
+    @Slot(bool)
+    def ventana(self, shown):
+        self.shown = bool(shown)
+        if self.known:
+            self._tell()
+
+    def _close(self, restarting=False):
         self.open = self.ajustes.guided = False
         self._go(0)
         self.closed.emit()
+        if not restarting:          # al reiniciar, el saludo lo da el Torvis nuevo
+            self._tell()
 
     @Slot()
     def abrir(self):
         self.open = self.ajustes.guided = True
         self.before = dict(self.ajustes.draft)
         self._go(0)
+        self._tell()
 
     @Slot()
     def siguiente(self):
@@ -99,7 +117,7 @@ class Bienvenida(QObject):
         changed = bool(self.ajustes.draft) or self.ajustes.restart
 
         def saved():
-            self._close()
+            self._close(restarting=changed)
             if changed:
                 self.ajustes.reiniciarTorvis()
         self.ajustes.guardarCon({DONE: True}, saved)

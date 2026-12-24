@@ -981,6 +981,26 @@ class WindowTests(unittest.TestCase):
         self.assertEqual((page.pendientes, self.saved(), page.restarts),
                          (0, [["--set", "panel.bienvenida", "true"]], []))
 
+    def test_while_it_is_open_torvis_keeps_quiet_and_greets_after(self):
+        welcomes = lambda: [m["open"] for m in self.sent if m.get("cmd") == "welcome"]      # noqa: E731
+        page, welcome, _ = self.welcome()
+        self.assertEqual(welcomes(), [True])
+        welcome.ahoraNo()
+        self.assertTrue(wait(lambda: welcomes() == [True, False]))
+        welcome.abrir()
+        page.cambiar("name", "Ana")
+        welcome.terminar()
+        self.assertTrue(wait(lambda: page.restarts))
+        self.assertEqual(welcomes(), [True, False, True], "al reiniciar saluda el Torvis nuevo, una vez")
+
+    def test_hiding_the_window_halfway_lets_torvis_listen_again(self):
+        welcomes = lambda: [m["open"] for m in self.sent if m.get("cmd") == "welcome"]      # noqa: E731
+        _, welcome, _ = self.welcome()
+        welcome.ventana(False)
+        welcome.ventana(False)
+        welcome.ventana(True)
+        self.assertEqual(welcomes(), [True, False, True])
+
     def test_finishing_saves_and_restarts_only_if_something_changed(self):
         page, welcome, _ = self.welcome()
         welcome.terminar()

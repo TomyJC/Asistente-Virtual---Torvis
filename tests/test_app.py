@@ -479,3 +479,27 @@ class BackgroundTaskTests(unittest.TestCase):
         self.assertIn("No hay tareas en segundo plano.", ears.spoken)
         self.assertEqual(agent.ran, [])
 
+
+class WelcomeQuietTests(unittest.TestCase):
+    def test_during_the_welcome_it_neither_greets_nor_listens_and_greets_when_it_ends(self):
+        class SetupBus(NullBus):
+            def __init__(self):
+                self.left = 3           # tres vueltas con la bienvenida abierta
+            def setting_up(self):
+                self.left -= 1
+                return self.left >= 0
+        ears = FakeEars(["Torvis, abre el navegador"])
+        heard_while_setting_up = []
+        real_hear = ears.hear
+
+        def hear(*args, **kwargs):
+            heard_while_setting_up.append(bus.left >= 0)
+            return real_hear(*args, **kwargs)
+        ears.hear = hear
+        bus = SetupBus()
+        with tempfile.TemporaryDirectory() as folder, patch("torvis.app.time.sleep"):
+            agent = FakeAgent(folder)
+            Assistant(agent, ears, "Andre", out=lambda *_: None, bus=bus).converse()
+        self.assertEqual(ears.spoken[0], "Listo, Andre. Te escucho.")
+        self.assertNotIn(True, heard_while_setting_up, "no escucha órdenes mientras se configura")
+        self.assertEqual(agent.ran, ["abre el navegador"])
