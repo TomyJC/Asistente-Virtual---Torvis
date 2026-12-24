@@ -133,5 +133,20 @@ class ImportTests(unittest.TestCase):
                 self.assertIsNone(bad.search(path.read_text("utf-8")), path)
 
 
+
+class TerminalTests(unittest.TestCase):
+    def test_an_empty_input_or_a_pipe_is_not_a_terminal(self):
+        """Lo que lanza la ventana tiene la entrada vacía (NUL en Windows, donde isatty() dice que sí)."""
+        source = Path(__file__).resolve().parents[1] / "src"
+        code = f"import sys; sys.path.insert(0, {str(source)!r}); from torvis import sistema; print(sistema.is_terminal())"
+        for feed in ({"stdin": subprocess.DEVNULL}, {"input": ""}):
+            with self.subTest(feed=next(iter(feed))):
+                done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, **feed)
+                self.assertEqual(done.stdout.strip(), "False", done.stderr)
+
+    def test_something_that_is_not_a_stream_is_not_a_terminal(self):
+        self.assertFalse(sistema.is_terminal(object()))
+
+
 if __name__ == "__main__":
     unittest.main()

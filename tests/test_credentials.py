@@ -84,7 +84,8 @@ class CredentialTests(unittest.TestCase):
     def test_in_a_terminal_the_key_is_typed_without_echo(self):
         stdin = Mock()
         stdin.isatty.return_value = True
-        with patch("sys.stdin", stdin), patch("getpass.getpass", return_value="clave-tecleada") as typed, \
+        with patch("sys.stdin", stdin), patch("torvis.sistema.is_terminal", return_value=True), \
+                patch("getpass.getpass", return_value="clave-tecleada") as typed, \
                 redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as done:
             cli.parse_args(["--config", str(self.path), "--set", "elevenlabs.key", "-"])
         self.assertEqual(done.exception.code, 0)

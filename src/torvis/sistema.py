@@ -317,6 +317,25 @@ def fork(note=""):
     return detached([sys.executable, *sys.orig_argv[1:]], extra).pid
 
 
+def is_terminal(stream=None):
+    """True si stream (la entrada, si no se dice) es una terminal de verdad. En Windows isatty() también
+    es True con NUL, la entrada vacía que reciben las órdenes que lanza la ventana: se pregunta a la
+    consola, que solo contesta si lo es."""
+    stream = sys.stdin if stream is None else stream
+    try:
+        if stream is None or not stream.isatty():
+            return False
+        if not WINDOWS:
+            return True
+        import ctypes
+        import msvcrt
+        mode = ctypes.c_uint32()
+        handle = msvcrt.get_osfhandle(stream.fileno())
+        return bool(ctypes.windll.kernel32.GetConsoleMode(ctypes.c_void_p(handle), ctypes.byref(mode)))
+    except (AttributeError, OSError, TypeError, ValueError):
+        return False
+
+
 def handed():
     """Lo que el padre dejó dicho en fork(note), si este proceso es su copia."""
     return _handed if WINDOWS else None

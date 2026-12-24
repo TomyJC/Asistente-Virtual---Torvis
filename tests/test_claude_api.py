@@ -205,7 +205,7 @@ class SignInTests(unittest.TestCase):
         with mock.patch.object(cli, "engine_program", side_effect=lambda _: place if state["there"] else None), \
                 mock.patch.object(claude, "install", side_effect=install) as installing, \
                 mock.patch("torvis.mcp_propios.from_claude", return_value=False), \
-                mock.patch.object(cli.sys, "stdin", mock.Mock(isatty=lambda: True)), \
+                mock.patch.object(cli.sistema, "is_terminal", return_value=True), \
                 mock.patch("builtins.input", return_value=""), \
                 mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)) as run, \
                 mock.patch.object(cli, "echo"):

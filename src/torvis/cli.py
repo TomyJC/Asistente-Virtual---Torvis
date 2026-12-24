@@ -287,7 +287,7 @@ def frontend_command(early, rest=()):
         raise SystemExit(0 if reply.get("ok") else 1)
     if early.interfaz:
         error = show_interface()
-        if error and not sys.stderr.isatty():
+        if error and not sistema.is_terminal(sys.stderr):
             alert(error)       # desde el menú de aplicaciones no hay terminal
         raise SystemExit(error or 0)
     if early.arrancar:
@@ -413,7 +413,7 @@ def frontend_command(early, rest=()):
                 # cualquiera puede leer en /proc/*/cmdline. Escrita en una
                 # terminal, sin eco (la orden que copia el panel).
                 setting = config.BY_KEY.get(key)
-                if setting is not None and setting.secret and sys.stdin.isatty():
+                if setting is not None and setting.secret and sistema.is_terminal():
                     import getpass
                     line = getpass.getpass(f"Escribe la clave para {key} (no se muestra): ") + "\n"
                 else:
@@ -983,7 +983,7 @@ def mcp_command(early):
     from . import mcp_propios
     try:
         if early.mcp_secreto:
-            if mcp_propios.from_claude() or not sys.stdin.isatty():
+            if mcp_propios.from_claude() or not sistema.is_terminal():
                 print_json({"ok": False, "error": "El valor se escribe tú mismo en una terminal."})
                 return 1
             import getpass
@@ -1116,7 +1116,7 @@ def engine_connect(provider, path=None):
         return ollama_connect(path)
     search = provider == "tavily"
     account = provider in ("claude", "claude-consola")
-    if not mcp_propios.from_claude() and sys.stdin.isatty():
+    if not mcp_propios.from_claude() and sistema.is_terminal():
         try:
             done = (claude_install() and claude_login(provider)) if account else busqueda.ask_key(path, echo=echo) if search \
                 else modelos.ask_key(provider, path, echo=echo)
@@ -1194,7 +1194,7 @@ def chatgpt_connect(path=None):
     """Entrar con ChatGPT en el navegador. Desde el panel, en segundo plano."""
     from . import catalogo_estado, mcp_oauth, mcp_propios
     from .motores import chatgpt
-    if not mcp_propios.from_claude() and sys.stdin.isatty():
+    if not mcp_propios.from_claude() and sistema.is_terminal():
         echo("Se abrirá tu navegador. Entra con tu cuenta de ChatGPT y permite que Torvis use tu plan.")
         try:
             chatgpt.login(path)
@@ -1218,7 +1218,7 @@ def codex_connect(way):
     from . import catalogo_estado, mcp_oauth, mcp_propios
     from .motores import codex
     method = "chatgptDeviceCode" if way == "codex-codigo" else "chatgpt"
-    if not mcp_propios.from_claude() and sys.stdin.isatty():
+    if not mcp_propios.from_claude() and sistema.is_terminal():
         if not codex.program():
             echo("Primero descargo Codex, el programa de OpenAI: puede tardar unos minutos.")
         echo("Se abrirá tu navegador. Entra con tu cuenta de ChatGPT para usar Codex desde Torvis.")
@@ -1252,7 +1252,7 @@ def ollama_connect(path=None):
     ningún modelo, descarga el recomendado. En una terminal, a la vista; desde el panel, la abre."""
     from . import mcp_propios
     from .motores import modelos
-    if mcp_propios.from_claude() or not sys.stdin.isatty():
+    if mcp_propios.from_claude() or not sistema.is_terminal():
         if not mcp_propios.from_panel():
             print_json({"ok": False, "error": "Prepáralo desde el panel de Torvis o en una terminal."})
             return 1
@@ -1329,7 +1329,7 @@ def account_connect(way, path=None):
 
         def login(current):
             openrouter.login(path, still_current=current)
-    if not mcp_propios.from_claude() and sys.stdin.isatty():
+    if not mcp_propios.from_claude() and sistema.is_terminal():
         if way != "openrouter-cuenta":
             echo("Si falta su programa oficial, lo descargo antes: puede tardar unos minutos.")
         echo(f"Si hace falta, se abrirá tu navegador. Entra con tu cuenta de {name}.")
@@ -1587,7 +1587,7 @@ def set_active(path, values, identifier, active):
 
 def ask(question, reader=None):
     """Una pregunta de sí o no en la terminal; sin terminal, no."""
-    if not sys.stdin.isatty():
+    if not sistema.is_terminal():
         return False
     return (reader or input)(question + " [s/N] ").strip().lower() in {"s", "si", "sí", "y", "yes"}
 
@@ -1786,7 +1786,7 @@ def run(argv=None):
         assist(args, argv)
     except (Exception, SystemExit) as exc:
         # En Windows no hay nadie mirando el registro: que se vea por qué no arrancó.
-        if sistema.WINDOWS and str(exc) not in ("", "0", "None") and not sys.stderr.isatty():
+        if sistema.WINDOWS and str(exc) not in ("", "0", "None") and not sistema.is_terminal(sys.stderr):
             alert(f"Torvis se cerró: {exc}\n\nEl registro está en {service.log_path()}")
         raise
 

@@ -89,7 +89,7 @@ class PrepareTests(unittest.TestCase):
         from torvis.motores import modelos
         with mock.patch.object(mcp_propios, "from_claude", return_value=False), \
                 mock.patch.object(mcp_propios, "from_panel", return_value=True), \
-                mock.patch.object(cli.sys, "stdin", mock.Mock(isatty=lambda: False)), \
+                mock.patch.object(cli.sistema, "is_terminal", return_value=False), \
                 mock.patch.object(cli.config, "resolve", return_value=({"admin_terminal": "auto"}, None)), \
                 mock.patch.object(modelos, "in_terminal") as terminal, mock.patch.object(cli, "print_json"):
             self.assertEqual(cli.engine_connect("ollama"), 0)

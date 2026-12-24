@@ -360,7 +360,7 @@ def from_claude(chain=None):
     """En Windows no se sabe de quién desciende un proceso: sin una terminal ni
     el pase de la ventana, se toma por la IA."""
     if chain is None and sistema.WINDOWS:
-        return not ((sys.stdin is not None and sys.stdin.isatty()) or from_window())
+        return not (sistema.is_terminal() or from_window())
     chain = ancestry() if chain is None else chain
     return any("claude" in (exe, argv0) for exe, argv0 in chain)
 
