@@ -214,7 +214,10 @@ Function Falla
 FunctionEnd
 
 ; Fuera de la carpeta del programa: Windows no deja borrar la carpeta de trabajo de un proceso vivo.
+; Sin TORVIS_SALIDA: es para que este instalador lea las salidas en mbcs. Torvis la heredaría, y la ventana,
+; que lee UTF-8, mostraría «�» en lugar de tildes y eñes.
 Function Abre
+  System::Call 'kernel32::SetEnvironmentVariable(t "TORVIS_SALIDA", p 0)'
   SetOutPath "$PROFILE"
   Exec '"$INSTDIR\entorno\Scripts\pythonw.exe" -m torvis --interfaz'
 FunctionEnd

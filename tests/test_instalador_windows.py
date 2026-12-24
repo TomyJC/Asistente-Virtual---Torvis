@@ -132,6 +132,16 @@ class ExeTests(unittest.TestCase):
         self.assertIn(r'InstallDir "$LOCALAPPDATA\Programs\Torvis"', script)
         self.assertIn(r'UV_PROJECT_ENVIRONMENT "$INSTDIR\entorno"', script)
 
+    def test_the_torvis_it_opens_writes_in_utf8(self):
+        """El mbcs con que el instalador lee sus órdenes no llega al Torvis que abre al terminar: su
+        ventana lee UTF-8 y las tildes y eñes saldrían como «�»."""
+        script = (Path(__file__).resolve().parents[1] / "scripts/paquete/torvis.nsi").read_text("utf-8")
+        self.assertIn('!insertmacro Variable TORVIS_SALIDA "mbcs"', script)
+        opens = script[script.index("Function Abre"):].split("FunctionEnd")[0]
+        clear = opens.find('SetEnvironmentVariable(t "TORVIS_SALIDA", p 0)')
+        self.assertNotEqual(clear, -1, "Abre no quita TORVIS_SALIDA")
+        self.assertLess(clear, opens.index("Exec "), "la quita después de abrir Torvis")
+
     def test_a_long_download_says_how_much(self):
         said, folder = [], Path(tempfile.mkdtemp())
         with instalador.counting(said.append, folder, every=0.02):
