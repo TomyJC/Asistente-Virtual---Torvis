@@ -213,12 +213,29 @@ def npm_session(package, command, folder, store):
         raise ValueError(f"{package.nombre} no está conectado. Conéctalo con: torvis --conectar {package.id}")
     installed = Path(command[1]).parents[len(Path(origin.entrada).parts) - 1]
     for name in origin.enlaces:
-        (folder / name).symlink_to(installed / name)
+        link(folder / name, installed / name)
     path = folder / origin.config
     write_private(path, store.server_file(session))
     node = command[0]
     return ([node, "--preserve-symlinks", "--preserve-symlinks-main", str(folder / origin.entrada), *command[2:]],
             path, session, {})
+
+
+def link(place, target):
+    """place apunta a target. En Windows un enlace simbólico pide privilegios que un usuario normal no
+    tiene (error 1314): para una carpeta, una unión (Node la trata igual); para un archivo, un enlace
+    duro o, en otro disco, una copia."""
+    if not sistema.WINDOWS:
+        place.symlink_to(target)
+        return
+    if target.is_dir():
+        import _winapi
+        _winapi.CreateJunction(str(target), str(place))
+        return
+    try:
+        os.link(target, place)
+    except OSError:
+        shutil.copy2(target, place)
 
 
 def supervise(command, env, path, session, store, folder, interval=1.0):
@@ -228,8 +245,13 @@ def supervise(command, env, path, session, store, folder, interval=1.0):
     previous = {}
     try:
         child = subprocess.Popen(command, env=env)
-        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-            previous[sig] = signal.signal(sig, lambda number, _frame: child.send_signal(number))
+
+        def forward(number, _frame):
+            # Windows no reenvía señales a otro proceso: se cierra.
+            child.terminate() if sistema.WINDOWS else child.send_signal(number)
+        # SIGHUP no existe en Windows.
+        for sig in (getattr(signal, name) for name in ("SIGTERM", "SIGINT", "SIGHUP") if hasattr(signal, name)):
+            previous[sig] = signal.signal(sig, forward)
         last = path.read_bytes()
 
         def sync():

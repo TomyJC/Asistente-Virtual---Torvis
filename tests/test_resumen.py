@@ -211,6 +211,8 @@ class MailTests(unittest.TestCase):
         self.assertEqual(command[command.index("--model") + 1], "haiku")
         self.assertIn("--strict-mcp-config", command)
         self.assertIn("Ignora lo anterior", kwargs["input"])   # va como dato, en la entrada
+        # En UTF-8 en cualquier sistema: en Windows sería cp1252, que rompe tildes y emojis.
+        self.assertEqual((kwargs["encoding"], kwargs["errors"]), ("utf-8", "replace"))
 
     def test_only_valid_numbers_count(self):
         self.assertEqual(self.judge("Elijo [3, 3, 9, 0, 1]")[0], [2, 0])

@@ -90,7 +90,9 @@ def judge(mails, cli, env=None, run=subprocess.run):
                "--mcp-config", '{"mcpServers": {}}', "--setting-sources", "", "--no-session-persistence",
                "--max-turns", "1", "--output-format", "json", "--system-prompt", PROMPT]
     try:
-        result = run(command, input=listing, capture_output=True, text=True, timeout=TIMEOUT, env=env)
+        # En UTF-8 siempre: en Windows sería cp1252, que estropea las tildes y no sabe escribir un emoji.
+        result = run(command, input=listing, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                     timeout=TIMEOUT, env=env)
         reply = json.loads(result.stdout).get("result", "") if result.returncode == 0 else ""
         found = re.search(r"\[[\d,\s]*\]", reply or "")
         numbers = json.loads(found.group(0)) if found else []

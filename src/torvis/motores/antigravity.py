@@ -78,7 +78,7 @@ def program(_=None):
     ready = programas.installed(programas.ANTIGRAVITY)
     if ready:
         return ready
-    own = Path.home() / ".local/bin/agy"
+    own = Path.home() / ".local" / "bin" / ("agy.exe" if sistema.WINDOWS else "agy")
     return str(own) if own.exists() else shutil.which("agy")
 
 

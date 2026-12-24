@@ -3,6 +3,7 @@ arranque con su configuración en memoria."""
 import io
 import json
 import os
+import shutil
 import socket
 import sys
 import tarfile
@@ -12,6 +13,7 @@ import types
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -69,9 +71,42 @@ class NodeTests(Temp):
     def fetch_from(self, archive):
         return lambda url, target: Path(target).write_bytes(archive.read_bytes())
 
+    def windows_archive(self, arch="x64"):
+        """Un .zip con la forma del de Windows de nodejs.org: node.exe arriba y npm en node_modules."""
+        top = f"node-v{instalar.NODE_VERSION}-win-{arch}"
+        archive = self.root / "node.zip"
+        with zipfile.ZipFile(archive, "w") as packed:
+            packed.writestr(f"{top}/node.exe", b"MZ")
+            packed.writestr(f"{top}/node_modules/npm/bin/npm-cli.js", b"")
+        return archive
+
+    def test_on_windows_its_own_node_is_installed_and_replaces_the_linux_one(self):
+        """Antes se bajaba el de Linux también en Windows, y Windows no lo ejecuta."""
+        archive = self.windows_archive()
+        old = self.root / f"data/torvis/runtime/node-v{instalar.NODE_VERSION}/bin/node"
+        old.parent.mkdir(parents=True)
+        old.write_bytes(b"ELF")
+        urls = []
+
+        def fetch(url, target):
+            urls.append(url)
+            Path(target).write_bytes(archive.read_bytes())
+        with mock.patch.object(instalar.sistema, "WINDOWS", True), \
+                mock.patch.dict(instalar.NODE_SHA256_WINDOWS, {"x64": instalar.sha256(archive)}):
+            self.assertIsNone(instalar.own_node(self.environ), "la copia de Linux no cuenta")
+            node = instalar.install_node(self.environ, fetch, "AMD64")
+            self.assertEqual(node, instalar.own_node(self.environ))
+            self.assertEqual(Path(node).name, "node.exe")
+            self.assertFalse(old.exists())
+            self.assertEqual(urls, [instalar.NODE_URL_WINDOWS.format(version=instalar.NODE_VERSION, arch="x64")])
+            self.assertTrue(instalar.npm_command(node)[-1].endswith("npm-cli.js"))
+
     def test_node_is_installed_only_if_its_hash_matches(self):
         archive = self.node_archive()
         good = instalar.sha256(archive)
+        windows = mock.patch.object(instalar.sistema, "WINDOWS", False)     # el tar.xz es el de Linux
+        windows.start()
+        self.addCleanup(windows.stop)
         with mock.patch.dict(instalar.NODE_SHA256, {"x64": "0" * 64}), \
                 self.assertRaisesRegex(instalar.InstallError, "SHA-256"):
             instalar.install_node(self.environ, self.fetch_from(archive), "x86_64")
@@ -293,6 +328,31 @@ import time; time.sleep(0.3)
             lanzador.run_catalog("spotify", None, {**self.environ, "XDG_RUNTIME_DIR": str(runtime)},
                                  FakeStore(None))
         self.assertEqual(list((runtime / "torvis" / "conectores").iterdir()), [])
+
+
+class SuperviseTests(Temp):
+    def test_the_server_runs_and_its_folder_is_removed_on_any_system(self):
+        """En Windows fallaba antes de empezar: signal no tiene SIGHUP."""
+        folder = self.root / "memoria"
+        folder.mkdir()
+        path = folder / "sesion.json"
+        path.write_text("{}", encoding="utf-8")
+        code = lanzador.supervise([sys.executable, "-c", "pass"], None, path, {}, FakeStore({}), folder, interval=0.1)
+        self.assertEqual(code, 0)
+        self.assertFalse(folder.exists())
+
+    def test_links_work_without_privileges_and_removing_them_keeps_the_original(self):
+        installed, folder = self.root / "instalado", self.root / "memoria"
+        (installed / "build").mkdir(parents=True)
+        (installed / "build" / "index.js").write_text("x", encoding="utf-8")
+        (installed / "package.json").write_text("{}", encoding="utf-8")
+        folder.mkdir()
+        for name in ("build", "package.json"):
+            lanzador.link(folder / name, installed / name)
+        self.assertEqual((folder / "build" / "index.js").read_text("utf-8"), "x")
+        self.assertEqual((folder / "package.json").read_text("utf-8"), "{}")
+        shutil.rmtree(folder)
+        self.assertTrue((installed / "build" / "index.js").is_file() and (installed / "package.json").is_file())
 
 
 class CliTests(Temp):

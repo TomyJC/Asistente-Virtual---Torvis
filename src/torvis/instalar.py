@@ -20,9 +20,10 @@ import subprocess
 import tarfile
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
-from . import catalogo, lanzador
+from . import catalogo, lanzador, sistema
 
 # Node.js 26.13.1 LTS (10 de noviembre de 2026). Hashes de
 # https://nodejs.org/dist/v26.13.1/SHASUMS256.txt.
@@ -32,6 +33,12 @@ NODE_SHA256 = {
     "arm64": "89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd",
 }
 NODE_URL = "https://nodejs.org/dist/v{version}/node-v{version}-linux-{arch}.tar.xz"
+# En Windows, su .zip: el de Linux también se descargaba (con su hash, que coincide) y Windows no lo ejecuta.
+NODE_SHA256_WINDOWS = {
+    "x64": "e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7",
+    "arm64": "181ebe431b90787113a9e4fc80d38ce86d37888a353a0386de44d2872e48cb97",
+}
+NODE_URL_WINDOWS = "https://nodejs.org/dist/v{version}/node-v{version}-win-{arch}.zip"
 NODE_MB = 30
 
 
@@ -52,9 +59,14 @@ def node_version(path):
     return version_tuple(result.stdout) if result.returncode == 0 else None
 
 
+def node_in(folder):
+    """Dónde está node en una carpeta de Node: en Windows, node.exe arriba; en Linux, bin/node."""
+    return folder / "node.exe" if sistema.WINDOWS else folder / "bin" / "node"
+
+
 def own_node(environ=None):
     """El Node que instala Torvis, si está."""
-    path = lanzador.data_dir(environ) / "runtime" / f"node-v{NODE_VERSION}" / "bin" / "node"
+    path = node_in(lanzador.data_dir(environ) / "runtime" / f"node-v{NODE_VERSION}")
     return str(path) if path.is_file() else None
 
 
@@ -71,9 +83,11 @@ def find_node(minimum, environ=None):
 
 def npm_command(node):
     """npm del mismo Node: el que viene en su carpeta, ejecutado con ese node."""
-    cli = Path(node).resolve().parent.parent / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js"
-    if cli.is_file():
-        return [node, str(cli)]
+    here = Path(node).resolve().parent
+    for cli in (here.parent / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js",       # Linux
+                here / "node_modules" / "npm" / "bin" / "npm-cli.js"):                      # Windows
+        if cli.is_file():
+            return [node, str(cli)]
     npm = shutil.which("npm")
     if not npm:
         raise InstallError("Falta npm junto a Node.")
@@ -101,25 +115,36 @@ def download(url, target):
 def install_node(environ=None, fetch=download, machine=None):
     """Baja Node fijado, comprueba su SHA-256 y lo deja en runtime/."""
     arch = node_arch(machine)
-    if arch not in NODE_SHA256:
+    windows = sistema.WINDOWS
+    hashes, url = (NODE_SHA256_WINDOWS, NODE_URL_WINDOWS) if windows else (NODE_SHA256, NODE_URL)
+    if arch not in hashes:
         raise InstallError(f"Torvis no trae Node para la arquitectura «{machine or platform.machine()}».")
     runtime = lanzador.data_dir(environ) / "runtime"
     final = runtime / f"node-v{NODE_VERSION}"
-    if (final / "bin" / "node").is_file():
-        return str(final / "bin" / "node")
+    if node_in(final).is_file():
+        return str(node_in(final))
     runtime.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=runtime, prefix=".node-") as temp:
-        archive = Path(temp) / "node.tar.xz"
-        fetch(NODE_URL.format(version=NODE_VERSION, arch=arch), archive)
-        if sha256(archive) != NODE_SHA256[arch]:
+        archive = Path(temp) / ("node.zip" if windows else "node.tar.xz")
+        fetch(url.format(version=NODE_VERSION, arch=arch), archive)
+        if sha256(archive) != hashes[arch]:
             raise InstallError("La descarga de Node no coincide con su SHA-256: no la instalo.")
-        with tarfile.open(archive) as tar:
-            tar.extractall(temp, filter="data")
-        top = Path(temp) / f"node-v{NODE_VERSION}-linux-{arch}"
-        if not (top / "bin" / "node").is_file():
+        if windows:
+            with zipfile.ZipFile(archive) as packed:
+                for member in packed.namelist():     # nada fuera de la carpeta
+                    if member.startswith(("/", "\\")) or ".." in Path(member).parts:
+                        raise InstallError("El archivo de Node no tiene la forma esperada.")
+                packed.extractall(temp)
+            top = Path(temp) / f"node-v{NODE_VERSION}-win-{arch}"
+        else:
+            with tarfile.open(archive) as tar:
+                tar.extractall(temp, filter="data")
+            top = Path(temp) / f"node-v{NODE_VERSION}-linux-{arch}"
+        if not node_in(top).is_file():
             raise InstallError("El archivo de Node no tiene la forma esperada.")
+        shutil.rmtree(final, ignore_errors=True)       # otra copia que no sirve aquí (la de Linux en Windows)
         top.rename(final)
-    return str(final / "bin" / "node")
+    return str(node_in(final))
 
 
 def package_dir(package, environ=None):
@@ -133,7 +158,8 @@ def installed(package, environ=None):
 
 def run(command, cwd=None, env=None, timeout=900):
     try:
-        result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise InstallError(f"No se pudo ejecutar {Path(command[0]).name}: {type(exc).__name__}.") from None
     if result.returncode:
