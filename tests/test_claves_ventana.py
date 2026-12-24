@@ -1,4 +1,5 @@
 """Las claves de las IA y del buscador, puestas desde la ventana."""
+import importlib.util
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -98,6 +99,46 @@ class KeyringTests(unittest.TestCase):
             self.assertEqual(type(credentials.backend()).__name__, "WinVaultKeyring")
         with patch.object(sistema, "WINDOWS", False):
             self.assertEqual(type(credentials.backend()).__module__, "keyring.backends.SecretService")
+
+
+@unittest.skipUnless(importlib.util.find_spec("PySide6"), "sin PySide6")
+class VoiceKeyTests(unittest.TestCase):
+    """Las claves de Azure y ElevenLabs, pegadas en la ventana en vez de en una terminal."""
+
+    def save(self, service, key, region="", reply=None):
+        from types import SimpleNamespace
+        from torvis.interfaz.preferencias import Ajustes
+        sent, said, loaded = [], [], []
+
+        def ask(done, *args, por):
+            done(por(*args))
+        fake = SimpleNamespace(
+            _ask=ask, _refresh=lambda: None, _load=lambda *a: loaded.append(a), eleven={"voces": []},
+            _torvis_input=lambda args, text: sent.append((list(args), text)) or (reply or {"ok": True}),
+            t=lambda key, **_: key, puente=SimpleNamespace(notice=SimpleNamespace(emit=said.append)))
+        Ajustes.guardarClaveVoz(fake, service, key, region)
+        return sent, said, loaded, fake
+
+    def test_the_key_goes_through_standard_input_never_the_arguments(self):
+        sent, said, loaded, fake = self.save("elevenlabs", "  sk-secreta  ")
+        self.assertEqual(sent, [(["--set", "elevenlabs.key", "-"], "sk-secreta\n")])
+        self.assertEqual(said, ["voices.key_saved"])
+        self.assertIn(("config", "--get-config"), loaded)
+        self.assertIsNone(fake.eleven, "con otra clave se vuelven a pedir sus voces")
+
+    def test_azure_also_saves_its_region(self):
+        sent, *_ = self.save("azure", "clave", " westeurope ")
+        self.assertEqual(sent, [(["--set", "azure.key", "-", "--set", "azure.region", "westeurope"], "clave\n")])
+
+    def test_nothing_is_sent_without_a_key_or_for_another_service(self):
+        for service, key in (("azure", "   "), ("groq", "x")):
+            sent, said, *_ = self.save(service, key)
+            self.assertEqual((sent, said), ([], []))
+
+    def test_a_refused_key_says_why(self):
+        sent, said, loaded, _ = self.save("azure", "x", "eu", reply={"ok": False, "error": "no válida"})
+        self.assertEqual(said, ["no válida"])
+        self.assertEqual(loaded, [])
 
 
 if __name__ == "__main__":

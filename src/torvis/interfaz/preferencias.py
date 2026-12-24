@@ -416,6 +416,27 @@ class Ajustes(QObject):
             self._refresh()
         self._ask(done, *args, por=lambda *a: self._torvis_input(a, payload))
 
+    @Slot(str, str, str)
+    def guardarClaveVoz(self, service, key, region):
+        """La clave de Azure o ElevenLabs, al llavero. Como la de la IA, viaja por la entrada estándar
+        de «torvis --set», nunca en sus argumentos. Azure necesita además la región de su recurso."""
+        if service not in ("azure", "elevenlabs") or not key.strip():
+            return
+        args = ["--set", f"{service}.key", "-"]
+        if service == "azure" and region.strip():
+            args += ["--set", "azure.region", region.strip()]
+        name = "Azure" if service == "azure" else "ElevenLabs"
+
+        def done(reply):
+            if reply.get("ok"):
+                self.puente.notice.emit(self.t("voices.key_saved").replace("{service}", name))
+                self.eleven = None          # con otra clave, otras voces
+                self._load("config", "--get-config")
+            else:
+                self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
+            self._refresh()
+        self._ask(done, *args, por=lambda *a: self._torvis_input(a, key.strip() + "\n"))
+
     @Slot()
     def cancelarClave(self):
         self.key_for = ""

@@ -86,24 +86,65 @@ ColumnLayout {
     }
     MasOpciones {
         text: torvis.tr("voices.add_paid")
+        // La clave se pega aquí: no se muestra al escribirla y va al llavero, como la de la IA.
         Repeater {
-            model: [["Azure", "azure_key_set", "torvis --set azure.key -", "voices.azure_hint"],
-                    ["ElevenLabs", "elevenlabs_key_set", "torvis --set elevenlabs.key -", "voices.elevenlabs_hint"]]
-            RowLayout {
+            model: [["azure", "Azure", "azure_key_set", "voices.azure_hint"],
+                    ["elevenlabs", "ElevenLabs", "elevenlabs_key_set", "voices.elevenlabs_hint"]]
+            ColumnLayout {
                 id: service
                 required property var modelData
-                readonly property bool ready: ajustes.valores[modelData[1]] === true
-                spacing: 8
-                ColumnLayout {
-                    spacing: 2
-                    Etiqueta { text: service.modelData[0]; Layout.fillWidth: true }
-                    Nota { text: torvis.tr(service.modelData[3]) }
+                readonly property bool ready: ajustes.valores[modelData[2]] === true
+                readonly property bool azure: modelData[0] === "azure"
+                property bool open: false
+                Layout.fillWidth: true
+                spacing: 6
+                RowLayout {
+                    spacing: 8
+                    ColumnLayout {
+                        spacing: 2
+                        Etiqueta { text: service.modelData[1]; Layout.fillWidth: true }
+                        Nota { text: torvis.tr(service.modelData[3]) }
+                    }
+                    Etiqueta { visible: service.ready; text: torvis.tr("voices.connected"); size: 12; color: Tema.accent }
+                    Boton {
+                        visible: !service.open
+                        small: true
+                        variant: service.ready ? "ghost" : "outline"
+                        text: torvis.tr(service.ready ? "voices.change_key" : "voices.add_key")
+                        onClicked: { region.text = ajustes.valores["azure.region"] || ""; service.open = true }
+                    }
                 }
-                Etiqueta { visible: service.ready; text: torvis.tr("voices.connected"); size: 12; color: Tema.accent }
-                Copiar { visible: !service.ready; text: service.modelData[2]; content: service.modelData[2]; hint: torvis.tr("voices.copy_command") }
+                RowLayout {
+                    visible: service.open
+                    spacing: 8
+                    Campo {
+                        id: key
+                        Layout.fillWidth: true
+                        echoMode: TextInput.Password
+                        placeholderText: torvis.tr("engine.key_placeholder")
+                    }
+                    Campo {
+                        id: region
+                        visible: service.azure
+                        Layout.preferredWidth: 160
+                        placeholderText: torvis.tr("voices.region_placeholder")
+                    }
+                    Boton { small: true; variant: "ghost"; text: torvis.tr("engine.key_cancel"); onClicked: { key.text = ""; service.open = false } }
+                    Boton {
+                        small: true
+                        variant: "primary"
+                        enabled: key.text.trim() !== "" && (!service.azure || region.text.trim() !== "")
+                        text: torvis.tr("voices.key_save")
+                        onClicked: {
+                            ajustes.guardarClaveVoz(service.modelData[0], key.text, region.text)
+                            key.text = ""
+                            service.open = false
+                        }
+                    }
+                }
             }
         }
-        Nota { text: torvis.tr("voices.add_paid_hint") }
+        Nota { text: torvis.tr("voices.add_paid_hint_window") }
     }
     MasOpciones {
         visible: page.voz.pago
