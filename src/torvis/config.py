@@ -744,7 +744,7 @@ def public_values(path=None):
     out["catalogo"] = catalogo_estado.rows(set(values["catalog"]), {"google": values["catalog_google_level"]})
     from . import navegador
     out["navegador"] = navegador.status()
-    from .motores import acp, antigravity, chatgpt, claude, codex, openrouter
+    from .motores import acp, antigravity, chatgpt, claude, codex, ollama, openrouter
     out["engine_login"] = {"chatgpt": chatgpt.login_state(), "codex": codex.login_state(),
                            "antigravity": antigravity.login_state(), "openrouter": openrouter.login_state(),
                            "copilot": acp.COPILOT.login_state(), "grok": acp.GROK.login_state()}
@@ -752,7 +752,7 @@ def public_values(path=None):
     out["engine_key_antigravity_set"] = antigravity.connected()
     out["engine_key_copilot_set"], out["engine_key_grok_set"] = acp.COPILOT.connected(), acp.GROK.connected()
     # Para que la bienvenida ofrezca solo lo que ya puede funcionar.
-    out["engine_programs"] = {"claude": bool(claude.program()), "ollama": (Path.home() / ".local/bin/ollama").exists() or bool(shutil.which("ollama"))}
+    out["engine_programs"] = {"claude": bool(claude.program()), "ollama": bool(ollama.program())}
     # Si faltan, Torvis los descarga al conectar: el panel lo avisa.
     out["engine_programs"].update(codex=bool(codex.program()), agy=bool(antigravity.program()))
     return out

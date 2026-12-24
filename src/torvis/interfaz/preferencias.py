@@ -459,7 +459,7 @@ class Ajustes(QObject):
             return
         # Con una clave ya guardada, o si entra Claude Code en su terminal, no
         # hay cambio que esperar.
-        wait = provider not in motores.OWN_LOGIN and (
+        wait = provider not in (*motores.OWN_LOGIN, "ollama") and (
             provider in motores.ACCOUNT or not motores.conectado(provider, self.config or {}))
 
         def done(reply):

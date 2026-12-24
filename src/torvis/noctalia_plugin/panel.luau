@@ -3154,8 +3154,12 @@ function motor.connectView()
   end
   local ollama = motor.group("ollama")
   if not menu then
-    item("ollama", ollama and ollama.error and tr("engine.no_ollama") or tr("engine.about_ollama"),
-      ollama and not ollama.error and tr("voices.connected") or nil)
+    local missing, off = not motor.programs().ollama, ollama and ollama.error
+    item("ollama", off and tr("engine.no_ollama") or tr("engine.about_ollama"),
+      ollama and not off and tr("voices.connected") or nil, (missing or off) and {
+        button({ key = "connect-ollama", controlSize = "sm", variant = "outline",
+          text = tr(missing and "engine.install_ollama" or "engine.prepare_ollama"),
+          onClick = function() request({ action = "engine_connect", id = "ollama" }) end }) } or nil)
   end
   local noClaude = not motor.connected("claude")
   local about = { ["claude-menu"] = tr("engine.about_claude_menu"), anthropic = tr("engine.about_anthropic"),
@@ -3357,6 +3361,11 @@ function motor.guide()
     elseif missing then
       table.insert(children, ui.label({ text = tr("engine.guided_missing"), fontSize = 12,
         color = "on_surface_variant" }))
+      -- Ollama se instala desde aquí, en una terminal: no hay nada que esperar.
+      if id == "ollama" then
+        table.insert(children, button({ key = "guide-in-ollama", variant = "outline", text = tr("engine.install_ollama"),
+          onClick = function() request({ action = "engine_connect", id = "ollama" }) end }))
+      end
     elseif ready then
       table.insert(children, button({ key = "guide-" .. id, variant = "outline", enabled = motor.auto == nil,
         text = motor.auto == ready and tr("discovery.loading") or tr("engine.guided_use"),

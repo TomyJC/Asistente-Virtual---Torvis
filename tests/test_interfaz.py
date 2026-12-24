@@ -397,7 +397,8 @@ class IaTests(unittest.TestCase):
         rows = self.guia(engine_programs={"claude": False, "ollama": False}, engine_key_codex_set=True)
         self.assertFalse(any(r["elegida"] for r in rows.values()))      # de fábrica es Claude, pero no está
         self.assertEqual((rows["openai-menu"]["usar"], rows["groq"]["usar"]), ("codex", ""))
-        self.assertEqual((rows["ollama"]["estado"], rows["ollama"]["boton"]), (self.t("engine.guided_missing"), ""))
+        self.assertEqual((rows["ollama"]["estado"], rows["ollama"]["boton"]),
+                         (self.t("engine.guided_missing"), self.t("engine.install_ollama")))       # se instala desde aquí
         rows = self.guia("ollama", engine_programs={"claude": True, "ollama": True})
         self.assertEqual([k for k, r in rows.items() if r["elegida"]], ["claude-menu"])
         self.assertEqual((rows["ollama"]["usar"], rows["ollama"]["cargando"]), ("ollama", True))
@@ -415,6 +416,11 @@ class IaTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in rows if r["principal"]], ["claude-menu", "openai-menu", "gemini-menu"])
         self.assertEqual([r["id"] for r in rows][:3], ["claude-menu", "openai-menu", "gemini-menu"])
         self.assertEqual(rows[-1]["id"], "ollama")
+        ollama = lambda config, data=None: ia.conectar(config, data, self.t)[-1]["boton"]      # noqa: E731
+        self.assertEqual(ollama({}), self.t("engine.install_ollama"))
+        self.assertEqual(ollama({"engine_programs": {"ollama": True}}, {"grupos": [{"id": "ollama", "error": "x"}]}),
+                         self.t("engine.prepare_ollama"))
+        self.assertEqual(ollama({"engine_programs": {"ollama": True}}, {"grupos": [{"id": "ollama", "modelos": []}]}), "")
         self.assertTrue(self.guia(engine_key_groq_set=True)["groq"]["principal"], "conectado: a la vista")
         self.assertEqual([r["id"] for r in ia.conectar({}, None, self.t)][:3],
                          ["claude-menu", "openai-menu", "gemini-menu"])

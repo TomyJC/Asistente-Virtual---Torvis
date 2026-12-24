@@ -1505,6 +1505,13 @@ category(0)
 if not text("welcome.reopen") then click("settings.advanced") end
 click("welcome.reopen")
 assert(text("welcome.hello_title"))
+-- Sin Ollama, su tarjeta lo instala en una terminal.
+cfg.engine_programs = {}
+watchers["torvis.config"](cfg)
+click("welcome.next")
+press("guide-in-ollama")
+assert(last().action == "engine_connect" and last().id == "ollama", "sin Ollama, el botón lo instala")
+click("welcome.back")
 -- Lo elegido en «¿Con qué cuenta me usas?» se guarda al terminar.
 cfg.engine_programs = { ollama = true }
 watchers["torvis.config"](cfg)

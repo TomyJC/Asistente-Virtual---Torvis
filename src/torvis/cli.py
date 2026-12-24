@@ -64,7 +64,7 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--conectar-ia", metavar="SERVICIO",
                      choices=("claude", "claude-consola", "chatgpt", "codex", "codex-codigo", "antigravity", "copilot",
                               "grok", "openrouter-cuenta", "openrouter", "groq", "openai", "anthropic", "gemini",
-                              "mistral", "deepseek", "xai", "compatible"),
+                              "mistral", "deepseek", "xai", "compatible", "ollama"),
                      help="Conectar una IA en la nube: claude (con tu plan), claude-consola (cuenta de la API), "
                           "chatgpt, codex, antigravity (Google), copilot (GitHub), grok y openrouter-cuenta "
                           "abren el navegador para entrar con tu cuenta (codex-codigo, con un código); "
@@ -1112,6 +1112,8 @@ def engine_connect(provider, path=None):
         return codex_connect(provider)
     if provider in ("antigravity", "copilot", "grok", "openrouter-cuenta"):
         return account_connect(provider, path)
+    if provider == "ollama":
+        return ollama_connect(path)
     search = provider == "tavily"
     account = provider in ("claude", "claude-consola")
     if not mcp_propios.from_claude() and sys.stdin.isatty():
@@ -1243,6 +1245,68 @@ def codex_connect(way):
         codex.login(method, show=show, still_current=current)
         return {}
     return login_in_background(codex.LOGIN, login)
+
+
+def ollama_connect(path=None):
+    """Deja Ollama listo para usar: lo instala si falta, espera a que esté encendido y, si no tiene
+    ningún modelo, descarga el recomendado. En una terminal, a la vista; desde el panel, la abre."""
+    from . import mcp_propios
+    from .motores import modelos
+    if mcp_propios.from_claude() or not sys.stdin.isatty():
+        if not mcp_propios.from_panel():
+            print_json({"ok": False, "error": "Prepáralo desde el panel de Torvis o en una terminal."})
+            return 1
+        try:
+            choice = config.resolve(path, environ={}, load_secrets=False)[0]["admin_terminal"]
+            modelos.in_terminal(["--conectar-ia", "ollama"], "Torvis · Ollama", path, choice)
+        except (config.ConfigError, OSError, ValueError) as exc:
+            print_json({"ok": False, "error": str(exc)})
+            return 1
+        print_json({"ok": True})
+        return 0
+    try:
+        done = ollama_prepare(path)
+    except KeyboardInterrupt:
+        echo("\nLo dejé a medias. Vuelve a pulsar el botón para seguir donde se quedó.")
+        done = False
+    try:
+        input("\nPulsa Intro para cerrar.")
+    except (KeyboardInterrupt, EOFError):
+        pass
+    return 0 if done else 1
+
+
+def ollama_prepare(path=None):
+    from .instalar import InstallError
+    from .motores import ollama
+    address = config.resolve(path, environ={}, load_secrets=False)[0].get("engine_ollama")
+    program = ollama.program()
+    if not program:
+        echo("Instalo Ollama con su instalador oficial, de ollama.com. Es gratis y funciona sin internet.")
+        if not sistema.WINDOWS:
+            echo("Te pedirá tu contraseña: Ollama se instala para todo el equipo y deja su servicio en marcha.")
+        echo("")
+        try:
+            program = ollama.install()
+        except (OSError, InstallError, subprocess.SubprocessError) as exc:
+            echo(f"No pude instalar Ollama ({exc}). Revisa la conexión y vuelve a intentarlo.")
+            return False
+        if not program:
+            echo("\nOllama no quedó instalado. Lee lo de arriba y vuelve a intentarlo.")
+            return False
+    echo("Espero a que Ollama esté encendido…")
+    found = ollama.wait_running(program, address)
+    if found is None:
+        echo("Ollama no contesta. Ábrelo desde el menú de aplicaciones"
+             + ("" if sistema.WINDOWS else " o escribe «systemctl start ollama»") + " y vuelve a intentarlo.")
+        return False
+    if not found:
+        echo(f"\nDescargo {ollama.MODEL}, el modelo recomendado para empezar: son unos 3 GB.\n")
+        if not ollama.pull(program):
+            echo("\nNo terminó de descargarse. Vuelve a pulsar el botón para seguir donde se quedó.")
+            return False
+    echo("\nListo: en Torvis, pulsa «Usar» en «Sin cuenta, en este equipo».")
+    return True
 
 
 def account_connect(way, path=None):

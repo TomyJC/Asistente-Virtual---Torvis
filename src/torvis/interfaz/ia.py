@@ -211,7 +211,11 @@ def conectar(config, data, t, menu=""):
     if not menu:
         ollama = next((g for g in (data or {}).get("grupos") or [] if g["id"] == "ollama"), None)
         off = bool(ollama and ollama.get("error"))
-        rows.append({"id": "ollama", "nombre": "Ollama", "boton": "", "menu": False, "quitar": False,
+        missing = (config.get("engine_programs") or {}).get("ollama") is not True
+        # Sin instalar o apagado: el botón lo instala o lo enciende, en una terminal.
+        button = "engine.install_ollama" if missing else "engine.prepare_ollama" if off else ""
+        rows.append({"id": "ollama", "nombre": "Ollama", "boton": t(button) if button else "", "menu": False,
+                     "quitar": False,
                      "pista": t("engine.no_ollama" if off else "engine.about_ollama"),
                      "conectado": bool(ollama) and not off})
     return rows
@@ -238,6 +242,7 @@ def guia(config, t, choosing=""):
         # La de fábrica es Claude: sin Claude Code no cuenta como elegida.
         chosen = current in ways and bool(model) and not missing and (local or conectado(current, config))
         enter = not local and (provider in MENUS or not ready)
+        install = local and missing         # Ollama se instala desde aquí
         # Uno plegado que ya está en uso o listo para usar sale con los principales.
         rows.append({"id": provider, "principal": place < MAIN or chosen or bool(ready) and not local,
                      "nombre": t("engine.guided_local") if local else nombre(provider, t),
@@ -245,7 +250,8 @@ def guia(config, t, choosing=""):
                      t("engine.guided_local_hint" if local else "engine.about_" + ABOUT[provider]),
                      "elegida": chosen, "usar": "" if chosen else ready, "cargando": bool(ready) and ready == choosing,
                      "estado": t("engine.guided_chosen") if chosen else t("engine.guided_missing") if missing else "",
-                     "boton": t("engine.openai_options" if ready else "engine.sign_in") if enter else ""})
+                     "boton": t("engine.openai_options" if ready else "engine.sign_in") if enter
+                     else t("engine.install_ollama") if install else ""})
     return rows
 
 

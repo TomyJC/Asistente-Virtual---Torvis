@@ -386,7 +386,7 @@ local function handle(request)
       antigravity = true, copilot = true, grok = true, ["openrouter-cuenta"] = action == "engine_connect",
       claude = action == "engine_connect", ["claude-consola"] = action == "engine_connect",
       groq = true, openai = true, anthropic = true, gemini = true, mistral = true, deepseek = true, xai = true, compatible = true,
-      tavily = true }
+      tavily = true, ollama = action == "engine_connect" }
     if type(request.id) ~= "string" or not services[request.id] then
       noctalia.state.set("torvis.result", { action = action, ok = false, error = noctalia.tr("notify.failed") })
       return
