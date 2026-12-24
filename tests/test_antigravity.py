@@ -354,5 +354,19 @@ class WiringTests(unittest.TestCase):
             modelos.open_terminal("antigravity")
 
 
+class WindowsEnvironmentTests(unittest.TestCase):
+    @unittest.skipUnless(sistema.WINDOWS, "solo Windows")
+    def test_with_only_the_variables_it_is_given_the_network_works(self):
+        """Sin SYSTEMROOT, Antigravity fallaba al arrancar: «lookup localhost: getaddrinfow»."""
+        import subprocess
+
+        from torvis.motores import codex
+        env = {name: os.environ[name] for name in codex.ENVIRONMENT if name in os.environ}
+        self.assertIn("SYSTEMROOT", {name.upper() for name in env})
+        done = subprocess.run([sys.executable, "-c", "import socket; socket.getaddrinfo('localhost', 80)"],
+                              env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

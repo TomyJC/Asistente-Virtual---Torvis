@@ -75,6 +75,14 @@ PROBLEMS = {
 # Lo que Codex necesita del entorno: ninguna clave de Torvis ni de OpenAI.
 ENVIRONMENT = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "TZ", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
                "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")
+# Windows: sin SYSTEMROOT su red no resuelve ni «localhost» (Antigravity no arranca), y sin USERPROFILE,
+# APPDATA o TEMP no sabe dónde está la sesión. Ninguna es una clave. Las usan Codex, Antigravity, Copilot y Grok.
+WINDOWS_ENVIRONMENT = ("SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE",
+                       "USERNAME", "USERDOMAIN", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+                       "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "COMMONPROGRAMFILES",
+                       "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "OS")
+if sistema.WINDOWS:
+    ENVIRONMENT += WINDOWS_ENVIRONMENT
 
 
 def home(folder=None):
