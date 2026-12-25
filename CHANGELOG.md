@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+## [2.2.0-beta.1] - 2026-12-25
+
+- **Linux: instalar con una línea** (`curl … | sh`). Baja el paquete de Arch o Debian, o el código en
+  las demás, comprueba que es el publicado y sigue con el instalador de siempre.
+- **Windows: el instalador dice por dónde va**, con una barra y su porcentaje, también en la barra de
+  tareas. Avanza con lo que se descarga y se copia de verdad.
 - **La ventana, para cualquiera.** En pantallas pequeñas o con zoom, los botones de abajo quedaban
   fuera. Ahora la ventana se abre con el tamaño que cabe, y una pregunta larga ya no empuja
   «Sí, hazlo» y «No» fuera de la vista: se recorta arriba y se lee entera debajo.
@@ -63,7 +69,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Los artículos de Wikipedia se abren sin preguntar, también en modo normal. En cambio,
   tras leer algo se pregunta por una dirección que borra, paga o cierra sesión al abrirla.
 
-- **Windows: instalador con doble clic.** `Torvis-2.1.0.exe` instala, actualiza y quita Torvis sin
+- **Windows: instalador con doble clic.** `Torvis-….exe` instala, actualiza y quita Torvis sin
   terminal ni administrador, y aparece en las aplicaciones instaladas. Enseña lo que descarga, deja
   reintentar si se corta y guarda el detalle en un archivo. Se crea con `scripts/paquetes.py exe`;
   `instalar.ps1` sigue para quien usa el código.
@@ -1142,4 +1148,5 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Opciones `--verbose`, `--manual` y `--text-approvals`.
 
 [No publicado]: #no-publicado
+[2.2.0-beta.1]: #220-beta1---2026-12-25
 [2.1.0]: #210

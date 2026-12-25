@@ -62,6 +62,86 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(tar.getmember("./usr/bin/torvis").mode, 0o755)
 
 
+    def test_a_beta_goes_before_its_final_version(self):
+        self.assertIn(b"Version: 2.2.0~beta.1\n", paquetes.control({}, "2.2.0-beta.1")["control"][0])
+
+
+class WebInstallerTests(unittest.TestCase):
+    """curl … | sh: descarga, comprueba la suma y sigue con el instalador de siempre."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.web, self.bin, self.log = self.root / "web", self.root / "bin", self.root / "log"
+        self.web.mkdir()
+        self.bin.mkdir()
+        for name in ("sh", "uname", "id", "mktemp", "chmod", "rm", "sha256sum", "cut", "tar", "gzip", "mkdir", "curl"):
+            (self.bin / name).symlink_to(paquetes.shutil.which(name))
+        self.program("instalar", "instalador")
+        installer = (self.bin / "instalar").read_bytes(), 0o755
+        (self.bin / "instalar").unlink()
+
+        def package(name):
+            def make(_files, number, folder):
+                (folder / f"{name}-{number}").write_text(name)
+                return folder / f"{name}-{number}"
+            return make
+        self.script = paquetes.web({f"{paquetes.PROGRAM}/instalar.sh": installer,
+                                    f"{paquetes.PROGRAM}/src/nuevo.py": (b"", 0o644),
+                                    f"{paquetes.PROGRAM}/.paquete": (b"x", 0o644)}, "9.9", self.web,
+                                   (package("pacman"), package("deb"), paquetes.code))
+
+    def program(self, name, says=None):
+        path = self.bin / name
+        path.write_text(f'#!/bin/sh\necho "{says or name} $*" >> {self.log}\n')
+        path.chmod(0o755)
+
+    def run_script(self, *args):
+        env = {"PATH": str(self.bin), "HOME": str(self.root), "TORVIS_DESCARGAS": self.web.as_uri()}
+        done = subprocess.run([str(self.bin / "sh"), "-s", "--", *args], input=self.script.read_bytes(), env=env,
+                              capture_output=True, timeout=20, start_new_session=True)
+        return done, self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_nothing_is_left_to_fill_in(self):
+        self.assertNotRegex(self.script.read_text(), r"@[A-Z_]+@")
+
+    def test_with_a_package_it_installs_the_package(self):
+        self.program("torvis")
+        for tool, order in (("apt-get", "sudo apt-get install -y"), ("pacman", "sudo pacman -U --noconfirm")):
+            self.program(tool)
+            self.program("sudo")
+            done, log = self.run_script("--si")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn(order, log[-2])
+            self.assertEqual(log[-1], "torvis --instalar --si")
+
+    def test_without_one_it_uses_the_code_and_replaces_the_old(self):
+        folder = self.root / ".local/share/torvis-programa"
+        (folder / "src").mkdir(parents=True)
+        (folder / "src" / "viejo.py").touch()
+        (folder / ".venv").mkdir()
+        done, log = self.run_script("--si")
+        self.assertEqual((done.returncode, log), (0, ["instalador --si"]), done.stderr)
+        self.assertEqual([p.name for p in (folder / "src").iterdir()], ["nuevo.py"])
+        self.assertTrue((folder / ".venv").exists())
+        self.assertFalse((folder / ".paquete").exists(), "no es un paquete: se ejecuta desde ahí")
+
+    def test_something_else_is_never_installed(self):
+        self.program("sudo")
+        self.program("apt-get")
+        (self.web / "deb-9.9").write_text("otra cosa")
+        done, log = self.run_script()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("no es el esperado", done.stderr.decode())
+        self.assertEqual(log, [])
+
+    def test_a_download_cut_short_does_nothing(self):
+        text = self.script.read_bytes()
+        self.script.write_bytes(text[:text.rindex(b"principal")])
+        self.assertEqual(self.run_script()[1], [])
+
+
 class WindowsInstallerTests(unittest.TestCase):
     """Torvis-….exe: qué lleva y qué promete. Crearlo de verdad necesita makensis."""
 
@@ -115,6 +195,17 @@ class WindowsInstallerTests(unittest.TestCase):
         """Lo que alguien guarde en la carpeta de Torvis no se borra con él."""
         deleted = set(re.findall(r'RMDir /r "([^"]+)"', self.script))
         self.assertEqual(deleted, {rf"$INSTDIR\{name}" for name in ("programa", "entorno", "python", "cache")})
+
+    def test_the_percentage_never_goes_back_and_ends_at_100(self):
+        """Cada paso largo mueve la barra y cuenta entero al acabar; el 100 % solo sale al final."""
+        advance = self.script[self.script.index("Function Avanza"):].split("FunctionEnd")[0]
+        self.assertIn("${If} $1 > $Puesto", advance)
+        self.assertIn("StrCpy $1 990", advance)
+        install = self.script[self.script.index("; --- Instalar ---"):self.script.index("; --- Quitar ---")]
+        self.assertEqual(install.count("!insertmacro Ejecuta "), 4)
+        self.assertEqual(install.count("Call Cumplido"), 4)
+        self.assertNotIn("nsExec", install)
+        self.assertLess(install.rindex("Call Cumplido"), install.index("StrCpy $Puesto 1000"))
 
     def test_it_closes_only_torvis_and_with_the_64_bit_powershell(self):
         close = self.script[self.script.index("!macro Cierra"):].split("!macroend")[0]

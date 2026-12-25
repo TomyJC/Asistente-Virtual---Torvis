@@ -4,6 +4,7 @@
     python3 scripts/paquetes.py          pacman y apt (el de pacman necesita makepkg)
     python3 scripts/paquetes.py deb      solo el de Debian y Ubuntu
     python3 scripts/paquetes.py exe      el instalador de Windows (necesita makensis 3, de NSIS)
+    python3 scripts/paquetes.py web      los de Linux, el código y el guion para «curl … | sh»
 
 Solo entra lo que está en git: nada local, ni claves ni modelos. Los
 paquetes llevan el código; lo de Python y las voces se descargan al
@@ -25,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PARTS = ROOT / "scripts" / "paquete"
 PROGRAM = "usr/share/torvis"
+DOWNLOADS = "https://github.com/TomyJC/Asistente-Virtual---Torvis/releases/download/v"
 # El instalador de Windows lleva uv dentro: siempre el mismo, comprobado por su suma.
 UV_VERSION = "0.14.0"
 UV_SHA256 = "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
@@ -85,7 +87,7 @@ def control(files, number):
     size = sum(len(data) for data, _ in files.values()) // 1024
     notices = (PARTS / "avisos.sh").read_text()
     text = f"""Package: torvis
-Version: {number}
+Version: {number.replace("-", "~")}
 Section: utils
 Priority: optional
 Architecture: all
@@ -121,6 +123,7 @@ def deb(files, number, folder):
 
 
 def pacman(files, number, folder):
+    number = number.replace("-", "")        # 2.2.0beta.1 va antes que 2.2.0, y «-» no se admite
     if not shutil.which("makepkg"):
         raise SystemExit("El paquete de pacman se crea en Arch: falta makepkg.")
     source = tarball(files, "w:gz")
@@ -173,7 +176,8 @@ def exe(_files, number, folder):
             (program / name).parent.mkdir(parents=True, exist_ok=True)
             (program / name).write_bytes(data)
         uv.write_bytes(windows_uv(folder))
-        values = {"VERSION": number, "SALIDA": target, "PROGRAMA": program, "UV": uv, "ICONO": PARTS / "torvis.ico",
+        values = {"VERSION": number, "NUMERO": number.split("-")[0] + ".0", "SALIDA": target,
+                  "PROGRAMA": program, "UV": uv, "ICONO": PARTS / "torvis.ico",
                   "LADO": PARTS / "torvis-lado.bmp",
                   "PYTHON": WINDOWS_PYTHON, "TAMANO": WINDOWS_SIZE,
                   "PARTES": " ".join(f"--extra {part}" for part in WINDOWS_PARTS)}
@@ -182,10 +186,32 @@ def exe(_files, number, folder):
     return target
 
 
+def code(files, number, folder):
+    """El código tal cual, para las distribuciones sin paquete: se ejecuta desde su carpeta."""
+    path = folder / f"torvis-{number}.tar.gz"
+    path.write_bytes(tarball({name.removeprefix(PROGRAM + "/"): value for name, value in files.items()
+                              if name.startswith(PROGRAM + "/") and not name.endswith("/.paquete")}, "w:gz"))
+    return path
+
+
+def web(files, number, folder, makers=(pacman, deb, code)):
+    """instalar.sh para «curl … | sh»: sabe la suma de lo que descarga, así que se publican juntos."""
+    text = (PARTS / "web.sh").read_text(encoding="utf-8")
+    values = {"VERSION": number, "BASE": DOWNLOADS + number}
+    for name, make in zip(("PACMAN", "DEB", "CODIGO"), makers, strict=True):
+        path = make(files, number, folder)
+        values[name], values["SUMA_" + name] = path.name, hashlib.sha256(path.read_bytes()).hexdigest()
+    for name, value in values.items():
+        text = text.replace(f"@{name}@", value)
+    path = folder / "instalar.sh"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
 def main(kinds):
-    makers = {"deb": deb, "pacman": pacman, "exe": exe}
+    makers = {"deb": deb, "pacman": pacman, "exe": exe, "web": web}
     if set(kinds) - set(makers):
-        raise SystemExit("Uso: paquetes.py [deb] [pacman] [exe]")
+        raise SystemExit("Uso: paquetes.py [deb] [pacman] [exe] [web]")
     folder = ROOT / "dist"
     folder.mkdir(exist_ok=True)
     files, number = contents(), version()

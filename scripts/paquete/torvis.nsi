@@ -11,6 +11,15 @@ SetCompressor /SOLID lzma
 !include WinVer.nsh
 !include x64.nsh
 
+; Lo que escribe en el disco cada paso, en MB, medido en un Windows 10 limpio: el peso de cada uno en la
+; barra. Si cambia lo que se descarga, la barra se queda un rato quieta o da un salto; nada más.
+!define MBUV 800
+!define MBTORVIS 550
+!define MBCLAUDE 640          ; lo que descarga; al acabar lo copia otra vez, en un momento
+!define MBGIT 70
+!define MBNVIDIA 3500           ; más en las bibliotecas
+!define MBWHISPER 1000          ; más en Whisper, que con la tarjeta es el mediano
+
 !define CLAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\Torvis"
 
 Name "Torvis"
@@ -22,7 +31,7 @@ ShowInstDetails show
 ShowUninstDetails show
 BrandingText "Torvis ${VERSION}"
 
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${NUMERO}"
 VIAddVersionKey ProductName "Torvis"
 VIAddVersionKey FileDescription "Instalador de Torvis"
 VIAddVersionKey FileVersion "${VERSION}"
@@ -42,7 +51,7 @@ VIAddVersionKey LegalCopyright "TomyJC"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE ComponentesPre
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !insertmacro MUI_PAGE_COMPONENTS
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW BarraSinFin
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW BarraPropia
 !define MUI_PAGE_HEADER_TEXT "$(InstalaTitulo)"
 !define MUI_PAGE_HEADER_SUBTEXT "$(InstalaTexto)"
 !define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "$(FinTitulo)"
@@ -158,24 +167,159 @@ Function MarcaVentana
   SendMessage $HWNDPARENT ${WM_SETTEXT} 0 "STR:Torvis ${VERSION}"
 FunctionEnd
 
-; Las descargas no dicen cuánto falta: una barra en movimiento es más honesta que una parada.
-Function BarraSinFin
+; --- La barra con el porcentaje ---
+; La de NSIS avanza por instrucciones, no por tiempo ni por tamaño: se esconde y se pone otra en su sitio.
+Var Barra
+Var Rotulo
+Var Total       ; MB de todos los pasos elegidos
+Var Hecho       ; MB de los pasos terminados
+Var Puesto      ; lo que marca la barra, de 0 a 1000: nunca retrocede
+Var Orden
+Var Peso
+Var Linea
+
+Function BarraPropia
   FindWindow $0 "#32770" "" $HWNDPARENT
   GetDlgItem $1 $0 1004
-  System::Call 'user32::GetWindowLong(p r1, i -16) i .r2'
-  IntOp $2 $2 | 0x08
-  System::Call 'user32::SetWindowLong(p r1, i -16, i r2)'
-  SendMessage $1 0x40A 1 40
+  System::Call '*(i, i, i, i) p .r2'
+  System::Call 'user32::GetWindowRect(p r1, p r2)'
+  System::Call 'user32::MapWindowPoints(p 0, p r0, p r2, i 2)'
+  System::Call '*$2(i .r3, i .r4, i .r5, i .r6)'
+  System::Free $2
+  IntOp $5 $5 - $3      ; ancho
+  IntOp $6 $6 - $4      ; alto
+  IntOp $7 $5 / 9       ; para «100 %»
+  IntOp $5 $5 - $7
+  ShowWindow $1 ${SW_HIDE}
+  System::Call 'user32::CreateWindowEx(i 0, t "msctls_progress32", t "", i 0x50000001, i r3, i r4, i r5, i r6, p r0, p 0, p 0, p 0) p .r8'
+  StrCpy $Barra $8
+  SendMessage $Barra 0x406 0 1000     ; PBM_SETRANGE32
+  IntOp $3 $3 + $5
+  System::Call 'user32::CreateWindowEx(i 0, t "STATIC", t "0 %", i 0x50000202, i r3, i r4, i r7, i r6, p r0, p 0, p 0, p 0) p .r8'
+  StrCpy $Rotulo $8
+  GetDlgItem $1 $0 1006
+  SendMessage $1 ${WM_GETFONT} 0 0 $2
+  SendMessage $Rotulo ${WM_SETFONT} $2 1
 FunctionEnd
 
-Function BarraLlena
-  FindWindow $0 "#32770" "" $HWNDPARENT
-  GetDlgItem $1 $0 1004
-  SendMessage $1 0x40A 0 0
-  System::Call 'user32::GetWindowLong(p r1, i -16) i .r2'
-  IntOp $2 $2 & 0xFFFFFFF7
-  System::Call 'user32::SetWindowLong(p r1, i -16, i r2)'
-  SendMessage $1 ${PBM_SETPOS} 30000 0
+; $1: MB que lleva el paso en marcha.
+Function Avanza
+  ${If} $1 > $Peso
+    StrCpy $1 $Peso
+  ${EndIf}
+  IntOp $1 $1 + $Hecho
+  IntOp $1 $1 * 1000
+  IntOp $1 $1 / $Total
+  ${If} $1 > 990        ; el 100 %, solo cuando está
+    StrCpy $1 990
+  ${EndIf}
+  ${If} $1 > $Puesto
+    StrCpy $Puesto $1
+    Call Pinta
+  ${EndIf}
+FunctionEnd
+
+Function Pinta
+  SendMessage $Barra ${PBM_SETPOS} $Puesto 0
+  IntOp $1 $Puesto / 10
+  SendMessage $Rotulo ${WM_SETTEXT} 0 "STR:$1 %"
+  SendMessage $HWNDPARENT ${WM_SETTEXT} 0 "STR:$1 % · Torvis ${VERSION}"
+FunctionEnd
+
+; Lo que el programa haya escrito desde la última vez, línea a línea. $6: el archivo.
+Function LeeSalida
+  ${Do}
+    ClearErrors
+    FileRead $6 $1
+    ${If} ${Errors}
+    ${OrIf} $1 == ""
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $Linea "$Linea$1"
+    StrCpy $2 $1 1 -1
+    ${If} $2 == "$\n"
+    ${OrIf} $2 == "$\r"
+      ${Do}
+        StrCpy $2 $Linea 1 -1
+        ${If} $2 != "$\n"
+        ${AndIf} $2 != "$\r"
+          ${ExitDo}
+        ${EndIf}
+        StrCpy $Linea $Linea -1
+      ${Loop}
+      ${If} $Linea != ""
+        DetailPrint "$Linea"
+      ${EndIf}
+      StrCpy $Linea ""
+    ${EndIf}
+  ${Loop}
+  ClearErrors
+FunctionEnd
+
+; Ejecuta $Orden sin ventana, enseña lo que dice y mueve la barra con lo que escriben en el disco él y los
+; programas que abre: van en un «job» de Windows, que lleva la cuenta. $0: el código, o «error».
+Function Ejecuta
+  StrCpy $Linea ""
+  StrCpy $0 "error"
+  System::Call '*(i 12, p 0, i 1) p .r1'        ; SECURITY_ATTRIBUTES: lo hereda el programa
+  System::Call 'kernel32::CreateFile(t "$PLUGINSDIR\salida.txt", i 0x100004, i 7, p r1, i 2, i 0x80, p 0) p .r2'
+  System::Call 'kernel32::CreateFile(t "NUL", i 0x80000000, i 3, p r1, i 3, i 0, p 0) p .r3'
+  System::Free $1
+  System::Call 'kernel32::CreateFile(t "$PLUGINSDIR\salida.txt", i 0x80000000, i 7, p 0, i 3, i 0x80, p 0) p .r6'
+  System::Call 'kernel32::CreateJobObject(p 0, p 0) p .r7'
+  System::Call '*(i 68, p 0, p 0, p 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0x100, i 0, p 0, p r3, p r2, p r2) p .r4'
+  System::Call '*(p 0, p 0, i 0, i 0) p .r5'
+  ; CREATE_SUSPENDED | CREATE_NO_WINDOW: entra en el «job» antes de empezar.
+  StrCpy $9 $Orden
+  System::Call 'kernel32::CreateProcess(p 0, t r9, p 0, p 0, i 1, i 0x08000004, p 0, p 0, p r4, p r5) i .r8'
+  System::Free $4
+  System::Call '*$5(p .r4, p .r9)'
+  System::Free $5
+  System::Call 'kernel32::CloseHandle(p r2)'
+  System::Call 'kernel32::CloseHandle(p r3)'
+  ${If} $8 <> 0
+    System::Call 'kernel32::AssignProcessToJobObject(p r7, p r4)'
+    System::Call 'kernel32::ResumeThread(p r9)'
+    System::Call 'kernel32::CloseHandle(p r9)'
+    System::Alloc 96
+    Pop $5
+    ${Do}
+      System::Call 'kernel32::WaitForSingleObject(p r4, i 250) i .r8'
+      Call LeeSalida
+      System::Call 'kernel32::QueryInformationJobObject(p r7, i 8, p r5, i 96, p 0) i .r3'
+      ${If} $3 <> 0
+        IntOp $3 $5 + 80        ; IO_COUNTERS.WriteTransferCount
+        System::Call '*$3(l .r1)'
+        System::Int64Op $1 / 1048576
+        Pop $1
+        Call Avanza
+      ${EndIf}
+    ${LoopWhile} $8 = 258       ; WAIT_TIMEOUT
+    System::Free $5
+    System::Call 'kernel32::GetExitCodeProcess(p r4, *i .r0)'
+    System::Call 'kernel32::CloseHandle(p r4)'
+    ${If} $Linea != ""
+      DetailPrint "$Linea"
+    ${EndIf}
+  ${EndIf}
+  System::Call 'kernel32::CloseHandle(p r7)'
+  System::Call 'kernel32::CloseHandle(p r6)'
+  SetDetailsPrint none
+  Delete "$PLUGINSDIR\salida.txt"
+  SetDetailsPrint both
+FunctionEnd
+
+!macro Ejecuta peso orden
+  StrCpy $Peso ${peso}
+  StrCpy $Orden `${orden}`
+  Call Ejecuta
+!macroend
+
+; El paso terminó: cuenta entero aunque escribiera menos, porque algo ya estaba.
+Function Cumplido
+  StrCpy $1 $Peso
+  Call Avanza
+  IntOp $Hecho $Hecho + $Peso
 FunctionEnd
 
 ; La lista de detalles, a instalacion.log: es lo que hace falta para ayudar a quien le falló.
@@ -214,7 +358,6 @@ Function GuardaDetalle
 FunctionEnd
 
 Function Falla
-  Call BarraLlena
   Call GuardaDetalle
   SetErrorLevel 1
   MessageBox MB_OK|MB_ICONSTOP "$(FallaFin)" /SD IDOK
@@ -235,6 +378,7 @@ FunctionEnd
 Section "$(SecTorvis)" Torvis
   SectionIn RO
   AddSize ${TAMANO}
+  Call Cuenta
   !insertmacro Entorno
   DetailPrint "$(PasoCerrar)"
   ${Do}
@@ -276,8 +420,8 @@ SectionEnd
 Section /o "$(SecGit)" Git
   AddSize 350000
   DetailPrint "$(PasoGit)"
-  nsExec::ExecToLog 'winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements'
-  Pop $0
+  !insertmacro Ejecuta ${MBGIT} 'winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements'
+  Call Cumplido
   ${If} $0 != 0
     DetailPrint "$(PasoGitMal)"
   ${EndIf}
@@ -286,13 +430,13 @@ SectionEnd
 ; Con su instalador oficial, que lo deja en %USERPROFILE%\.local\bin y lo pone al día solo. Con el
 ; PowerShell de 64 bits: el de 32 haría creer al instalador que este Windows es de 32.
 Section /o "$(SecClaude)" Claude
-  AddSize 250000
+  AddSize 650000
   DetailPrint "$(PasoClaude)"
-  nsExec::ExecToLog `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "\
+  !insertmacro Ejecuta ${MBCLAUDE} `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "\
 [Console]::OutputEncoding = [Text.Encoding]::UTF8; \
 $$dice = irm https://claude.ai/install.ps1 | iex 2>&1 | Out-String; \
 [Console]::OutputEncoding = [Text.Encoding]::Default; $$dice"`
-  Pop $0
+  Call Cumplido
   ${IfNot} ${FileExists} "$PROFILE\.local\bin\claude.exe"
     DetailPrint "$(PasoClaudeMal)"
   ${EndIf}
@@ -300,13 +444,16 @@ SectionEnd
 
 Section "-Preparar"
   StrCpy $R1 ""
+  StrCpy $R2 ${MBUV}
+  StrCpy $R3 ${MBTORVIS}
   ${If} ${SectionIsSelected} ${Nvidia}
     StrCpy $R1 "--extra cuda"
+    IntOp $R2 $R2 + ${MBNVIDIA}
+    IntOp $R3 $R3 + ${MBWHISPER}
   ${EndIf}
   DetailPrint "$(PasoPython)"
   ${Do}
-    nsExec::ExecToLog '"$INSTDIR\uv.exe" sync --project "$INSTDIR\programa" --python ${PYTHON} --no-dev --frozen --no-editable --inexact --reinstall-package torvis ${PARTES} $R1'
-    Pop $0
+    !insertmacro Ejecuta $R2 '"$INSTDIR\uv.exe" sync --project "$INSTDIR\programa" --python ${PYTHON} --no-dev --frozen --no-editable --inexact --reinstall-package torvis ${PARTES} $R1'
     ${If} $0 == 0
       ${ExitDo}
     ${EndIf}
@@ -314,25 +461,44 @@ Section "-Preparar"
     Call Falla
   ${Loop}
 
+  Call Cumplido
   DetailPrint "$(PasoTorvis)"
   SetDetailsPrint none
   SetOutPath "$PROFILE"
   SetDetailsPrint both
   ${Do}
-    nsExec::ExecToLog '"$INSTDIR\entorno\Scripts\python.exe" -u -m torvis --instalar'
-    Pop $0
+    !insertmacro Ejecuta $R3 '"$INSTDIR\entorno\Scripts\python.exe" -u -m torvis --instalar'
     ${If} $0 == 0
       ${ExitDo}
     ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(FallaRed)" /SD IDCANCEL IDRETRY +2
     Call Falla
   ${Loop}
+  Call Cumplido
   SetDetailsPrint none
   RMDir /r "$INSTDIR\cache"       ; varios GB que ya están en el entorno
   SetDetailsPrint both
-  Call BarraLlena
+  StrCpy $Puesto 1000
+  Call Pinta
   Call GuardaDetalle
 SectionEnd
+
+; Después de las secciones: antes, NSIS no conoce sus nombres.
+Function Cuenta
+  StrCpy $Hecho 0
+  StrCpy $Puesto 0
+  IntOp $Total ${MBUV} + ${MBTORVIS}
+  ${If} ${SectionIsSelected} ${Nvidia}
+    IntOp $Total $Total + ${MBNVIDIA}
+    IntOp $Total $Total + ${MBWHISPER}
+  ${EndIf}
+  ${If} ${SectionIsSelected} ${Git}
+    IntOp $Total $Total + ${MBGIT}
+  ${EndIf}
+  ${If} ${SectionIsSelected} ${Claude}
+    IntOp $Total $Total + ${MBCLAUDE}
+  ${EndIf}
+FunctionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${Torvis} "$(DescTorvis)"

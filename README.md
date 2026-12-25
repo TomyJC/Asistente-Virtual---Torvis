@@ -66,12 +66,22 @@ con su paquete, con su instalador o desde el código.
 
 ### Linux
 
+**Con una línea** (cuando la versión esté publicada; el repositorio es privado):
+
+```sh
+curl -fsSL https://github.com/TomyJC/Asistente-Virtual---Torvis/releases/download/v2.2.0-beta.1/instalar.sh | sh
+```
+
+En Arch, Debian, Ubuntu y derivadas instala el paquete; en Fedora y otras, el código en
+`~/.local/share/torvis-programa`. Comprueba que lo descargado es lo publicado. Para actualizar,
+repite la línea de la versión nueva.
+
 **Con el paquete** (Arch, Debian, Ubuntu y derivadas):
 
 ```sh
-sudo pacman -U ./torvis-2.1.0-1-any.pkg.tar.zst     # Arch y derivadas
-sudo apt install ./torvis_2.1.0_all.deb             # Debian, Ubuntu y derivadas
-torvis                                              # con tu usuario: lo deja listo
+sudo pacman -U ./torvis-2.2.0beta.1-1-any.pkg.tar.zst     # Arch y derivadas
+sudo apt install ./torvis_2.2.0-beta.1_all.deb              # Debian, Ubuntu y derivadas
+torvis                                                    # con tu usuario: lo deja listo
 ```
 
 **Desde el código** (también Fedora):
@@ -94,7 +104,7 @@ Opciones de `./instalar.sh`: `--si` no pregunta, `--sin-paquetes` no toca los de
 
 ### Windows
 
-Abre `Torvis-2.1.0.exe` y sigue los pasos. No pide administrador. Descarga cerca de 1 GB, varios
+Abre `Torvis-2.2.0-beta.1.exe` y sigue los pasos. No pide administrador. Descarga cerca de 1 GB, varios
 más con una tarjeta NVIDIA, y deja Torvis en el menú Inicio y al iniciar sesión.
 
 - **«Windows protegió su PC»:** el instalador no lleva una firma de pago. Pulsa «Más información»
@@ -589,6 +599,7 @@ posterior. GitHub las ejecuta en cada subida. Los cambios se anotan en [CHANGELO
 
 **Paquetes.** `python3 scripts/paquetes.py` crea en `dist/` el de apt y, en Arch, el de pacman.
 `python3 scripts/paquetes.py exe` crea el instalador de Windows y necesita `makensis` (paquete `nsis`).
+`python3 scripts/paquetes.py web` crea lo de Linux y el `instalar.sh` de una línea: se publican juntos.
 
 **Comparar IA.** `scripts/medir_motores.py` da 20 órdenes reales a una IA, en una carpeta temporal, y
 las corrige solo.
