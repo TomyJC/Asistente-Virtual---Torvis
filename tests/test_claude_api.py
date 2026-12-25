@@ -244,11 +244,11 @@ class ClaudeCodeProgramTests(unittest.TestCase):
                                     (True, "https://claude.ai/install.ps1", "powershell.exe")):
             fetched, ran = [], []
 
-            def fetch(address, target):
+            def fetch(address, target, fetched=fetched):
                 fetched.append(address)
                 Path(target).write_text("guion", encoding="utf-8")
 
-            def run(command, **_):
+            def run(command, ran=ran, **_):
                 self.assertTrue(Path(command[-1]).is_file(), "ejecuta lo que acaba de bajar")
                 ran.append(command)
             with self.subTest(windows=windows), mock.patch.object(claude.sistema, "WINDOWS", windows), \

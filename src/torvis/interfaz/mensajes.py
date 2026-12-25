@@ -9,6 +9,9 @@ import time
 from functools import lru_cache
 from html import escape
 
+from .. import sistema
+
+MONO = "Consolas" if sistema.WINDOWS else "monospace"      # en Windows ninguna letra se llama «monospace»
 PAGE = 15           # entradas del historial que se ven; «Mostrar más» suma otras tantas
 HISTORY = 40
 MAX_INLINE = 4
@@ -80,7 +83,7 @@ def _words(text, dark):
     out, pos = [], 0
     for mark in re.finditer(r"`([^`]+)`|\*\*([^\s*][^*]*)\*\*", text):
         out.append(escape(text[pos:mark.start()]))
-        out.append(_paint(mark[1], "accent", dark, "font-family:monospace") if mark[1] else f"<b>{escape(mark[2])}</b>")
+        out.append(_paint(mark[1], "accent", dark, f"font-family:{MONO}") if mark[1] else f"<b>{escape(mark[2])}</b>")
         pos = mark.end()
     return "".join(out) + escape(text[pos:])
 
@@ -180,7 +183,7 @@ def tokens(code, kind):
 def code_html(code, lang, dark):
     code = code.replace("\t", "    ")
     body = "".join(_paint(text, color, dark) for text, color in tokens(code, code_kind(lang, code)))
-    return '<div style="white-space:pre-wrap;font-family:monospace">' + body.replace("\n", "<br>") + "</div>"
+    return f'<div style="white-space:pre-wrap;font-family:{MONO}">' + body.replace("\n", "<br>") + "</div>"
 
 
 @lru_cache(200)

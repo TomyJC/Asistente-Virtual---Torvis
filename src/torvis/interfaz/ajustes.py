@@ -12,7 +12,9 @@ from .. import atajos as teclas
 from .. import sistema
 
 ADMIN_TERMINALS = ("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "ptyxis",
-                   "kgx", "xterm")
+                   "kgx", "xfce4-terminal", "mate-terminal", "qterminal", "lxterminal", "terminator", "cosmic-term",
+                   "xterm")
+LETRA = ("auto", "100", "115", "130", "150", "175", "200")
 VOICE_KEYS = ("voice.engine", "voice.piper_model", "azure.voice", "azure.region", "azure.language", "azure.rate",
               "azure.pitch", "elevenlabs.voice", "elevenlabs.model")
 VOZ = {"piper": "voice.piper_model", "azure": "azure.voice", "elevenlabs": "elevenlabs.voice"}
@@ -39,8 +41,8 @@ def igual(one, other):
 
 
 def al_momento(key):
-    """La IA, los atajos y el aviso flotante cambian al guardar; lo demás se lee al arrancar."""
-    return key in ("model", "desktop.flotante") or key.startswith(("motor.", "shortcuts."))
+    """La IA, los atajos, la letra y el aviso flotante cambian al guardar; lo demás se lee al arrancar."""
+    return key in ("model", "desktop.flotante", "desktop.letra") or key.startswith(("motor.", "shortcuts."))
 
 
 def _opcion(value, label):
@@ -242,6 +244,8 @@ def vista(config, draft, options, eleven, pending, tr, hand=None):
                                texto(config.get("elevenlabs.model"))),
         "terminal": _fila([_opcion("auto", tr("settings.admin_terminal_auto")),
                            *(_opcion(v, v) for v in ADMIN_TERMINALS[1:])], texto(config.get("admin.terminal"))),
+        "letra": _fila([_opcion(v, tr("settings.text_auto") if v == "auto" else v + " %") for v in LETRA],
+                       texto(config.get("desktop.letra") or "auto")),
         "huella": {"disponible": bool(print_.get("available")), "configurada": bool(print_.get("configured"))},
         "voz": _voz(config, draft, options, eleven, pending, tr),
         "atajos": atajos(config, tr, hand), "atajos_pista": atajos_pista(hand, tr),

@@ -628,5 +628,16 @@
   "shortcuts.writes": "{keys} escribe «{char}» en tu teclado. Elige otra.",
   "shortcuts.busy": "{keys} ya la usa el sistema u otro programa. Elige otra.",
   "key.shift": "Mayús",
-  "key.space": "Espacio"
+  "key.space": "Espacio",
+  "settings.text_size": "Tamaño de la letra",
+  "settings.text_auto": "El del sistema",
+  "settings.admin_hint_windows": "Para instalar programas o cambiar el sistema, Torvis te enseña la orden exacta y Windows te pide permiso. Lo que baja la seguridad se pregunta antes y lo que puede destrozar el equipo no se hace.",
+  "window.open_terminal": "Abrir la terminal",
+  "window.terminal_opened": "Sigue los pasos en la terminal que se abrió. Al volver aquí, verás el resultado.",
+  "window.moodle_save_first": "Escribe la dirección y pulsa «Guardar» antes de iniciar sesión.",
+  "window.stop": "Detener Torvis",
+  "window.stop_sure": "¿Detener?",
+  "window.still_running": "Sigo escuchando. Me abres otra vez desde el icono junto al reloj y me apagas con «Detener Torvis».",
+  "window.still_running_menu": "Sigo escuchando. Me abres otra vez desde el menú de aplicaciones y me apagas con «Detener».",
+  "window.browser_trouble": "¿No se abrió el navegador o lo cerraste?"
 }

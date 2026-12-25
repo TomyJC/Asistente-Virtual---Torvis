@@ -8,13 +8,13 @@ TextField {
     placeholderTextColor: Tema.muted
     selectionColor: Tema.accent
     selectedTextColor: Tema.backdrop
-    font.pixelSize: 14
+    font.pixelSize: Tema.px(14)
     padding: 9
     Accessible.name: placeholderText
     background: Rectangle {
         radius: 10
         color: Tema.surface
-        border.width: 1
+        border.width: field.activeFocus ? 2 : 1
         border.color: field.activeFocus ? Tema.accent : Tema.outline
     }
 }

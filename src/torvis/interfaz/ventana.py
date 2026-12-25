@@ -11,18 +11,20 @@ import argparse
 import difflib
 import json
 import os
+import shutil
+import subprocess
 import sys
 import threading
 from pathlib import Path
 
 from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QCursor, QGuiApplication, QIcon
+from PySide6.QtGui import QCursor, QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from .. import canal, events
-from . import mensajes
+from .. import canal, events, sistema
+from . import accesible, mensajes
 from .bienvenida import Bienvenida
 from .estado import Estado, tr, translations
 from .integraciones import Integraciones
@@ -46,6 +48,7 @@ class Puente(QObject):
     enrolled = Signal()          # terminó de grabar la huella de voz
     finished = Signal()          # una orden terminó: ya está en el historial
     askFailed = Signal(str)      # el texto que Torvis no aceptó
+    hidden = Signal()            # el usuario cerró la ventana: Torvis sigue
     _refused = Signal(object)
     _incoming = Signal(str)      # del hilo lector al hilo de Qt
     _lost = Signal()
@@ -221,6 +224,11 @@ class Puente(QObject):
         return self.contract["frames"]
 
     @Property(str, constant=True)
+    def mono(self):
+        """La letra de ancho fijo del sistema: en Windows no hay ninguna que se llame «monospace»."""
+        return QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+
+    @Property(str, constant=True)
     def robotDir(self):
         return QUrl.fromLocalFile(str(ROBOT)).toString()
 
@@ -259,6 +267,10 @@ class Puente(QObject):
             return False
         self._send({"cmd": "ask", "text": text})
         return True
+
+    @Slot()
+    def cerrada(self):
+        self.hidden.emit()
 
     @Slot()
     def togglePause(self):
@@ -444,7 +456,39 @@ class Conversacion(QObject):
         QGuiApplication.clipboard().setText(text)
 
 
-def tray(app, puente, window):
+def encajar(window, scale=1.0, screen=None):
+    """La ventana, tan grande como quepa en su pantalla y centrada donde el escritorio lo permite."""
+    screen = screen or window.screen()
+    area = screen.availableGeometry()
+    # Wayland no dice cuánto ocupa el panel del escritorio: se le deja sitio.
+    panel = accesible.PANEL if area == screen.geometry() else 0
+    width, height = accesible.cabe((area.width(), area.height() - panel), scale)
+    window.setMinimumWidth(min(window.minimumWidth(), width))
+    window.setMinimumHeight(min(window.minimumHeight(), height))
+    window.resize(width, height)
+    window.setPosition(area.x() + (area.width() - width) // 2,
+                       area.y() + max(accesible.FRAME[1] // 2, (area.height() - panel - height) // 2))
+
+
+def avisar_cerrada(puente, icon, mark, run=subprocess.Popen):
+    """La primera vez que se cierra la ventana: que se sepa que Torvis sigue escuchando y cómo volver o apagarlo."""
+    if mark.exists():
+        return False
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.touch()
+    except OSError:
+        return False        # sin poder apuntarlo, saldría cada vez
+    text = puente.tr("window.still_running" if icon is not None else "window.still_running_menu")
+    if icon is not None:
+        icon.showMessage("Torvis", text)
+    elif shutil.which("notify-send"):
+        run(["notify-send", "--app-name=Torvis", "Torvis", text], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
+def tray(app, puente, window, stop=None):
     """Icono en la bandeja si el escritorio la tiene (GNOME, solo con una
     extensión de AppIndicator). Sin bandeja, la ventana se reabre con
     «torvis --interfaz» o desde el menú de aplicaciones."""
@@ -455,6 +499,9 @@ def tray(app, puente, window):
     menu.addAction(puente.tr("action.expand"), window.show)
     pause = menu.addAction(puente.tr("action.pause"), puente.togglePause)
     menu.addAction(puente.tr("action.interrupt"), puente.interrupt)
+    if stop:
+        menu.addSeparator()
+        menu.addAction(puente.tr("window.stop"), stop)
 
     def refresh():
         pause.setText(puente.tr("action.resume" if puente.paused else "action.pause"))
@@ -506,7 +553,9 @@ def main(argv=None):
     if not engine.rootObjects():
         return 1
     window = engine.rootObjects()[0]
-    icon = tray(app, puente, window)
+    icon = tray(app, puente, window, ajustes.detenerTorvis)
+    encajar(window, ajustes.letra)
+    puente.hidden.connect(lambda: avisar_cerrada(puente, icon, sistema.state_home() / "torvis" / "ventana-cerrada"))
     if icon is None:
         # Sin bandeja, cerrar la ventana la oculta igualmente: Torvis sigue.
         app.setQuitOnLastWindowClosed(False)

@@ -138,7 +138,8 @@ class TerminalTests(unittest.TestCase):
     def test_an_empty_input_or_a_pipe_is_not_a_terminal(self):
         """Lo que lanza la ventana tiene la entrada vacía (NUL en Windows, donde isatty() dice que sí)."""
         source = Path(__file__).resolve().parents[1] / "src"
-        code = f"import sys; sys.path.insert(0, {str(source)!r}); from torvis import sistema; print(sistema.is_terminal())"
+        code = (f"import sys; sys.path.insert(0, {str(source)!r}); "
+                "from torvis import sistema; print(sistema.is_terminal())")
         for feed in ({"stdin": subprocess.DEVNULL}, {"input": ""}):
             with self.subTest(feed=next(iter(feed))):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, **feed)

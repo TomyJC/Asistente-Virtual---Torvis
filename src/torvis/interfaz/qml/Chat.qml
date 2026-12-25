@@ -6,6 +6,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: page
+    readonly property bool low: height < Tema.px(300)
     spacing: 8
     RowLayout {
         Etiqueta { text: torvis.tr("tab.chat"); size: 18; font.bold: true; Layout.fillWidth: true }
@@ -18,7 +19,7 @@ ColumnLayout {
             onClicked: torvis.newConversation()
         }
     }
-    Linea {}
+    Linea { visible: !page.low }
     Campo {
         Layout.fillWidth: true
         placeholderText: torvis.tr("history.search")
@@ -103,6 +104,7 @@ ColumnLayout {
         }
     }
     Etiqueta {
+        visible: !page.low || !torvis.connected
         size: 12
         color: Tema.muted
         text: torvis.tr(!torvis.connected ? "chat.ask_offline" : torvis.canAsk ? "chat.ask_hint" : "chat.ask_busy")

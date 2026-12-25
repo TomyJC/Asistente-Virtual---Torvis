@@ -107,7 +107,7 @@ Dialogo {
                 placeholderText: torvis.tr("mcp.args_hint")
                 placeholderTextColor: Tema.muted
                 color: Tema.text
-                font.pixelSize: 14
+                font.pixelSize: Tema.px(14)
                 padding: 9
                 // TextArea no distingue lo que teclea la persona de lo que llega de fuera.
                 onTextChanged: if (activeFocus && text !== page.form.args) integraciones.editar("args", text)

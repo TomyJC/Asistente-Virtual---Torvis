@@ -25,11 +25,11 @@ class ProgramTests(unittest.TestCase):
                                     (True, "https://ollama.com/install.ps1", "powershell.exe")):
             fetched, ran = [], []
 
-            def fetch(address, target):
+            def fetch(address, target, fetched=fetched):
                 fetched.append(address)
                 Path(target).write_text("guion", encoding="utf-8")
 
-            def run(command, **options):
+            def run(command, ran=ran, **options):
                 self.assertTrue(Path(command[-1]).is_file(), "ejecuta lo que acaba de bajar")
                 self.assertNotIn("stdin", options, "en Linux, sudo pide la contraseña en la terminal")
                 ran.append(command)

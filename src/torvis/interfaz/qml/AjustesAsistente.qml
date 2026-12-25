@@ -53,8 +53,9 @@ ColumnLayout {
                             small: true
                             glyph: slot.modelData.tipo === "mas" ? "chevron-down" : ""
                             text: slot.modelData.texto
-                            onClicked: slot.modelData.tipo === "mas" ? ajustes.verMas(slot.modelData.proveedor, slot.modelData.hasta)
-                                                                     : ajustes.elegirModelo(slot.modelData.proveedor, slot.modelData.valor)
+                            onClicked: slot.modelData.tipo === "preparar" ? ajustes.conectar("ollama")
+                                     : slot.modelData.tipo === "mas" ? ajustes.verMas(slot.modelData.proveedor, slot.modelData.hasta)
+                                     : ajustes.elegirModelo(slot.modelData.proveedor, slot.modelData.valor)
                         }
                     }
                 }
@@ -157,7 +158,7 @@ ColumnLayout {
         AjusteSiNo { key: "resumen.activado"; label: torvis.tr("settings.briefing_on") }
         AjusteSiNo { key: "resumen.correo"; label: torvis.tr("settings.briefing_mail"); note: torvis.tr("settings.briefing_hint") }
         Etiqueta { text: torvis.tr("settings.admin"); font.bold: true }
-        AjusteLista { key: "admin.terminal"; label: torvis.tr("settings.admin_terminal"); fila: ajustes.listas.terminal }
-        Nota { text: torvis.tr("settings.admin_hint") }
+        AjusteLista { visible: !ajustes.windows; key: "admin.terminal"; label: torvis.tr("settings.admin_terminal"); fila: ajustes.listas.terminal }
+        Nota { text: torvis.tr(ajustes.windows ? "settings.admin_hint_windows" : "settings.admin_hint") }
     }
 }

@@ -155,7 +155,10 @@ Empieza cada orden por «Torvis», o di solo «Torvis», espera «Te escucho» y
 Torvis tiene su propia ventana, con cuatro cosas: **Inicio** (qué está haciendo, las tareas en
 marcha y tu día), **Conversación** (el historial, con buscador, y un campo para escribir),
 **Ajustes** y los botones para autorizar. Se abre desde el menú de aplicaciones, el icono de la
-bandeja o con `torvis --interfaz`. Cerrarla solo la oculta.
+bandeja o con `torvis --interfaz`. Cerrarla solo la oculta; para apagar Torvis, «Detener».
+
+La letra sigue el tamaño que tengas puesto en tu sistema; en **Ajustes → Personal** se puede
+agrandar hasta el doble. Todo se alcanza también con el teclado: Tab, Mayús + Tab e Intro.
 
 En GNOME, el icono de la bandeja necesita la extensión AppIndicator. En Windows, y en Linux con X11,
 un **aviso flotante** enseña qué hace Torvis cuando la ventana está cerrada; se quita en
@@ -293,7 +296,8 @@ Contesta «sí» o «no», o pulsa el botón. El silencio y las respuestas dudos
 la ventana que abrió el propio Torvis, o el panel de Noctalia: otro programa no puede aprobar por ti.
 
 **Tareas de administrador.** «Torvis, instala Discord» abre una terminal con la orden exacta y el
-motivo, y ahí pones tu contraseña. En Windows es el aviso habitual del sistema. Torvis nunca ve la
+motivo, y ahí pones tu contraseña. Sirven las terminales de KDE, GNOME, XFCE, MATE, LXQt, LXDE y
+COSMIC, además de Kitty, Alacritty y otras. En Windows es el aviso habitual del sistema. Torvis nunca ve la
 contraseña.
 
 ## Voces
@@ -357,6 +361,7 @@ añade tus listas, la cola y la biblioteca:
 torvis --conectar spotify
 ```
 
+O pulsa «Abrir la terminal» en Ajustes → Integraciones, que hace lo mismo sin escribir la orden.
 Te guía para crear tu propia app en la página de Spotify, porque no permite compartir una. Si falta
 Node.js o el conector, dice qué va a instalar y pregunta. Manejar la reproducción desde la cuenta
 exige Spotify Premium.

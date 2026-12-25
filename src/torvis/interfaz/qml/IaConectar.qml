@@ -20,7 +20,7 @@ ColumnLayout {
                 id: service
                 required property var modelData
                 // En una ventana estrecha, los botones pasan debajo.
-                readonly property bool wide: page.width >= 420
+                readonly property bool wide: page.width >= Tema.px(420)
                 columns: wide ? 4 : 3
                 columnSpacing: 8
                 rowSpacing: 4
@@ -54,14 +54,27 @@ ColumnLayout {
             text: page.vista.codigo || ""
             readOnly: true
             selectByMouse: true
-            font { pixelSize: 22; bold: true }
+            font { pixelSize: Tema.px(22); bold: true }
             color: Tema.text
             selectionColor: Tema.accent
         }
-        Nota { visible: text !== ""; text: page.vista.direccion || "" }
+        Flow {
+            visible: !!page.vista.direccion
+            Layout.fillWidth: true
+            spacing: 8
+            Copiar { variant: "outline"; text: page.vista.codigo || ""; content: page.vista.codigo || "" }
+            Copiar { text: page.vista.direccion || ""; content: page.vista.direccion || "" }
+        }
         Repeater {
             model: page.vista.notas || []
             Nota { required property string modelData; text: modelData }
+        }
+        Nota { visible: page.vista.cuenta === true; text: torvis.tr("window.browser_trouble") }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            Boton { visible: page.vista.cuenta === true; variant: "outline"; text: torvis.tr("integ.retry"); enabled: page.vista.empezado === true; onClicked: ajustes.reintentar() }
+            Boton { text: torvis.tr("engine.key_cancel"); onClicked: ajustes.volver() }
         }
     }
 }

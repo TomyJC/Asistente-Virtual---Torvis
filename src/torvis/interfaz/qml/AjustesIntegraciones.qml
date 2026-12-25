@@ -25,11 +25,7 @@ ColumnLayout {
         Recuadro { visible: text !== ""; text: integraciones.aviso }
         Repeater {
             model: integraciones.ordenes
-            RowLayout {
-                id: command
-                required property string modelData
-                Copiar { variant: "outline"; text: command.modelData; content: command.modelData; hint: torvis.tr("voices.copy_command") }
-            }
+            Orden { required property string modelData; text: modelData }
         }
 
         // --- explorar

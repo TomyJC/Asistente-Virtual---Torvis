@@ -8,6 +8,7 @@ ColumnLayout {
     id: page
     spacing: 12
     readonly property string paso: bienvenida.paso
+    readonly property bool tight: width < Tema.px(340)      // sin sitio, los botones de abajo van sin dibujo
     property bool masIA: false      // las IA que no son Claude, ChatGPT ni Gemini
 
     RowLayout {
@@ -59,12 +60,14 @@ ColumnLayout {
     Etiqueta { visible: text !== ""; text: ajustes.fallo; color: Tema.error; Layout.fillWidth: true }
     RowLayout {
         spacing: 8
-        Boton { glyph: "arrow-left"; text: torvis.tr("welcome.back"); enabled: bienvenida.numero > 1 && !ajustes.guardando; onClicked: bienvenida.atras() }
+        Boton { glyph: page.tight ? "" : "arrow-left"; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth; text: torvis.tr("welcome.back"); enabled: bienvenida.numero > 1 && !ajustes.guardando; onClicked: bienvenida.atras() }
         Item { Layout.fillWidth: true }
-        Boton { visible: !bienvenida.ultimo; text: torvis.tr("welcome.skip"); onClicked: bienvenida.saltar() }
+        Boton { visible: !bienvenida.ultimo; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth; text: torvis.tr("welcome.skip"); onClicked: bienvenida.saltar() }
         Boton {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
             variant: "primary"
-            glyph: bienvenida.ultimo ? "rocket" : "arrow-right"
+            glyph: page.tight ? "" : bienvenida.ultimo ? "rocket" : "arrow-right"
             text: torvis.tr(ajustes.guardando ? "settings.saving" : bienvenida.ultimo ? "welcome.finish" : "welcome.next")
             enabled: !ajustes.guardando
             onClicked: bienvenida.ultimo ? bienvenida.terminar() : bienvenida.siguiente()
@@ -95,7 +98,7 @@ ColumnLayout {
                     border.color: modelData.elegida ? Tema.accent : Tema.outline
                     GridLayout {
                         // En una ventana estrecha, los botones pasan debajo.
-                        readonly property bool wide: page.width >= 460
+                        readonly property bool wide: page.width >= Tema.px(460)
                         columns: wide ? 4 : 3
                         columnSpacing: 8
                         rowSpacing: 6

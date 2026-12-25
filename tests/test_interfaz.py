@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from torvis import cli, events, interfaz
 from torvis.events import EventBus, approval_allowed
@@ -398,7 +398,7 @@ class IaTests(unittest.TestCase):
         self.assertFalse(any(r["elegida"] for r in rows.values()))      # de fábrica es Claude, pero no está
         self.assertEqual((rows["openai-menu"]["usar"], rows["groq"]["usar"]), ("codex", ""))
         self.assertEqual((rows["ollama"]["estado"], rows["ollama"]["boton"]),
-                         (self.t("engine.guided_missing"), self.t("engine.install_ollama")))       # se instala desde aquí
+                         (self.t("engine.guided_missing"), self.t("engine.install_ollama")))   # se instala desde aquí
         rows = self.guia("ollama", engine_programs={"claude": True, "ollama": True})
         self.assertEqual([k for k, r in rows.items() if r["elegida"]], ["claude-menu"])
         self.assertEqual((rows["ollama"]["usar"], rows["ollama"]["cargando"]), ("ollama", True))
@@ -420,7 +420,8 @@ class IaTests(unittest.TestCase):
         self.assertEqual(ollama({}), self.t("engine.install_ollama"))
         self.assertEqual(ollama({"engine_programs": {"ollama": True}}, {"grupos": [{"id": "ollama", "error": "x"}]}),
                          self.t("engine.prepare_ollama"))
-        self.assertEqual(ollama({"engine_programs": {"ollama": True}}, {"grupos": [{"id": "ollama", "modelos": []}]}), "")
+        running = {"grupos": [{"id": "ollama", "modelos": []}]}
+        self.assertEqual(ollama({"engine_programs": {"ollama": True}}, running), "")
         self.assertTrue(self.guia(engine_key_groq_set=True)["groq"]["principal"], "conectado: a la vista")
         self.assertEqual([r["id"] for r in ia.conectar({}, None, self.t)][:3],
                          ["claude-menu", "openai-menu", "gemini-menu"])
@@ -861,6 +862,72 @@ class WindowTests(unittest.TestCase):
         page.conectar("codex")
         page.volver()                           # cancelar corta el inicio de sesión
         self.assertTrue(wait(lambda: ["--cancelar-ia"] in self.calls))
+
+    def test_trying_again_cancels_first_and_then_starts_over(self):
+        login = {}
+        page = self.page({"--get-config": lambda args: {**CONFIG, "engine_login": {"codex": dict(login)}},
+                          "--get-options": OPTIONS,
+                          "--conectar-ia": lambda args: login.update(estado="en curso") or {"ok": True},
+                          "--cancelar-ia": lambda args: login.update(estado="cancelado") or {"ok": True}})
+        page.conectar("codex")
+        self.assertTrue(wait(lambda: page.started))
+        page.reintentar()
+        self.assertFalse(page.iaVista["empezado"])      # el botón no se puede pulsar dos veces
+        self.assertTrue(wait(lambda: page.started and not page.loading))
+        orders = [c[0] for c in self.calls if c[0] in ("--conectar-ia", "--cancelar-ia")]
+        self.assertEqual(orders, ["--conectar-ia", "--cancelar-ia", "--conectar-ia"])
+        self.assertEqual((page.iaVista["vista"], page.iaVista["cuenta"]), ("espera", True))
+
+    def test_a_key_is_checked_once_and_the_button_says_so(self):
+        page = self.page({"--get-config": CONFIG, "--get-options": OPTIONS,
+                          "--clave-ia": {"ok": False, "error": "no vale"}})
+        page.conectar("groq")
+        page.conectarClave("groq", "gsk_x", "")
+        self.assertTrue(page.comprobando)
+        page.conectarClave("groq", "gsk_x", "")
+        self.assertTrue(wait(lambda: not page.comprobando))
+        self.assertEqual((len([c for c in self.calls if c[0] == "--clave-ia"]), self.notices), (1, ["no vale"]))
+        self.assertEqual(page.iaVista["vista"], "clave")        # se queda para corregirla
+
+    def test_the_terminal_button_only_runs_what_the_window_shows(self):
+        page = self.page({"--get-config": CONFIG, "--get-options": OPTIONS})
+        page.enTerminal("torvis --conectar spotify")
+        page.enTerminal("rm -r algo")
+        self.assertTrue(wait(lambda: self.notices))
+        self.assertEqual([c for c in self.calls if c[0] == "--en-terminal"], [["--en-terminal", "spotify"]])
+
+    def test_the_window_opens_inside_the_screen(self):
+        from PySide6.QtCore import QRect
+
+        from torvis.interfaz.ventana import encajar
+
+        class Window:
+            low = [340, 360]
+
+            def minimumWidth(self):
+                return self.low[0]
+
+            def minimumHeight(self):
+                return self.low[1]
+
+            def setMinimumWidth(self, width):
+                self.low = [width, self.low[1]]
+
+            def setMinimumHeight(self, height):
+                self.low = [self.low[0], height]
+
+            def resize(self, *size):
+                self.size = size
+
+            def setPosition(self, *corner):
+                self.box = QRect(*corner, *self.size)
+        for whole, free in ((QRect(0, 0, 1280, 720), QRect(0, 0, 1280, 672)), (QRect(0, 0, 1280, 720),) * 2,
+                            (QRect(1920, 0, 911, 512), QRect(1920, 30, 911, 434)),
+                            (QRect(0, 0, 480, 320), QRect(0, 0, 480, 320))):
+            window = Window()
+            encajar(window, 1.5, Mock(availableGeometry=lambda f=free: f, geometry=lambda w=whole: w))
+            self.assertTrue(free.contains(window.box), (free, window.box))
+            self.assertTrue(window.low[0] <= window.size[0] and window.low[1] <= window.size[1])
 
     def integrations(self, config, **replies):
         """Integraciones con un «torvis» de mentira que guarda lo que se le pide."""

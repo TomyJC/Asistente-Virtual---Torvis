@@ -9,7 +9,7 @@ Window {
     title: "Torvis"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
-    width: 420
+    width: Tema.px(420)
     height: card.height + 12
 
     readonly property var look: Tema.look(torvis.state)
@@ -70,6 +70,7 @@ Window {
                         Layout.fillWidth: true
                     }
                     Etiqueta {
+                        id: summary
                         visible: text !== ""
                         text: pill.asks ? torvis.approval.summary : pill.note !== "" ? pill.note : flotante.texto
                         size: 13
@@ -86,7 +87,10 @@ Window {
                     onClicked: torvis.interrupt()
                 }
             }
-            Operacion { visible: pill.asks && text !== ""; text: pill.asks ? torvis.approval.detail : "" }
+            Operacion {
+                visible: pill.asks && text !== ""
+                text: !pill.asks ? "" : [summary.truncated ? torvis.approval.summary : "", torvis.approval.detail].filter((part) => part).join("\n\n")
+            }
             RowLayout {
                 visible: pill.asks
                 spacing: 8

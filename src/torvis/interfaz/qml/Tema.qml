@@ -23,6 +23,10 @@ QtObject {
     readonly property color outline: dark ? "#2b3d4f" : "#c6d3dc"
     readonly property color error: dark ? "#ffb4ab" : "#ba1a1a"
 
+    // Cuánto se agranda la letra (Main.qml lo toma de ajustes.letra).
+    property real escala: 1
+    function px(size) { return Math.round(size * escala) }
+
     property FontLoader font: FontLoader { source: "tabler-torvis.ttf" }
     readonly property var glyphs: ({
         "robot": "\uf00b",

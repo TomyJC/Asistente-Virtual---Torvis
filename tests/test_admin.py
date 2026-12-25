@@ -65,8 +65,8 @@ class ProgramTests(Base):
         self.assertIsNone(admin.pick_terminal("kitty", which_system))   # elegida pero no instalada
         self.assertIsNone(admin.pick_terminal("auto", lambda n: None))
 
-    def test_the_default_terminal_of_gnome_is_found(self):
-        for name in ("ptyxis", "kgx"):
+    def test_the_default_terminal_of_each_desktop_is_found(self):
+        for name in ("ptyxis", "kgx", "xfce4-terminal", "mate-terminal", "qterminal", "lxterminal", "cosmic-term"):
             self.assertEqual(admin.pick_terminal("auto", {name: "/usr/bin/" + name}.get), name)
 
     def test_every_list_of_terminals_is_the_same(self):
@@ -246,7 +246,8 @@ class AdminWindowsTests(unittest.TestCase):
     @patch.object(sistema, "WINDOWS", True)
     def test_the_terminal_is_a_new_console_on_windows(self):
         self.assertEqual(admin.pick_terminal("auto", lambda name: None), admin.WINDOWS_CONSOLE)
-        self.assertIsNone(admin.pick_terminal("kitty", lambda name: None))
+        # Una de Linux elegida en Ajustes no deja sin funcionar los botones que abren una consola.
+        self.assertEqual(admin.pick_terminal("kitty", lambda name: None), admin.WINDOWS_CONSOLE)
 
     @patch.object(sistema, "WINDOWS", True)
     def test_admin_orders_ask_with_the_windows_prompt(self):

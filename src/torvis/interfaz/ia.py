@@ -74,6 +74,18 @@ def conectado(provider, config):
     return config.get(f"engine_key_{provider}_set") is True
 
 
+def para_terminal(order):
+    """«torvis --conectar spotify» → lo que entiende --en-terminal, o None si no es una de esas órdenes."""
+    words = str(order).split()
+    if words == ["torvis", "--conectar", "spotify"]:
+        return ["spotify"]
+    if words == ["torvis", "md", "login"]:
+        return ["moodle"]
+    if len(words) == 4 and words[:2] == ["torvis", "--mcp-secreto"]:
+        return ["mcp", *words[2:]]
+    return None
+
+
 def resumen(config, draft, t):
     """La cabecera de Asistente: la IA en uso y lo que implica."""
     provider, model = en_uso(config)
@@ -154,7 +166,8 @@ def modelos(data, config, t, query="", only="", shown=None):
         if error:
             rows.append(_error(error))
         elif gid == "ollama" and not models:
-            rows += [_nota(t("engine.no_models")), {"tipo": "copiar", "texto": EXAMPLE}]
+            rows += [_nota(t("engine.no_models")), {"tipo": "copiar", "texto": EXAMPLE},
+                     {"tipo": "preparar", "texto": t("engine.prepare_ollama")}]
         limit = shown.get(gid) or (RESULTS if only else PAGE)
         rows += [_modelo(gid, item, config, data, t) for item in rest[:limit]]
         if len(rest) > limit:

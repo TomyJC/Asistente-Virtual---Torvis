@@ -7,8 +7,10 @@ Dialogo {
     texto: torvis.tr("settings.moodle_hint")
     onBack: integraciones.cerrar()
     AjusteTexto { key: "moodle.url"; label: torvis.tr("settings.moodle_url") }
-    Nota { text: torvis.tr("settings.moodle_login_hint") }
-    RowLayout { Copiar { text: "torvis md login"; content: text; hint: torvis.tr("voices.copy_command") } }
+    // La sesión se abre en la dirección guardada: sin ella, no hay dónde entrar.
+    readonly property bool saved: !!ajustes.valores["moodle.url"] && !("moodle.url" in ajustes.borrador)
+    Nota { text: torvis.tr(saved ? "settings.moodle_login_hint" : "window.moodle_save_first") }
+    Orden { text: "torvis md login"; ready: parent.parent.saved }
     MasOpciones {
         AjusteTexto { key: "moodle.folder"; label: torvis.tr("settings.moodle_folder") }
         AjusteSiNo { key: "moodle.auto"; label: torvis.tr("settings.moodle_auto"); note: torvis.tr("settings.moodle_auto_hint") }

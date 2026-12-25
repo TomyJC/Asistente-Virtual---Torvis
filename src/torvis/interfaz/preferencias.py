@@ -9,14 +9,15 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
 from .. import atajos as teclas
 from .. import sistema
+from . import accesible, ask_reopen
 from . import ajustes as opciones
-from . import ask_reopen
 from . import ia as motores
 
 # Servicios que se conectan pegando su clave en la ventana (el resto entra por su cuenta o su menú).
@@ -40,7 +41,9 @@ class Ajustes(QObject):
         self.config = self.options = self.eleven = self.models = None
         self.draft = {}
         self.loading, self.again = set(), set()
-        self.saving = self.restart = self.previewing = self.changing = False
+        self.saving = self.restart = self.previewing = self.changing = self.checking = False
+        self.seen = 0.0                 # la última vez que se releyó al volver a la ventana
+        self.text_scale = accesible.del_sistema()
         self.error = self.sample = ""
         self.recording = {}             # el atajo que se está tecleando
         self.hand = teclas.by_hand()    # None, si los atajos los pone Torvis
@@ -153,6 +156,14 @@ class Ajustes(QObject):
         self.hand = teclas.by_hand()
         self._load("config", "--get-config")
         self._load("options", "--get-options")
+
+    @Slot()
+    def alVolver(self):
+        """La ventana vuelve a estar delante: pudo entrarse en una cuenta en la terminal o en el navegador."""
+        now = time.monotonic()
+        if self.config is not None and not self.recording and now - self.seen > 3:
+            self.seen = now
+            self.cargar()
 
     # --- borrador
 
@@ -399,8 +410,12 @@ class Ajustes(QObject):
         payload = json.dumps({"clave": key, "direccion": address})
         search = provider == "tavily"
         args = ("--clave-busqueda",) if search else ("--clave-ia", provider)
+        if self.checking:
+            return
+        self.checking = True        # probarla tarda unos segundos: el botón lo dice
 
         def done(reply):
+            self.checking = False
             if reply.get("ok"):
                 self.key_for = ""
                 if search:
@@ -415,6 +430,7 @@ class Ajustes(QObject):
                 self.puente.notice.emit(str(reply.get("error") or self.t("notify.failed")))
             self._refresh()
         self._ask(done, *args, por=lambda *a: self._torvis_input(a, payload))
+        self.ia_changed.emit()
 
     @Slot(str, str, str)
     def guardarClaveVoz(self, service, key, region):
@@ -478,6 +494,32 @@ class Ajustes(QObject):
                 self._go("conectar")
         self._ask(done, *(("--conectar-busqueda",) if provider == "tavily" else ("--conectar-ia", provider)))
         self._refresh()
+
+    @Slot()
+    def reintentar(self):
+        """El navegador no se abrió o se cerró sin entrar: empezar de nuevo, primero cancelando el intento de antes."""
+        provider = self.waiting
+        if provider not in motores.ACCOUNT:
+            return
+        self.started = False
+
+        def again(reply):
+            if self.waiting == provider:        # nadie canceló entretanto
+                self.conectar(provider)
+        self._ask(again, "--cancelar-ia")
+        self.ia_changed.emit()
+
+    @Slot(str)
+    def enTerminal(self, order):
+        """Abre una terminal con una de las órdenes que la ventana enseña («torvis --conectar spotify»)."""
+        what = motores.para_terminal(order)
+        if what is None:
+            return
+
+        def done(reply):
+            self.puente.notice.emit(self.t("window.terminal_opened") if reply.get("ok")
+                                    else str(reply.get("error") or self.t("notify.failed")))
+        self._ask(done, "--en-terminal", *what)
 
     @Slot(str)
     def desconectar(self, provider):
@@ -568,6 +610,16 @@ class Ajustes(QObject):
         """El aviso flotante, mientras el usuario no lo apague."""
         return str(self._values().get("desktop.flotante", True)).lower() != "false"
 
+    @Property(float, notify=changed)
+    def letra(self):
+        """Cuánto se agranda la letra: lo elegido en Personal o, si no, lo que pide el sistema."""
+        return accesible.escala(self._values().get("desktop.letra"), self.text_scale)
+
+    @Property(bool, constant=True)
+    def windows(self):
+        """Para no ofrecer en Windows lo que solo existe en Linux."""
+        return sistema.WINDOWS
+
     @Property(bool, constant=True)
     def flotantePosible(self):
         return QGuiApplication.platformName() in ("windows", "xcb")
@@ -613,13 +665,18 @@ class Ajustes(QObject):
     def eligiendo(self):
         return bool(self.choosing)
 
+    @Property(bool, notify=ia_changed)
+    def comprobando(self):
+        return self.checking
+
     @Property("QVariantMap", notify=ia_changed)
     def iaVista(self):
         """La pantalla abierta de la IA; sin «vista», la del modelo en uso."""
         if self.key_for:
             return {"vista": "clave", "proveedor": self.key_for, "nombre": motores.nombre(self.key_for, self.t)}
         if self.waiting:
-            return {"vista": "espera", **motores.espera(self.waiting, self.started, self.config or {}, self.t)}
+            return {"vista": "espera", "cuenta": self.waiting in motores.ACCOUNT, "empezado": self.started,
+                    **motores.espera(self.waiting, self.started, self.config or {}, self.t)}
         if self.view == "modelos":
             title = self.t("engine.pick_from", name=motores.nombre(self.only, self.t)) if self.only \
                 else self.t("engine.pick")

@@ -186,12 +186,17 @@ assert(jobs[#jobs].args[4] == "--conectar-busqueda" and jobs[#jobs].args[5] == n
 handle({ action = "engine_disconnect", id = "tavily" })
 assert(jobs[#jobs].args[4] == "--desconectar-busqueda" and jobs[#jobs].args[5] == nil)
 local beforeEngine = #jobs
-for _, bad in ipairs({ "--set", "groq; ls", "GROQ", "ollama", 3 }) do
+for _, bad in ipairs({ "--set", "groq; ls", "GROQ", 3 }) do
   handle({ action = "engine_connect", id = bad })
   handle({ action = "engine_disconnect", id = bad })
   handle({ action = "engine_favorite", id = bad })
 end
+-- Ollama se instala desde aquí, pero no tiene cuenta que quitar ni es un modelo.
+handle({ action = "engine_disconnect", id = "ollama" })
+handle({ action = "engine_favorite", id = "ollama" })
 assert(#jobs == beforeEngine, "nada fuera de la lista llega a una orden")
+handle({ action = "engine_connect", id = "ollama" })
+assert(#jobs == beforeEngine + 1 and jobs[#jobs].args[4] == "--conectar-ia" and jobs[#jobs].args[5] == "ollama")
 
 -- Descargar una voz: solo un nombre del catálogo llega como argumento.
 handle({ action = "voice_download", id = "es_AR-daniela-high" })

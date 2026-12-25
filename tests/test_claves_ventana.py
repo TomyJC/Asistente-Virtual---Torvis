@@ -107,6 +107,7 @@ class VoiceKeyTests(unittest.TestCase):
 
     def save(self, service, key, region="", reply=None):
         from types import SimpleNamespace
+
         from torvis.interfaz.preferencias import Ajustes
         sent, said, loaded = [], [], []
 

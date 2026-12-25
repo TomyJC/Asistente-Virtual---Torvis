@@ -14,7 +14,7 @@ Item {
         readOnly: true
         selectByMouse: true
         wrapMode: TextEdit.Wrap
-        font.pixelSize: 14
+        font.pixelSize: Tema.px(14)
         color: Tema.text
         selectionColor: Tema.accent
         selectedTextColor: Tema.backdrop
@@ -22,7 +22,7 @@ Item {
     }
 
     // Lo que ocuparía el texto en una sola línea.
-    Text { id: ruler; visible: false; text: message.fila.texto; textFormat: Text.PlainText; font.pixelSize: 14 }
+    Text { id: ruler; visible: false; text: message.fila.texto; textFormat: Text.PlainText; font.pixelSize: Tema.px(14) }
 
     Rectangle {
         id: bubble
@@ -80,7 +80,7 @@ Item {
                                     Etiqueta { text: modelData.lenguaje || torvis.tr("chat.code"); size: 11; color: Tema.muted; Layout.fillWidth: true }
                                     Copiar { visible: message.copyable; text: torvis.tr("copy.code"); content: modelData.texto; hint: torvis.tr("copy.code_hint") }
                                 }
-                                Texto { text: modelData.html; textFormat: TextEdit.RichText; wrapMode: TextEdit.WrapAnywhere; font.pixelSize: 12 }
+                                Texto { text: modelData.html; textFormat: TextEdit.RichText; wrapMode: TextEdit.WrapAnywhere; font.pixelSize: Tema.px(12) }
                             }
                         }
                     }

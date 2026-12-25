@@ -32,6 +32,7 @@ ColumnLayout {
         id: slider
         Layout.fillWidth: true
         Accessible.name: row.label
+        Accessible.description: row.hint
         from: row.from
         to: row.to
         stepSize: 1
@@ -54,7 +55,7 @@ ColumnLayout {
             radius: 8
             color: Tema.accent
             border.width: slider.visualFocus || slider.pressed ? 3 : 0
-            border.color: Tema.primary
+            border.color: slider.visualFocus ? Tema.text : Tema.primary
         }
     }
 }

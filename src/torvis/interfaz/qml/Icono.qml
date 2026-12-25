@@ -5,7 +5,7 @@ Text {
     property int size: 16
     text: Tema.glyphs[name] || ""
     font.family: Tema.font.name
-    font.pixelSize: size
+    font.pixelSize: Tema.px(size)
     color: Tema.text
     horizontalAlignment: Text.AlignHCenter
     verticalAlignment: Text.AlignVCenter

@@ -12,7 +12,6 @@ import json
 import os
 import platform
 import re
-import shutil
 import tempfile
 import tomllib
 from dataclasses import dataclass
@@ -82,6 +81,8 @@ SETTINGS = [
     Setting("interface", "desktop.interfaz", str, "auto", choices=("auto", "siempre", "nunca")),
     # El aviso flotante con lo que hace Torvis, donde se puede colocar (Windows y X11).
     Setting("floating", "desktop.flotante", bool, True),
+    # El tamaño de la letra de la ventana, en tanto por ciento; auto: el del sistema.
+    Setting("text_size", "desktop.letra", str, "auto", choices=("auto", "100", "115", "130", "150", "175", "200")),
     # Los atajos de teclado (atajos.py). Sin repetir: si dos coinciden, atajos.active() usa los de serie.
     Setting("shortcut_ventana", "shortcuts.ventana", str, "Super+Alt+T", pattern=SHORTCUT, example="Ctrl+Alt+T"),
     Setting("shortcut_pausa", "shortcuts.pausa", str, "Super+Alt+Z", pattern=SHORTCUT, example="Ctrl+Alt+Z"),
@@ -135,7 +136,8 @@ SETTINGS = [
     # Terminal para las tareas de administrador (admin.TERMINALS); auto: la primera instalada.
     Setting("admin_terminal", "admin.terminal", str, "auto",
             choices=("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal",
-                     "ptyxis", "kgx", "xterm")),
+                     "ptyxis", "kgx", "xfce4-terminal", "mate-terminal", "qterminal", "lxterminal", "terminator",
+                     "cosmic-term", "xterm")),
     # MCP de otras herramientas que usa Torvis: «<fuente>.<nombre>» (fuentes.py).
     Setting("imported", "importar.usar", list, []),
     # El panel ya mostró la bienvenida: se marca sola al terminarla o cerrarla.
@@ -316,6 +318,8 @@ system = {system}
 # Aviso flotante con lo que hace Torvis mientras su ventana no está delante
 # (Windows y X11; en Noctalia ya lo dice la barra).
 # flotante = true
+# Tamaño de la letra de la ventana: "auto" sigue al sistema, o "100", "115", "130", "150", "175" o "200".
+# letra = "auto"
 
 [shortcuts]
 # Atajos de teclado en KDE, GNOME y Windows. En Niri, Hyprland y Sway van en su configuración:

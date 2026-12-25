@@ -8,7 +8,7 @@ ComboBox {
     property var fila: ({ opciones: [], actual: -1 })
     signal picked(string value)
     Layout.fillWidth: true
-    implicitHeight: 38
+    implicitHeight: Tema.px(38)
     wheelEnabled: false     // girar la rueda al pasar por encima no cambia nada
     textRole: "label"
     model: fila.opciones
@@ -21,12 +21,13 @@ ComboBox {
     }
     // Al llegar otra lista, Qt pierde la elegida: se vuelve a enlazar.
     onFilaChanged: currentIndex = Qt.binding(() => box.fila.actual)
+    font.pixelSize: Tema.px(14)
     contentItem: Text {
         leftPadding: 10
         rightPadding: 30
         text: box.displayText
         color: Tema.text
-        font.pixelSize: 14
+        font.pixelSize: Tema.px(14)
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
     }
@@ -34,7 +35,7 @@ ComboBox {
     background: Rectangle {
         radius: 10
         color: Tema.surface
-        border.width: 1
-        border.color: box.visualFocus || box.popup.visible ? Tema.accent : Tema.outline
+        border.width: box.visualFocus ? 2 : 1
+        border.color: box.visualFocus ? Tema.text : box.popup.visible ? Tema.accent : Tema.outline
     }
 }

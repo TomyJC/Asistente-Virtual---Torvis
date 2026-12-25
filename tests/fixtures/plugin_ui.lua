@@ -528,7 +528,7 @@ for key in pairs(cfg) do
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
       and key ~= "panel.bienvenida" and key ~= "navegador"
       -- La ventana propia es para quien no tiene Noctalia: no va en su panel.
-      and key ~= "desktop.interfaz" and key ~= "desktop.flotante"
+      and key ~= "desktop.interfaz" and key ~= "desktop.flotante" and key ~= "desktop.letra"
       -- Solo en config.toml: el sistema se detecta y la lista es del modo --manual.
       and key ~= "desktop.system" and key ~= "desktop.apps"
       -- Las letras de los atajos que pone Torvis (KDE, GNOME, Windows): con Noctalia van en el compositor.

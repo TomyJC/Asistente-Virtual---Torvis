@@ -13,7 +13,7 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
     contentHeight: Math.max(grid.implicitHeight, height)
-    readonly property bool wide: width >= 520
+    readonly property bool wide: width >= Tema.px(520)
     readonly property var look: Tema.look(torvis.state)
     readonly property var day: torvis.day
     readonly property bool hasDay: day.items.length + day.correos.length > 0
@@ -33,8 +33,8 @@ Flickable {
             rowSpacing: 18
 
             ColumnLayout {
-                Layout.preferredWidth: 190
-                Layout.maximumWidth: 190
+                Layout.preferredWidth: Tema.px(190)
+                Layout.maximumWidth: Tema.px(190)
                 Layout.alignment: page.wide ? Qt.AlignVCenter : Qt.AlignHCenter
                 spacing: 12
                 Robot { state_: torvis.state; implicitWidth: 168; implicitHeight: 168; Layout.alignment: Qt.AlignHCenter }

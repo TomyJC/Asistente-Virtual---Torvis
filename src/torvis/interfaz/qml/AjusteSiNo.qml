@@ -28,6 +28,7 @@ ColumnLayout {
         Interruptor {
             id: toggle
             Accessible.name: row.label
+            Accessible.description: row.note || row.hint
             function flip() { ajustes.cambiar(row.key, ajustes.valores[row.key] === row.on ? row.off : row.on) }
             checked: ajustes.valores[row.key] === row.on
             onClicked: { flip(); checked = Qt.binding(() => ajustes.valores[row.key] === row.on) }

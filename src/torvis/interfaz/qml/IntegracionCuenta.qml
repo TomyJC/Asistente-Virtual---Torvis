@@ -28,10 +28,7 @@ Dialogo {
             onClicked: { integraciones.usarCuenta(!page.d.usar); checked = Qt.binding(() => page.d.usar) }
         }
     }
-    RowLayout {
-        visible: page.d.orden !== ""
-        Copiar { variant: "outline"; text: page.d.orden; content: page.d.orden; hint: torvis.tr("voices.copy_command") }
-    }
+    Orden { visible: page.d.orden !== ""; text: page.d.orden }
     Repeater {
         model: page.d.filas
         RowLayout {

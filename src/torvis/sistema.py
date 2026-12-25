@@ -233,8 +233,11 @@ def parent_of(pid):
 
 
 def set_console_title(text):
-    """El título de la consola de este proceso (Windows). Sin consola, no hace nada."""
+    """El título de la consola de este proceso. Sin consola, no hace nada. En Linux, para las terminales que
+    no lo aceptan al abrirlas: la pantalla reconoce por él dónde se escriben claves."""
     if not WINDOWS:
+        if is_terminal(sys.stdout):
+            print(f"\033]0;{text}\007", end="", flush=True)
         return
     import ctypes
     ctypes.windll.kernel32.SetConsoleTitleW(text)

@@ -18,7 +18,7 @@ Ajuste {
         Rectangle {
             id: box
             Layout.fillWidth: true
-            implicitHeight: 40
+            implicitHeight: Tema.px(40)
             radius: 10
             color: Tema.surface
             border.width: row.recording ? 2 : 1
@@ -52,8 +52,8 @@ Ajuste {
                     Rectangle {
                         id: cap
                         required property string modelData
-                        width: Math.max(26, letter.implicitWidth + 14)
-                        height: 26
+                        width: Math.max(Tema.px(26), letter.implicitWidth + 14)
+                        height: Tema.px(26)
                         radius: 6
                         color: Tema.selected
                         Etiqueta { id: letter; anchors.centerIn: parent; text: cap.modelData; size: 12; font.bold: true }
@@ -106,7 +106,7 @@ Ajuste {
         Etiqueta {
             text: row.fila.linea || ""
             size: 11
-            font.family: "monospace"
+            font.family: torvis.mono
             color: Tema.muted
             wrapMode: Text.WrapAnywhere
             Layout.fillWidth: true

@@ -11,15 +11,18 @@ Dialogo {
     onBack: ajustes.cancelarClave()
 
     Etiqueta { text: dialog.vista.nombre || ""; size: 14; font.bold: true }
-    Campo { id: key; Layout.fillWidth: true; echoMode: TextInput.Password; placeholderText: torvis.tr("engine.key_placeholder") }
-    Campo { id: address; visible: dialog.vista.proveedor === "compatible"; Layout.fillWidth: true; placeholderText: torvis.tr("engine.key_address") }
+    readonly property bool ready: !ajustes.comprobando && (vista.proveedor === "compatible" ? address.text.trim() !== "" : key.text.trim() !== "")
+    function send() { if (ready) { ajustes.conectarClave(vista.proveedor, key.text, address.text); key.text = "" } }
+    Campo { id: key; onAccepted: dialog.send(); Layout.fillWidth: true; echoMode: TextInput.Password; placeholderText: torvis.tr("engine.key_placeholder") }
+    Campo { id: address; onAccepted: dialog.send(); visible: dialog.vista.proveedor === "compatible"; Layout.fillWidth: true; placeholderText: torvis.tr("engine.key_address") }
     RowLayout {
         spacing: 8
         Boton { text: torvis.tr("engine.key_cancel"); variant: "ghost"; onClicked: ajustes.cancelarClave() }
         Boton {
             variant: "primary"
-            text: torvis.tr("engine.key_connect")
-            onClicked: { ajustes.conectarClave(dialog.vista.proveedor, key.text, address.text); key.text = "" }
+            text: torvis.tr(ajustes.comprobando ? "mcp.checking" : "engine.key_connect")
+            enabled: dialog.ready
+            onClicked: dialog.send()
         }
     }
 }

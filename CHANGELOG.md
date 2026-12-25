@@ -4,6 +4,33 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- **La ventana, para cualquiera.** En pantallas pequeñas o con zoom, los botones de abajo quedaban
+  fuera. Ahora la ventana se abre con el tamaño que cabe, y una pregunta larga ya no empuja
+  «Sí, hazlo» y «No» fuera de la vista: se recorta arriba y se lee entera debajo.
+- La letra sigue el tamaño del sistema (Windows, KDE, GNOME y Cinnamon), y en Ajustes → Personal se
+  puede cambiar (`desktop.letra`, hasta el doble). Antes no hacía caso a ninguno.
+- Con el teclado: se ve siempre qué botón está elegido y la página se mueve hasta él. Los lectores
+  de pantalla reciben también las explicaciones y los avisos.
+- «Abrir la terminal» en Spotify, Moodle y los secretos de los servidores MCP: ya no hay que copiar
+  la orden. Y para las tareas de administrador valen las terminales de XFCE, MATE, LXQt, LXDE,
+  Terminator y COSMIC; en esos escritorios Torvis podía no encontrar ninguna.
+- Si el navegador no se abre al entrar en una cuenta, «Reintentar» y «Cancelar»; el código y la
+  dirección se copian con un botón. Al volver a la ventana, los ajustes se releen solos.
+- «Detener» pide un segundo toque y está también en la bandeja. La primera vez que cierras la
+  ventana, un aviso dice que Torvis sigue escuchando.
+- Windows: Ajustes ya no enseña la terminal ni el filtro de eco, que allí no existen; explica el
+  permiso de administrador de Windows, y el código se ve con letra de ancho fijo.
+
+- La bienvenida ya no se pisa con la voz: mientras está abierta, Torvis no habla ni atiende, y al
+  terminar saluda una vez.
+- Claude Code se instala desde Torvis («Instalar y entrar») en la bienvenida, los ajustes y los tres
+  instaladores. Ollama también: «Instalar» o «Encender» lo deja listo, con un modelo.
+- Las claves de Azure y ElevenLabs se pegan en la ventana y van al llavero, sin terminal.
+- Windows: conectar una cuenta desde la ventana ya no da «La orden falló»; Antigravity, Codex,
+  Copilot y Grok arrancan; Torvis descarga el Node de Windows, y los conectores de Google y Spotify
+  funcionan con un usuario normal. Las tildes se ven bien al abrir Torvis desde el instalador y en
+  el aviso de correos.
+
 - **«No preguntar nunca»** (Ajustes → Asistente, apagado de serie; `motor.permisos = "sin_preguntar"`):
   con cualquier IA, Torvis hace lo que le pides sin pedir autorización, tampoco para borrar, pagar,
   enviar o publicar. Lo prohibido sigue prohibido (contraseñas, formatear el equipo) y las tareas de

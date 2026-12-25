@@ -56,7 +56,7 @@ ColumnLayout {
     Linea {}
     AjusteSiNo { key: "audio.interrupt"; label: torvis.tr("settings.interrupt"); hint: torvis.tr("settings.interrupt_hint") }
     AjusteSiNo { key: "audio.vad"; label: torvis.tr("settings.vad"); hint: torvis.tr("settings.vad_hint") }
-    AjusteSiNo { key: "audio.echo_cancel"; label: torvis.tr("settings.echo"); hint: torvis.tr("settings.echo_hint") }
+    AjusteSiNo { visible: !ajustes.windows; key: "audio.echo_cancel"; label: torvis.tr("settings.echo"); hint: torvis.tr("settings.echo_hint") }
     AjusteSiNo { key: "audio.duck"; label: torvis.tr("settings.duck"); hint: torvis.tr("settings.duck_hint") }
     AjusteSiNo { key: "audio.escuchar_equipo"; label: torvis.tr("settings.hear"); hint: torvis.tr("settings.hear_hint") }
     Linea {}

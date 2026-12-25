@@ -175,7 +175,7 @@ class UnknownCallerTests(Base):
         self.assertIsNone(self.bus.ask_text)
 
     def test_without_proof_an_order_is_taken_for_the_ai(self):
-        with patch.object(sistema, "WINDOWS", True), patch.object(mcp_propios.sys, "stdin", None):
+        with patch.object(sistema, "WINDOWS", True), patch("sys.stdin", None):
             with patch.object(mcp_propios, "from_window", return_value=False):
                 self.assertTrue(mcp_propios.from_claude())
             with patch.object(mcp_propios, "from_window", return_value=True):

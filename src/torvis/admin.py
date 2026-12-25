@@ -43,6 +43,13 @@ TERMINALS = {
     # Las de GNOME: Ptyxis en Fedora y Ubuntu, y la Consola (kgx) en otras.
     "ptyxis": lambda cmd, title=TITLE: ["ptyxis", "-T", title, "--", *cmd],
     "kgx": lambda cmd, title=TITLE: ["kgx", "-T", title, "--", *cmd],
+    # Las de XFCE, MATE, LXQt, LXDE y COSMIC. Ninguna recibe un texto que interprete una shell.
+    "xfce4-terminal": lambda cmd, title=TITLE: ["xfce4-terminal", "-T", title, "-x", *cmd],
+    "mate-terminal": lambda cmd, title=TITLE: ["mate-terminal", "-t", title, "--", *cmd],
+    "qterminal": lambda cmd, title=TITLE: ["qterminal", "-e", *cmd],
+    "lxterminal": lambda cmd, title=TITLE: ["lxterminal", f"--title={title}", "-e", *cmd],
+    "terminator": lambda cmd, title=TITLE: ["terminator", "-T", title, "-x", *cmd],
+    "cosmic-term": lambda cmd, title=TITLE: ["cosmic-term", "--", *cmd],
     "xterm": lambda cmd, title=TITLE: ["xterm", "-T", title, "-e", *cmd],
 }
 
@@ -116,7 +123,7 @@ def popen_options(terminal):
 def pick_terminal(choice="auto", which=shutil.which):
     """El nombre de la terminal elegida o de la primera instalada, o None."""
     if sistema.WINDOWS:
-        return WINDOWS_CONSOLE if choice in ("auto", WINDOWS_CONSOLE) else None
+        return WINDOWS_CONSOLE      # no hay otra: una de Linux en config.toml no deja sin consola
     if choice and choice != "auto":
         return choice if choice in TERMINALS and which(choice) else None
     return next((name for name in TERMINALS if which(name)), None)

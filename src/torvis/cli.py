@@ -119,6 +119,7 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--mcp-secreto", nargs=2, metavar=("ID", "NOMBRE"),
                      help="Escribir en el llavero el valor de una variable o cabecera de un MCP propio "
                           "(pregunta sin eco)")
+    pre.add_argument("--en-terminal", nargs="+", metavar="QUÉ", help=argparse.SUPPRESS)
     frontend.add_argument("--bienvenida", choices=("abierta", "cerrada"),
                           help="Decir al Torvis en marcha que la bienvenida se abrió o se cerró: mientras "
                                "está abierta no habla ni atiende (solo desde el panel)")
@@ -302,10 +303,12 @@ def frontend_command(early, rest=()):
     if early.modelo_favorito:
         raise SystemExit(engine_favorite(early.modelo_favorito))
     if early.conectar_ia:
-        if sistema.WINDOWS:
+        if sistema.is_terminal():
             from .motores import modelos
             sistema.set_console_title(modelos.TITLE)     # la pantalla reconoce esta ventana y no escribe en ella
         raise SystemExit(engine_connect(early.conectar_ia, early.config))
+    if early.en_terminal:
+        raise SystemExit(run_in_terminal(early.en_terminal, early.config))
     if early.cancelar_ia:
         raise SystemExit(account_cancel())
     if early.desconectar_ia:
@@ -1129,8 +1132,12 @@ def engine_connect(provider, path=None):
     account = provider in ("claude", "claude-consola")
     if not mcp_propios.from_claude() and sistema.is_terminal():
         try:
-            done = (claude_install() and claude_login(provider)) if account else busqueda.ask_key(path, echo=echo) if search \
-                else modelos.ask_key(provider, path, echo=echo)
+            if account:
+                done = claude_install() and claude_login(provider)
+            elif search:
+                done = busqueda.ask_key(path, echo=echo)
+            else:
+                done = modelos.ask_key(provider, path, echo=echo)
         except (config.ConfigError, ValueError) as exc:
             echo(str(exc))
             done = False
@@ -1256,6 +1263,62 @@ def codex_connect(way):
         codex.login(method, show=show, still_current=current)
         return {}
     return login_in_background(codex.LOGIN, login)
+
+
+def terminal_order(what):
+    """La orden de Torvis que pide datos del usuario en una terminal, o None. Lista cerrada: el botón de la
+    ventana no sirve para ejecutar otra cosa."""
+    from . import mcp_propios
+    if what == ["spotify"]:
+        return ["--conectar", "spotify"]
+    if what == ["moodle"]:
+        return ["md", "login"]
+    if len(what) == 3 and what[0] == "mcp":
+        entry = mcp_propios.find(what[1])
+        if entry and what[2] in mcp_propios.secret_names(entry):
+            return ["--mcp-secreto", what[1], what[2]]
+    return None
+
+
+def run_in_terminal(what, path=None):
+    """--en-terminal: desde el panel o la ventana abre una terminal con esa orden; ya en ella, la hace y espera a
+    Intro, para que se lea cómo acabó. Así nadie tiene que copiar y pegar órdenes."""
+    from . import mcp_propios
+    from .motores import modelos
+    order = terminal_order(what)
+    if order is None or mcp_propios.from_claude():
+        print_json({"ok": False, "error": "Eso no se puede abrir en una terminal."})
+        return 1
+    if not sistema.is_terminal():
+        if not mcp_propios.from_panel():
+            print_json({"ok": False, "error": "Ábrelo desde el panel de Torvis o en una terminal."})
+            return 1
+        try:
+            choice = config.resolve(path, environ={}, load_secrets=False)[0]["admin_terminal"]
+            modelos.in_terminal(["--en-terminal", *what], modelos.TITLE, path, choice)
+        except (config.ConfigError, OSError, ValueError) as exc:
+            print_json({"ok": False, "error": str(exc)})
+            return 1
+        print_json({"ok": True})
+        return 0
+    sistema.set_console_title(modelos.TITLE)
+    where = ["--config", str(path)] if path else []
+    code = 0
+    try:
+        # «md» son subórdenes aparte, con su --config detrás.
+        code = main(["md", *where, *order[1:]] if order[0] == "md" else [*where, *order])
+    except SystemExit as exc:
+        if isinstance(exc.code, str):
+            echo(exc.code)
+        code = exc.code if isinstance(exc.code, int) else 1 if exc.code else 0
+    except KeyboardInterrupt:
+        echo("\nNo cambié nada.")
+        code = 1
+    try:
+        input("\nPulsa Intro para cerrar.")
+    except (KeyboardInterrupt, EOFError):
+        pass
+    return code
 
 
 def ollama_connect(path=None):

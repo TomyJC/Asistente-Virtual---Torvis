@@ -7,30 +7,38 @@ import QtQuick.Layouts
 GridLayout {
     id: page
     property string section: "personal"
-    readonly property bool wide: width >= 520
+    readonly property bool wide: width >= Tema.px(520)
+    readonly property bool low: height < Tema.px(300)       // baja: el sitio, para los campos
     columns: wide ? 3 : 1
     columnSpacing: 18
     rowSpacing: 10
 
-    GridLayout {
-        columns: page.wide ? 1 : 3
-        rowSpacing: 5
-        columnSpacing: 5
+    readonly property var sections: ["personal", "voice", "listen", "shortcuts", "agent", "connectors", "privacy"]
+    ColumnLayout {
+        visible: page.wide
+        spacing: 5
         Layout.alignment: Qt.AlignTop
-        Layout.preferredWidth: page.wide ? 150 : -1
-        Layout.fillWidth: !page.wide
+        Layout.fillWidth: false
+        Layout.preferredWidth: Tema.px(150)
         Repeater {
-            model: ["personal", "voice", "listen", "shortcuts", "agent", "connectors", "privacy"]
+            model: page.sections
             Boton {
                 required property string modelData
                 Layout.fillWidth: true
-                alignLeft: page.wide
-                small: !page.wide
+                alignLeft: true
                 text: torvis.tr("section." + modelData)
                 selected: page.section === modelData
                 onClicked: page.section = modelData
             }
         }
+    }
+    // En estrecho, una lista: siete botones se comían la mitad de la ventana.
+    Lista {
+        visible: !page.wide
+        Accessible.name: torvis.tr("tab.settings")
+        fila: ({ opciones: page.sections.map((name) => ({ value: name, label: torvis.tr("section." + name) })),
+                 actual: page.sections.indexOf(page.section) })
+        onPicked: (value) => page.section = value
     }
     Rectangle { visible: page.wide; Layout.fillHeight: true; implicitWidth: 1; color: Tema.outline }
 
@@ -38,8 +46,9 @@ GridLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: 10
-        Etiqueta { text: torvis.tr("section." + page.section); size: 18; font.bold: true }
+        Etiqueta { visible: page.wide; text: torvis.tr("section." + page.section); size: 18; font.bold: true }
         RowLayout {
+            visible: !page.low
             Nota { text: page.section === "shortcuts" ? ajustes.listas.atajos_pista : torvis.tr(({ agent: "settings.apply_hint_agent", connectors: "integ.subtitle" })[page.section] || "settings.apply_hint") }
             Boton { small: true; glyph: "refresh"; hint: torvis.tr("discovery.refresh"); onClicked: ajustes.cargar() }
         }
@@ -81,6 +90,7 @@ GridLayout {
         }
         Nota { visible: ajustes.pendientes > 0; text: torvis.tr("settings.pending").replace("{count}", ajustes.pendientes) }
         RowLayout {
+            visible: !page.low || ajustes.pendientes > 0
             spacing: 8
             Boton {
                 Layout.fillWidth: true
