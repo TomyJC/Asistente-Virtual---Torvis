@@ -45,7 +45,8 @@ def version(root=ROOT):
 
 def tracked(root=ROOT):
     names = subprocess.run(["git", "ls-files", "-z", "--", "src", "pyproject.toml", "uv.lock", "instalar.sh",
-                            "README.md"], cwd=root, capture_output=True, text=True, check=True).stdout.split("\0")
+                            "README.md", "LICENSE"],
+                           cwd=root, capture_output=True, text=True, check=True).stdout.split("\0")
     return sorted(name for name in names if name)
 
 

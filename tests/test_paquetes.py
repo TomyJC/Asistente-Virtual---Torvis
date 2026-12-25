@@ -151,7 +151,7 @@ class WindowsInstallerTests(unittest.TestCase):
 
     def test_it_carries_the_program_and_nothing_local(self):
         names = set(paquetes.windows_files())
-        for name in ("src/torvis/cli.py", "uv.lock", "pyproject.toml", "README.md"):
+        for name in ("src/torvis/cli.py", "uv.lock", "pyproject.toml", "README.md", "LICENSE"):
             self.assertIn(name, names)
         self.assertFalse([n for n in names if "__pycache__" in n or n.endswith((".onnx", "AGENTS.md", ".sh"))])
 

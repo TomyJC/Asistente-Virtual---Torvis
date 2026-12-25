@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="Asistente de voz en español para el escritorio"
 arch=(any)
 url="https://github.com/TomyJC/Asistente-Virtual---Torvis"
-license=(custom)
+license=(GPL-3.0-or-later)
 depends=(git libnotify libpulse portaudio systemd tesseract tesseract-data-eng tesseract-data-spa uv)
 optdepends=('grim: ver la pantalla en Niri'
             'wtype: escribir en Niri'

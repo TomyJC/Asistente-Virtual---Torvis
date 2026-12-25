@@ -6,6 +6,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [2.2.0-beta.1] - 2026-12-25
 
+- **Torvis es software libre,** con licencia GPL-3.0. README más corto, con la instalación arriba; el
+  detalle pasa a un [manual](docs/README.md).
 - La bienvenida enseña a usar Torvis: qué decirle, cómo cortarlo y cómo contestar a un permiso.
   Ahí mismo puedes probar: enseña lo que oyó, sin hacerlo.
 - El medidor del micrófono vuelve a moverse en la bienvenida: al callar Torvis, dejó de medir.
