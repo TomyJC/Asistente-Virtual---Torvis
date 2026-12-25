@@ -504,6 +504,20 @@ class WelcomeQuietTests(unittest.TestCase):
         self.assertNotIn(True, heard_while_setting_up, "no escucha órdenes mientras se configura")
         self.assertEqual(agent.ran, ["abre el navegador"])
 
+    def test_in_the_step_to_practice_it_says_when_an_order_is_right(self):
+        class PracticeBus(NullBus):
+            def setting_up(self):
+                return bool(ears.queue)
+            trying = setting_up
+            def replying(self):
+                return True
+        ears = FakeEars(["baja el volumen", "Torvis, baja el volumen", None, "fin"])
+        with tempfile.TemporaryDirectory() as folder, patch("torvis.app.time.sleep"):
+            agent = FakeAgent(folder)
+            Assistant(agent, ears, "Andre", out=lambda *_: None, bus=PracticeBus()).converse()
+        self.assertEqual(ears.spoken.count("Orden correcta."), 1, "a quien no dice «Torvis» no le contesta")
+        self.assertEqual(agent.ran, [])
+
     def test_in_the_steps_to_try_it_shows_what_it_heard_and_does_nothing(self):
         class TryBus(NullBus):
             def __init__(self):
@@ -526,4 +540,5 @@ class WelcomeQuietTests(unittest.TestCase):
             agent = FakeAgent(folder)
             Assistant(agent, ears, "Andre", out=lambda *_: None, bus=bus).converse()
         self.assertEqual(bus.shown, [("Torvis, apágate", True), ("baja el volumen", False)])
+        self.assertNotIn("Orden correcta.", ears.spoken, "en el paso del micrófono no habla")
         self.assertEqual(agent.ran, [])

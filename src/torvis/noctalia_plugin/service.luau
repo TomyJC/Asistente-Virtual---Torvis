@@ -440,7 +440,7 @@ local function handle(request)
     end)
   elseif action == "welcome" then
     -- Va por debajo, cada 30 s: sin avisos ni resultado que pise el de otra acción.
-    run(argv({ "--bienvenida", request.open ~= true and "cerrada" or request.listen and "escucha" or "abierta" }),
+    run(argv({ "--bienvenida", request.open ~= true and "cerrada" or request.mode or "abierta" }),
       function() end)
   elseif action == "enroll" then
     run(argv({ "--enroll", request.mode == "add" and "add" or "new" }), function(result)

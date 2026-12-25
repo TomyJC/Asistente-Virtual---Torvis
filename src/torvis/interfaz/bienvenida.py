@@ -8,6 +8,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 
 DONE = "panel.bienvenida"
 LISTEN = ("mic", "use")         # pasos para probar a hablarle: Torvis enseña lo que oye y no lo hace
+REPLY = ("use",)                # y en este dice «Orden correcta»
 # Cada paso y lo que toca: «Saltar» descarta esas claves.
 STEPS = (
     ("hello", ("name", "desktop.browser")),
@@ -68,10 +69,10 @@ class Bienvenida(QObject):
         """Mientras está abierta y a la vista, Torvis no habla ni atiende: al cerrarla dice «Listo, te
         escucho». Con la ventana oculta en la bandeja a medias, Torvis vuelve a atender."""
         open_ = self.open and self.shown
-        now = (open_, open_ and self.paso in LISTEN)
+        now = (open_, open_ and self.paso in LISTEN, open_ and self.paso in REPLY)
         if now != self.told:
             self.told = now
-            self.ajustes.puente._send({"cmd": "welcome", "open": open_, "listen": now[1]})
+            self.ajustes.puente._send({"cmd": "welcome", "open": open_, "listen": now[1], "reply": now[2]})
 
     @Slot(bool)
     def ventana(self, shown):

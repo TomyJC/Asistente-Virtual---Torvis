@@ -199,6 +199,9 @@ class NullBus:
     def trying(self):
         return False
 
+    def replying(self):
+        return False
+
     def tried(self, text, named):
         pass
 
@@ -263,6 +266,7 @@ class EventBus(NullBus):
         # La bienvenida está abierta: Torvis no habla ni atiende hasta que termine (sí graba la huella).
         self.welcome_open = False
         self.welcome_listen = False         # en un paso para probar el micrófono: oye, pero no hace nada
+        self.welcome_reply = False          # y, además, dice en voz alta si estuvo bien dicho
         self.setup_until = 0.0              # al arrancar sin bienvenida hecha, hasta que la ventana confirme
         self.reset_requested = threading.Event()
         self.interrupt_requested = threading.Event()   # el panel o una tecla piden parar
@@ -503,6 +507,9 @@ class EventBus(NullBus):
         """La bienvenida está en un paso para probar a hablarle."""
         return self.welcome_listen and self.setting_up()
 
+    def replying(self):
+        return self.welcome_reply and self.trying()
+
     def tried(self, text, named):
         """Lo que oyó en ese paso, y si empezaba por «Torvis». Solo se enseña."""
         self.publish({"event": "tried", "text": text.strip().rstrip(".")[:200], "named": bool(named)})
@@ -632,6 +639,7 @@ class EventBus(NullBus):
             opened = request.get("open") is True
             self.welcome_open = opened and not timed
             self.welcome_listen = opened and request.get("listen") is True
+            self.welcome_reply = self.welcome_listen and request.get("reply") is True
             self.setup_until = time.monotonic() + seconds if opened and timed else 0.0
             return {"ok": True}
         elif command == "interrupt":

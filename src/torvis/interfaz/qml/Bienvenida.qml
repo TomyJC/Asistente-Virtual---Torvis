@@ -179,14 +179,50 @@ ColumnLayout {
     Component {
         id: use
         ColumnLayout {
+            id: practice
             spacing: 14
+            readonly property string heard: bienvenida.oido.texto || ""
+            readonly property bool good: heard !== "" && bienvenida.oido.nombre
+            // Dilo aquí mismo: enseña lo que oyó, contesta si está bien y no hace nada con ello.
+            Tarjeta {
+                visible: torvis.connected
+                border.color: practice.good ? Tema.accent : Tema.outline
+                GridLayout {
+                    columns: page.width >= Tema.px(420) ? 2 : 1
+                    columnSpacing: 18
+                    rowSpacing: 10
+                    Medidor {
+                        back: Tema.backdrop
+                        Layout.preferredWidth: Tema.px(176)
+                        Layout.maximumWidth: Tema.px(176)
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+                    RowLayout {
+                        spacing: 10
+                        Icono { visible: practice.good; name: "check"; size: 22; color: Tema.accent }
+                        ColumnLayout {
+                            spacing: 2
+                            Etiqueta {
+                                text: torvis.tr(practice.good ? "welcome.try_ok" : practice.heard ? "welcome.try_name" : "welcome.try_title")
+                                size: 14
+                                font.bold: true
+                                color: practice.good ? Tema.accent : Tema.text
+                                Layout.fillWidth: true
+                            }
+                            Nota {
+                                text: practice.heard ? torvis.tr("welcome.try_heard").replace("{text}", practice.heard)
+                                                     : torvis.tr("welcome.try_hint")
+                            }
+                        }
+                    }
+                }
+            }
             Repeater {
                 model: [["welcome.use_examples", "welcome.use_ex1", "welcome.use_ex2", "welcome.use_ex3", "welcome.use_ex4"],
                         ["welcome.use_tips", "welcome.use_follow", "welcome.use_stop", "welcome.use_permission", "welcome.use_write"]]
                 Tarjeta {
                     id: group
                     required property var modelData
-                    required property int index
                     Repeater {
                         model: group.modelData
                         Etiqueta {
@@ -195,19 +231,6 @@ ColumnLayout {
                             text: torvis.tr(modelData)
                             size: 13
                             font.bold: index === 0
-                            Layout.fillWidth: true
-                        }
-                    }
-                    // Probar aquí mismo: enseña lo que oyó y no hace nada con ello.
-                    ColumnLayout {
-                        visible: group.index === 0 && torvis.connected
-                        spacing: 8
-                        Medidor { bare: true; Layout.fillWidth: true }
-                        Etiqueta {
-                            text: torvis.tr(!bienvenida.oido.texto ? "welcome.try_hint" : bienvenida.oido.nombre
-                                            ? "welcome.try_ok" : "welcome.try_name").replace("{text}", bienvenida.oido.texto || "")
-                            size: bienvenida.oido.texto ? 13 : 12
-                            color: bienvenida.oido.texto && bienvenida.oido.nombre ? Tema.accent : Tema.muted
                             Layout.fillWidth: true
                         }
                     }

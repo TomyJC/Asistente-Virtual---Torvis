@@ -10,6 +10,7 @@ ColumnLayout {
     readonly property real level: decibels(torvis.rms)
     property real mark: decibels(torvis.threshold)
     property bool bare: false       // solo la barra, sin el nombre del micrófono
+    property color back: Tema.surface       // el fondo de la barra; en una tarjeta, otro para que se vea
     property real from: 0           // el tramo de la escala que se dibuja
     property real to: 1
     function place(value) { return Math.max(0, Math.min(1, (value - from) / (to - from))) }
@@ -35,7 +36,7 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: 6
         radius: 3
-        color: Tema.surface
+        color: meter.back
         Rectangle {
             height: parent.height
             radius: 3

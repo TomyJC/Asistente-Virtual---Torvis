@@ -120,10 +120,10 @@ def parse_args(argv=None, environ=None):
                      help="Escribir en el llavero el valor de una variable o cabecera de un MCP propio "
                           "(pregunta sin eco)")
     pre.add_argument("--en-terminal", nargs="+", metavar="QUÉ", help=argparse.SUPPRESS)
-    frontend.add_argument("--bienvenida", choices=("abierta", "escucha", "cerrada"),
+    frontend.add_argument("--bienvenida", choices=("abierta", "escucha", "practica", "cerrada"),
                           help="Decir al Torvis en marcha que la bienvenida se abrió o se cerró: mientras "
                                "está abierta no habla ni atiende; con «escucha» enseña lo que oye, sin "
-                               "hacerlo (solo desde el panel)")
+                               "hacerlo, y con «practica» dice si está bien (solo desde el panel)")
     frontend.add_argument("--enroll", nargs="?", const="new", choices=("new", "add"),
                           help="Pedir al Torvis en marcha que configure tu voz; «add» suma otra "
                                "posición del cuarto (solo desde el panel)")
@@ -379,7 +379,8 @@ def frontend_command(early, rest=()):
         try:
             # Solo la usa el panel de Noctalia, que la renueva cada 30 s mientras se ve.
             reply = events.request({"cmd": "welcome", "open": early.bienvenida != "cerrada",
-                                    "listen": early.bienvenida == "escucha", "seconds": 60})
+                                    "listen": early.bienvenida in ("escucha", "practica"),
+                                    "reply": early.bienvenida == "practica", "seconds": 60})
         except OSError:
             reply = {"ok": True}        # sin Torvis en marcha no hay nada que callar
         print_json(reply)

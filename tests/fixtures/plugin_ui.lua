@@ -304,7 +304,7 @@ assert(text("welcome.connect_title") and text("connectors.group.estudios"), "la 
 click("welcome.next")
 assert(text("welcome.use_title") and text("welcome.use_ex1") and text("welcome.use_permission"), "enseña a hablarle")
 onFrameTick("33")
-assert(last().action == "welcome" and last().open and last().listen, "en este paso se puede probar")
+assert(last().action == "welcome" and last().open and last().mode == "practica", "en este paso se puede probar")
 assert(not text("welcome.try_hint"), "sin Torvis en marcha no hay prueba")
 send({ connected = true, state = "listening", tasks = {} })
 assert(text("welcome.try_hint"))

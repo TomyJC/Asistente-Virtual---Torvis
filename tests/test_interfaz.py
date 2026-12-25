@@ -1100,6 +1100,7 @@ class WindowTests(unittest.TestCase):
         welcome.siguiente()
         self.assertTrue(wait(lambda: len(listens()) == 5))
         self.assertEqual(sorted(listens()), [False, False, False, True, True])
+        self.assertEqual([m["listen"] for m in self.sent if m.get("reply")], [True], "solo contesta en el último")
 
     def test_the_welcome_stays_open_if_it_cannot_save(self):
         page, welcome, _ = self.welcome(**{"--set": {"ok": False, "error": "disco lleno"}})

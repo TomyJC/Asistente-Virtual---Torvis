@@ -75,7 +75,7 @@ local welcomeFinishing = false
 -- se oculta (no avisa), a los 60 s vuelve a atender solo.
 local welcomeQuietSince = 30000
 -- En estos pasos Torvis enseña lo que oye, sin hacerlo. heard: lo último; told: si ya se le dijo.
-local welcomeTry = { steps = { mic = true, use = true } }
+local welcomeTry = { steps = { mic = "escucha", use = "practica" } }
 local level = noctalia.state.get("torvis.level")
 -- El medidor se anima como un vúmetro: cada evento fija el objetivo y
 -- onFrameTick acerca a él lo que se muestra (sube rápido, baja despacio).
@@ -394,7 +394,7 @@ local function decibels(rms)
   return math.max(0, math.min(1, (20 * math.log(rms, 10) + 60) / 60))
 end
 
-local function micMeter()
+local function micMeter(track)
   if not snap.connected or snap.paused then return nil end
   local name = snap.microphone
   local threshold = level and level.threshold
@@ -411,7 +411,7 @@ local function micMeter()
         color = present and "on_surface_variant" or "error" }),
     }),
     ui.progress({ progress = shownLevel, marker = threshold and decibels(threshold) or nil,
-      fill = loud and accent() or "on_surface_variant", track = surface(), markerColor = "on_surface",
+      fill = loud and accent() or "on_surface_variant", track = track or surface(), markerColor = "on_surface",
       width = 176, height = 6, radius = 3 }),
   })
 end
@@ -3561,21 +3561,28 @@ local function welcomeFields(id)
       for _, item in ipairs(exploreItems()) do table.insert(rows, item) end
     end
   elseif id == "use" then
+    -- Dilo aquí mismo: enseña lo que oyó, contesta si está bien y no hace nada con ello.
+    local meter = micMeter(backdrop())
+    if meter then
+      local heard = welcomeTry.heard
+      local good = heard ~= nil and heard.named
+      local answer = {
+        ui.label({ text = tr(good and "welcome.try_ok" or heard and "welcome.try_name" or "welcome.try_title"),
+          fontWeight = "bold", color = good and accent() or nil, maxWidth = TEXT_WIDTH - 260 }),
+        ui.label({ text = heard and tr("welcome.try_heard", { text = heard.text }) or tr("welcome.try_hint"),
+          fontSize = 12, color = "on_surface_variant", maxWidth = TEXT_WIDTH - 260 }),
+      }
+      table.insert(rows, card({}, { ui.row({ gap = 18, align = "center" }, { meter,
+        ui.glyph({ name = good and "circle-check" or "message", size = 22,
+          color = good and accent() or "on_surface_variant" }),
+        ui.column({ gap = 2, flexGrow = 1 }, answer) }) }))
+    end
     for _, group in ipairs({ { "welcome.use_examples", "welcome.use_ex1", "welcome.use_ex2", "welcome.use_ex3", "welcome.use_ex4" },
       { "welcome.use_tips", "welcome.use_follow", "welcome.use_stop", "welcome.use_permission", "welcome.use_write" } }) do
       local lines = {}
       for index, name in ipairs(group) do
         table.insert(lines, ui.label({ text = tr(name), maxWidth = TEXT_WIDTH - 30,
           fontWeight = index == 1 and "bold" or nil }))
-      end
-      local meter = group[1] == "welcome.use_examples" and micMeter()
-      if meter then
-        local heard = welcomeTry.heard
-        table.insert(lines, meter)
-        table.insert(lines, heard and ui.label({ maxWidth = TEXT_WIDTH - 30,
-          color = heard.named and accent() or "on_surface_variant",
-          text = tr(heard.named and "welcome.try_ok" or "welcome.try_name", { text = heard.text }) })
-          or note(tr("welcome.try_hint")))
       end
       table.insert(rows, card({}, lines))
     end
@@ -3944,10 +3951,10 @@ function onFrameTick(deltaMs)
     if welcomeTry.step ~= welcomeStep then
       welcomeTry.step, welcomeTry.heard = welcomeStep, nil
     end
-    local listen = welcomeTry.steps[WELCOME[welcomeStep].id] == true
-    if welcomeQuietSince >= 30000 or listen ~= welcomeTry.told then
-      welcomeQuietSince, welcomeTry.told = 0, listen
-      request({ action = "welcome", open = true, listen = listen })
+    local mode = welcomeTry.steps[WELCOME[welcomeStep].id] or "abierta"
+    if welcomeQuietSince >= 30000 or mode ~= welcomeTry.told then
+      welcomeQuietSince, welcomeTry.told = 0, mode
+      request({ action = "welcome", open = true, mode = mode })
     end
   end
   -- Mientras se descarga una voz, su progreso llega con las opciones.

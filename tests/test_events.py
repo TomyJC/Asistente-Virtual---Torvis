@@ -474,6 +474,11 @@ class WelcomeTests(unittest.TestCase):
                                ({"open": True, "listen": "sí"}, False), ({"open": False, "listen": True}, False)):
             ask(**more)
             self.assertIs(bus.trying(), expected, more)
+            self.assertFalse(bus.replying())
+        ask(open=True, reply=True)
+        self.assertFalse(bus.replying(), "solo contesta si además escucha")
+        ask(open=True, listen=True, reply=True)
+        self.assertTrue(bus.replying())
         with patch.object(events.time, "monotonic", return_value=100.0):
             ask(open=True, listen=True, seconds=60)
             self.assertTrue(bus.trying())

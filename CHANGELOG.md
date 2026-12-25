@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+## [2.2.0-beta.2] - 2026-12-25
+
+- En la bienvenida, al probar a hablarle, Torvis responde «Orden correcta» en pantalla y en voz alta, y
+  el medidor del micrófono se ve como en Inicio.
+
 ## [2.2.0-beta.1] - 2026-12-25
 
 - **Torvis es software libre,** con licencia GPL-3.0. README más corto, con la instalación arriba; el
@@ -1153,5 +1158,6 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Opciones `--verbose`, `--manual` y `--text-approvals`.
 
 [No publicado]: #no-publicado
+[2.2.0-beta.2]: #220-beta2---2026-12-25
 [2.2.0-beta.1]: #220-beta1---2026-12-25
 [2.1.0]: #210

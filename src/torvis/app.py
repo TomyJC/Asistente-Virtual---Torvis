@@ -37,6 +37,7 @@ INTERRUPT_SECONDS = 10    # duración máxima de una frase que interrumpe
 # Duración máxima de una orden. Antes eran 20 s y un mensaje largo se cortaba
 # aunque siguieras hablando; lo normal es que la termine el silencio.
 COMMAND_SECONDS = 120
+WELL_SAID = "Orden correcta."      # en la bienvenida, al probar a hablarle
 
 # Torvis puede escribir a una tubería, y el usuario necesita ver cada línea
 # mientras el agente trabaja: toda la salida va sin tampón.
@@ -271,7 +272,12 @@ class Assistant:
             return
         self.ears.near_miss = None      # una prueba no ofrece aprender la voz desde otro sitio
         if raw and not hallucinated(raw) and self.bus.trying():
-            self.bus.tried(raw, extract_command(raw) is not None)
+            named = extract_command(raw) is not None
+            self.bus.tried(raw, named)
+            # En voz alta, solo si lo dijo bien: a la tele o a otra persona no les contesta.
+            if named and self.bus.replying() and not self.silent:
+                self.out("Torvis: " + WELL_SAID)
+                self.ears.say(WELL_SAID)
 
     def publish_tasks(self):
         self.bus.set_tasks(self.tasks.public(), self.current_order)
