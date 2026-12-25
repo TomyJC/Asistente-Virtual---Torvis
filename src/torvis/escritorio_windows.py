@@ -160,6 +160,7 @@ class Hotkeys:
         try:
             while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
                 if message.message == WM_HOTKEY and message.wParam in by_number:
+                    sistema.hand_focus()
                     threading.Thread(target=self._do, args=(by_number[message.wParam],), daemon=True).start()
         finally:
             for number in by_number:

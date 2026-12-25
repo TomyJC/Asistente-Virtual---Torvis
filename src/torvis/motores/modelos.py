@@ -148,8 +148,7 @@ def in_terminal(arguments, title, path=None, choice="auto", popen=subprocess.Pop
     command = [sys.executable, "-I", "-m", "torvis", *(["--config", str(path)] if path else []), *arguments]
     if terminal is None:
         raise ValueError("No encontré ninguna terminal. Abre una y escribe: torvis " + " ".join(arguments))
-    popen(admin.TERMINALS[terminal](command, title), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-          stderr=subprocess.DEVNULL, **admin.popen_options(terminal))
+    popen(admin.TERMINALS[terminal](command, title), **admin.popen_options(terminal))
 
 
 # Servicios que aceptan una clave pegada (las de cuenta o de menú no).

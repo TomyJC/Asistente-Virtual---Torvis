@@ -1,9 +1,11 @@
 """Lo que hace que Torvis se sienta igual en Windows: arranca sin consola, avisa, sus atajos caben siempre
 y lo caro se paga una vez. Todo con piezas de mentira: vale en cualquier sistema."""
+import importlib.util
 import io
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -205,6 +207,34 @@ class MusicTests(unittest.TestCase):
 
 
 class SettingTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("PySide6"), "Necesita el extra «interfaz»")
+    def test_the_floating_notice_forgets_the_previous_answer(self):
+        """Al transcribir, el último turno todavía es el de antes."""
+        from PySide6.QtCore import QObject, Signal
+
+        from torvis.interfaz.ventana import Flotante
+
+        class Window(QObject):
+            activeChanged = Signal()
+
+        class Bridge(QObject):
+            changed = Signal()
+            state = "speaking"
+            estado = types.SimpleNamespace(turns=[{"orden": "hola", "respuesta": "Buenas", "error": ""}])
+
+            def move(self, state):
+                self.state = state
+                self.changed.emit()
+        bridge, window = Bridge(), Window()
+        notice = Flotante(bridge, window, None, "windows")
+        self.assertEqual(notice.texto, "Buenas")
+        for state in ("hearing", "thinking"):
+            bridge.move(state)
+            self.assertEqual(notice.texto, "", state)
+        bridge.estado.turns = [*bridge.estado.turns, {"orden": "qué hora es", "respuesta": "", "error": ""}]
+        bridge.move("thinking")
+        self.assertEqual(notice.texto, "«qué hora es»")
+
     def test_the_floating_notice_can_be_turned_off(self):
         self.assertIn("desktop.flotante", [s.key for s in config.SETTINGS])
         self.assertTrue(hasattr(instalador, "make_shortcut"))

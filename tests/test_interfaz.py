@@ -399,6 +399,9 @@ class IaTests(unittest.TestCase):
         self.assertEqual((rows["openai-menu"]["usar"], rows["groq"]["usar"]), ("codex", ""))
         self.assertEqual((rows["ollama"]["estado"], rows["ollama"]["boton"]),
                          (self.t("engine.guided_missing"), self.t("engine.install_ollama")))   # se instala desde aquí
+        claude = self.guia(engine_programs={"claude": True}, engine_claude_session=False)["claude-menu"]
+        self.assertEqual((claude["elegida"], claude["usar"], claude["boton"]), (False, "", "Entrar"),
+                         "instalado pero sin entrar en la cuenta, Torvis se quedaría mudo")
         rows = self.guia("ollama", engine_programs={"claude": True, "ollama": True})
         self.assertEqual([k for k, r in rows.items() if r["elegida"]], ["claude-menu"])
         self.assertEqual((rows["ollama"]["usar"], rows["ollama"]["cargando"]), ("ollama", True))

@@ -70,7 +70,8 @@ def conectado(provider, config):
     if provider == "compatible":
         return bool(config.get("motor.direccion"))
     if provider == "claude":
-        return (config.get("engine_programs") or {}).get("claude") is True
+        return (config.get("engine_programs") or {}).get("claude") is True \
+            and config.get("engine_claude_session") is not False
     return config.get(f"engine_key_{provider}_set") is True
 
 
@@ -203,7 +204,7 @@ def _buscar(groups, data, config, t, query):
 def conectar(config, data, t, menu=""):
     """Los servicios (o, con menu, las formas de entrar en uno)."""
     rows = []
-    no_claude = not conectado("claude", config)
+    no_claude = (config.get("engine_programs") or {}).get("claude") is not True
     for provider in MENUS.get(menu, CLOUD):
         account, own = ACCOUNT.get(provider), provider in OWN_LOGIN
         # Otra forma de entrar en un servicio que ya tiene su fila: ahí sale su estado.

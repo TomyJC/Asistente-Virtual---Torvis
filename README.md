@@ -52,13 +52,12 @@ La voz, la IA, las integraciones y las tareas funcionan igual en todas partes. L
 | **Niri** | Panel de Noctalia o ventana | Sí | Torvis te da las líneas |
 | **Hyprland, Sway** | Ventana de Torvis | No | Torvis te da las líneas |
 | **Otros escritorios de Linux** | Ventana de Torvis | No | Torvis te da las órdenes |
-| **Windows 11** | Ventana de Torvis | Sí | Los pone Torvis |
+| **Windows 10 y 11** | Ventana de Torvis | Sí | Los pone Torvis |
 
 Una GPU NVIDIA hace que te entienda antes y mejor, pero no es necesaria: sin ella usa el procesador.
 
 En Windows todavía no se pueden mover ventanas a otro escritorio virtual, y Torvis no resta del
-micrófono lo que suena por los altavoces. El instalador admite también Windows 10, donde no está
-probado.
+micrófono lo que suena por los altavoces. Windows 10 se ha probado en una máquina virtual.
 
 ## Instalación
 
@@ -100,7 +99,8 @@ más con una tarjeta NVIDIA, y deja Torvis en el menú Inicio y al iniciar sesi�
 
 - **«Windows protegió su PC»:** el instalador no lleva una firma de pago. Pulsa «Más información»
   → «Ejecutar de todas formas».
-- **Con Claude hace falta Git para Windows:** Claude Code lo usa para ejecutar órdenes.
+- **Con Claude hace falta Git para Windows:** Claude Code lo usa para ejecutar órdenes. Torvis lo
+  instala al entrar en tu cuenta; si no puede, te da la dirección.
 - **Desde el código:** `.\instalar.ps1`, en PowerShell. Instala también uv y Git si faltan. `-Si` no
   pregunta y `-SinPaquetes` no los instala. Si Windows no deja ejecutarlo, escribe una vez
   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
@@ -297,8 +297,8 @@ la ventana que abrió el propio Torvis, o el panel de Noctalia: otro programa no
 
 **Tareas de administrador.** «Torvis, instala Discord» abre una terminal con la orden exacta y el
 motivo, y ahí pones tu contraseña. Sirven las terminales de KDE, GNOME, XFCE, MATE, LXQt, LXDE y
-COSMIC, además de Kitty, Alacritty y otras. En Windows es el aviso habitual del sistema. Torvis nunca ve la
-contraseña.
+COSMIC, además de Kitty, Alacritty y otras. En Windows es el aviso habitual del sistema, a nombre
+de `python.exe`. Torvis nunca ve la contraseña.
 
 ## Voces
 

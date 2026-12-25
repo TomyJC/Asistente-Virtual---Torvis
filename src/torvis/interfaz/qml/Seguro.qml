@@ -9,5 +9,5 @@ Boton {
     signal confirmed()
     text: sure ? question : label
     onClicked: { if (sure) confirmed(); sure = !sure }
-    Timer { running: control.sure; interval: 4000; onTriggered: control.sure = false }
+    Timer { running: control.sure; interval: 8000; onTriggered: control.sure = false }
 }

@@ -10,7 +10,7 @@ sesión no salen de este proceso.
 import argparse
 import json
 
-from . import moodle
+from . import moodle, sistema
 from .conector import MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-moodle"
@@ -116,6 +116,7 @@ def main(argv=None):
     parser.add_argument("--carpeta", required=True, help="Carpeta donde se descarga el material")
     parser.add_argument("--descomprimir", action="store_true", help="Cambiar cada zip por una carpeta")
     args = parser.parse_args(argv)
+    sistema.trust_certificates()
     build(args.url, args.carpeta, unzip=args.descomprimir).run("stdio")
 
 

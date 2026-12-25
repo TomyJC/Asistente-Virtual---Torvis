@@ -208,7 +208,7 @@ def download(identifier, root=None, opener=urllib.request.urlopen, pid=None):
             (root / (identifier + extension)).unlink(missing_ok=True)
         message = str(exc) if isinstance(exc, VoiceError) else "No se pudo descargar; revisa la conexión."
         error.write_text(message, encoding="utf-8")
-        raise VoiceError(message) from None
+        raise VoiceError(message) from exc
     finally:
         marker.unlink(missing_ok=True)
     return str((root / (identifier + ".onnx")).resolve())

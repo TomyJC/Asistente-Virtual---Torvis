@@ -79,8 +79,8 @@ ColumnLayout {
         ColumnLayout {
             spacing: 14
             AjusteTexto { key: "name"; label: torvis.tr("settings.name") }
-            AjusteLista { key: "desktop.browser"; label: torvis.tr("settings.browser"); fila: ajustes.listas.navegador; libre: true }
-            Nota { text: ajustes.listas.navegador_aviso }
+            AjusteLista { visible: !ajustes.windows; key: "desktop.browser"; label: torvis.tr("settings.browser"); fila: ajustes.listas.navegador; libre: true }
+            Nota { visible: !ajustes.windows; text: ajustes.listas.navegador_aviso }
         }
     }
     Component {

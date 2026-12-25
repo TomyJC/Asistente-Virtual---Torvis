@@ -113,11 +113,14 @@ TERMINALS[WINDOWS_CONSOLE] = lambda cmd, title=TITLE: list(cmd)
 
 
 def popen_options(terminal):
-    """Cómo abrir la terminal: en Windows, una consola nueva que el usuario ve."""
+    """Cómo abrir la terminal: en Windows, una consola nueva que el usuario ve. Sin darle entrada ni
+    salidas: con ellas vacías no usaría las de su consola, y lo que se abre creería que no hay ninguna
+    y se cerraría sin preguntar nada."""
+    import subprocess
     if terminal == WINDOWS_CONSOLE:
-        import subprocess
         return {"creationflags": subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP}
-    return sistema.apart()
+    nothing = subprocess.DEVNULL
+    return {"stdin": nothing, "stdout": nothing, "stderr": nothing, **sistema.apart()}
 
 
 def pick_terminal(choice="auto", which=shutil.which):

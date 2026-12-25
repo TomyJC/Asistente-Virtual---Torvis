@@ -21,6 +21,8 @@ dependencies = [
     # Qué suena y el volumen de cada programa en Windows (en Linux, MPRIS por busctl).
     "pycaw==20260927; sys_platform == 'win32'",
     "winrt-Windows.Media.Control==4!10.0.28000.3231; sys_platform == 'win32'",
+    # Certificados: los comprueba Windows, que baja los que falten (sistema.trust_certificates).
+    "truststore==0.10.5; sys_platform == 'win32'",
     "numpy==2.5.4",
     "keyring==25.7.0",
 ]

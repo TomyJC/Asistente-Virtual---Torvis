@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 from unittest.mock import patch
 
 from torvis import canal, events, sistema
@@ -91,6 +92,63 @@ class ProcessTests(unittest.TestCase):
             size = beat.stat().st_size
             time.sleep(0.4)
             self.assertEqual(beat.stat().st_size, size)
+
+    def test_windows_checks_the_certificates_of_every_connection(self):
+        """En un Windows recién estrenado, Python no conoce los de Hugging Face ni GitHub."""
+        calls = []
+        fake = mock.Mock(inject_into_ssl=lambda: calls.append(True))
+        with mock.patch.dict(sys.modules, {"truststore": fake}):
+            with mock.patch.object(sistema, "WINDOWS", False):
+                sistema.trust_certificates()
+            self.assertEqual(calls, [])
+            with mock.patch.object(sistema, "WINDOWS", True):
+                sistema.trust_certificates()
+            self.assertEqual(calls, [True])
+        root = Path(sistema.__file__).parent
+        for name in ("cli", "moodle_mcp", "agenda_mcp", "lanzador"):       # los programas que se conectan
+            main = (root / f"{name}.py").read_text("utf-8").split("\ndef main(")[1]
+            self.assertIn("sistema.trust_certificates()", main, name)
+
+    def test_what_windows_programs_write_keeps_its_accents(self):
+        self.assertEqual(sistema.decode("Código".encode()), "Código")
+        with mock.patch.object(sistema, "WINDOWS", False):
+            self.assertEqual(sistema.decode(b"C\xe0d"), "C\ufffdd")
+
+    @unittest.skipUnless(sistema.WINDOWS, "La codificación de la consola de Windows")
+    def test_the_console_encoding_of_windows(self):
+        self.assertEqual(sistema.decode("CÓDIGO".encode("oem")), "CÓDIGO")
+
+    def test_a_user_with_accents_gets_a_plain_path_for_the_voice(self):
+        """«C:\\Users\\José»: la biblioteca de la voz no la abre y cierra Torvis entero."""
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp) / "José" / "espeak-ng-data"
+            data.mkdir(parents=True)
+            (data / "phontab").write_text("x")
+            with mock.patch.object(sistema, "WINDOWS", False):
+                self.assertEqual(sistema.plain_path(data), data)
+            with mock.patch.object(sistema, "WINDOWS", True):
+                self.assertEqual(sistema.plain_path(Path("/ana/datos")), Path("/ana/datos"))
+                self.assertEqual(sistema.plain_path(data, short=lambda _: "/JOS~1/datos"), Path("/JOS~1/datos"))
+                for short in ("", str(data)):       # un disco sin nombres cortos
+                    copy = sistema.plain_path(data, short=lambda _, s=short: s, environ={"ProgramData": temp})
+                    self.assertTrue(copy.name.isascii() and copy.parent == Path(temp))
+                    self.assertEqual((copy / "phontab").read_text(), "x")
+
+    def test_a_new_windows_gets_the_libraries_whisper_needs(self):
+        """Las de Visual C++ no vienen con Windows. Las suyas mandan si son iguales o más nuevas."""
+        ours = Path("C:/Torvis/shiboken6")
+
+        def loaded(system):
+            names = []
+            with mock.patch.object(sistema, "WINDOWS", True):
+                used = sistema.load_runtime(ours, lambda p: (14, 44) if p.parent == ours else system,
+                                            lambda path: names.append(Path(path).name))
+            return used, names
+        self.assertEqual(loaded(()), (True, list(sistema.RUNTIME)))         # equipo nuevo
+        self.assertEqual(loaded((14, 28)), (True, list(sistema.RUNTIME)))   # anticuadas
+        self.assertEqual(loaded((14, 44)), (False, []))
+        self.assertEqual(loaded((14, 50)), (False, []))
+        self.assertIn("sistema.load_runtime()", (SRC / "torvis/cli.py").read_text("utf-8").split("\ndef main(")[1])
 
     def test_names_of_the_machine(self):
         for said, name in (("AMD64", "x86_64"), ("x86_64", "x86_64"), ("ARM64", "aarch64")):

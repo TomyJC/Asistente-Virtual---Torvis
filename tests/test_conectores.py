@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from torvis import cli, policy
 
@@ -114,7 +115,9 @@ class ExactTests(unittest.TestCase):
 
     def test_each_tool_shows_what_it_will_do(self):
         self.assertEqual(policy.exact("Bash", {"command": "rm x", "description": "Ordenar"}), "rm x")
-        self.assertEqual(policy.exact(policy.ADMIN_TOOL, {"comando": ["rm", "a b"]}), "sudo rm 'a b'")
+        for windows, order in ((False, "sudo rm 'a b'"), (True, "rm 'a b'")):       # en Windows no hay sudo
+            with patch.object(policy.sistema, "WINDOWS", windows):
+                self.assertEqual(policy.exact(policy.ADMIN_TOOL, {"comando": ["rm", "a b"]}), order)
         self.assertEqual(policy.exact("Write", {"file_path": "/a", "content": "hola"}), "/a\n\nhola")
         edit = policy.exact("Edit", {"file_path": "/a", "old_string": "uno", "new_string": "dos", "replace_all": True})
         for part in ("/a", "uno", "dos", "En todo el archivo"):

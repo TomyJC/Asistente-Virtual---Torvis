@@ -10,7 +10,7 @@ import argparse
 import json
 from datetime import date, datetime, timedelta
 
-from . import agenda, google_calendario
+from . import agenda, google_calendario, sistema
 from .conector import MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-agenda"
@@ -67,6 +67,7 @@ def main(argv=None):
     parser.add_argument("--moodle", help="Dirección del Moodle, para sumar sus entregas")
     parser.add_argument("--estado", help="Carpeta de estado de Torvis (cachés de Google y de entregas)")
     args = parser.parse_args(argv)
+    sistema.trust_certificates()
     build(args.moodle, args.estado).run("stdio")
 
 

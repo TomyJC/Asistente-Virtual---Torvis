@@ -34,6 +34,8 @@ def ensure_voice(echo):
     try:
         voces.download(VOICE)
     except voces.VoiceError as exc:
+        if exc.__cause__:
+            echo(f"Motivo: {exc.__cause__}")      # para instalacion.log: es lo que hace falta para ayudar
         raise InstallError(f"No pude descargar la voz: {exc} Repite la instalación.") from None
 
 
@@ -71,6 +73,7 @@ def ensure_whisper(echo, download=None, cuda=None):
     """El modelo que entiende lo que dices, el mismo que elegirá al arrancar.
     Si no, lo bajaría entonces, sin que se viera, antes de abrir la ventana."""
     from . import cli
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")       # en Windows, un párrafo que no ayuda
     values, _ = config.read_file(config.config_path())
     name, device = values.get("whisper_model", "auto"), values.get("whisper_device", "auto")
     if cuda is None:

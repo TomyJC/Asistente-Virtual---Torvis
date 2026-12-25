@@ -89,8 +89,7 @@ def launch(terminal, job_id, popen=subprocess.Popen, python=None):
     if terminal == "uac":
         return launch_uac(job_id, python)
     inner = [python or sys.executable, "-I", "-m", "torvis.admin_run", job_id]
-    return popen(admin.TERMINALS[terminal](inner), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                 stderr=subprocess.DEVNULL, **admin.popen_options(terminal))
+    return popen(admin.TERMINALS[terminal](inner), **admin.popen_options(terminal))
 
 
 def alive(pid):
@@ -152,7 +151,7 @@ def run(comando, motivo, terminal_choice="auto", directory=None, popen=subproces
         return {"resultado": "no_abrio", "motivo": f"No pude abrir {terminal} ({exc})."}
     outcome = wait_for(job_id, process, directory, **wait_options)
     try:
-        outcome["salida"] = admin.tail((directory / f"{job_id}.log").read_text(errors="replace", encoding="utf-8"))
+        outcome["salida"] = admin.tail(sistema.decode((directory / f"{job_id}.log").read_bytes()))
     except OSError:
         pass
     if outcome["resultado"] != "tiempo":

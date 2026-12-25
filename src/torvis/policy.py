@@ -717,7 +717,7 @@ def exact(tool, data, limit=EXACT_LIMIT):
     if tool == "Bash":
         text = str(data.get("command", ""))
     elif tool == ADMIN_TOOL and isinstance(data.get("comando"), list):
-        text = "sudo " + shlex.join(map(str, data["comando"]))
+        text = ("" if sistema.WINDOWS else "sudo ") + shlex.join(map(str, data["comando"]))
     elif tool == "Write":
         text = f"{data.get('file_path', '')}\n\n{data.get('content', '')}"
     elif tool == "Edit":

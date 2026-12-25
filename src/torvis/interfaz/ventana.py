@@ -298,8 +298,14 @@ class Flotante(QObject):
         self.puente, self.window, self.show = puente, window, show
         # En Wayland una aplicación no elige dónde sale su ventana: allí no se usa.
         self.able = (platform or QGuiApplication.platformName()) in ("windows", "xcb", "offscreen")
+        self.said = None         # el turno que ya estaba al empezar a oír otro
+        puente.changed.connect(self._heard)
         puente.changed.connect(self.changed)
         window.activeChanged.connect(self.changed)
+
+    def _heard(self):
+        if self.puente.state == "hearing":
+            self.said = next(iter(self.puente.estado.turns[-1:]), None)
 
     @Property(bool, constant=True)
     def puede(self):
@@ -314,7 +320,8 @@ class Flotante(QObject):
     def texto(self):
         """Lo que contesta, por el final; mientras no contesta, lo que oyó."""
         turns = self.puente.estado.turns
-        if not turns or self.puente.state == "hearing":
+        # Mientras transcribe, el último turno aún es el anterior: esa respuesta ya no viene a cuento.
+        if not turns or self.puente.state == "hearing" or self.puente.state == "thinking" and turns[-1] is self.said:
             return ""
         answer = " ".join((turns[-1]["error"] or turns[-1]["respuesta"]).split())
         if not answer:

@@ -31,6 +31,12 @@ class ConfigTestCase(unittest.TestCase):
 
 
 class ReadTests(ConfigTestCase):
+    def test_the_name_of_the_account_is_a_first_name(self):
+        for names, expected in ((("Ana María Ruiz", "ana"), "Ana"), (("", "José Pérez"), "José"), (("", "ana"), "Ana"),
+                                (("", "McQueen"), "McQueen"), (("", ""), "Usuario"), (("  ", " "), "Usuario")):
+            with patch("torvis.sistema.account_names", return_value=names):
+                self.assertEqual(config.default_name(), expected, names)
+
     def test_no_file_means_defaults(self):
         with patch("torvis.config.default_name", return_value="Ana"):
             values, warnings = self.resolve()

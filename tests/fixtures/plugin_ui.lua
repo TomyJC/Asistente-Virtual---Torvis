@@ -217,13 +217,15 @@ do
   assert(hasKey("connect-anthropic") and text("engine.guided_claude_missing") and text("engine.install_claude"))
   press("connect-claude")
   assert(last().action == "engine_connect" and last().id == "claude", "sin Claude Code, el botón lo instala")
-  cfg.engine_programs = { claude = true }
+  cfg.engine_programs, cfg.engine_claude_session = { claude = true }, false
   watchers["torvis.config"](cfg)
+  assert(not text("engine.install_claude") and text("engine.sign_in"), "instalado sin entrar: ofrece entrar")
   press("connect-claude-consola")
   assert(last().action == "engine_connect" and last().id == "claude-consola")
   assert(hasKey("connect-claude") and not hasKey("disconnect-claude"), "entra Claude Code, en su terminal")
   press("engine-back")
-  cfg.engine_programs = {}
+  assert(not hasKey("guide-claude-menu"), "sin entrar en la cuenta no se puede elegir")
+  cfg.engine_programs, cfg.engine_claude_session = {}, nil
   watchers["torvis.config"](cfg)
   -- Cada servicio enseña todas sus formas de entrar.
   press("guide-in-openai-menu")

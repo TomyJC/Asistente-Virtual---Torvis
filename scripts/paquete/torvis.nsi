@@ -288,7 +288,10 @@ SectionEnd
 Section /o "$(SecClaude)" Claude
   AddSize 250000
   DetailPrint "$(PasoClaude)"
-  nsExec::ExecToLog `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"`
+  nsExec::ExecToLog `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "\
+[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
+$$dice = irm https://claude.ai/install.ps1 | iex 2>&1 | Out-String; \
+[Console]::OutputEncoding = [Text.Encoding]::Default; $$dice"`
   Pop $0
   ${IfNot} ${FileExists} "$PROFILE\.local\bin\claude.exe"
     DetailPrint "$(PasoClaudeMal)"

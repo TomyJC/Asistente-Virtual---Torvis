@@ -400,12 +400,13 @@ local function micMeter()
   -- Un rótulo general; el nombre real (a veces ilegible, como el de algunos
   -- micrófonos USB) queda en el tooltip.
   local tooltip = name and (tr("mic.device", { name = name }) .. "\n" .. tr("mic.tooltip")) or tr("mic.tooltip")
+  local present = name or snap.state == "starting"   -- al arrancar todavía no lo ha abierto: no es que falte
   return ui.column({ gap = 5, width = 176, tooltip = tooltip }, {
     ui.row({ gap = 6, align = "center" }, {
-      ui.glyph({ name = name and "microphone" or "microphone-off", size = 13,
-        color = name and "on_surface_variant" or "error" }),
-      ui.label({ text = tr(name and "mic.label" or "mic.none"), fontSize = 11, maxWidth = 156, maxLines = 2,
-        color = name and "on_surface_variant" or "error" }),
+      ui.glyph({ name = present and "microphone" or "microphone-off", size = 13,
+        color = present and "on_surface_variant" or "error" }),
+      ui.label({ text = tr(present and "mic.label" or "mic.none"), fontSize = 11, maxWidth = 156, maxLines = 2,
+        color = present and "on_surface_variant" or "error" }),
     }),
     ui.progress({ progress = shownLevel, marker = threshold and decibels(threshold) or nil,
       fill = loud and accent() or "on_surface_variant", track = surface(), markerColor = "on_surface",
@@ -2829,7 +2830,9 @@ function motor.connected(provider)
   if not cfg then return false end
   if motor.MENUS[provider] then return motor.signed(provider) ~= nil end
   if provider == "compatible" then return textValue(cfg["motor.direccion"]) ~= "" end
-  if provider == "claude" then return motor.programs().claude == true end
+  if provider == "claude" then
+    return motor.programs().claude == true and cfg.engine_claude_session ~= false
+  end
   return cfg["engine_key_" .. provider .. "_set"] == true
 end
 
@@ -3164,7 +3167,7 @@ function motor.connectView()
           text = tr(missing and "engine.install_ollama" or "engine.prepare_ollama"),
           onClick = function() request({ action = "engine_connect", id = "ollama" }) end }) } or nil)
   end
-  local noClaude = not motor.connected("claude")
+  local noClaude = motor.programs().claude ~= true
   local about = { ["claude-menu"] = tr("engine.about_claude_menu"), anthropic = tr("engine.about_anthropic"),
     claude = noClaude and tr("engine.guided_claude_missing") or tr("engine.about_claude"),
     ["claude-consola"] = noClaude and tr("engine.guided_claude_missing") or tr("engine.about_claude_console"),

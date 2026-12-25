@@ -159,6 +159,26 @@ def program():
     return str(own) if own.is_file() else shutil.which("claude")
 
 
+def signed_in(run=subprocess.run):
+    """False solo si Claude Code dice que nadie entró en su cuenta. Se le pregunta (medio segundo) si no
+    está el archivo donde guarda la sesión; si no sabe contestar, se supone que sí, como antes."""
+    cli = program()
+    if cli is None:
+        return False
+    folder = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    try:
+        if json.loads((folder / ".credentials.json").read_text(encoding="utf-8")).get("claudeAiOauth"):
+            return True
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        done = run([cli, "auth", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                   stdin=subprocess.DEVNULL, timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return json.loads(done.stdout).get("loggedIn") is not False
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return True
+
+
 def install(fetch=None, run=subprocess.run):
     """Instala Claude Code con el instalador oficial, en la terminal que lo ve el usuario.
     Devuelve su ruta, o None si no quedó instalado."""

@@ -239,6 +239,44 @@ class ClaudeCodeProgramTests(unittest.TestCase):
                 own.unlink()
                 self.assertIsNone(claude.program())
 
+    def test_installed_is_not_the_same_as_signed_in(self):
+        """El instalador deja Claude Code sin sesión: elegirlo así dejaría a Torvis mudo."""
+        def asks(answer):
+            def run(command, **_):
+                self.assertEqual(command[1:], ["auth", "status"])
+                if isinstance(answer, Exception):
+                    raise answer
+                return mock.Mock(stdout=answer)
+            return run
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(claude, "program", return_value="/x/claude"), \
+                mock.patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": home}):
+            self.assertFalse(claude.signed_in(asks('{"loggedIn": false}')))
+            self.assertTrue(claude.signed_in(asks('{"loggedIn": true}')))
+            for unknown in ("error: unknown command", "[]", OSError(), claude.subprocess.TimeoutExpired("claude", 10)):
+                self.assertTrue(claude.signed_in(asks(unknown)), "si no se sabe, como antes")
+            (Path(home) / ".credentials.json").write_text('{"claudeAiOauth": {"x": 1}}', encoding="utf-8")
+            self.assertTrue(claude.signed_in(lambda *_, **__: self.fail("con la sesión guardada no se pregunta")))
+        with mock.patch.object(claude, "program", return_value=None):
+            self.assertFalse(claude.signed_in(asks("")))
+
+    def test_windows_gets_git_before_signing_in(self):
+        """Claude ejecuta las órdenes con el bash de Git. Sin winget se dice dónde está, y se entra igual."""
+        ran, said = [], []
+
+        def missing(command, **_):
+            raise FileNotFoundError(command[0])
+        with mock.patch.object(cli, "echo", said.append):
+            for windows, bash, run, expected in (
+                    (False, None, missing, 0), (True, "C:/bash.exe", missing, 0),
+                    (True, None, lambda c, **_: ran.append(c), 2), (True, None, missing, 2)):
+                said.clear()
+                with mock.patch.object(sistema, "WINDOWS", windows), \
+                        mock.patch.object(sistema, "git_bash", return_value=bash):
+                    self.assertTrue(cli.git_install(run))
+                self.assertEqual(len(said), expected)
+        self.assertEqual(ran[0][:4], ["winget", "install", "--id", "Git.Git"])
+        self.assertIn("git-scm.com", said[-1])
+
     def test_it_is_installed_with_the_official_installer(self):
         for windows, url, shell in ((False, "https://claude.ai/install.sh", "bash"),
                                     (True, "https://claude.ai/install.ps1", "powershell.exe")):

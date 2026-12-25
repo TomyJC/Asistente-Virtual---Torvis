@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import types
@@ -64,6 +65,13 @@ class ProgramTests(Base):
         self.assertEqual(admin.pick_terminal("auto", which_system), "alacritty")
         self.assertIsNone(admin.pick_terminal("kitty", which_system))   # elegida pero no instalada
         self.assertIsNone(admin.pick_terminal("auto", lambda n: None))
+
+    def test_the_windows_console_keeps_its_own_input(self):
+        """Con la entrada vacía, lo que se abre cree que no hay consola y los botones no hacen nada."""
+        flags = {"CREATE_NEW_CONSOLE": 16, "CREATE_NEW_PROCESS_GROUP": 512}
+        with patch.multiple("subprocess", create=True, **flags):
+            self.assertEqual(admin.popen_options(admin.WINDOWS_CONSOLE), {"creationflags": 528})
+        self.assertEqual(admin.popen_options("kitty")["stdin"], subprocess.DEVNULL)
 
     def test_the_default_terminal_of_each_desktop_is_found(self):
         for name in ("ptyxis", "kgx", "xfce4-terminal", "mate-terminal", "qterminal", "lxterminal", "cosmic-term"):
@@ -300,6 +308,16 @@ class AdminWindowsTests(unittest.TestCase):
             outcome = admin_mcp.run([str(self.system / "System32" / "sc.exe"), "query"], "Mirar servicios",
                                     directory=directory, which=lambda name, path=None: None)
         self.assertEqual(outcome["resultado"], "cancelado")
+
+
+@unittest.skipUnless(sistema.WINDOWS, "La consola de Windows")
+class WindowsConsoleTests(unittest.TestCase):
+    def test_what_opens_in_the_console_can_ask(self):
+        with tempfile.TemporaryDirectory() as temp:
+            answer = Path(temp) / "r"
+            code = f"from torvis import sistema; open({str(answer)!r}, 'w').write(str(sistema.is_terminal()))"
+            subprocess.Popen([sys.executable, "-c", code], **admin.popen_options(admin.WINDOWS_CONSOLE)).wait(30)
+            self.assertEqual(answer.read_text(), "True")
 
 
 if __name__ == "__main__":

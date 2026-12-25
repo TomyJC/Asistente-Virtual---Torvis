@@ -259,6 +259,62 @@ def prepare_output(log=None):
             setattr(sys, name, log() if log else open(os.devnull, "a", encoding="utf-8"))
 
 
+def trust_certificates():
+    """En Windows, que las conexiones las compruebe Windows. Python solo mira los certificados que ya
+    están guardados, y Windows los baja según se usan: en un equipo recién estrenado faltan los de
+    Hugging Face o GitHub, y Torvis no podía ni descargar su voz."""
+    if not WINDOWS:
+        return
+    try:
+        import truststore
+    except ImportError:
+        return
+    truststore.inject_into_ssl()
+
+
+# Las de Visual C++, en el orden en que dependen unas de otras.
+RUNTIME = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll")
+
+
+def _file_version(path):
+    """La versión de una biblioteca de Windows, (14, 44, 35211, 0), o () si no está."""
+    import ctypes
+    api, name = ctypes.WinDLL("version"), str(path)
+    size = api.GetFileVersionInfoSizeW(name, None)
+    data, value, length = ctypes.create_string_buffer(size), ctypes.c_void_p(), ctypes.c_uint()
+    if not size or not api.GetFileVersionInfoW(name, 0, size, data) \
+            or not api.VerQueryValueW(data, "\\", ctypes.byref(value), ctypes.byref(length)):
+        return ()
+    high, low = (ctypes.c_uint32 * 4).from_address(value.value)[2:4]
+    return high >> 16, high & 0xFFFF, low >> 16, low & 0xFFFF
+
+
+def load_runtime(folder=None, version=_file_version, load=None):
+    """En Windows, las bibliotecas de Visual C++ que necesitan Whisper y la voz. No vienen con el sistema:
+    un equipo nuevo no las tiene, y uno viejo puede tenerlas anticuadas. Instalarlas pide administrador,
+    así que se cargan las que trae Qt; con una ya cargada, Windows no busca otra del mismo nombre."""
+    if not WINDOWS:
+        return False
+    if folder is None:
+        import importlib.util
+        found = importlib.util.find_spec("shiboken6")
+        if found is None or not found.origin:
+            return False
+        folder = Path(found.origin).parent
+    installed = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32"
+    if version(installed / "msvcp140.dll") >= version(folder / "msvcp140.dll"):
+        return False
+    if load is None:
+        import ctypes
+        load = ctypes.WinDLL
+    try:
+        for name in RUNTIME:
+            load(str(folder / name))
+    except OSError:
+        return False        # lo dirá quien las necesite, con su nombre
+    return True
+
+
 def user_id():
     """El uid en Unix; en Windows no existe, así que se usa el nombre de usuario
     para nombrar archivos y carpetas de Torvis."""
@@ -279,6 +335,47 @@ def local_socket():
     if not hasattr(socket, "AF_UNIX"):
         raise Unsupported("Torvis aún no tiene un canal entre procesos en Windows.")
     return socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+
+
+def decode(data):
+    """El texto que escribió un programa. En Windows los de siempre (sc, net…) no usan UTF-8."""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("oem" if WINDOWS else "utf-8", errors="replace")
+
+
+def hand_focus():
+    """Windows solo deja ponerse delante a quien recibió la última tecla o clic; ese puede ceder el
+    turno. Sin esto, la ventana de Torvis se abre sin foco: ni teclado ni lector de pantalla."""
+    if WINDOWS:
+        import ctypes
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)        # ASFW_ANY
+
+
+def _short_path(path):
+    """El nombre corto que Windows guarda de cada carpeta (C:\\Users\\JOSPRE~1), o "" si no lo tiene."""
+    import ctypes
+    buffer = ctypes.create_unicode_buffer(32768)
+    return buffer.value if ctypes.windll.kernel32.GetShortPathNameW(str(path), buffer, len(buffer)) else ""
+
+
+def plain_path(folder, short=None, environ=None):
+    """Una ruta sin tildes ni eñes a la misma carpeta. Las bibliotecas de C que no las entienden en
+    Windows (la de la voz gratuita) no fallan: cierran Torvis entero. Sin nombre corto, usa una copia
+    fuera de la carpeta del usuario, rehecha cada vez para no fiarse de lo que otro dejara ahí."""
+    if not WINDOWS or str(folder).isascii():
+        return Path(folder)
+    found = (short or _short_path)(folder)
+    if found and found.isascii():
+        return Path(found)
+    import hashlib
+    import shutil
+    mark = hashlib.sha256(str(folder).encode()).hexdigest()[:12]
+    copy = Path((os.environ if environ is None else environ)["ProgramData"]) / f"Torvis-{Path(folder).name}-{mark}"
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(folder, copy)
+    return copy
 
 
 def git_bash(environ=None):

@@ -349,6 +349,7 @@ async def bridge(url, headers, auth=None, local=None, connect=None):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    sistema.trust_certificates()
     try:
         cwd = None
         if len(argv) in (2, 4) and argv[0] == "--catalogo" and (len(argv) == 2 or argv[2] == "--nivel"):

@@ -35,7 +35,8 @@ def config_path():
 def default_name():
     """El nombre de pila de la cuenta (campo GECOS), o el usuario con mayúscula."""
     full, user = sistema.account_names()
-    return full.split()[0] if full else user.capitalize() or "usuario"
+    first = next(iter((full.strip() or user).split()), "usuario")
+    return first if full.strip() else first[:1].upper() + first[1:]
 
 
 def default_system():
@@ -757,6 +758,8 @@ def public_values(path=None):
     out["engine_key_copilot_set"], out["engine_key_grok_set"] = acp.COPILOT.connected(), acp.GROK.connected()
     # Para que la bienvenida ofrezca solo lo que ya puede funcionar.
     out["engine_programs"] = {"claude": bool(claude.program()), "ollama": bool(ollama.program())}
+    # Instalado no es lo mismo que con la sesión abierta: sin ella, elegirlo dejaría a Torvis mudo.
+    out["engine_claude_session"] = claude.signed_in()
     # Si faltan, Torvis los descarga al conectar: el panel lo avisa.
     out["engine_programs"].update(codex=bool(codex.program()), agy=bool(antigravity.program()))
     return out

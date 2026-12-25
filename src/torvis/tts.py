@@ -15,6 +15,8 @@ import wave
 from functools import partial
 from xml.sax.saxutils import escape, quoteattr
 
+from . import sistema
+
 DEFAULT_AZURE_VOICE = "es-ES-AlvaroNeural"
 DEFAULT_LANGUAGE = "es-ES"
 ADJUSTMENT = re.compile(r"[+-]?\d{1,2}%")   # -8%, +5%, 0%
@@ -27,7 +29,8 @@ class PiperSpeaker:
 
     def __init__(self, model_path):
         from piper import PiperVoice
-        self.voice = PiperVoice.load(str(model_path))
+        from piper.phonemize_espeak import ESPEAK_DATA_DIR
+        self.voice = PiperVoice.load(str(model_path), espeak_data_dir=sistema.plain_path(ESPEAK_DATA_DIR))
 
     def synthesize(self, text):
         data = io.BytesIO()

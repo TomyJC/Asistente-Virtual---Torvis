@@ -13,11 +13,12 @@ ColumnLayout {
     property real from: 0           // el tramo de la escala que se dibuja
     property real to: 1
     function place(value) { return Math.max(0, Math.min(1, (value - from) / (to - from))) }
-    readonly property bool present: torvis.microphone !== ""
+    // Al arrancar todavía no lo ha abierto: no es que falte.
+    readonly property bool present: torvis.microphone !== "" || torvis.state === "starting"
     HoverHandler { id: hover }
     ToolTip.visible: hover.hovered && !bare
     ToolTip.delay: 600
-    ToolTip.text: (present ? torvis.tr("mic.device").replace("{name}", torvis.microphone) + "\n" : "") + torvis.tr("mic.tooltip")
+    ToolTip.text: (torvis.microphone !== "" ? torvis.tr("mic.device").replace("{name}", torvis.microphone) + "\n" : "") + torvis.tr("mic.tooltip")
     RowLayout {
         visible: !meter.bare
         spacing: 6

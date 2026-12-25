@@ -290,6 +290,7 @@ def frontend_command(early, rest=()):
         print_json(reply)
         raise SystemExit(0 if reply.get("ok") else 1)
     if early.interfaz:
+        sistema.hand_focus()        # el clic del menú Inicio lo recibió este proceso, no la ventana
         error = show_interface()
         if error and not sistema.is_terminal(sys.stderr):
             alert(error)       # desde el menú de aplicaciones no hay terminal
@@ -1133,7 +1134,7 @@ def engine_connect(provider, path=None):
     if not mcp_propios.from_claude() and sistema.is_terminal():
         try:
             if account:
-                done = claude_install() and claude_login(provider)
+                done = claude_install() and git_install() and claude_login(provider)
             elif search:
                 done = busqueda.ask_key(path, echo=echo)
             else:
@@ -1190,6 +1191,24 @@ def claude_install():
     if not done:
         echo("\nClaude Code no quedó instalado. Lee lo de arriba y vuelve a intentarlo.")
     return bool(done)
+
+
+def git_install(run=None):
+    """En Windows, Claude Code ejecuta las órdenes con el bash de Git. Si falta, se instala aquí, a la vista;
+    si no se puede, se dice dónde está y se sigue: para hablar no hace falta. Devuelve siempre True."""
+    if not sistema.WINDOWS or sistema.git_bash():
+        return True
+    import subprocess
+    echo("Instalo Git para Windows, que Claude usa para ejecutar órdenes. Windows te pedirá permiso…\n")
+    try:
+        (run or subprocess.run)(["winget", "install", "--id", "Git.Git", "-e", "--silent",
+                                 "--accept-package-agreements", "--accept-source-agreements"], check=False)
+    except OSError:
+        pass        # Windows sin winget
+    if not sistema.git_bash():
+        echo("Git no quedó instalado. Sin él, Claude te contesta pero no puede ejecutar órdenes.\n"
+             "Puedes instalarlo cuando quieras desde https://git-scm.com/download/win\n")
+    return True
 
 
 def claude_login(way):
@@ -2061,6 +2080,8 @@ def main(argv=None):
     """Punto de entrada del comando `torvis`."""
     argv = sys.argv[1:] if argv is None else argv
     sistema.prepare_output(service.open_log)
+    sistema.trust_certificates()
+    sistema.load_runtime()
     if argv and argv[0] in {"md", "moodle"}:
         # «torvis md pull»: subórdenes de Moodle, sin cargar audio ni modelo.
         from . import git_moodle

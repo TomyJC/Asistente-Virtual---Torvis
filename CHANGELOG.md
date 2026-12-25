@@ -21,6 +21,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Windows: Ajustes ya no enseña la terminal ni el filtro de eco, que allí no existen; explica el
   permiso de administrador de Windows, y el código se ve con letra de ancho fijo.
 
+- **Windows recién instalado, probado de principio a fin** (Windows 10 en una máquina virtual):
+  - Con tildes o eñes en el nombre de usuario, Torvis se cerraba al decir la primera frase.
+  - «Entrar» en Claude y los demás botones que abren una consola no hacían nada.
+  - La voz no se descargaba (certificados) y Whisper no cargaba (faltaban bibliotecas de Visual C++).
+  - La ventana abierta con un atajo o desde el menú Inicio sale ya con el teclado puesto en ella.
+  - Si Claude necesita Git, se instala al entrar en la cuenta o se dice dónde está.
+- Claude ya no sale «Elegida» si está instalado pero nadie entró en su cuenta: Torvis se quedaba
+  sin contestar.
+- Al arrancar, la ventana ya no dice que falta el micrófono, y el aviso flotante no repite la
+  respuesta anterior mientras te entiende.
+
 - La bienvenida ya no se pisa con la voz: mientras está abierta, Torvis no habla ni atiende, y al
   terminar saluda una vez.
 - Claude Code se instala desde Torvis («Instalar y entrar») en la bienvenida, los ajustes y los tres
