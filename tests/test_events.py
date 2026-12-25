@@ -366,11 +366,11 @@ class ClientTests(unittest.TestCase):
                 conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 conn.settimeout(2)
                 conn.connect(str(path))
-                conn.sendall(b'{"cmd": "toggle_pause"}\n')
                 try:
+                    conn.sendall(b'{"cmd": "toggle_pause"}\n')
                     reply = conn.recv(100)
-                except ConnectionResetError:
-                    reply = b""        # cerrada con datos sin leer: también es un rechazo
+                except (BrokenPipeError, ConnectionResetError):
+                    reply = b""        # cerrada antes de escribir o sin leer: también es un rechazo
                 self.assertEqual(reply, b"")   # sin respuesta
                 conn.close()
 
