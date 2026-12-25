@@ -302,6 +302,8 @@ assert(text("welcome.voiceprint_title") and text("welcome.service_needed"))
 click("welcome.next")
 assert(text("welcome.connect_title") and text("connectors.group.estudios"), "la bienvenida muestra las tarjetas de Integraciones")
 click("welcome.next")
+assert(text("welcome.use_title") and text("welcome.use_ex1") and text("welcome.use_permission"), "enseña a hablarle")
+click("welcome.next")
 assert(text("welcome.done_title") and text("welcome.done_pending") and not text("welcome.skip"))
 click("welcome.finish")
 local saved = {}
@@ -1521,7 +1523,7 @@ click("welcome.next")
 press("guide-ollama")
 watchers["torvis.result"]({ action = "engine_models", ok = true, data = { ok = true, grupos = {
   { id = "ollama", modelos = { { value = "qwen-x", label = "Qwen" } } } } } })
-for _ = 1, 5 do click("welcome.next") end
+for _ = 1, 6 do click("welcome.next") end
 click("welcome.finish")
 do
   local kept = {}

@@ -130,7 +130,8 @@ Actualizar conserva tus ajustes. Quitarlo no borra tus ajustes, tu historial ni 
 ## Primeros pasos
 
 Al terminar de instalar se abre la bienvenida, con unos pasos que puedes saltar: tu nombre, la IA,
-el micrófono, la voz, la huella de voz y tus cuentas. Se vuelve a abrir desde Ajustes → Personal.
+el micrófono, la voz, la huella de voz, tus cuentas y cómo hablarle. Se vuelve a abrir desde
+Ajustes → Personal.
 
 Lo único imprescindible es elegir una IA. Después di «Torvis» y pide algo.
 

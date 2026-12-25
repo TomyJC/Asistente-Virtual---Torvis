@@ -3490,6 +3490,7 @@ local WELCOME = {
   { id = "voice", keys = { "voice.engine", "voice.piper_model", "azure.voice", "azure.rate", "azure.pitch" } },
   { id = "voiceprint", keys = { "audio.voiceprint", "audio.voiceprint_strictness" } },
   { id = "connect", keys = { "moodle.url" } },
+  { id = "use", keys = {} },
   { id = "done", keys = {} },
 }
 
@@ -3552,6 +3553,16 @@ local function welcomeFields(id)
       table.insert(rows, dialogView())
     else
       for _, item in ipairs(exploreItems()) do table.insert(rows, item) end
+    end
+  elseif id == "use" then
+    for _, group in ipairs({ { "welcome.use_examples", "welcome.use_ex1", "welcome.use_ex2", "welcome.use_ex3", "welcome.use_ex4" },
+      { "welcome.use_tips", "welcome.use_follow", "welcome.use_stop", "welcome.use_permission", "welcome.use_write" } }) do
+      local lines = {}
+      for index, name in ipairs(group) do
+        table.insert(lines, ui.label({ text = tr(name), maxWidth = TEXT_WIDTH - 30,
+          fontWeight = index == 1 and "bold" or nil }))
+      end
+      table.insert(rows, card({}, lines))
     end
   else
     local count = pendingCount()

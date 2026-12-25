@@ -15,6 +15,7 @@ STEPS = (
     ("voice", ("voice.engine", "voice.piper_model", "azure.voice", "azure.rate", "azure.pitch")),
     ("voiceprint", ("audio.voiceprint", "audio.voiceprint_strictness")),
     ("connect", ("moodle.url",)),
+    ("use", ()),
     ("done", ()),
 )
 

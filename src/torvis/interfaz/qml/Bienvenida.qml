@@ -53,7 +53,7 @@ ColumnLayout {
             Loader {
                 Layout.fillWidth: true
                 sourceComponent: ({ hello: hello, ia: ai, mic: microphone, voice: voice, voiceprint: voiceprint,
-                                    connect: accounts, done: done })[page.paso]
+                                    connect: accounts, use: use, done: done })[page.paso]
             }
         }
     }
@@ -168,6 +168,31 @@ ColumnLayout {
             spacing: 14
             IntegracionAbierta { Layout.fillWidth: true }
             IntegracionTarjetas { visible: integraciones.vista === ""; soloCuentas: true; Layout.fillWidth: true }
+        }
+    }
+    Component {
+        id: use
+        ColumnLayout {
+            spacing: 14
+            Repeater {
+                model: [["welcome.use_examples", "welcome.use_ex1", "welcome.use_ex2", "welcome.use_ex3", "welcome.use_ex4"],
+                        ["welcome.use_tips", "welcome.use_follow", "welcome.use_stop", "welcome.use_permission", "welcome.use_write"]]
+                Tarjeta {
+                    id: group
+                    required property var modelData
+                    Repeater {
+                        model: group.modelData
+                        Etiqueta {
+                            required property string modelData
+                            required property int index
+                            text: torvis.tr(modelData)
+                            size: 13
+                            font.bold: index === 0
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
         }
     }
     Component {
