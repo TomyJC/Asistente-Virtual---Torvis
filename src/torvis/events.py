@@ -196,6 +196,12 @@ class NullBus:
     def setting_up(self):
         return False
 
+    def trying(self):
+        return False
+
+    def tried(self, text, named):
+        pass
+
     def take_enroll(self):
         return None
 
@@ -256,6 +262,7 @@ class EventBus(NullBus):
         self.enroll_mode = "new"
         # La bienvenida está abierta: Torvis no habla ni atiende hasta que termine (sí graba la huella).
         self.welcome_open = False
+        self.welcome_listen = False         # en un paso para probar el micrófono: oye, pero no hace nada
         self.setup_until = 0.0              # al arrancar sin bienvenida hecha, hasta que la ventana confirme
         self.reset_requested = threading.Event()
         self.interrupt_requested = threading.Event()   # el panel o una tecla piden parar
@@ -492,6 +499,14 @@ class EventBus(NullBus):
     def setting_up(self, clock=None):
         return self.welcome_open or (clock or time.monotonic)() < self.setup_until
 
+    def trying(self):
+        """La bienvenida está en un paso para probar a hablarle."""
+        return self.welcome_listen and self.setting_up()
+
+    def tried(self, text, named):
+        """Lo que oyó en ese paso, y si empezaba por «Torvis». Solo se enseña."""
+        self.publish({"event": "tried", "text": text.strip().rstrip(".")[:200], "named": bool(named)})
+
     def take_enroll(self):
         """El modo pedido («new» o «add»), o None si no hay petición."""
         if not self.enroll.is_set():
@@ -616,6 +631,7 @@ class EventBus(NullBus):
             timed = isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and 0 < seconds <= 600
             opened = request.get("open") is True
             self.welcome_open = opened and not timed
+            self.welcome_listen = opened and request.get("listen") is True
             self.setup_until = time.monotonic() + seconds if opened and timed else 0.0
             return {"ok": True}
         elif command == "interrupt":

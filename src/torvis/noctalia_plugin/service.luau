@@ -151,6 +151,10 @@ local function onLine(line)
     noctalia.state.set("torvis.level", { rms = event.rms, threshold = event.threshold })
     return
   end
+  if kind == "tried" then
+    noctalia.state.set("torvis.tried", { text = event.text or "", named = event.named == true })
+    return
+  end
   if kind == "snapshot" then
     snap.connected = true
     snap.state = event.state or "listening"
@@ -436,7 +440,8 @@ local function handle(request)
     end)
   elseif action == "welcome" then
     -- Va por debajo, cada 30 s: sin avisos ni resultado que pise el de otra acción.
-    run(argv({ "--bienvenida", request.open == true and "abierta" or "cerrada" }), function() end)
+    run(argv({ "--bienvenida", request.open ~= true and "cerrada" or request.listen and "escucha" or "abierta" }),
+      function() end)
   elseif action == "enroll" then
     run(argv({ "--enroll", request.mode == "add" and "add" or "new" }), function(result)
       report(action, result)

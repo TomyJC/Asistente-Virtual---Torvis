@@ -7,6 +7,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [2.2.0-beta.1] - 2026-12-25
 
 - La bienvenida enseña a usar Torvis: qué decirle, cómo cortarlo y cómo contestar a un permiso.
+  Ahí mismo puedes probar: enseña lo que oyó, sin hacerlo.
+- El medidor del micrófono vuelve a moverse en la bienvenida: al callar Torvis, dejó de medir.
 - **Linux: instalar con una línea** (`curl … | sh`). Baja el paquete de Arch o Debian, o el código en
   las demás, comprueba que es el publicado y sigue con el instalador de siempre.
 - **Windows: el instalador dice por dónde va**, con una barra y su porcentaje, también en la barra de

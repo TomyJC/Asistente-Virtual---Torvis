@@ -1083,6 +1083,24 @@ class WindowTests(unittest.TestCase):
         self.assertEqual((page.restarts, self.saved()[-1]),
                          ([True], ["--set", "name", "Ana", "--set", "panel.bienvenida", "true"]))
 
+    def test_two_steps_let_you_try_the_microphone(self):
+        page, welcome, _ = self.welcome()
+        listens = lambda: [m["listen"] for m in self.sent if m.get("cmd") == "welcome"]      # noqa: E731
+        hears = lambda text: page.puente._on_line(json.dumps(       # noqa: E731
+            {"event": "tried", "text": text, "named": True}))
+        hears("antes de tiempo")
+        self.assertEqual(welcome.oido, {})
+        while welcome.paso != "mic":
+            welcome.siguiente()
+        hears("Torvis, hola")
+        self.assertEqual(welcome.oido, {"texto": "Torvis, hola", "nombre": True})
+        while welcome.paso != "use":
+            welcome.siguiente()
+        self.assertEqual(welcome.oido, {}, "cada paso empieza de nuevo")
+        welcome.siguiente()
+        self.assertTrue(wait(lambda: len(listens()) == 5))
+        self.assertEqual(sorted(listens()), [False, False, False, True, True])
+
     def test_the_welcome_stays_open_if_it_cannot_save(self):
         page, welcome, _ = self.welcome(**{"--set": {"ok": False, "error": "disco lleno"}})
         page.cambiar("name", "Ana")

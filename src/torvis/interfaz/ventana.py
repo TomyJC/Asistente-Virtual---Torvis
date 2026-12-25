@@ -45,6 +45,7 @@ class Puente(QObject):
     notice = Signal(str)
     balloon = Signal(str)        # un aviso fuera de la ventana (en Linux los da notify-send)
     engine_changed = Signal()
+    tried = Signal(str, bool)    # lo que oyó en la bienvenida, y si empezaba por «Torvis»
     enrolled = Signal()          # terminó de grabar la huella de voz
     finished = Signal()          # una orden terminó: ya está en el historial
     askFailed = Signal(str)      # el texto que Torvis no aceptó
@@ -94,6 +95,9 @@ class Puente(QObject):
             # Once por segundo: solo repinta el medidor.
             self.estado.level = (float(event.get("rms") or 0), float(event.get("threshold") or 0))
             self.level_changed.emit()
+            return
+        if event.get("event") == "tried":
+            self.tried.emit(str(event.get("text") or ""), event.get("named") is True)
             return
         if event.get("event") == "engine":
             # El cambio de IA pedido en Ajustes acabó, bien o mal.

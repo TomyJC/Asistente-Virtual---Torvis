@@ -258,6 +258,21 @@ class Assistant:
             return None
         return command
 
+    def try_out(self):
+        """Una frase de prueba en la bienvenida: se enseña lo oído y no se hace nada con ello."""
+        try:
+            raw = self.ears.hear(max_seconds=COMMAND_SECONDS,
+                                 stop=lambda: not self.bus.trying() or self.bus.enroll_pending())
+        except EOFError:
+            raise
+        except Exception as exc:        # sin micrófono, la bienvenida sigue: ahí se elige otro
+            self.out(f"Aviso: no pude escuchar ({type(exc).__name__}).")
+            time.sleep(1)
+            return
+        self.ears.near_miss = None      # una prueba no ofrece aprender la voz desde otro sitio
+        if raw and not hallucinated(raw) and self.bus.trying():
+            self.bus.tried(raw, extract_command(raw) is not None)
+
     def publish_tasks(self):
         self.bus.set_tasks(self.tasks.public(), self.current_order)
 
@@ -787,10 +802,14 @@ class Assistant:
                 mode = self.bus.take_enroll()
                 if mode:
                     self.enroll(add=mode == "add")
-                # Con la bienvenida abierta, Torvis calla y no atiende: solo graba la huella si se la piden.
+                # Con la bienvenida abierta, Torvis calla y no atiende: solo graba la huella si se la piden
+                # y, en los pasos para probar el micrófono, enseña lo que oye.
                 if self.bus.setting_up():
                     self.set_state("listening")
-                    time.sleep(0.2)
+                    if self.ears.is_voice and self.bus.trying():
+                        self.try_out()
+                    else:
+                        time.sleep(0.2)
                     continue
                 if not greeted:
                     greeted = True

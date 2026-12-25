@@ -74,6 +74,8 @@ local welcomeFinishing = false
 -- Mientras se ve la bienvenida, Torvis calla: se le renueva cada 30 s y, si el panel
 -- se oculta (no avisa), a los 60 s vuelve a atender solo.
 local welcomeQuietSince = 30000
+-- En estos pasos Torvis enseña lo que oye, sin hacerlo. heard: lo último; told: si ya se le dijo.
+local welcomeTry = { steps = { mic = true, use = true } }
 local level = noctalia.state.get("torvis.level")
 -- El medidor se anima como un vúmetro: cada evento fija el objetivo y
 -- onFrameTick acerca a él lo que se muestra (sube rápido, baja despacio).
@@ -3543,6 +3545,10 @@ local function welcomeFields(id)
     table.insert(rows, detectionNote("microphones"))
     table.insert(rows, micMeter() or note(tr("welcome.mic_offline")))
     table.insert(rows, note(tr("welcome.mic_meter_hint")))
+    if welcomeTry.heard then
+      table.insert(rows, ui.label({ text = tr("welcome.try_heard", { text = welcomeTry.heard.text }),
+        color = accent(), maxWidth = TEXT_WIDTH }))
+    end
   elseif id == "voice" then
     for _, row in ipairs(voiceSection()) do table.insert(rows, row) end
   elseif id == "voiceprint" then
@@ -3561,6 +3567,15 @@ local function welcomeFields(id)
       for index, name in ipairs(group) do
         table.insert(lines, ui.label({ text = tr(name), maxWidth = TEXT_WIDTH - 30,
           fontWeight = index == 1 and "bold" or nil }))
+      end
+      local meter = group[1] == "welcome.use_examples" and micMeter()
+      if meter then
+        local heard = welcomeTry.heard
+        table.insert(lines, meter)
+        table.insert(lines, heard and ui.label({ maxWidth = TEXT_WIDTH - 30,
+          color = heard.named and accent() or "on_surface_variant",
+          text = tr(heard.named and "welcome.try_ok" or "welcome.try_name", { text = heard.text }) })
+          or note(tr("welcome.try_hint")))
       end
       table.insert(rows, card({}, lines))
     end
@@ -3750,6 +3765,12 @@ noctalia.state.watch("torvis.snap", function(next)
   end
 end)
 
+noctalia.state.watch("torvis.tried", function(next)
+  if not next or not welcomeVisible() or not welcomeTry.steps[WELCOME[welcomeStep].id] then return end
+  welcomeTry.step, welcomeTry.heard = welcomeStep, next
+  render()
+end)
+
 noctalia.state.watch("torvis.level", function(next)
   -- Solo cambia el objetivo: onFrameTick anima la barra hasta él.
   level = type(next) == "table" and next or nil
@@ -3920,9 +3941,13 @@ function onFrameTick(deltaMs)
   local delta = math.min(tonumber(deltaMs) or 0, 1000)
   if welcomeVisible() then
     welcomeQuietSince = welcomeQuietSince + delta
-    if welcomeQuietSince >= 30000 then
-      welcomeQuietSince = 0
-      request({ action = "welcome", open = true })
+    if welcomeTry.step ~= welcomeStep then
+      welcomeTry.step, welcomeTry.heard = welcomeStep, nil
+    end
+    local listen = welcomeTry.steps[WELCOME[welcomeStep].id] == true
+    if welcomeQuietSince >= 30000 or listen ~= welcomeTry.told then
+      welcomeQuietSince, welcomeTry.told = 0, listen
+      request({ action = "welcome", open = true, listen = listen })
     end
   end
   -- Mientras se descarga una voz, su progreso llega con las opciones.

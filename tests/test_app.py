@@ -503,3 +503,27 @@ class WelcomeQuietTests(unittest.TestCase):
         self.assertEqual(ears.spoken[0], "Listo, Andre. Te escucho.")
         self.assertNotIn(True, heard_while_setting_up, "no escucha órdenes mientras se configura")
         self.assertEqual(agent.ran, ["abre el navegador"])
+
+    def test_in_the_steps_to_try_it_shows_what_it_heard_and_does_nothing(self):
+        class TryBus(NullBus):
+            def __init__(self):
+                self.shown = []
+            def setting_up(self):
+                return bool(ears.queue)
+            trying = setting_up
+            def tried(self, text, named):
+                self.shown.append((text, named))
+        ears = FakeEars(["Torvis, apágate", OSError("sin micrófono"), "baja el volumen", None, "fin"])
+        real_hear = ears.hear
+
+        def hear(*args, **kwargs):
+            heard = real_hear(*args, **kwargs)
+            if isinstance(heard, Exception):
+                raise heard
+            return heard
+        ears.hear, bus = hear, TryBus()
+        with tempfile.TemporaryDirectory() as folder, patch("torvis.app.time.sleep"):
+            agent = FakeAgent(folder)
+            Assistant(agent, ears, "Andre", out=lambda *_: None, bus=bus).converse()
+        self.assertEqual(bus.shown, [("Torvis, apágate", True), ("baja el volumen", False)])
+        self.assertEqual(agent.ran, [])

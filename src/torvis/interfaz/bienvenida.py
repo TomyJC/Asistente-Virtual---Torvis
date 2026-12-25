@@ -7,6 +7,7 @@ panel.bienvenida, la misma marca del panel.
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 DONE = "panel.bienvenida"
+LISTEN = ("mic", "use")         # pasos para probar a hablarle: Torvis enseña lo que oye y no lo hace
 # Cada paso y lo que toca: «Saltar» descarta esas claves.
 STEPS = (
     ("hello", ("name", "desktop.browser")),
@@ -32,7 +33,9 @@ class Bienvenida(QObject):
         self.step = 0
         self.before = {}        # lo que ya estaba sin guardar al abrirla
         self.shown, self.told = True, None      # si la ventana se ve, y lo último que se le dijo a Torvis
+        self.heard = {}         # lo último que oyó en un paso de prueba
         ajustes.changed.connect(self._on_config)
+        ajustes.puente.tried.connect(self._on_tried)
 
     def _on_config(self):
         """Con la primera configuración se sabe si toca. Después solo se abre a mano."""
@@ -50,16 +53,25 @@ class Bienvenida(QObject):
 
     def _go(self, step):
         self.step = max(0, min(len(STEPS) - 1, step))
+        self.heard = {}
         self._tidy()
         self.changed.emit()
+        if self.open:
+            self._tell()
+
+    def _on_tried(self, text, named):
+        if self.open and self.paso in LISTEN:
+            self.heard = {"texto": text, "nombre": named}
+            self.changed.emit()
 
     def _tell(self):
         """Mientras está abierta y a la vista, Torvis no habla ni atiende: al cerrarla dice «Listo, te
         escucho». Con la ventana oculta en la bandeja a medias, Torvis vuelve a atender."""
         open_ = self.open and self.shown
-        if open_ != self.told:
-            self.told = open_
-            self.ajustes.puente._send({"cmd": "welcome", "open": open_})
+        now = (open_, open_ and self.paso in LISTEN)
+        if now != self.told:
+            self.told = now
+            self.ajustes.puente._send({"cmd": "welcome", "open": open_, "listen": now[1]})
 
     @Slot(bool)
     def ventana(self, shown):
@@ -130,6 +142,10 @@ class Bienvenida(QObject):
     @Property(str, notify=changed)
     def paso(self):
         return STEPS[self.step][0]
+
+    @Property("QVariant", notify=changed)
+    def oido(self):
+        return self.heard
 
     @Property(int, notify=changed)
     def numero(self):

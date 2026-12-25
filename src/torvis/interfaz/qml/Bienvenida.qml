@@ -151,6 +151,12 @@ ColumnLayout {
             Nota { visible: text !== ""; text: ajustes.listas.microfono_aviso }
             Medidor { visible: torvis.connected; Layout.fillWidth: true }
             Nota { text: torvis.tr(torvis.connected ? "welcome.mic_meter_hint" : "welcome.mic_offline") }
+            Etiqueta {
+                visible: !!bienvenida.oido.texto
+                text: torvis.tr("welcome.try_heard").replace("{text}", bienvenida.oido.texto || "")
+                color: Tema.accent
+                Layout.fillWidth: true
+            }
         }
     }
     Component { id: voice; AjustesVoz {} }
@@ -180,6 +186,7 @@ ColumnLayout {
                 Tarjeta {
                     id: group
                     required property var modelData
+                    required property int index
                     Repeater {
                         model: group.modelData
                         Etiqueta {
@@ -188,6 +195,19 @@ ColumnLayout {
                             text: torvis.tr(modelData)
                             size: 13
                             font.bold: index === 0
+                            Layout.fillWidth: true
+                        }
+                    }
+                    // Probar aquí mismo: enseña lo que oyó y no hace nada con ello.
+                    ColumnLayout {
+                        visible: group.index === 0 && torvis.connected
+                        spacing: 8
+                        Medidor { bare: true; Layout.fillWidth: true }
+                        Etiqueta {
+                            text: torvis.tr(!bienvenida.oido.texto ? "welcome.try_hint" : bienvenida.oido.nombre
+                                            ? "welcome.try_ok" : "welcome.try_name").replace("{text}", bienvenida.oido.texto || "")
+                            size: bienvenida.oido.texto ? 13 : 12
+                            color: bienvenida.oido.texto && bienvenida.oido.nombre ? Tema.accent : Tema.muted
                             Layout.fillWidth: true
                         }
                     }

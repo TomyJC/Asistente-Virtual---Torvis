@@ -465,6 +465,25 @@ class WelcomeTests(unittest.TestCase):
         bus._answer(events.WINDOW, {"cmd": "welcome", "open": False, "seconds": 60})
         self.assertFalse(bus.setting_up())
 
+    def test_it_only_tries_the_microphone_while_a_step_asks_for_it(self):
+        bus = EventBus()
+        sent = []
+        bus.publish = sent.append
+        ask = lambda **more: bus._answer(events.WINDOW, {"cmd": "welcome", **more})      # noqa: E731
+        for more, expected in (({"open": True}, False), ({"open": True, "listen": True}, True),
+                               ({"open": True, "listen": "sí"}, False), ({"open": False, "listen": True}, False)):
+            ask(**more)
+            self.assertIs(bus.trying(), expected, more)
+        with patch.object(events.time, "monotonic", return_value=100.0):
+            ask(open=True, listen=True, seconds=60)
+            self.assertTrue(bus.trying())
+        with patch.object(events.time, "monotonic", return_value=161.0):
+            self.assertFalse(bus.trying(), "el panel se ocultó: el micrófono no sigue abierto")
+        bus.tried("a" * 500, True)
+        bus.tried("Baja el volumen.", False)
+        self.assertEqual(sent, [{"event": "tried", "text": "a" * 200, "named": True},
+                                {"event": "tried", "text": "Baja el volumen", "named": False}])
+
     def test_at_startup_it_waits_for_the_window_but_not_forever(self):
         now = [100.0]
         clock = lambda: now[0]      # noqa: E731
