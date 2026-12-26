@@ -106,6 +106,9 @@ Empieza cada orden por «Torvis», o di solo «Torvis», espera «Te escucho» y
 | Empezar de cero | «Torvis, nueva conversación» |
 | Cerrar Torvis (no el equipo) | «Torvis, apágate» |
 
+Si una orden tarda más de 8 segundos, Torvis te dice qué está haciendo. Luego sigue callado y te avisa solo
+de vez en cuando.
+
 - **Segundo plano:** hasta tres tareas a la vez. Si una necesita permiso o termina, Torvis te lo
   dice cuando queda libre. Un permiso sin respuesta en unos cuatro minutos se rechaza.
 - **Con música:** baja el volumen mientras hablas y lo devuelve al terminar. Mientras suene, cada

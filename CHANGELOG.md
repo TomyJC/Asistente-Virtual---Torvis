@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [No publicado]
+
+## [2.2.0-beta.4] - 2026-12-25
+
+- **Usar páginas web va más rápido.** Al pulsar algo o buscar, Torvis recibe la página como quedó (de una
+  larga, solo lo que cambió) en vez de volver a leerla entera.
+- En una orden larga, Torvis dice a los 8 segundos qué está haciendo («Lo estoy buscando en internet»), y
+  después solo de vez en cuando. En las rápidas no dice nada de más, ni mientras oye lo que suena en el equipo.
+- Lo que la IA dice antes de ponerse a trabajar se oye en el momento; antes esperaba al final.
+
 ## [2.2.0-beta.3] - 2026-12-25
 
 - **Manejar la pantalla va más rápido.** Cada clic, texto o tecla devuelve la pantalla como quedó, sin
@@ -1166,6 +1176,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Opciones `--verbose`, `--manual` y `--text-approvals`.
 
 [No publicado]: #no-publicado
+[2.2.0-beta.4]: #220-beta4---2026-12-25
 [2.2.0-beta.3]: #220-beta3---2026-12-25
 [2.2.0-beta.2]: #220-beta2---2026-12-25
 [2.2.0-beta.1]: #220-beta1---2026-12-25

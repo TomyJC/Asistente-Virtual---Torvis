@@ -57,7 +57,8 @@ class SlowAgent:
         self.ran = []
         self.steps = []   # pasos intermedios (como pedir una autorización)
 
-    def run(self, command, approve, progress, on_text=None, cancel=None, keep_session=None, background=False):
+    def run(self, command, approve, progress, on_text=None, cancel=None, keep_session=None, background=False,
+            on_tool=None):
         self.ran.append(command)
         for step in self.steps:
             step(approve)

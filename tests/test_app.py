@@ -61,7 +61,8 @@ class FakeAgent:
         self.background_asks = False  # la tarea pide una autorización
         self.background_answer = "Descargué 12 archivos."
 
-    def run(self, command, approve, progress, on_text=None, background=False, cancel=None, keep_session=None):
+    def run(self, command, approve, progress, on_text=None, background=False, cancel=None, keep_session=None,
+            on_tool=None):
         if background:
             self.background.append(command)
             if self.background_asks:

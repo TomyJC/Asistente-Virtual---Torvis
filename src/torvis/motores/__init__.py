@@ -33,6 +33,7 @@ class Turno:
     on_text: Callable | None = None
     cancel: object = None          # threading.Event: el usuario interrumpió
     background: bool = False       # una tarea en segundo plano
+    on_tool: Callable | None = None    # on_tool(herramienta), al empezar a usarla
 
     def halfway(self, text=HALFWAY):
         """El aviso de que se paró sin terminar. También por on_text: lo que

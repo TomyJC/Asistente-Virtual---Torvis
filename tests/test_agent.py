@@ -149,6 +149,9 @@ finish(decision)
         progress = []
         self.agent(verbose=True).run("normal", lambda *a: False, progress.append)
         self.assertTrue(any("Herramienta:" in s for s in progress))
+        used = []
+        self.agent().run("normal", lambda *a: False, lambda s: None, on_tool=used.append)
+        self.assertEqual(len(used), 1, "sin el modo detallado también se sabe qué herramienta usa")
 
     def test_manual_mode_uses_a_documented_permission_mode(self):
         self.agent(manual=True).run("prueba", lambda *a: True, lambda s: None)

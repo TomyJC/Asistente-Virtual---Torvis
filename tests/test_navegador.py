@@ -206,12 +206,12 @@ class ConnectorTests(unittest.TestCase):
         with self.assertRaisesRegex(navegador.BrowserError, "se llama «Enviar»"):
             browser.press("f0e1", "Siguiente", envia=True)
         self.assertNotIn("pulsar", self.calls)
-        self.assertEqual(browser.press("f0e1", "enviar", envia=True), {"pulsado": "Enviar"})
+        self.assertEqual(browser.press("f0e1", "enviar", envia=True)["pulsado"], "Enviar")
 
     def test_passing_the_page_does_not_ask_but_signing_in_does(self):
         browser = self.browser("Siguiente")
         browser.read()
-        self.assertEqual(browser.press("f0e1", "lo que sea"), {"pulsado": "Siguiente"})
+        self.assertEqual(browser.press("f0e1", "lo que sea")["pulsado"], "Siguiente")
         browser = self.browser("Siguiente", password=True)
         browser.read()
         for claims in ({}, {"envia": True}):    # con envia el portero no pregunta por «Siguiente»
@@ -219,13 +219,98 @@ class ConnectorTests(unittest.TestCase):
                 browser.press("f0e1", "Siguiente", **claims)
         with self.assertRaisesRegex(navegador.BrowserError, "se llama"):
             browser.press("f0e1", "Otro", inicia_sesion=True)
-        self.assertEqual(browser.press("f0e1", "Siguiente", envia=True, inicia_sesion=True), {"pulsado": "Siguiente"})
+        self.assertEqual(browser.press("f0e1", "Siguiente", envia=True, inicia_sesion=True)["pulsado"], "Siguiente")
 
     def test_a_long_page_is_read_in_pieces(self):
         browser = self.browser(text="a" * PIECE + "b")
         self.assertIn(f"desde={PIECE}", browser.read()["sigue"])
         self.assertEqual(browser.read(desde=PIECE), {"pagina": "b"})
         self.assertEqual(self.calls, ["leer"])
+
+
+class AfterTests(unittest.TestCase):
+    """Pulsar o buscar devuelve la página como quedó, sin que la IA la pida."""
+    LONG = "\n".join(f"línea {n} de una página larga con su texto" for n in range(100))
+
+    def browser(self, *pages, pressed=None):
+        """pages: lo que se lee cada vez (texto, dirección o un error); la última se repite."""
+        self.now, self.calls, pages = 0.0, [], list(pages)
+
+        def ask(path, op, timeout=30, **data):
+            self.calls.append((op, data))
+            if op == "describir":
+                return {"etiqueta": "Siguiente", "tipo": "botón"}
+            if op == "pulsar":
+                return {"pulsado": "Siguiente", "cambio": False, **(pressed or {})}
+            if op == "rellenar":
+                return {"campos": [{"ref": f["ref"], "valor": f["valor"]} for f in data["campos"]]}
+            page = pages.pop(0) if len(pages) > 1 else pages[0]
+            if isinstance(page, Exception):
+                raise page
+            text, address = page if isinstance(page, tuple) else (page, "https://x.com/1")
+            return {"lectura": f"l{len(self.calls)}", "pestana": 7, "texto": text, "titulo": "T", "direccion": address}
+
+        def sleep(seconds):
+            self.now += seconds
+        browser = Browser(ask, lambda: "socket", sleep, lambda: self.now)
+        browser.read()
+        return browser
+
+    def reads(self):
+        return [data for op, data in self.calls if op == "leer"]
+
+    def test_another_page_comes_whole_and_ready_to_press(self):
+        browser = self.browser("uno", ("dos [[f0e9 botón «Ver»]]", "https://x.com/2"))
+        out = browser.press("f0e1", "Siguiente")
+        self.assertEqual((out["pagina"], out["direccion"]), ("dos [[f0e9 botón «Ver»]]", "https://x.com/2"))
+        self.assertNotIn("cambio", out, "el de la extensión solo habla de la dirección")
+        self.assertEqual(self.reads()[-1], {"pestana": 7}, "la pestaña donde pulsó, aunque el usuario mire otra")
+        browser.press("f0e9", "Siguiente")
+        self.assertEqual([d for op, d in self.calls if op == "pulsar"][-1]["lectura"], browser_reading(self.calls, 2))
+
+    def test_of_a_long_page_only_what_changed(self):
+        browser = self.browser("Paso 1\n" + self.LONG, "Paso 2\n" + self.LONG)
+        out = browser.press("f0e1", "Siguiente")
+        self.assertEqual((out["cambios"], out["lineas_quitadas"]), ("Paso 2", 1))
+        self.assertNotIn("pagina", out)
+        self.assertIn("línea 99", browser.read(desde=10)["pagina"], "la página entera sigue a mano")
+
+    def test_it_waits_for_what_is_still_loading(self):
+        browser = self.browser("Paso 1", "Cargando…", "Cargando…", "Cargando…", "Paso 2")
+        self.assertEqual(browser.press("f0e1", "Siguiente")["pagina"], "Paso 2")
+        browser = self.browser("Paso 1", "Cargando…")
+        self.assertEqual(browser.press("f0e1", "Siguiente")["pagina"], "Cargando…")
+        self.assertLessEqual(self.now, 2.3, "pero no para siempre")
+
+    def test_when_nothing_changes_it_says_so_without_the_page(self):
+        browser = self.browser(self.LONG)
+        out = browser.press("f0e1", "Siguiente")
+        self.assertIn("sigue igual", out["nota"])
+        self.assertNotIn("pagina", out)
+        self.assertLessEqual(self.now, 1)
+
+    def test_a_page_that_cannot_be_read_afterwards_is_not_a_failure(self):
+        browser = self.browser("uno", navegador.BrowserError("es una página interna"))
+        out = browser.press("f0e1", "Siguiente")
+        self.assertEqual(out["pulsado"], "Siguiente")
+        self.assertIn("no pude leer", out["aviso"])
+        with self.assertRaisesRegex(navegador.BrowserError, "Primero lee"):
+            browser.press("f0e1", "Siguiente")
+
+    def test_a_new_tab_is_the_one_read(self):
+        browser = self.browser("uno", ("otra", "https://y.com"), pressed={"pestana_nueva": "Otra"})
+        self.assertEqual(browser.press("f0e1", "Siguiente")["pagina"], "otra")
+        self.assertEqual(self.reads()[-1], {})
+
+    def test_filling_only_returns_the_page_if_it_searched(self):
+        browser = self.browser("uno", "resultados")
+        self.assertEqual(browser.fill([{"ref": "f0e1", "valor": "x"}]), {"campos": [{"ref": "f0e1", "valor": "x"}]})
+        self.assertEqual(browser.fill([{"ref": "f0e1", "valor": "x", "buscar": True}])["pagina"], "resultados")
+
+
+def browser_reading(calls, count):
+    """La lectura en vigor tras esas dos primeras lecturas y la que confirmó que la página estaba quieta."""
+    return f"l{[n for n, (op, _) in enumerate(calls, 1) if op == 'leer'][count]}"
 
 
 class OpenTests(unittest.TestCase):

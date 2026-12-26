@@ -115,7 +115,7 @@ class SameOrdersTests(EngineBase):
         def approve(tool, data):
             asked.append(tool)
             return False
-        turn = SimpleNamespace(approve=approve, progress=lambda text: None, cancel=None)
+        turn = SimpleNamespace(on_tool=None, approve=approve, progress=lambda text: None, cancel=None)
         context = Context(agent.workdir, agent.env, agent.running, set(), threading.Event(), None, None)
         with patch.object(herramientas, "run", return_value="hecho") as run:
             text, _ = agent.engine.call({"id": "1", "name": tool, "arguments": data}, turn, set(), context, set(),

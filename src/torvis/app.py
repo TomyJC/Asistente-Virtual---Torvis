@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from .agent import AutoModeUnavailable, Interrupted
+from .espera import Espera
 from .events import NullBus
 from .narrator import Narrator
 from .policy import (
@@ -585,10 +586,16 @@ class Assistant:
         cancel, finished, detached = threading.Event(), threading.Event(), threading.Event()
         lock = threading.Lock()
         outcome, pending, holder = {}, [], {}
+        waiting = Espera()
 
         def feed(chunk):
             if narrator and not detached.is_set():
                 narrator.feed(chunk)
+
+        def using(tool):
+            waiting.using(tool)
+            if narrator and not detached.is_set():
+                narrator.flush()
 
         def approve(tool, data):
             if detached.is_set():
@@ -608,7 +615,7 @@ class Assistant:
         def work():
             try:
                 outcome["answer"] = self.agent.run(prompt, approve, self.out, on_text=feed, cancel=cancel,
-                                                   keep_session=lambda: not detached.is_set())
+                                                   keep_session=lambda: not detached.is_set(), on_tool=using)
             except BaseException as exc:   # se relanza en el hilo principal
                 outcome["error"] = exc
             with lock:
@@ -640,12 +647,17 @@ class Assistant:
                         request["answer"] = self.approve(request["tool"], request["data"]) is True
                     finally:
                         request["done"].set()
+                        waiting.spoke()
                     continue
                 if self.interrupt.is_set():
                     if self.next_command is not None and not self.approval_cut and detach():
                         return DETACHED
                     cancel.set()
                     finished.wait()
+                elif narrator and narrator.speaking():
+                    waiting.spoke()
+                elif narrator and (text := waiting.due(self.hearing_computer())):
+                    narrator.notice(text)
         except KeyboardInterrupt:
             cancel.set()
             finished.wait(5)
@@ -656,6 +668,10 @@ class Assistant:
         if "error" in outcome:
             raise outcome["error"]
         return outcome["answer"]
+
+    def hearing_computer(self):
+        """Si Torvis está oyendo lo que suena en el equipo (oido.py)."""
+        return bool((getattr(self.bus, "listening", None) or {}).get("active"))
 
     def _execute(self, command, narrator, start):
         try:

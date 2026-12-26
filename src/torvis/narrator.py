@@ -75,14 +75,32 @@ class Narrator:
                 return
             self._emit(sentence)
 
+    def flush(self):
+        """Dice ya lo que hay escrito, aunque falte saber si la frase sigue: la IA va a usar una
+        herramienta, y «Voy a mirar los precios» no puede esperar a que termine."""
+        text, self.buffer = self.buffer, ""
+        if text.strip():
+            self._emit(text)
+        if "\n" not in self.gap:
+            self.gap = "\n"    # lo que venga después es otro mensaje
+
+    def speaking(self):
+        return self.pending > 0 or bool(self.buffer.strip())
+
+    def notice(self, text):
+        """Un aviso de Torvis mientras trabaja: solo en voz alta. No es parte de la respuesta, así que
+        no va al panel ni cuenta como dicho en finish()."""
+        if self.cancelled.is_set():
+            return
+        self.said += " " + text
+        with self.idle:
+            self.pending += 1
+        self.texts.put(text)
+
     def drain(self):
         """Espera a que se haya dicho todo lo pendiente, sin cerrar los hilos.
         Se usa antes de una autorización: el micrófono no debe oír a Torvis."""
-        if self.buffer.strip():
-            self._emit(self.buffer)
-        self.buffer = ""
-        if "\n" not in self.gap:
-            self.gap = "\n"    # tras una autorización empieza otro mensaje
+        self.flush()
         with self.idle:
             while self.pending and not self.cancelled.is_set():
                 self.idle.wait(0.1)   # con tiempo límite: Ctrl+C sigue llegando

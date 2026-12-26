@@ -333,6 +333,8 @@ class OpenEngine:
             return f"Error: no existe la herramienta {tool}. Usa: {', '.join(known)}, o busca con {SEARCH}.", []
         if not isinstance(data, dict):
             return "Error: los argumentos no son un JSON válido. Vuelve a intentarlo.", []
+        if turn.on_tool:
+            turn.on_tool(full)
         if agent.verbose:
             title, detail = describe(full, data)
             turn.progress(f"Herramienta: {title}\n{detail[:1500]}")

@@ -713,7 +713,7 @@ class Agent:
                                         "context": context, "carry": self.carry})
 
     def run(self, prompt, approve, progress=print, on_text=None, cancel=None, background=False,
-            keep_session=None):
+            keep_session=None, on_tool=None):
         """Ejecuta una orden y devuelve la respuesta completa. on_text recibe
         el texto a trozos mientras se genera, para empezar a hablar antes.
         Si cancel (un threading.Event) se activa, el motor se detiene y se
@@ -724,7 +724,9 @@ class Agent:
         conversación principal sigue siendo la del usuario.
 
         keep_session: si devuelve False al terminar, la sesión no pasa a ser
-        la principal (la orden se fue a segundo plano y ya hay otra)."""
+        la principal (la orden se fue a segundo plano y ya hay otra).
+
+        on_tool recibe el nombre de cada herramienta al empezar a usarla."""
         # Un motor sin sesiones empieza cada orden de cero, con lo último que
         # se habló en el prompt (continuity_prompt).
         with self.engine_lock:     # change_engine puede llegar en cualquier momento
@@ -733,13 +735,14 @@ class Agent:
             self.engine_uses.append(engine)
         try:
             return self.run_with(engine, previous, prompt, approve, progress, on_text, cancel, background,
-                                 keep_session)
+                                 keep_session, on_tool)
         finally:
             with self.engine_lock:
                 self.engine_uses.remove(engine)
             self.close_retired()
 
-    def run_with(self, engine, previous, prompt, approve, progress, on_text, cancel, background, keep_session):
+    def run_with(self, engine, previous, prompt, approve, progress, on_text, cancel, background, keep_session,
+                 on_tool=None):
         fork = bool(previous) and (background or previous in self.in_use)
         claimed = bool(previous) and not fork
         if background:
@@ -753,7 +756,7 @@ class Agent:
                         + self.agenda_section() + context)
         turn = Turno(prompt=stamp(prompt), instructions=instructions, previous=previous, fork=fork,
                      approve=approve, progress=progress, on_text=on_text, cancel=cancel,
-                     background=background)
+                     background=background, on_tool=on_tool)
         if claimed:
             self.in_use.add(previous)
         try:

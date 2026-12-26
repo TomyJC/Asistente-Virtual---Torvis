@@ -300,6 +300,8 @@ class ClaudeEngine:
                         for path in sorted(directory.glob("*.event")):
                             if path.name not in seen_events:
                                 event = json.loads(path.read_text(encoding="utf-8"))
+                                if turn.on_tool:
+                                    turn.on_tool(event["tool"])
                                 title, detail = describe(event["tool"], event["input"])
                                 if agent.verbose:
                                     turn.progress(f"Herramienta: {title}\n{detail[:1500]}")
