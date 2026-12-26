@@ -40,10 +40,10 @@ class SpotifyError(RuntimeError):
 
 def _keyring():
     try:
-        import keyring
+        from . import credentials
+        return credentials.keyring_module()
     except ImportError:
         raise SpotifyError("Falta el llavero. Instálalo con: uv sync --inexact --extra correo") from None
-    return keyring
 
 
 def read():

@@ -214,7 +214,7 @@
   "settings.screen_unavailable": "Torvis solo puede ver y controlar la pantalla en Niri, en KDE Plasma (con Spectacle) y en GNOME (con su extensión: torvis --install-gnome).",
   "settings.briefing": "Resumen del día",
   "settings.briefing_on": "Decir lo que viene al arrancar",
-  "settings.briefing_hint": "La primera vez de cada día, Torvis te dice lo de hoy, los exámenes, laboratorios y entregas de la semana y tus tareas a medias. «¿Qué tengo hoy?» lo repite. Con Google conectado, Haiku elige los correos importantes entre los no leídos (solo remitente, asunto y un fragmento).",
+  "settings.briefing_hint": "La primera vez de cada día, Torvis te dice lo de hoy, los exámenes, laboratorios y entregas de la semana y tus tareas a medias. «¿Qué tengo hoy?» lo repite. Con Google conectado, tu IA elige los correos importantes entre los no leídos (solo remitente, asunto y un fragmento).",
   "home.day": "Tu día",
   "settings.briefing_mail": "Avisar también de los correos importantes",
   "settings.admin": "Tareas de administrador",

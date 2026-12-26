@@ -146,6 +146,31 @@ class RuntimeTests(unittest.TestCase):
             folder = lanzador.runtime_folder("google", {})
         self.assertEqual(folder.parent, self.runtime / "torvis" / "conectores")
 
+    def test_windows_uses_the_local_data_of_the_user(self):
+        environ = {"LOCALAPPDATA": str(self.runtime)}
+        with mock.patch.object(sistema, "WINDOWS", True), mock.patch.object(lanzador, "alive", return_value=False):
+            old = lanzador.runtime_folder("google", environ).with_name("google-999999")
+            old.mkdir()
+            self.assertEqual(old.parent, self.runtime / "torvis" / "conectores")
+            lanzador.sweep(environ)          # lo que hace Torvis al arrancar
+            self.assertFalse(old.exists())
+
+    def test_sweeping_without_a_folder_does_nothing(self):
+        lanzador.sweep(self.environ)
+        self.assertEqual(list(self.runtime.iterdir()), [])
+
+    def test_uv_does_the_work_of_uvx(self):
+        """El instalador de Windows deja uv.exe junto al entorno, sin uvx."""
+        (self.root / "uv.exe").write_text("", encoding="utf-8")
+        environ = {"PATH": "", "XDG_DATA_HOME": str(self.root / "datos")}
+        with mock.patch.object(lanzador.sys, "prefix", str(self.root / "entorno")):
+            with mock.patch.object(sistema, "WINDOWS", False):
+                self.assertFalse(lanzador.available("uvx", environ))
+            with mock.patch.object(sistema, "WINDOWS", True):
+                command, _ = lanzador.catalog("google", "leer", environ)
+        self.assertEqual(command[:3], [str(self.root / "uv.exe"), "tool", "run"])
+        self.assertTrue(command[3].startswith("workspace-mcp@"))
+
     @unittest.skipIf(sistema.WINDOWS, "Permisos POSIX (0600): en Windows los decide la ACL de la carpeta del usuario")
     def test_folders_of_dead_launches_are_removed(self):
         dead = subprocess.Popen([sys.executable, "-c", "pass"])
@@ -232,20 +257,39 @@ class CliTests(unittest.TestCase):
         early = types.SimpleNamespace(conectar="google", desconectar=None, nivel="borradores", config=self.path,
                                       segundo_plano=False)
         with mock.patch.object(google_cuenta, "login", return_value="ana@ejemplo.com") as login, \
+                mock.patch.object(cli.lanzador, "fetch") as fetch, \
                 mock.patch.object(cli, "echo"), self.assertRaises(SystemExit) as raised:
             cli.connect_command(early, {})
         self.assertEqual(raised.exception.code, 0)
         login.assert_called_once_with("borradores")
+        fetch.assert_called_once_with("google")     # para que la primera orden no espere la descarga
         self.assertEqual(self.values()["catalog"], ["google"])
         self.assertEqual(self.values()["catalog_google_level"], "borradores")
+
+    def test_fetch_downloads_the_pinned_version_and_never_fails(self):
+        origin = catalogo.GOOGLE.origen
+        with mock.patch.object(lanzador, "uvx", return_value=["uv", "tool", "run"]), \
+                mock.patch.object(lanzador.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertTrue(lanzador.fetch("google"))
+            self.assertEqual(run.call_args.args[0],
+                             ["uv", "tool", "run", f"{origin.paquete}@{origin.version}", "--help"])
+            run.side_effect = OSError
+            self.assertFalse(lanzador.fetch("google"))
+        with mock.patch.object(lanzador, "uvx", return_value=[]):
+            self.assertFalse(lanzador.fetch("google"))
 
     def test_disconnect_google_deactivates(self):
         cli.set_active(self.path, self.values(), "google", True)
         early = types.SimpleNamespace(conectar=None, desconectar="google", nivel=None, config=self.path)
+        saved = self.path.parent / "calendario.json"
+        saved.write_text("{}", encoding="utf-8")
         with mock.patch.object(google_cuenta, "logout", return_value=True), \
+                mock.patch.object(cli, "state_dir", return_value=self.path.parent), \
                 mock.patch.object(cli, "echo"), self.assertRaises(SystemExit):
             cli.connect_command(early, {})
         self.assertEqual(self.values()["catalog"], [])
+        self.assertFalse(saved.exists())
 
 
 class AgentTests(unittest.TestCase):

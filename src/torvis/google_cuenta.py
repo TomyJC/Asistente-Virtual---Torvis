@@ -43,10 +43,10 @@ def client_file():
 
 def _keyring():
     try:
-        import keyring
+        from . import credentials
+        return credentials.keyring_module()
     except ImportError:
         raise GoogleError("Falta el extra de correo. Instálalo con: uv sync --inexact --extra correo") from None
-    return keyring
 
 
 def read():

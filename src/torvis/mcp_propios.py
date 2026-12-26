@@ -199,10 +199,10 @@ def fingerprint(entry):
 
 def _keyring():
     try:
-        import keyring
+        from . import credentials
+        return credentials.keyring_module()
     except ImportError:
         raise McpError("Falta el llavero del sistema (extra correo de Torvis).") from None
-    return keyring
 
 
 def sealed(entry, store=None):

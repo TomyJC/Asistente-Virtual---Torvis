@@ -196,12 +196,39 @@ class MailTests(unittest.TestCase):
 
     def judge(self, reply, code=0):
         from torvis import correo_importante as mail
+        from torvis.motores.claude import ClaudeEngine
         calls = []
 
         def run(command, **kwargs):
             calls.append((command, kwargs))
             return types.SimpleNamespace(returncode=code, stdout=json.dumps({"result": reply}))
-        return mail.judge(self.MAILS, "claude", run=run), calls
+        engine = ClaudeEngine(types.SimpleNamespace(cli="claude", env={}))
+        return mail.judge(self.MAILS, lambda system, text: engine.quick(system, text, run=run)), calls
+
+    def test_the_ai_in_use_picks_the_mails(self):
+        from unittest import mock
+
+        from torvis import cli, correo_importante, google_cuenta
+        with tempfile.TemporaryDirectory() as folder:
+            agent = types.SimpleNamespace(catalog=["google"], state_dir=folder, engine=object(),
+                                          briefing_events=list, briefing_pending=str)
+            args = types.SimpleNamespace(briefing=True, briefing_mail=True, name="")
+            with mock.patch.object(google_cuenta, "read", return_value={"token": "t"}), \
+                    mock.patch.object(correo_importante, "unread", return_value=self.MAILS) as unread:
+                mail = cli.build_briefing(args, agent).mail
+                self.assertEqual(mail(), (None, []))        # sin IA ni se mira el correo
+                unread.assert_not_called()
+                agent.engine = types.SimpleNamespace(quick=lambda system, text: "Es este: [1]")
+                self.assertEqual(mail()[1], self.MAILS[:1])
+
+    def test_a_confusing_answer_picks_nothing(self):
+        from torvis import correo_importante as mail
+
+        def broken(*_):
+            raise RuntimeError("sin conexión")
+        for ask in (lambda *_: "[1] Marina [2] Tienda", lambda *_: "Ninguno", lambda *_: "[1,,2]", lambda *_: None,
+                    broken):
+            self.assertEqual(mail.judge(self.MAILS, ask), [])
 
     def test_haiku_runs_without_tools_or_connectors(self):
         chosen, calls = self.judge("[1]")

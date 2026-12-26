@@ -55,7 +55,7 @@ def session(identifier):
 def missing(package, environ=None):
     """Lo que le falta a un paquete para arrancar."""
     from . import instalar
-    out = [name for name in package.origen.requisitos() if not lanzador.program(name, environ)]
+    out = [name for name in package.origen.requisitos() if not lanzador.available(name, environ)]
     if isinstance(package.origen, catalogo.Npm):
         if not instalar.installed(package, environ):
             out.append("instalar el servidor")

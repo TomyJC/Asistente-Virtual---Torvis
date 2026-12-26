@@ -8,6 +8,7 @@ Code: lo que el portero no permite por sí solo se pregunta, salvo lo cotidiano
 (cotidiano.py) y, si el usuario lo eligió, casi todo (automatico.py). Con
 --manual se pregunta todo.
 """
+import copy
 import hashlib
 import json
 import os
@@ -257,6 +258,20 @@ class OpenEngine:
         files = sorted(self.folder.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
         for old in files[SESSIONS_KEPT:]:
             old.unlink(missing_ok=True)
+
+    def quick(self, system, text, timeout=120):
+        """Una consulta suelta: sin herramientas, sin el buscador de la IA (un texto
+        con trampas podría llevarse datos en una búsqueda) y sin guardar nada."""
+        client = copy.copy(self.client)
+        client.native_search = False
+        order = getattr(client, "order", None)
+        talk = order(self.agent.running) if order else client
+        try:
+            return talk.chat([{"role": "system", "content": system}, {"role": "user", "content": text}], [],
+                             deadline=time.monotonic() + timeout).text
+        finally:
+            if order:
+                talk.close()
 
     def run(self, turn):
         agent = self.agent

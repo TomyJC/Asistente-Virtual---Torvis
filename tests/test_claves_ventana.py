@@ -96,7 +96,7 @@ class KeyringTests(unittest.TestCase):
     def test_windows_keeps_keys_in_its_credential_manager_and_linux_in_secret_service(self):
         from torvis import credentials, sistema
         with patch.object(sistema, "WINDOWS", True):
-            self.assertEqual(type(credentials.backend()).__name__, "WinVaultKeyring")
+            self.assertIn("WinVaultKeyring", [kind.__name__ for kind in type(credentials.backend()).__mro__])
         with patch.object(sistema, "WINDOWS", False):
             self.assertEqual(type(credentials.backend()).__module__, "keyring.backends.SecretService")
 

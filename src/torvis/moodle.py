@@ -1485,8 +1485,8 @@ def courses_here(session, folder, here):
 # --- Sesión guardada en el llavero ------------------------------------------
 
 def _keyring():
-    import keyring
-    return keyring
+    from . import credentials
+    return credentials.keyring_module()
 
 
 def stored_session(base):

@@ -851,7 +851,7 @@ def choose_engine(args):
         reason = str(exc)
         echo(reason)
         return (lambda agent: NoEngine(reason)), "", False
-    # Con el motor abierto, Claude Code es opcional (solo el resumen del correo lo usa).
+    # Con el motor abierto, Claude Code es opcional: queda a mano por si se vuelve a ella.
     try:
         return engine, find_claude(), True
     except SystemExit:
@@ -1649,15 +1649,17 @@ def login_cancel(key, option, identifiers, kill=os.kill):
 
 
 def build_briefing(args, agent):
-    """El resumen del día, con el correo si Google está conectado y se quiere."""
+    """El resumen del día, con el correo si Google está conectado y se quiere.
+    Los correos los elige la IA que esté en uso, y a ninguna otra le llegan."""
     if not args.briefing:
         return None
     mail = None
-    if args.briefing_mail and "google" in agent.catalog and agent.cli:
+    if args.briefing_mail and "google" in agent.catalog:
         from . import correo_importante, google_cuenta
 
         def mail():
-            return correo_importante.check(google_cuenta.read, agent.cli, agent.env)
+            ask = getattr(agent.engine, "quick", None)      # la IA se puede cambiar en marcha
+            return correo_importante.check(google_cuenta.read, ask) if ask else (None, [])
     return resumen.Daily(agent.state_dir, agent.briefing_events, agent.briefing_pending,
                          name=args.name, out=echo, mail=mail)
 
@@ -1798,6 +1800,7 @@ def connect_google_in_background(early, values, level):
     try:
         account = google_cuenta.login(level)
         forget_old_mail_quietly()
+        lanzador.fetch("google")
         if level != values.get("catalog_google_level"):
             config.set_value("catalogo.google.nivel", level, early.config)
         set_active(early.config, values, "google", True)
@@ -1840,9 +1843,12 @@ def connect_command(early, environ):
     try:
         values, _ = config.resolve(early.config, environ)
         if early.desconectar:
+            from . import google_calendario
             had = google_cuenta.logout()
             set_active(early.config, values, identifier, False)
-            echo("Sesión de Google revocada y borrada del llavero." if had else "No había sesión de Google.")
+            google_calendario.forget(state_dir())
+            echo(("Sesión de Google revocada y borrada del llavero" if had else "No había sesión de Google")
+                 + ". Tu agenda guardada en este equipo, también borrada.")
             # Google no instala nada: --borrar no tiene qué quitar.
             raise SystemExit(0)
         level = early.nivel or values.get("catalog_google_level") or package.nivel_defecto
@@ -1851,6 +1857,7 @@ def connect_command(early, environ):
         echo("Abriendo el navegador para iniciar sesión en Google…")
         account = google_cuenta.login(level)
         forget_old_mail_quietly()
+        lanzador.fetch("google")
         if early.nivel and early.nivel != values.get("catalog_google_level"):
             config.set_value("catalogo.google.nivel", level, early.config)
         set_active(early.config, values, identifier, True)
@@ -2006,6 +2013,8 @@ def assist(args, argv):
     if hear:
         bus.listener = build_listener(args, ears, bus)
     keys = None
+    from . import lanzador
+    lanzador.sweep()
     try:
         from . import navegador
         if navegador.refresh():

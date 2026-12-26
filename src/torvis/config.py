@@ -134,7 +134,7 @@ SETTINGS = [
     Setting("screen_control", "pantalla.control", bool, True),
     # Resumen del día al arrancar (resumen.py).
     Setting("briefing", "resumen.activado", bool, True),
-    # Con Google conectado, Haiku elige los correos importantes (correo_importante.py).
+    # Con Google conectado, la IA en uso elige los correos importantes (correo_importante.py).
     Setting("briefing_mail", "resumen.correo", bool, True),
     # Terminal para las tareas de administrador (admin.TERMINALS); auto: la primera instalada.
     Setting("admin_terminal", "admin.terminal", str, "auto",
@@ -439,7 +439,7 @@ system = {system}
 # hoy y los exámenes, laboratorios y entregas de la semana, y tus tareas a
 # medias. «¿Qué tengo hoy?» lo repite. Sin Claude: es instantáneo.
 # activado = true
-# Con Google conectado, además los correos que importan hoy: Haiku elige
+# Con Google conectado, además los correos que importan hoy: tu IA (con Claude, Haiku) elige
 # entre los no leídos (solo remitente, asunto y fragmento) y Torvis los dice
 # unos segundos después. Una llamada corta al día.
 # correo = true

@@ -122,7 +122,8 @@ class Server(codex.Server):
     que pide las herramientas de Torvis."""
     name, missing = "Antigravity", MISSING
 
-    def __init__(self, folder=None, command=None, instructions="", tools=(), desktop=False, popen=subprocess.Popen):
+    def __init__(self, folder=None, command=None, instructions="", tools=(), desktop=False, search=True,
+                 popen=subprocess.Popen):
         command = command or [self.program()]
         if not command[0]:
             raise ProviderError(self.missing)
@@ -136,7 +137,7 @@ class Server(codex.Server):
         self.messages, self.count, self.calls = queue.Queue(), 0, 0
         self.announced = 0      # herramientas de Torvis que Antigravity ya anunció en su salida
         self.tools, self.ready, self.process, self.socket = list(tools), threading.Event(), None, None
-        self.closing = False
+        self.closing, self.search = False, search
         # La ruta de un socket es corta: no cabe en la carpeta de datos.
         self.runtime = Path(tempfile.mkdtemp(prefix="torvis-agy-", dir=os.environ.get("XDG_RUNTIME_DIR")))
         try:
@@ -180,7 +181,7 @@ class Server(codex.Server):
     def allowed(self, update):
         """Si lo que anuncia el programa es de Torvis o algo suyo inofensivo."""
         name = str(update.get("name") or "")
-        return name in OWN_TOOLS or name.startswith(PREFIX)
+        return name in (OWN_TOOLS if self.search else OWN_TOOLS - {"search_web"}) or name.startswith(PREFIX)
 
     def said(self, text):
         # Antigravity manda sus fallos como si los dijera Gemini: no se leen.
@@ -203,7 +204,9 @@ class Server(codex.Server):
         agents, settings = self.folder / "config" / "agents", self.folder / "antigravity-cli"
         for path in (Path(self.work), agents, settings):
             path.mkdir(parents=True, mode=0o700)
-        (agents / "torvis.md").write_text(AGENT + instructions + "\n", encoding="utf-8")
+        # Sin buscador queda una que no hace nada: la lista vacía podría ser «todas».
+        agent = AGENT if self.search else AGENT.replace("search_web", "manage_task")
+        (agents / "torvis.md").write_text(agent + instructions + "\n", encoding="utf-8")
         (settings / "settings.json").write_text(json.dumps(RULES), encoding="utf-8")
         servers = {SERVER: {
             **self.bridge(),
@@ -419,7 +422,7 @@ class Order:
         self.close()
         self.tools = list(tools)
         self.agy = self.client.server(
-            self.client.folder, tools=tools,
+            self.client.folder, tools=tools, search=self.client.native_search,
             instructions="\n\n".join(m["content"] for m in messages if m["role"] == "system"))
         if self.running is not None:
             self.running.add(self.agy.process.pid)   # tampoco Antigravity puede aprobar nada

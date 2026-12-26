@@ -161,6 +161,14 @@ class OrderTests(Base):
         self.plan([tool("search_web"), say("3,46.")])
         self.assertTrue(self.order().chat(ASK, [BASH]).unseen)
 
+    def test_without_its_search_it_cannot_look_anything_up(self):
+        self.plan([tool("search_web"), say("[1]")])
+        order = self.order()
+        order.client.native_search = False
+        with self.assertRaisesRegex(ProviderError, "sin los permisos"):
+            order.chat(ASK, [])
+        self.assertNotIn("search_web", json.dumps(self.seen()[0]))
+
     def test_nobody_else_can_ask_for_tools(self):
         self.plan([say("Hola.")])
         order = self.order()

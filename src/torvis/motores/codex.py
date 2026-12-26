@@ -358,7 +358,8 @@ class Order:
 
     def begin(self, messages, tools, stop):
         self.close()
-        self.codex, self.tools = self.client.server(self.client.folder), list(tools)
+        without = {} if self.client.native_search else {"extra": ('web_search="disabled"',)}
+        self.codex, self.tools = self.client.server(self.client.folder, **without), list(tools)
         if self.running is not None:
             self.running.add(self.codex.process.pid)   # tampoco Codex puede aprobar nada
         if not (self.codex.call("account/read", {}, stop) or {}).get("account"):
@@ -411,7 +412,8 @@ class Order:
                 reply.calls = [{"id": self.waiting[1], "name": str(data.get("tool") or ""),
                                 "arguments": data.get("arguments")}]
                 return reply
-            elif method == "item/started" and (data.get("item") or {}).get("type") not in OWN_ITEMS:
+            elif method == "item/started" and (data.get("item") or {}).get("type") not in (
+                    OWN_ITEMS if self.client.native_search else OWN_ITEMS - {"webSearch"}):
                 self.close()
                 raise ProviderError("Codex intentó usar una herramienta suya, sin los permisos de Torvis. "
                                     "Paré la orden.")

@@ -10,6 +10,61 @@ from unittest.mock import Mock, patch
 from torvis import cli, config, credentials, sistema
 
 
+class SmallVault:
+    """Como el de Windows: 2560 bytes por entrada, dos por letra."""
+
+    def __init__(self):
+        self.entries = {}
+
+    def get_password(self, service, user):
+        return self.entries.get((service, user))
+
+    def set_password(self, service, user, value):
+        if len(value.encode("utf-16-le")) > 2560:
+            raise OSError("no cabe")
+        self.entries[service, user] = value
+
+    def delete_password(self, service, user):
+        del self.entries[service, user]
+
+
+class LongSecretTests(unittest.TestCase):
+    def setUp(self):
+        self.vault = credentials.splitting(SmallVault)()
+
+    def test_what_fits_is_stored_as_always(self):
+        self.vault.set_password("torvis", "ana", "corta")
+        self.assertEqual(self.vault.entries, {("torvis", "ana"): "corta"})
+        self.assertIsNone(self.vault.get_password("torvis", "otra"))
+
+    def test_a_long_session_comes_back_whole_and_leaves_nothing(self):
+        for value in ("x" * 1201, json.dumps({"token": "y" * 9000}), "ñ😀" * 2000, "corta"):
+            self.vault.set_password("torvis", "ana", value)
+            self.assertEqual(self.vault.get_password("torvis", "ana"), value)
+        self.assertEqual(len(self.vault.entries), 1, "no quedan trozos de las anteriores")
+        self.vault.set_password("torvis", "ana", "z" * 5000)
+        self.vault.delete_password("torvis", "ana")
+        self.assertEqual(self.vault.entries, {})
+
+    def test_a_missing_piece_is_no_session(self):
+        self.vault.set_password("torvis", "ana", "z" * 5000)
+        self.vault.entries.pop(next(k for k in self.vault.entries if k[1].endswith("#1")))
+        self.assertIsNone(self.vault.get_password("torvis", "ana"))
+
+    def test_a_failure_halfway_keeps_the_previous_one(self):
+        self.vault.set_password("torvis", "ana", "v" * 3000)
+        save, calls = SmallVault.set_password, []
+
+        def broken(vault, service, user, value):
+            calls.append(user)
+            if len(calls) == 2:
+                raise OSError
+            save(vault, service, user, value)
+        with patch.object(SmallVault, "set_password", broken), self.assertRaises(OSError):
+            self.vault.set_password("torvis", "ana", "n" * 5000)
+        self.assertEqual(self.vault.get_password("torvis", "ana"), "v" * 3000)
+
+
 class CredentialTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -198,6 +253,6 @@ class BackendTests(unittest.TestCase):
         with patch("keyring.get_keyring") as autodetect, patch.object(sistema, "WINDOWS", False):
             self.assertEqual(type(credentials.backend()).__module__, "keyring.backends.SecretService")
         with patch("keyring.get_keyring") as autodetect_windows, patch.object(sistema, "WINDOWS", True):
-            self.assertEqual(type(credentials.backend()).__name__, "WinVaultKeyring")
+            self.assertIn("WinVaultKeyring", [kind.__name__ for kind in type(credentials.backend()).__mro__])
         autodetect.assert_not_called()
         autodetect_windows.assert_not_called()

@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+## [2.2.0-beta.7] - 2026-12-26
+
+- **Windows: Torvis ya puede usar Gmail, Drive y lo demás de Google.** Al pedírselo no arrancaba: exigía una
+  carpeta que solo hay en Linux, y un programa que el instalador no trae. Spotify tenía el primer problema.
+- Windows: caben en el llavero las sesiones largas, como la de Google con permiso para enviar. Pasaban del
+  límite de Windows y no se podían guardar.
+- Google se descarga al conectar la cuenta. Antes, la primera petición podía cansarse de esperar y quedarse sin
+  Google hasta reiniciar Torvis.
+- Al desconectar Google se borra también la agenda que Torvis tenía guardada en el equipo.
+- **El aviso de correos importantes funciona con cualquier IA.** Los elige la que uses; con Ollama no salen del
+  equipo. Antes los elegía siempre Claude, si estaba instalado, aunque hubieras elegido otra.
+
 ## [2.2.0-beta.6] - 2026-12-26
 
 - **Windows sin Git: Torvis con Claude ya hace cosas.** El portero que revisa cada acción no arrancaba y se
@@ -1198,6 +1210,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Opciones `--verbose`, `--manual` y `--text-approvals`.
 
 [No publicado]: #no-publicado
+[2.2.0-beta.7]: #220-beta7---2026-12-26
 [2.2.0-beta.6]: #220-beta6---2026-12-26
 [2.2.0-beta.5]: #220-beta5---2026-12-26
 [2.2.0-beta.4]: #220-beta4---2026-12-25

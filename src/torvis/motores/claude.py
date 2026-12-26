@@ -258,6 +258,17 @@ class ClaudeEngine:
         # tokens por orden. Los de ALWAYS_LOADED llevan alwaysLoad y no esperan.
         return {**self.agent.env, "ENABLE_TOOL_SEARCH": "true"}
 
+    def quick(self, system, text, timeout=60, run=subprocess.run):
+        """Una consulta suelta con Haiku: sin herramientas, conectores ni ajustes
+        del usuario, y sin guardar nada."""
+        command = [str(self.agent.cli), "-p", "--model", "haiku", "--tools", "", "--strict-mcp-config",
+                   "--mcp-config", '{"mcpServers": {}}', "--setting-sources", "", "--no-session-persistence",
+                   "--max-turns", "1", "--output-format", "json", "--system-prompt", system]
+        # En UTF-8 siempre: en Windows sería cp1252, que estropea las tildes y no sabe escribir un emoji.
+        result = run(command, input=text, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                     timeout=timeout, env=self.agent.env)
+        return str(json.loads(result.stdout).get("result") or "") if result.returncode == 0 else ""
+
     def run(self, turn):
         agent = self.agent
         with tempfile.TemporaryDirectory(prefix="pending-", dir=agent.state_dir) as temp:

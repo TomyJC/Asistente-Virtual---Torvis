@@ -42,8 +42,9 @@ class Base(unittest.TestCase):
         (self.home / "guion.json").write_text(json.dumps({
             "account/read": ACCOUNT, "thread/start": {"result": {"thread": {"id": "t1"}}}, "turno": turns, **answers}))
 
-    def server(self, folder):
-        return codex.Server(folder, FAKE)
+    def server(self, folder, extra=()):
+        self.extra = extra
+        return codex.Server(folder, FAKE, extra)
 
     def seen(self, method=None):
         lines = [json.loads(line) for line in (self.home / "visto.jsonl").read_text("utf-8").splitlines()]
@@ -106,6 +107,14 @@ class OrderTests(Base):
             with self.assertRaisesRegex(ProviderError, "sin los permisos", msg=kind):
                 order.chat([{"role": "user", "content": "x"}], [])
             self.assertIsNone(order.codex)
+
+    def test_without_its_search_it_cannot_look_anything_up(self):
+        self.plan([{"method": "item/started", "params": {"item": {"type": "webSearch"}}}, says("[1]"), DONE])
+        order = self.order()
+        order.client.native_search = False
+        with self.assertRaisesRegex(ProviderError, "sin los permisos"):
+            order.chat([{"role": "user", "content": "x"}], [])
+        self.assertEqual(self.extra, ('web_search="disabled"',))
 
     def test_what_it_finds_on_the_web_is_kept_for_the_guard(self):
         def found(results):

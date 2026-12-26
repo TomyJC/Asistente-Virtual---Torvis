@@ -316,7 +316,8 @@ Gmail, Drive, Docs, Calendar, Sheets y Tasks:
 
 Se conecta en Ajustes o con `torvis --conectar google`. Tú eliges hasta dónde llega: **leer** (de
 serie), **organizar**, **borradores** o **enviar**. Aun con el último, cada envío se pregunta.
-Necesita `uvx`, que viene con [uv](https://docs.astral.sh/uv/).
+Necesita [uv](https://docs.astral.sh/uv/); el instalador de Windows ya lo trae. Al desconectar se borra también
+la agenda guardada en el equipo.
 
 > La app de Google de Torvis está en modo de prueba. Google avisa de que no está verificada, solo
 > entran las cuentas añadidas como testers y la sesión caduca cada 7 días.
@@ -429,7 +430,8 @@ La primera vez que arranca cada día te dice lo que viene, y «¿qué tengo hoy?
 examen de Algoritmos Avanzados a las 15:00.»
 ```
 
-Con Google, además, avisa de los correos importantes sin leer. Se quita en Ajustes → Asistente, o con
+Con Google, además, avisa de los correos importantes sin leer. Los elige la IA que uses, en una consulta
+corta al día: le llegan solo el remitente, el asunto y un fragmento. Se quita en Ajustes → Asistente, o con
 `resumen.activado` y `resumen.correo`.
 
 ## Ver y usar la pantalla

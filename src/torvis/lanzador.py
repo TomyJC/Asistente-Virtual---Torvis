@@ -100,6 +100,38 @@ def program(name, environ=None):
     return str(local) if local.is_file() and os.access(local, os.X_OK) else None
 
 
+def uvx(environ=None):
+    """La orden que hace de uvx, o []. El instalador de Windows solo trae uv, junto
+    al entorno de Python de Torvis: «uv tool run» es lo mismo que uvx."""
+    environ = os.environ if environ is None else environ
+    if found := program("uvx", environ):
+        return [found]
+    uv = shutil.which("uv", path=environ.get("PATH"))
+    if not uv and sistema.WINDOWS and (own := Path(sys.prefix).parent / "uv.exe").is_file():
+        uv = str(own)
+    return [uv, "tool", "run"] if uv else []
+
+
+def available(name, environ=None):
+    """Si está un programa que pide un paquete del catálogo."""
+    return bool(uvx(environ) if name == "uvx" else program(name, environ))
+
+
+def fetch(identifier, environ=None):
+    """Descarga ya un paquete de PyPI, al conectar la cuenta: si se bajara en la primera
+    orden, los motores se cansarían de esperarlo. Si falla, se bajará entonces."""
+    origin = catalogo.PAQUETES[identifier].origen
+    run = uvx(environ)
+    if not run or not isinstance(origin, catalogo.Uvx):
+        return False
+    try:
+        return subprocess.run([*run, f"{origin.paquete}@{origin.version}", "--help"], env=environ, timeout=300,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def catalog(identifier, level=None, environ=None):
     """(orden, entorno) de un paquete del catálogo. Solo se arma desde
     catalogo.py: ningún argumento puede cambiar qué se ejecuta."""
@@ -108,12 +140,12 @@ def catalog(identifier, level=None, environ=None):
     if package is None:
         raise ValueError(f"«{identifier}» no está en el catálogo de Torvis.")
     origin = package.origen
-    missing = [name for name in origin.requisitos() if not program(name, environ)]
+    missing = [name for name in origin.requisitos() if not available(name, environ)]
     if missing:
         raise ValueError(f"{package.nombre} necesita {', '.join(missing)}, que no está instalado.")
     args = package.argumentos(level)
     if isinstance(origin, catalogo.Uvx):
-        return [program("uvx", environ), f"{origin.paquete}@{origin.version}", *args], environ
+        return [*uvx(environ), f"{origin.paquete}@{origin.version}", *args], environ
     entry = data_dir(environ) / "paquetes" / package.id / origin.commit / origin.entrada
     if not entry.is_file():
         raise ValueError(f"{package.nombre} no está instalado. Instálalo con: torvis --conectar {package.id}")
@@ -129,12 +161,13 @@ def alive(pid):
     return sistema.alive(pid)
 
 
-def default_runtime():
+def default_runtime(environ=None):
     """/run/user/<uid>, donde systemd deja XDG_RUNTIME_DIR, si es de este
     usuario y solo suya: algunos clientes MCP arrancan el servidor con un
-    entorno mínimo, sin esa variable."""
+    entorno mínimo, sin esa variable. Windows no tiene carpeta en memoria: es
+    la de datos locales del usuario, que las demás cuentas no pueden leer."""
     if sistema.WINDOWS:
-        return None
+        return str(sistema.runtime_home(environ))
     path = f"/run/user/{os.getuid()}"
     try:
         info = os.stat(path)
@@ -154,20 +187,32 @@ def session_bus(environ):
         environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(base, "bus")
 
 
-def runtime_folder(identifier, environ=None):
-    """Una carpeta en memoria ($XDG_RUNTIME_DIR, tmpfs) solo para este
-    arranque. Antes borra las de arranques que murieron sin limpiar."""
+def runtime_root(environ=None):
+    """Dónde van las copias de las sesiones, o None si no hay sitio seguro."""
     environ = os.environ if environ is None else environ
-    base = environ.get("XDG_RUNTIME_DIR") or default_runtime()
-    if not base or not os.path.isdir(base):
-        raise ValueError("Falta XDG_RUNTIME_DIR: sin una carpeta en memoria no copio la sesión.")
-    root = Path(base) / "torvis" / "conectores"
-    root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(root, 0o700)
-    for old in root.glob("*-*"):
+    base = environ.get("XDG_RUNTIME_DIR") or default_runtime(environ)
+    return Path(base) / "torvis" / "conectores" if base and os.path.isdir(base) else None
+
+
+def sweep(environ=None):
+    """Borra las copias de arranques que murieron sin limpiar. En Windows están en
+    el disco y no se van al apagar: Torvis lo llama también al arrancar."""
+    root = runtime_root(environ)
+    for old in root.glob("*-*") if root else ():
         pid = old.name.rsplit("-", 1)[1]
         if pid.isdigit() and int(pid) != os.getpid() and not alive(int(pid)):
             shutil.rmtree(old, ignore_errors=True)
+
+
+def runtime_folder(identifier, environ=None):
+    """Una carpeta solo para este arranque, en memoria ($XDG_RUNTIME_DIR, tmpfs)
+    salvo en Windows. Antes borra las de arranques que murieron sin limpiar."""
+    root = runtime_root(environ)
+    if root is None:
+        raise ValueError("Falta XDG_RUNTIME_DIR: sin una carpeta en memoria no copio la sesión.")
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    sweep(environ)
     folder = root / f"{identifier}-{os.getpid()}"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(mode=0o700)

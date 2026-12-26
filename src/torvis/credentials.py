@@ -1,6 +1,8 @@
 """Claves de los servicios de voz y de las IA en la nube en el llavero del sistema
 (Secret Service en Linux, el Administrador de credenciales en Windows), nunca en un
 backend de archivos."""
+import functools
+import secrets
 from pathlib import Path
 
 from . import sistema
@@ -31,13 +33,76 @@ class CredentialError(ValueError):
     """Fallo del llavero que se puede mostrar sin revelar datos privados."""
 
 
+# Windows no guarda más de 2560 bytes por entrada, dos por letra: no caben la sesión de
+# Google con permiso para enviar ni otras con tokens largos.
+CHUNK = 1200
+PARTS = "torvis-partes:"
+
+
+def splitting(base):
+    """El llavero base, que parte en varias entradas lo que no cabe en una. La principal
+    dice cuáles son y se escribe la última: nunca se lee una mezcla de dos sesiones."""
+    class Splitting(base):
+        def _parts(self, service, username):
+            head = super().get_password(service, username) or ""
+            if not head.startswith(PARTS):
+                return []
+            mark, count = head[len(PARTS):].split(":")
+            return [f"{username}#{mark}#{n}" for n in range(int(count))]
+
+        def _forget(self, service, names):
+            for name in names:
+                if super().get_password(service, name) is not None:
+                    super().delete_password(service, name)
+
+        def get_password(self, service, username):
+            for _ in range(3):      # otro proceso puede estar guardando una nueva
+                names = self._parts(service, username)
+                if not names:
+                    return super().get_password(service, username)
+                values = [super(Splitting, self).get_password(service, name) for name in names]
+                if None not in values:
+                    return "".join(values)
+            return None
+
+        def set_password(self, service, username, password):
+            old, size = self._parts(service, username), CHUNK if password.isascii() else CHUNK // 2
+            if len(password) <= size:
+                super().set_password(service, username, password)
+            else:
+                mark, pieces = secrets.token_hex(4), range(0, len(password), size)
+                for n, start in enumerate(pieces):
+                    super().set_password(service, f"{username}#{mark}#{n}", password[start:start + size])
+                super().set_password(service, username, f"{PARTS}{mark}:{len(pieces)}")
+            self._forget(service, old)
+
+        def delete_password(self, service, username):
+            old = self._parts(service, username)
+            super().delete_password(service, username)
+            self._forget(service, old)
+    return Splitting
+
+
+@functools.cache
+def windows_vault():
+    from keyring.backends.Windows import WinVaultKeyring
+    return splitting(WinVaultKeyring)()
+
+
+def keyring_module():
+    """El módulo keyring, que en Windows también guarda lo que no cabe en una entrada."""
+    import keyring
+    if sistema.WINDOWS and keyring.get_keyring() is not windows_vault():
+        keyring.set_keyring(windows_vault())
+    return keyring
+
+
 def backend():
     # Elegir explícitamente el llavero del sistema: no aceptar backends alternativos
     # que puedan escribir secretos sin cifrar en archivos. En Windows, el Administrador
     # de credenciales (cifrado con la cuenta del usuario); en Linux, Secret Service.
     if sistema.WINDOWS:
-        from keyring.backends.Windows import WinVaultKeyring
-        return WinVaultKeyring()
+        return windows_vault()
     from keyring.backends.SecretService import Keyring
     return Keyring()
 

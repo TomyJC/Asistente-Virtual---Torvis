@@ -329,6 +329,24 @@ def call(name, **arguments):
     return Reply(calls=[{"id": "c" + name, "name": name, "arguments": arguments}])
 
 
+class QuickTests(unittest.TestCase):
+    def test_a_loose_question_has_no_tools_nor_search(self):
+        """Los correos importantes: un texto con trampas no debe poder buscar ni usar nada."""
+        seen = []
+
+        class Client(FakeClient):
+            native_search = True
+
+            def chat(self, messages, tools, **rest):
+                seen.append((self.native_search, tools, [m["role"] for m in messages]))
+                return super().chat(messages, tools)
+        engine = OpenEngine.__new__(OpenEngine)
+        engine.client = Client(Reply(text="[1]"))
+        self.assertEqual(engine.quick("Elige.", "1. Hola"), "[1]")
+        self.assertEqual(seen, [(False, [], ["system", "user"])])
+        self.assertTrue(engine.client.native_search, "las órdenes normales siguen con su buscador")
+
+
 class InjectionTests(unittest.TestCase):
     # Una carpeta inventada: aquí nada se ejecuta, solo se comparan textos.
     WIPE = "rm -rf ~/carpeta-ficticia"

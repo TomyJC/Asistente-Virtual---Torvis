@@ -110,6 +110,15 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(gcal.cached(self.dir, lambda: None, wait=5, fetcher=lambda *a: calls.append(a)), [])
         self.assertEqual(calls, [])
 
+    def test_disconnecting_leaves_no_calendar_behind(self):
+        """Ni aunque Google contestara justo después de desconectar."""
+        gcal.cached(self.dir, lambda: {"token": "t"}, wait=5, fetcher=lambda *a: [self.event])
+        gcal.forget(self.dir)
+        gcal.forget(self.dir)       # sin nada que borrar tampoco falla
+        sessions = [{"token": "t"}, None]
+        gcal.cached(self.dir, lambda: sessions.pop(0), wait=5, fetcher=lambda *a: [self.event])
+        self.assertEqual(list(self.dir.iterdir()), [])
+
     def test_a_damaged_cache_is_ignored(self):
         (self.dir / gcal.CACHE).write_text("no es json", encoding="utf-8")
         self.assertEqual(gcal.load_cache(self.dir), [])

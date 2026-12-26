@@ -163,7 +163,7 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("gmail:send", command)
 
     def test_a_missing_requirement_is_explained(self):
-        with self.assertRaisesRegex(ValueError, "uvx"):
+        with mock.patch.object(lanzador, "uvx", return_value=[]), self.assertRaisesRegex(ValueError, "uvx"):
             lanzador.catalog("google", None, self.environ)
 
     def test_spotify_needs_its_server_and_a_recent_node(self):

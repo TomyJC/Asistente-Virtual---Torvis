@@ -110,6 +110,13 @@ def load_cache(state_dir):
     return _restore(saved.get("eventos")) if isinstance(saved, dict) else []
 
 
+def forget(state_dir):
+    """Borra los eventos guardados. Al desconectar Google no debe quedar la agenda."""
+    path = Path(state_dir) / CACHE
+    for file in (path, path.with_suffix(".tmp")):
+        file.unlink(missing_ok=True)
+
+
 def cached(state_dir, read_session, now=None, wait=None, fetcher=fetch):
     """Los eventos de la caché. Si tiene más de CACHE_AGE, se piden de nuevo en
     segundo plano; con wait, se espera hasta ese tiempo a la respuesta (el
@@ -130,6 +137,8 @@ def cached(state_dir, read_session, now=None, wait=None, fetcher=fetch):
                     return
                 start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
                 events = fetcher(session, start, start + timedelta(days=DAYS + 1))
+                if not read_session():      # se desconectó mientras Google contestaba
+                    return
             except Exception:   # sin sesión, caducada o sin red: se sigue con lo que haya
                 return
             data = json.dumps({"pedido": time.time(), "eventos": _dump(events)}, ensure_ascii=False)
