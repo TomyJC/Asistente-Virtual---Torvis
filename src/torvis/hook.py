@@ -25,11 +25,13 @@ from .policy import (
     DEFAULT_APPS,
     HEAR,
     OPEN_TOOL,
+    SCREEN_CHAIN,
     SCREEN_LOOK,
     admin_level,
     app_risky,
     automatic,
     browser_risky,
+    chain_steps,
     elevates,
     external,
     external_servers,
@@ -115,6 +117,11 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
     if forced:
         return (DENY, "Torvis no permite esta acción de este conector. Díselo al usuario.") if group == "nunca" \
             else (ASK, ALWAYS)
+    if tool == SCREEN_CHAIN:
+        try:
+            chain_steps(params)
+        except ValueError as exc:
+            return DENY, str(exc)
     if tool in unattended:
         # El usuario eligió en su configuración no confirmar esta acción.
         return ALLOW, "Acción de conector que el usuario dejó sin confirmación."

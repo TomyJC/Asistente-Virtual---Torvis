@@ -19,7 +19,7 @@ from collections import deque
 from pathlib import Path
 
 from .. import automatico, cotidiano, hook, permisos_windows
-from ..policy import CONNECTOR_OPT_IN, describe, read_only_bash, shell_tokens
+from ..policy import CONNECTOR_OPT_IN, describe, read_only_bash, shell_tokens, typed_texts
 from ..storage import atomic_json
 from . import REPEATS, STUCK, Interrupted, Resultado, herramientas
 from .conectores import ConnectorError, Connectors
@@ -398,10 +398,9 @@ class OpenEngine:
         if tool == "Bash" and not data.get("run_in_background") \
                 and automatico.requested_deletion(data.get("command"), deletion):
             return True
-        typed = [c["arguments"].get("texto") or "" for m in messages[start:] for c in m.get("tool_calls") or []
-                 if isinstance(c, dict) and isinstance(c.get("arguments"), dict)
-                 and (connectors.full_name(c.get("name")) or "") == "mcp__torvis-pantalla__escribir"
-                 and c["arguments"] is not data]
+        typed = [text for m in messages[start:] for c in m.get("tool_calls") or []
+                 if isinstance(c, dict) and isinstance(c.get("arguments"), dict) and c["arguments"] is not data
+                 for text in typed_texts(connectors.full_name(c.get("name")) or "", c["arguments"])]
         calls = {c.get("id"): c.get("arguments") for m in current for c in m.get("tool_calls") or []
                  if isinstance(c, dict)}
         clean = not any(outside(m) and not consulted(m, calls) or m.get("read") or m.get("unseen") for m in current)

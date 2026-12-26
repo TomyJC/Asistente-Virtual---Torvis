@@ -2,7 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [No publicado]
+## [2.2.0-beta.3] - 2026-12-25
+
+- **Manejar la pantalla va más rápido.** Cada clic, texto o tecla devuelve la pantalla como quedó, sin
+  otra captura aparte, y varias acciones seguidas («pulsa el buscador, escribe y Enter») van en una sola
+  llamada. Se para si aparece otra ventana o el sitio ya no se ve igual, y lo que envía, borra o paga
+  sigue yendo aparte.
+- Si un programa no enseña sus botones, Torvis recibe su captura en esa misma respuesta y empieza antes.
+- Seguridad: si una IA mandaba «true» entre comillas al pedir Enter o avisar de un clic que envía, Torvis
+  no preguntaba. Ahora pregunta.
 
 ## [2.2.0-beta.2] - 2026-12-25
 
@@ -1158,6 +1166,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Opciones `--verbose`, `--manual` y `--text-approvals`.
 
 [No publicado]: #no-publicado
+[2.2.0-beta.3]: #220-beta3---2026-12-25
 [2.2.0-beta.2]: #220-beta2---2026-12-25
 [2.2.0-beta.1]: #220-beta1---2026-12-25
 [2.1.0]: #210

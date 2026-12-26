@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_motor_abierto import EngineBase, FakeClient, call
-from torvis import automatico, config, sistema
+from torvis import automatico, config, policy, sistema
 from torvis.cotidiano import Cotidiano
 from torvis.motores.proveedores import Reply
 
@@ -139,6 +139,21 @@ class AutomaticTests(unittest.TestCase):
         self.assertFalse(self.allows(SCREEN + "escribir", {"texto": "rm -r Documentos", "intro": True}))
         self.assertFalse(self.allows(SCREEN + "pulsar_teclas", {"teclas": "enter"}, typed=["rm -r ", "Documentos"]))
         self.assertFalse(self.allows(SCREEN + "pulsar_teclas", {"teclas": "enter"}, typed=["python3 -c 'x'"]))
+
+    def test_several_actions_follow_the_same_rules(self):
+        def chain(*steps, typed=()):
+            return self.allows(SCREEN + "varias_acciones", {"pasos": list(steps)}, typed=list(typed))
+        field = {"accion": "clic", "x": 1, "y": 2, "que": "el buscador"}
+        enter = {"accion": "pulsar_teclas", "teclas": "enter"}
+        self.assertTrue(chain(field, {"accion": "escribir", "texto": "gatos", "intro": True}))
+        self.assertTrue(chain(field, {"accion": "desplazar"}))
+        self.assertFalse(chain({"accion": "escribir", "texto": "rm -r "}, {"accion": "escribir", "texto": "Documentos"},
+                               enter), "partida en trozos sigue siendo una orden")
+        self.assertFalse(chain({"accion": "escribir", "texto": "Documentos"}, enter, typed=["rm -r "]))
+        self.assertFalse(chain({**field, "que": "Mensaje"}, enter))
+        self.assertFalse(chain(field))
+        self.assertEqual(policy.typed_texts(SCREEN + "varias_acciones", {"pasos": [
+            field, {"accion": "escribir", "texto": "rm"}]}), ["rm"])
 
     def test_connectors(self):
         servers, packages = {"notas"}, {"google", "spotify"}

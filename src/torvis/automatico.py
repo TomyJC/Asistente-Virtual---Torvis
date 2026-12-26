@@ -23,7 +23,17 @@ import shlex
 
 from . import catalogo, descargas, permisos_windows, sistema
 from .cotidiano import COPY_LIMIT, own_path
-from .policy import ADMIN_TOOL, SCREEN_CONTROL, elevates, external, looks_secret, read_only_command, shell_tokens
+from .policy import (
+    ADMIN_TOOL,
+    SCREEN_CHAIN,
+    SCREEN_CONTROL,
+    chain_steps,
+    elevates,
+    external,
+    looks_secret,
+    read_only_command,
+    shell_tokens,
+)
 
 PREFIX = r"(?<![\w.-])(?:\S*/)?"
 BASH_ASK = re.compile(
@@ -241,11 +251,22 @@ def file(path):
 
 
 def screen(tool, data, typed):
+    if tool == SCREEN_CHAIN:
+        try:
+            steps = chain_steps(data)
+        except ValueError:
+            return False
+        typed = list(typed)
+        for step, values in steps:
+            if not step.endswith("__desplazar") and not screen(step, values, typed):
+                return False
+            typed += [values["texto"]] if "texto" in values else []
+        return True
     if tool == "mcp__torvis-pantalla__clic":
         what = data.get("que")
         if not isinstance(what, str) or not what.strip() or TARGET_ASK.search(what):
             return False
-        return data.get("destructivo") is not True or HARMLESS_SUBMIT.search(what) is not None
+        return data.get("destructivo") in (None, False) or HARMLESS_SUBMIT.search(what) is not None
     if tool == "mcp__torvis-pantalla__escribir":
         text = data.get("texto")
         # Teclear una orden en una terminal no puede saltarse las reglas de Bash.

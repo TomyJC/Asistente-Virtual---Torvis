@@ -43,8 +43,10 @@ CONNECTOR_CONFIRM = {"mcp__torvis-moodle__descargar_material", "mcp__torvis-mood
 # parece una clave (screen_unattended). Teclear una clave o en una ventana de
 # contraseñas lo rechaza la propia herramienta (pantalla.py) en ambos modos.
 SCREEN_LOOK = {"mcp__torvis-pantalla__capturar_pantalla", "mcp__torvis-pantalla__leer_pantalla"}
+# Varias seguidas en una llamada (chain_steps): cada paso se juzga como si fuera solo.
+SCREEN_CHAIN = "mcp__torvis-pantalla__varias_acciones"
 SCREEN_CONTROL = {"mcp__torvis-pantalla__escribir", "mcp__torvis-pantalla__pulsar_teclas",
-                  "mcp__torvis-pantalla__clic"}
+                  "mcp__torvis-pantalla__clic", SCREEN_CHAIN}
 SCREEN_ASK = SCREEN_LOOK | SCREEN_CONTROL
 # La pestaña del usuario, con la extensión de Torvis (navegador_mcp.py). Leer y
 # rellenar no preguntan: solo la pestaña que tiene delante, y las claves y
@@ -122,16 +124,73 @@ RISKY_TARGET = re.compile(
     r"submit|suscrib|cancelar suscrip|desinstalar|formatear|vaciar", re.I)
 
 
+CHAIN_MAX = 6
+CHAIN_FIELDS = {"clic": {"que": str, "x": int, "y": int, "doble": bool},
+                "escribir": {"texto": str, "intro": bool},
+                "pulsar_teclas": {"teclas": str},
+                "desplazar": {"direccion": str, "cantidad": int, "x": int, "y": int}}
+CHAIN_NEEDS = {"clic": ("que", "x", "y"), "escribir": ("texto",), "pulsar_teclas": ("teclas",), "desplazar": ()}
+ONLY_ENTER = re.compile(r"(?<![^\s,])(?:enter|intro|return)(?![^\s,])", re.I)
+
+
+def chain_steps(data):
+    """Los pasos de varias_acciones como (herramienta, datos), o ValueError con el motivo. Los tipos son
+    exactos: lo que se juzga aquí es justo lo que luego se hace. Lo que envía, borra, paga o cierra va
+    aparte, viendo antes la pantalla; Enter, solo al final, porque lo siguiente iría a ciegas."""
+    steps = data.get("pasos") if isinstance(data, dict) else None
+    if not isinstance(steps, list) or not 2 <= len(steps) <= CHAIN_MAX:
+        raise ValueError(f"pasos debe ser una lista de 2 a {CHAIN_MAX} acciones.")
+    found = []
+    for number, step in enumerate(steps, 1):
+        name = step.get("accion") if isinstance(step, dict) else None
+        fields = CHAIN_FIELDS.get(name) if isinstance(name, str) else None
+        if fields is None:
+            raise ValueError(f"Paso {number}: accion debe ser " + ", ".join(CHAIN_FIELDS) + ".")
+        values = {k: v for k, v in step.items() if k != "accion" and v is not None}
+        if any(k not in fields or type(v) is not fields[k] for k, v in values.items()) \
+                or any(k not in values or name != "escribir" and not str(values[k]).strip() or values[k] == ""
+                       for k in CHAIN_NEEDS[name]) or ("x" in values) != ("y" in values):
+            raise ValueError(f"Paso {number}: {name} lleva {', '.join(fields)}, con su tipo exacto y nada más.")
+        tool = "mcp__torvis-pantalla__" + name
+        if name == "escribir" and looks_secret(values["texto"]):
+            raise ValueError(f"Paso {number}: eso parece una contraseña o una clave. La escribe el usuario.")
+        if name != "desplazar" and screen_risky(tool, values):
+            keys = ONLY_ENTER.sub(" ", values.get("teclas", ""))
+            if name == "clic" or RISKY_KEYS.search(keys):
+                raise ValueError(f"Paso {number}: puede enviar, borrar, pagar o cerrar algo. Hazlo aparte, después de "
+                                 "ver la pantalla.")
+            if number != len(steps):
+                raise ValueError(f"Paso {number}: Enter solo puede ir en el último paso.")
+        found.append((tool, values))
+    return found
+
+
+def typed_texts(tool, data):
+    """Lo que teclea una llamada: un texto partido entre pasos se juzga entero."""
+    if tool == SCREEN_CHAIN:
+        try:
+            return [values["texto"] for _, values in chain_steps(data) if "texto" in values]
+        except ValueError:
+            return []
+    return [data.get("texto") or ""] if tool == "mcp__torvis-pantalla__escribir" else []
+
+
 def screen_risky(tool, data):
     """Una acción de control que puede enviar, borrar, pagar o cerrar algo."""
     if not isinstance(data, dict):
         return True
+    if tool == SCREEN_CHAIN:
+        try:
+            return any(screen_risky(*step) for step in chain_steps(data) if not step[0].endswith("__desplazar"))
+        except ValueError:
+            return True
+    # El conector entiende también "true" o 1: todo lo que no sea un no cuenta como sí.
     if tool == "mcp__torvis-pantalla__escribir":
-        return data.get("intro") is True or "\n" in str(data.get("texto", "")) or "\r" in str(data.get("texto", ""))
+        return data.get("intro") not in (None, False) or newline(data.get("texto", ""))
     if tool == "mcp__torvis-pantalla__pulsar_teclas":
         return bool(RISKY_KEYS.search(str(data.get("teclas", ""))))
     if tool == "mcp__torvis-pantalla__clic":
-        return data.get("destructivo") is True or bool(RISKY_TARGET.search(str(data.get("que", ""))))
+        return data.get("destructivo") not in (None, False) or bool(RISKY_TARGET.search(str(data.get("que", ""))))
     return True
 
 
@@ -269,6 +328,8 @@ def screen_unattended(tool, data):
     sigue preguntando siempre."""
     if tool not in SCREEN_CONTROL or not isinstance(data, dict) or screen_risky(tool, data):
         return False
+    if tool == SCREEN_CHAIN:
+        return True         # sin nada arriesgado, y chain_steps ya miró cada paso
     if tool == "mcp__torvis-pantalla__escribir":
         text = data.get("texto")
         return isinstance(text, str) and bool(text) and not looks_secret(text)
@@ -776,7 +837,7 @@ def describe_screen(name, data):
     if name == "ver_escritorio":
         return "Ver tus ventanas y escritorios", "Lista de ventanas, sin imagen"
     if name == "capturar_pantalla":
-        return "Mirar tu pantalla", f"Capturar {zone} y verla; la imagen no se guarda"
+        return "Mirar tu pantalla", f"Capturar {zone} y verla"
     if name == "leer_pantalla":
         what = f", buscando «{str(data['buscar'])[:60]}»" if data.get("buscar") else ""
         return "Leer el texto de tu pantalla", f"Texto de {zone}{what}"
@@ -792,6 +853,14 @@ def describe_screen(name, data):
         if data.get("doble"):
             kind = "Doble clic"
         return kind, target + (". Puede enviar, borrar o pagar algo" if data.get("destructivo") else "")
+    if name == "varias_acciones":
+        try:
+            steps = chain_steps(data)
+        except ValueError:
+            return "Hacer varias acciones en la pantalla", summarize(data)
+        parts = [": ".join(describe_screen(tool.rsplit("__", 1)[1], values)) for tool, values in steps]
+        enter = " y pulsar Enter" if screen_risky(SCREEN_CHAIN, data) else ""
+        return f"Hacer {len(steps)} acciones seguidas{enter}", " · ".join(parts)
     if name == "ventanas":
         action = str(data.get("accion", "")).replace("_", " ")
         extra = f" {data['destino']}" if data.get("destino") else ""
@@ -800,7 +869,7 @@ def describe_screen(name, data):
         return "Desplazar", f"{data.get('direccion', 'abajo')}, {data.get('cantidad', 3)} pasos"
     if name == "leer_app":
         where = f"«{str(data['ventana'])[:60]}»" if data.get("ventana") else "la ventana de delante"
-        return "Leer los botones y campos de una aplicación", f"De {where}, sin imagen"
+        return "Leer los botones y campos de una aplicación", f"De {where}; si no los enseña, con una captura"
     if name == "usar_app":
         target = " ".join(str(data.get("que") or "un elemento").split())[:100]
         if data.get("texto") is not None:

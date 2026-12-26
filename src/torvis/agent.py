@@ -222,8 +222,9 @@ reciente y desplazar. Para abrir programas sigue usando Bash.
 Antes de un clic o de escribir, enfoca la ventana correcta y mira dónde está lo que
 buscas; para un botón con texto, leer_pantalla con buscar da su posición. En clic
 pon en que lo que pulsas y destructivo true si envía, publica, borra, compra, paga,
-acepta o confirma, para que el permiso sepa qué hace. Después, comprueba el resultado
-mirando de nuevo; no afirmes que funcionó sin verlo.
+acepta o confirma. Cada acción devuelve la pantalla como quedó: compruébalo ahí, sin
+capturar otra vez, y no afirmes que funcionó sin verlo. Los pasos que ya sepas, juntos
+con varias_acciones.
 """
 
 

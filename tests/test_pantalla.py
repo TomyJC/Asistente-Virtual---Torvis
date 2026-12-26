@@ -19,6 +19,9 @@ READ = "mcp__torvis-pantalla__leer_pantalla"
 TYPE = "mcp__torvis-pantalla__escribir"
 KEYS = "mcp__torvis-pantalla__pulsar_teclas"
 CLICK = "mcp__torvis-pantalla__clic"
+CHAIN = policy.SCREEN_CHAIN
+FIELD = {"accion": "clic", "x": 400, "y": 60, "que": "el buscador"}
+SEARCH = {"accion": "escribir", "texto": "gatos", "intro": True}
 
 # La disposición del equipo de desarrollo: HDMI a la izquierda de DP-3.
 LAYOUT = [Output("DP-3", 0, 0, 1920, 1080), Output("HDMI-A-1", -1920, 0, 1920, 1080)]
@@ -399,6 +402,236 @@ class CoordinateTests(unittest.TestCase):
         self.assertEqual(run.call_args_list[-1].args[0], ["ydotool", "click", "0xC1"])
 
 
+class AfterTests(unittest.TestCase):
+    """Una acción devuelve la pantalla como quedó, y varias seguidas se paran si algo no cuadra."""
+
+    def setUp(self):
+        from PIL import Image
+        self.desk = FakeDesk()
+        self.screen = Screen(self.desk)
+        self.image = Image.new("RGB", (1920, 1080), "white")
+        self.ran, self.shots = [], 0
+        for target, value in (("SETTLE_STEP", 0), ("SETTLE_PATIENCE", 0), ("grim", self.grim), ("run", self.run_)):
+            patcher = patch("torvis.pantalla." + target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def grim(self, geometry=None, output=None):
+        self.shots += 1
+        if geometry:
+            x, y, w, h = geometry
+            return self.image.crop((x, y, x + w, y + h))
+        return self.image.copy()
+
+    def run_(self, argv, data=None, timeout=10):
+        self.ran.append((argv[0], argv[1], data))
+        if argv[:2] == ["ydotool", "click"]:
+            self.clicked()
+        return b""
+
+    def clicked(self):
+        """Lo que pasa en la pantalla al hacer clic."""
+
+    def paint(self, box, color="black"):
+        self.image.paste(color, box)
+
+    def look(self):
+        return self.screen.look()[1]["captura"]
+
+    def did(self):
+        return [name if name == "wtype" else "clic" for name, sub, _ in self.ran if name == "wtype" or sub == "click"]
+
+    def test_a_click_returns_the_screen_as_it_ended(self):
+        from torvis import pantalla_mcp
+        self.clicked = lambda: self.paint((100, 100, 500, 400))
+        turn = type("Free", (), {"take": lambda self: True})()
+        server = pantalla_mcp.build(screen=self.screen, turn=turn)
+        seen = self.look()
+        image, text = asyncio.run(server.call_tool("clic", {"captura": seen, "x": 5, "y": 5, "que": "Abrir"}))
+        self.assertEqual(image["type"], "image")
+        result = json.loads(text.text)
+        self.assertTrue(result["hecho"])
+        self.assertNotIn("cambio", result["ahora"])
+        # La captura nueva sirve para el siguiente clic, sin mirar otra vez.
+        self.screen.click(result["ahora"]["captura"], 5, 5)
+        only = asyncio.run(server.call_tool("clic", {"captura": result["ahora"]["captura"], "x": 5, "y": 5,
+                                                     "que": "Abrir", "ver": False}))
+        self.assertEqual(len(only), 1)
+
+    def read_app(self, *items, ident=7, **asked):
+        """leer_app con una ventana del escritorio de prueba que enseña esos elementos."""
+        from torvis import apps_windows, pantalla_mcp
+        worker = type("Worker", (), {"ask": lambda self, request, timeout=None: {
+            "lectura": "L1", "elementos": list(items), "fijo": True}})()
+        server = pantalla_mcp.build(screen=self.screen, apps=apps_windows.Apps(self.desk, worker))
+        self.shots = 0
+        *image, text = asyncio.run(server.call_tool("leer_app", {"ventana": str(ident), **asked}))
+        return image, json.loads(text.text)
+
+    def test_an_app_that_shows_no_buttons_returns_its_picture(self):
+        self.desk._windows[0].update(app_id="discord", title="Grupo")
+        image, result = self.read_app()
+        self.assertEqual(image[0]["type"], "image")
+        self.assertIn("no hagas otra", result["nota"])
+        self.assertIn("Grupo", result["ahora"]["ventana"])
+        self.screen.click(result["ahora"]["captura"], 5, 5)     # sirve para el siguiente clic
+
+    def test_an_app_behind_on_another_monitor_shows_that_monitor(self):
+        image, result = self.read_app(ident=9)
+        self.assertEqual(len(image), 1)
+        self.assertEqual(result["ahora"]["zona"], "monitor")
+        self.assertIn("enfócala", result["ahora"]["ventana"])
+        self.assertNotIn("no hagas otra", result["nota"], "puede estar fuera de la vista")
+        self.assertEqual(self.screen.captures[result["ahora"]["captura"]].origin, (-1920, 0))
+
+    def test_no_picture_when_it_is_not_needed_or_not_allowed(self):
+        button = {"i": 1, "t": "Button", "n": "Abrir"}
+        self.assertEqual((self.read_app(button, ident=9)[0], self.shots), ([], 0), "enseña sus botones")
+        self.assertEqual((self.read_app(button, ident=9, buscar="zzz")[0], self.shots), ([], 0), "solo no coincide")
+        self.assertEqual((self.read_app()[0], self.shots), ([], 0), "un navegador: su página se lee mejor")
+        self.desk._windows[1]["workspace_id"] = 3
+        self.assertEqual((self.read_app(ident=9)[0], self.shots), ([], 0), "no está a la vista")
+        self.desk._windows[1]["workspace_id"] = 2
+        self.desk._windows.append({"id": 11, "app_id": "keepassxc", "title": "Claves", "workspace_id": 2})
+        image, result = self.read_app(ident=9)
+        self.assertEqual((image, self.shots), ([], 0), "hay claves a la vista")
+        self.assertIn("no describe", result["nota"])
+        self.assertIn("contraseñas", self.read_app(ident=11)[1]["error"])
+
+    def test_it_says_when_nothing_seems_to_change(self):
+        seen = self.look()
+        _, result = self.screen.after(self.screen.click(seen, 5, 5), seen, 5, 5)
+        self.assertIn("No parece", result["ahora"]["cambio"])
+
+    def test_it_waits_until_the_screen_is_still_but_not_for_ever(self):
+        frames = iter(range(1, 4))
+
+        def moving(geometry=None, output=None):
+            self.paint((0, 0, 100 * next(frames, 3), 200))
+            return self.grim(geometry, output)
+        with patch("torvis.pantalla.grim", moving):
+            self.screen.after({"hecho": True})
+        self.assertEqual(self.shots, 4, "tres imágenes distintas y una igual a la última")
+        always = iter(range(10 ** 6))
+
+        def video(geometry=None, output=None):
+            self.paint((0, 0, 500, 500), "red" if next(always) % 2 else "blue")
+            return self.grim(geometry, output)
+        with patch("torvis.pantalla.grim", video), patch("torvis.pantalla.SETTLE_MAX", 0.1):
+            data, _ = self.screen.after({"hecho": True})
+        self.assertTrue(data)
+
+    def test_a_password_dialog_after_the_action_is_not_shown(self):
+        seen = self.look()
+        self.clicked = lambda: self.desk._layers.append({"namespace": "polkit", "output": "DP-3"})
+        data, result = self.screen.after(self.screen.click(seen, 5, 5), seen, 5, 5)
+        self.assertIsNone(data)
+        self.assertTrue(result["hecho"])
+        self.assertIn("contraseña", result["sin_ver"])
+
+    def test_only_the_last_images_stay_in_memory(self):
+        for _ in range(5):
+            self.look()
+        self.assertEqual(sum(c.image is not None for c in self.screen.captures.values()), pantalla.VIEWS)
+
+    def test_several_actions_in_one_go(self):
+        result, point = self.screen.sequence([FIELD, SEARCH], self.look())
+        self.assertEqual((result, point), ({"hecho": ["clic", "escribir"]}, (400, 60)))
+        self.assertEqual(self.did(), ["clic", "wtype", "wtype"])
+        self.assertEqual(self.ran[-2][2], b"gatos")
+
+    def test_it_stops_if_another_window_comes_to_the_front(self):
+        def popup():
+            self.desk._windows.append({"id": 50, "app_id": "aviso", "title": "¿Seguro?", "workspace_id": 1})
+            self.desk.focused = 50
+        self.clicked = popup
+        result, _ = self.screen.sequence([FIELD, SEARCH], self.look())
+        self.assertEqual((result["hecho"], result["parado_en"]), (["clic"], 2))
+        self.assertEqual(self.did(), ["clic"], "no teclea en una ventana que nadie ha visto")
+
+    def test_a_click_may_move_to_a_window_that_was_there(self):
+        self.clicked = lambda: setattr(self.desk, "focused", 9)
+        self.assertEqual(self.screen.sequence([FIELD, SEARCH], self.look())[0]["hecho"], ["clic", "escribir"])
+        # Pero no a la de Torvis ni a una de claves.
+        for app in ("torvis", "org.keepassxc.KeePassXC"):
+            self.desk.focused, self.desk._windows[1]["app_id"] = 7, "Alacritty"
+            seen = self.look()
+            self.ran.clear()
+
+            def clicked(app=app):
+                self.desk._windows[1]["app_id"], self.desk.focused = app, 9
+            self.clicked = clicked
+            self.assertEqual(self.screen.sequence([FIELD, SEARCH], seen)[0]["hecho"], ["clic"], app)
+            self.assertNotIn("wtype", self.did())
+
+    def test_a_second_click_needs_the_same_thing_there(self):
+        second = {"accion": "clic", "x": 800, "y": 500, "que": "Descargas"}
+        self.assertEqual(self.screen.sequence([FIELD, second], self.look())[0]["hecho"], ["clic", "clic"])
+        self.ran.clear()
+        self.clicked = lambda: self.paint((1000, 600, 1500, 900))     # un menú justo encima
+        result, _ = self.screen.sequence([FIELD, second], self.look())
+        self.assertEqual((result["hecho"], self.did()), (["clic"], ["clic"]))
+        self.assertIn("ya no se ve", result["motivo"])
+
+    def test_the_connector_refuses_what_the_policy_refuses(self):
+        seen = self.look()
+        for steps in ([FIELD, {**FIELD, "que": "Enviar"}], [SEARCH, FIELD], [FIELD]):
+            with self.assertRaises(ScreenError):
+                self.screen.sequence(steps, seen)
+        with self.assertRaises(ScreenError):
+            self.screen.sequence([FIELD, SEARCH])
+        self.assertEqual(self.ran, [])
+
+
+class ChainPolicyTests(unittest.TestCase):
+    """Cada paso de varias_acciones se juzga como si fuera solo."""
+
+    def decide(self, *steps, mode="manual"):
+        from torvis import hook
+        return hook.decide(CHAIN, {"captura": "c1", "pasos": list(steps)}, mode)[0]
+
+    def test_calm_steps_pass_and_enter_asks(self):
+        calm = {"accion": "escribir", "texto": "gatos"}
+        down = {"accion": "desplazar", "cantidad": 3}
+        self.assertEqual(self.decide(FIELD, calm, down), "allow")
+        self.assertEqual(self.decide(FIELD, SEARCH), "ask")
+        self.assertEqual(self.decide(FIELD, {"accion": "pulsar_teclas", "teclas": "tab enter"}), "ask")
+        self.assertEqual(self.decide(FIELD, {"accion": "escribir", "texto": "a\nb"}), "ask")
+        self.assertEqual(self.decide(FIELD, SEARCH, mode="auto"), "engine")
+
+    def test_what_sends_deletes_or_closes_goes_alone(self):
+        for step in ({**FIELD, "que": "Enviar"}, {**FIELD, "que": "Eliminar cuenta"}, {**FIELD, "que": " "},
+                     {"accion": "pulsar_teclas", "teclas": "supr"}, {"accion": "pulsar_teclas", "teclas": "alt+f4"},
+                     {"accion": "pulsar_teclas", "teclas": "ctrl+enter"},
+                     {"accion": "escribir", "texto": "aB3$xK9!mQ2z"}):
+            for mode in ("manual", "auto"):
+                self.assertEqual(self.decide(FIELD, step, mode=mode), "deny", step)
+        self.assertEqual(self.decide(SEARCH, FIELD), "deny", "tras Enter hay que mirar")
+
+    def test_nothing_malformed_gets_through(self):
+        for step in ({**FIELD, "destructivo": True}, {**FIELD, "x": "400"}, {**SEARCH, "intro": "true"},
+                     {**SEARCH, "intro": 1}, {"accion": "borrar"}, {"accion": ["clic"]}, {}, "clic", None,
+                     {"accion": "clic", "x": 1, "y": True, "que": "a"}, {"accion": "desplazar", "x": 3}):
+            self.assertEqual(self.decide(FIELD, step), "deny", step)
+        self.assertEqual(self.decide(FIELD), "deny")
+        self.assertEqual(self.decide(*[FIELD] * (policy.CHAIN_MAX + 1)), "deny")
+
+    def test_the_question_tells_every_step(self):
+        title, detail = policy.describe(CHAIN, {"pasos": [FIELD, SEARCH]})
+        self.assertEqual(title, "Hacer 2 acciones seguidas y pulsar Enter")
+        self.assertIn("el buscador", detail)
+        self.assertIn("«gatos» y pulsar Enter", detail)
+
+    def test_enter_as_text_counts_as_enter(self):
+        """El conector entiende «true» entre comillas: el portero también tiene que verlo."""
+        from torvis import hook
+        for value in (True, "true", "True", 1):
+            self.assertEqual(hook.decide(TYPE, {"texto": "hola", "intro": value})[0], "ask", value)
+            self.assertEqual(hook.decide(CLICK, {"que": "ok", "destructivo": value})[0], "ask", value)
+        for value in (False, None):
+            self.assertEqual(hook.decide(TYPE, {"texto": "hola", "intro": value})[0], "allow")
+
+
 class KeyTests(unittest.TestCase):
     def test_combinations_become_wtype_arguments(self):
         self.assertEqual(pantalla.wtype_combo(*pantalla.parse_combo("ctrl+shift+t")),
@@ -452,7 +685,8 @@ class ServerTests(unittest.TestCase):
         look, control = ({"leer_app"}, {"usar_app"}) if buttons else (set(), set())
         self.assertEqual(self.tools(control=False), {"ver_escritorio", "capturar_pantalla", "leer_pantalla"} | look)
         self.assertEqual(self.tools(), {"ver_escritorio", "capturar_pantalla", "leer_pantalla", "ventanas",
-                                        "desplazar", "clic", "escribir", "pulsar_teclas"} | look | control)
+                                        "desplazar", "clic", "escribir", "pulsar_teclas",
+                                        "varias_acciones"} | look | control)
 
 
 

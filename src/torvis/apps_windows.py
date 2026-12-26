@@ -270,6 +270,7 @@ class Apps:
             windows = pantalla_windows.Windows()
         self.windows, self.worker, self.sleep = windows, worker or shared(), sleep
         self.reading = self.window = None
+        self.silent = None      # la ventana de la última lectura, si no describe nada
         self.items = {}
         self.lines = []
 
@@ -298,6 +299,7 @@ class Apps:
         return window
 
     def read(self, ventana=None, buscar=None, todo=False, desde=0):
+        self.silent = None
         if desde and self.reading:
             return self.piece(desde)
         window = self.pick(ventana)
@@ -327,7 +329,12 @@ class Apps:
             out["aviso"] = "Es un navegador: para su página, leer_pagina del navegador es mejor si está conectado."
         if not lines:
             out["elementos"] = []
-            out["nota"] = "Nada coincide con «buscar»." if wanted and items else self.nothing(result)
+            if wanted and items:
+                out["nota"] = "Nada coincide con «buscar»."
+            else:
+                out["nota"] = self.nothing(result)
+                # De un navegador, su página se lee mejor con el conector del navegador.
+                self.silent = None if "aviso" in out else window
             return out
         return {**out, **self.piece(0)}
 

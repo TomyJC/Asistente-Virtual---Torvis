@@ -14,7 +14,7 @@ import tempfile
 import time
 from typing import Literal
 
-from . import apps_linux, pantalla, sistema
+from . import apps_linux, pantalla, policy, sistema
 from .conector import Image, MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-pantalla"
@@ -83,6 +83,9 @@ def answer(function, *args, **kwargs):
     return json.dumps(result, ensure_ascii=False)
 
 
+LOOK_AFTER = " Devuelve la pantalla como quedó, con su captura: no hagas otra (ver=false si no te hace falta)."
+
+
 def build(control=True, screen=None, turn=None, apps=None):
     state = {"screen": screen, "apps": apps}
     turn = turn or Turn()
@@ -92,6 +95,36 @@ def build(control=True, screen=None, turn=None, apps=None):
         if not turn.take():
             return json.dumps({"error": BUSY}, ensure_ascii=False)
         return answer(function)
+
+    def act_and_see(function, ver=True, captura=None, x=None, y=None):
+        """Una acción y, en la misma respuesta, cómo quedó la pantalla: ahorra pensar otra vez para mirar.
+        Una acción de varios pasos devuelve además el punto donde acabó."""
+        if not turn.take():
+            return [json.dumps({"error": BUSY}, ensure_ascii=False)]
+        try:
+            data, result = None, function()
+            if isinstance(result, tuple):
+                result, (x, y) = result
+            if ver:
+                data, result = current().after(result, captura, x, y)
+        except pantalla.ScreenError as exc:
+            data, result = None, {"error": str(exc)}
+        return with_image(data, result)
+
+    def with_image(data, result):
+        return ([Image(data=data, format="jpeg")] if data else []) + [json.dumps(result, ensure_ascii=False)]
+
+    def picture(result, ident):
+        """De una aplicación que no enseña sus botones, su captura: ahorra pensar otra vez para pedirla."""
+        try:
+            shown = current().show(ident)
+        except pantalla.ScreenError:
+            return None, result     # la nota ya dice cómo seguir, y ahí se explica por qué no se puede
+        if shown is None:
+            return None, result
+        here = "aquí tienes su captura, no hagas otra." if shown[1]["zona"] == "ventana" \
+            else "aquí tienes su monitor."
+        return shown[0], {**result, "nota": f"Esta aplicación no enseña sus botones: {here}", "ahora": shown[1]}
 
     def current():
         if state["screen"] is None:
@@ -116,11 +149,18 @@ def build(control=True, screen=None, turn=None, apps=None):
                         "capturas y clics: úsala primero para cualquier programa. ventana: el nombre de la app o "
                         "parte del título (sin ella, la de delante). buscar: solo lo que contenga ese texto "
                         "(«reproducir», «enviar»), para ir rápido. todo: también lo que está fuera de la vista. "
-                        "Si la app no describe su ventana, usa leer_pantalla.",
+                        "Si la app no describe su ventana y está a la vista, devuelve su captura.",
             annotations=read_only)
         def leer_app(ventana: str | None = None, buscar: str | None = None, todo: bool = False,
-                     desde: int = 0) -> str:
-            return answer(lambda: applications().read(ventana, buscar, todo, desde))
+                     desde: int = 0) -> list[Image | str]:
+            data = None
+            try:
+                result = applications().read(ventana, buscar, todo, desde)
+                if applications().silent:
+                    data, result = picture(result, applications().silent["id"])
+            except pantalla.ScreenError as exc:
+                result = {"error": str(exc)}
+            return with_image(data, result)
 
     if by_buttons and control:
         @server.tool(
@@ -190,11 +230,13 @@ def build(control=True, screen=None, turn=None, apps=None):
     @server.tool(
         name="desplazar",
         description="Gira la rueda del ratón: direccion arriba, abajo, izquierda o derecha; cantidad de "
-                    "pasos (1-30). Con captura, x e y, primero lleva el puntero a ese punto de la captura.",
+                    "pasos (1-30). Con captura, x e y, primero lleva el puntero a ese punto de la captura."
+                    + LOOK_AFTER,
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
     def desplazar(direccion: Literal["arriba", "abajo", "izquierda", "derecha"] = "abajo", cantidad: int = 3,
-                  captura: str | None = None, x: int | None = None, y: int | None = None) -> str:
-        return act(lambda: current().scroll(direccion, cantidad, captura, x, y))
+                  captura: str | None = None, x: int | None = None, y: int | None = None,
+                  ver: bool = True) -> list[Image | str]:
+        return act_and_see(lambda: current().scroll(direccion, cantidad, captura, x, y), ver, captura, x, y)
 
     @server.tool(
         name="clic",
@@ -202,29 +244,44 @@ def build(control=True, screen=None, turn=None, apps=None):
                     "leer_pantalla). que: qué vas a pulsar, en palabras del usuario "
                     "(«el botón Enviar»). destructivo: true si el clic envía, publica, borra, compra, paga, "
                     "acepta o confirma algo. Si la pantalla cambió, "
-                    "vuelve a capturar.",
+                    "vuelve a capturar." + LOOK_AFTER,
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
     def clic(captura: str, x: int, y: int, que: str, destructivo: bool = False,
-             boton: Literal["izquierdo", "derecho", "medio"] = "izquierdo", doble: bool = False) -> str:
-        return act(lambda: current().click(captura, x, y, boton, doble))
+             boton: Literal["izquierdo", "derecho", "medio"] = "izquierdo", doble: bool = False,
+             ver: bool = True) -> list[Image | str]:
+        return act_and_see(lambda: current().click(captura, x, y, boton, doble), ver, captura, x, y)
 
     @server.tool(
         name="escribir",
         description="Escribe texto en la ventana enfocada, como si se tecleara (admite tildes y ñ). "
                     "intro: pulsar Enter al final (suele enviar o ejecutar). Nunca "
-                    "escribas contraseñas, claves ni códigos de verificación: se rechazan.",
+                    "escribas contraseñas, claves ni códigos de verificación: se rechazan." + LOOK_AFTER,
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
-    def escribir(texto: str, intro: bool = False) -> str:
-        return act(lambda: current().type_text(texto, intro))
+    def escribir(texto: str, intro: bool = False, ver: bool = True) -> list[Image | str]:
+        return act_and_see(lambda: current().type_text(texto, intro), ver)
 
     @server.tool(
         name="pulsar_teclas",
         description="Pulsa teclas o atajos en la ventana enfocada: «ctrl+l», «ctrl+shift+t», «tab tab», "
                     "«alt+tab». Nombres: enter, esc, tab, espacio, retroceso, supr, arriba, abajo, izquierda, "
-                    "derecha, inicio, fin, repag, avpag, f1-f12 o un carácter.",
+                    "derecha, inicio, fin, repag, avpag, f1-f12 o un carácter." + LOOK_AFTER,
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
-    def pulsar_teclas(teclas: str) -> str:
-        return act(lambda: current().press(teclas))
+    def pulsar_teclas(teclas: str, ver: bool = True) -> list[Image | str]:
+        return act_and_see(lambda: current().press(teclas), ver)
+
+    @server.tool(
+        name="varias_acciones",
+        description=f"Hace de 2 a {policy.CHAIN_MAX} acciones seguidas en una sola llamada, mucho más rápido que una a "
+                    "una. Úsala cuando ya sepas los pasos, por ejemplo pulsar un buscador, escribir y Enter: "
+                    'pasos=[{"accion": "clic", "x": 400, "y": 60, "que": "el buscador"}, {"accion": "escribir", '
+                    '"texto": "gatos", "intro": true}]. Acciones: clic (x, y, que, doble), escribir (texto, intro), '
+                    "pulsar_teclas (teclas) y desplazar (direccion, cantidad, x, y). captura: el id de la imagen "
+                    "donde están los puntos. Enter, solo en el último paso. Lo que envía, publica, borra, paga, "
+                    "acepta o cierra no va aquí: hazlo con clic o pulsar_teclas. Si algo cambia por el camino, se "
+                    "para y te dice qué falta. Devuelve la pantalla como quedó, con su captura.",
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
+    def varias_acciones(pasos: list[dict], captura: str | None = None) -> list[Image | str]:
+        return act_and_see(lambda: current().sequence(pasos, captura), True, captura)
 
     return server
 

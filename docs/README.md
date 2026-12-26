@@ -431,11 +431,14 @@ Con Google, además, avisa de los correos importantes sin leer. Se quita en Ajus
 ```
 
 - **Primero, los botones.** Lee la ventana como un lector de pantalla y usa cada botón o campo por su
-  nombre. Si una aplicación no los enseña, usa una captura.
-- **Las capturas no se guardan** ni salen en el portapapeles. Solo van a la IA.
+  nombre. Si una aplicación no los enseña, usa enseguida una captura.
+- **Las capturas** solo van a la IA: Torvis no las guarda ni pasan por el portapapeles. Con Claude, su
+  programa deja una copia en `~/.claude/projects`, que solo puede leer tu usuario.
 - **Contraseñas.** No mira si hay a la vista un gestor de contraseñas o un diálogo de clave, ni
   escribe donde se pide una. En una página web no siempre se distingue: escríbela tú.
 - **Si algo cambió** desde la última captura, no hace clic y vuelve a mirar.
+- **Varios pasos seguidos** («pulsa el buscador, escribe gatos y Enter») los hace de una vez. Se para si
+  aparece otra ventana, y lo que envía, borra o paga va siempre aparte.
 
 La primera vez, KDE y GNOME te preguntan si le das permiso para controlar el equipo, y mientras lo
 usa enseñan un aviso desde el que puedes cortarlo. En GNOME hace falta la extensión de Torvis: la
