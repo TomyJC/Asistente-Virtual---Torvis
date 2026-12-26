@@ -248,6 +248,7 @@ ColumnLayout {
             }
             // Guardar reinicia Torvis, y con él se cortaría un inicio de sesión a medias.
             Recuadro { visible: integraciones.esperando; text: torvis.tr("catalog.login_pending") }
+            AjusteSiNo { visible: !ajustes.windows; key: "desktop.botones_web"; label: torvis.tr("settings.web_buttons"); note: torvis.tr("settings.web_buttons_hint") }
             Nota { text: torvis.tr("welcome.done_later") }
         }
     }

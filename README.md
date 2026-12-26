@@ -14,7 +14,7 @@ Le hablas, hace la tarea en tu equipo y te contesta en voz alta.
 
 </div>
 
-> **Versión beta (2.2.0-beta.4).** Funciona, pero puede fallar. Si te pasa algo,
+> **Versión beta (2.2.0-beta.5).** Funciona, pero puede fallar. Si te pasa algo,
 > [cuéntalo aquí](https://github.com/TomyJC/Asistente-Virtual---Torvis/issues).
 
 ## Qué puedes pedirle

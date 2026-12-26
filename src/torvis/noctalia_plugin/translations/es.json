@@ -646,6 +646,8 @@
   "shortcuts.busy": "{keys} ya la usa el sistema u otro programa. Elige otra.",
   "key.shift": "Mayús",
   "key.space": "Espacio",
+  "settings.web_buttons": "Manejar más rápido Discord, Obsidian y similares",
+  "settings.web_buttons_hint": "Al abrirlas desde el menú, enseñan sus botones a Torvis, que así no tiene que mirar la pantalla. Se nota la próxima vez que las abras. Si lo apagas, el menú queda como estaba.",
   "settings.text_size": "Tamaño de la letra",
   "settings.text_auto": "El del sistema",
   "settings.admin_hint_windows": "Para instalar programas o cambiar el sistema, Torvis te enseña la orden exacta y Windows te pide permiso. Lo que baja la seguridad se pregunta antes y lo que puede destrozar el equipo no se hace.",

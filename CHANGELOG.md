@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+## [2.2.0-beta.5] - 2026-12-26
+
+- **Linux: Torvis maneja más rápido Discord, Obsidian y otras aplicaciones hechas como una web.** Ve sus
+  botones en vez de ir por capturas, las abra él o tú: prepara su entrada del menú sin tocar la original.
+  Viene encendido, lo dice en la bienvenida (o una vez, si ya usabas Torvis) y se quita en Ajustes → Personal,
+  que deja el menú como estaba. Quedan fuera los navegadores y VS Code.
+
 ## [2.2.0-beta.4] - 2026-12-25
 
 - **Usar páginas web va más rápido.** Al pulsar algo o buscar, Torvis recibe la página como quedó (de una
@@ -1176,6 +1183,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Opciones `--verbose`, `--manual` y `--text-approvals`.
 
 [No publicado]: #no-publicado
+[2.2.0-beta.5]: #220-beta5---2026-12-26
 [2.2.0-beta.4]: #220-beta4---2026-12-25
 [2.2.0-beta.3]: #220-beta3---2026-12-25
 [2.2.0-beta.2]: #220-beta2---2026-12-25

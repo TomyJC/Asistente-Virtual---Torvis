@@ -6,6 +6,8 @@ panel.bienvenida, la misma marca del panel.
 """
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
+from .. import menu_web
+
 DONE = "panel.bienvenida"
 LISTEN = ("mic", "use")         # pasos para probar a hablarle: Torvis enseña lo que oye y no lo hace
 REPLY = ("use",)                # y en este dice «Orden correcta»
@@ -134,7 +136,10 @@ class Bienvenida(QObject):
             self._close(restarting=changed)
             if changed:
                 self.ajustes.reiniciarTorvis()
-        self.ajustes.guardarCon({DONE: True}, saved)
+        extra = {DONE: True}
+        if not self.ajustes.windows:        # ya lo vio en el último paso: Torvis no lo avisa al arrancar
+            extra[menu_web.SETTING] = self.ajustes._values().get(menu_web.SETTING) is not False
+        self.ajustes.guardarCon(extra, saved)
 
     @Property(bool, notify=changed)
     def abierta(self):

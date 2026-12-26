@@ -315,10 +315,12 @@ assert(text("welcome.try_ok"))
 send({ connected = false, state = "offline", tasks = {} })
 click("welcome.next")
 assert(text("welcome.done_title") and text("welcome.done_pending") and not text("welcome.skip"))
+assert(text("settings.web_buttons"), "se dice antes de terminar")
 click("welcome.finish")
 local saved = {}
 for _, change in ipairs(last().changes) do saved[change.key] = change.value end
 assert(last().action == "save" and saved["panel.bienvenida"] == "true" and saved["name"] == "Ana")
+assert(saved["desktop.botones_web"] == "true", "ya lo vio: no hace falta avisarlo al arrancar")
 assert(saved["motor.tipo"] == nil and saved["model"] == nil)
 assert(saved["audio.device"] == nil, "«Saltar» descarta lo tocado en ese paso")
 result("save", true)
@@ -543,6 +545,7 @@ for key in pairs(cfg) do
       and key ~= "panel.bienvenida" and key ~= "navegador"
       -- La ventana propia es para quien no tiene Noctalia: no va en su panel.
       and key ~= "desktop.interfaz" and key ~= "desktop.flotante" and key ~= "desktop.letra"
+      and key ~= "desktop.botones_web"     -- un interruptor: se prueba aparte
       -- Solo en config.toml: el sistema se detecta y la lista es del modo --manual.
       and key ~= "desktop.system" and key ~= "desktop.apps"
       -- Las letras de los atajos que pone Torvis (KDE, GNOME, Windows): con Noctalia van en el compositor.
@@ -555,6 +558,17 @@ for key in pairs(cfg) do
   end
 end
 assert(not inputs["azure.key"])
+
+-- El de los botones de las aplicaciones web se guarda sin pedir reinicio.
+category(0)
+assert(text("settings.web_buttons"))
+local webSwitch = find(function(n) return n.kind == "toggle" end)
+assert(webSwitch.props.checked == true, "encendido de serie")
+webSwitch.props.onChange(false)
+click("action.save")
+assert(#last().changes == 1 and last().changes[1].key == "desktop.botones_web" and last().changes[1].value == "false")
+result("save", true)
+assert(not text("settings.restart_hint"), "se aplica al guardar")
 
 -- Editar, volver al valor original y descartar funcionan entre categorías.
 category(0)

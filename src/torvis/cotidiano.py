@@ -30,7 +30,8 @@ WINDOW_ACTIONS = re.compile(r"(?:focus|move|set|switch|toggle|fullscreen|maximiz
                             r"expand|unset)-[a-z-]+|(?:open|close)-overview|show-hotkey-overlay|power-o(?:n|ff)-monitors")
 NIRI_READS = {"version", "outputs", "workspaces", "windows", "layers", "keyboard-layouts", "focused-output",
               "focused-window", "overview-state"}
-APP_FLAGS = {"--new-window", "--new-tab", "--private-window", "--incognito", "--inprivate", "--blank-window", "-n"}
+APP_FLAGS = {"--new-window", "--new-tab", "--private-window", "--incognito", "--inprivate", "--blank-window", "-n",
+             "--force-renderer-accessibility"}
 # Lo que se ejecutaría al «abrirlo».
 RUNNABLE = {".desktop", ".sh", ".bash", ".appimage", ".jar", ".exe", ".msi", ".bat", ".py", ".pl", ".run",
             ".flatpakref"}
@@ -307,6 +308,10 @@ class Cotidiano:
         launcher = ["setsid", "-f", *escritorio.APARTE]
         if words[:len(launcher)] == launcher:
             return self.command(words[len(launcher):], cwd)
+        # Para que una app hecha como una web enseñe sus botones (menu_web.py). Solo
+        # esa variable y ese valor: con otra se podría cambiar qué se ejecuta.
+        if words[:2] == ["env", "ACCESSIBILITY_ENABLED=1"]:
+            return self.command(words[2:], cwd)
         while words[:1] in (["nohup"], ["setsid"]):
             words = words[2:] if words[:2] in (["setsid", "-f"], ["setsid", "--fork"]) else words[1:]
         if not words:

@@ -10,7 +10,7 @@ import re
 import shlex
 import shutil
 
-from . import sistema
+from . import menu_web, sistema
 from .discovery import DESKTOP_ID, application_dirs
 
 # Orden de prioridad: una app de varias categorías va al primer tipo que
@@ -90,11 +90,16 @@ def installed():
             command = command_of(entry.get("Exec", ""))
             if not name or not command or any(c in name for c in "\n\r\x00"):
                 continue
+            # command_of quita las variables, pero sin esta la aplicación no enseña sus botones (menu_web.py):
+            # va en la orden que lee la IA. Los permisos siguen mirando solo el programa.
+            shown = command
+            if menu_web.OPTION in command and menu_web.VARIABLE not in command:
+                shown = f"env {menu_web.VARIABLE} {command}"
             categories = {c for c in entry.get("Categories", "").split(";") if c}
             schemes = sorted(m.split("/", 1)[1] for m in entry.get("MimeType", "").split(";")
                              if m.startswith("x-scheme-handler/"))
             items.append({"id": desktop_id, "name": name, "kind": kind_of(categories),
-                          "command": command, "schemes": schemes})
+                          "command": command, "shown": shown, "schemes": schemes})
     return sorted(items, key=lambda item: item["name"].casefold())
 
 
@@ -117,7 +122,8 @@ def summary(items=None, limit=PROMPT_LIMIT):
             schemes = item["schemes"][:3] + (["…"] if len(item["schemes"]) > 3 else [])
             extra = f", abre enlaces {', '.join(schemes)}" if schemes and kind != "navegadores" else ""
             # En Windows se abren por su nombre (escritorio_mcp.py): la ruta solo ocuparía sitio.
-            shown.append(item["name"] if sistema.WINDOWS else f"{item['name']} ({item['command']}{extra})")
+            order = item.get("shown") or item["command"]
+            shown.append(item["name"] if sistema.WINDOWS else f"{item['name']} ({order}{extra})")
         lines.append(f"- {LABELS[kind]}: " + "; ".join(shown))
     text = "\n".join(lines)
     if len(text) > limit:

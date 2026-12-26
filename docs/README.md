@@ -125,6 +125,13 @@ bandeja o con `torvis --interfaz`. Cerrarla solo la oculta; para apagar Torvis, 
 La letra sigue el tamaño que tengas puesto en tu sistema; en **Ajustes → Personal** se puede
 agrandar hasta el doble. Todo se alcanza también con el teclado: Tab, Mayús + Tab e Intro.
 
+En Linux, Discord, Obsidian y otras aplicaciones hechas como una web solo enseñan sus botones si se
+abren de cierta forma. Torvis prepara su entrada del menú para que lo hagan, y así las maneja más
+rápido; se nota la próxima vez que las abras. Son copias en `~/.local/share/applications`: las
+originales no se tocan, y al apagar **Ajustes → Personal → Manejar más rápido Discord, Obsidian y
+similares** (o con `torvis --desinstalar`) se borran. Los navegadores, VS Code, los AppImage y las
+aplicaciones Snap quedan fuera, y también las que arrancan solas con la sesión.
+
 En GNOME, el icono de la bandeja necesita la extensión AppIndicator. En Windows, y en Linux con X11,
 un **aviso flotante** enseña qué hace Torvis cuando la ventana está cerrada; se quita en
 Ajustes → Personal.

@@ -9,7 +9,7 @@ siempre «torvis --set». La IA (sección Asistente) está en ia.py.
 from dataclasses import replace
 
 from .. import atajos as teclas
-from .. import sistema
+from .. import menu_web, sistema
 
 ADMIN_TERMINALS = ("auto", "alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "ptyxis",
                    "kgx", "xfce4-terminal", "mate-terminal", "qterminal", "lxterminal", "terminator", "cosmic-term",
@@ -41,8 +41,9 @@ def igual(one, other):
 
 
 def al_momento(key):
-    """La IA, los atajos, la letra y el aviso flotante cambian al guardar; lo demás se lee al arrancar."""
-    return key in ("model", "desktop.flotante", "desktop.letra") or key.startswith(("motor.", "shortcuts."))
+    """La IA, los atajos, la letra, el aviso flotante y menu_web cambian al guardar; lo demás se lee al arrancar."""
+    return key in ("model", "desktop.flotante", "desktop.letra", menu_web.SETTING) or \
+        key.startswith(("motor.", "shortcuts."))
 
 
 def _opcion(value, label):

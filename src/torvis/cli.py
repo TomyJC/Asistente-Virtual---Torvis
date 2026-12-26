@@ -13,7 +13,21 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, audio, catalogo, config, events, huella, lanzador, memory, oido, resumen, service, sistema
+from . import (
+    __version__,
+    audio,
+    catalogo,
+    config,
+    events,
+    huella,
+    lanzador,
+    memory,
+    menu_web,
+    oido,
+    resumen,
+    service,
+    sistema,
+)
 from . import history as history_module
 from .agent import Agent, check_version
 from .app import Assistant, echo
@@ -446,6 +460,8 @@ def frontend_command(early, rest=()):
             except config.ConfigError as exc:
                 print_json({"ok": False, "key": key, "error": str(exc)})
                 raise SystemExit(1) from None
+        if menu_web.SETTING in dict(early.set) and own_config(early.config):
+            menu_web.apply(config.resolve(early.config, load_secrets=False)[0]["web_buttons"])
         print_json({"ok": True})
         raise SystemExit(0)
     if early.install_gnome:
@@ -544,6 +560,39 @@ def startup_notices(args):
             notices.append("La sesión de Google caducó. Vuelve a conectarla desde el panel, en Ajustes, "
                            "Conectores, o con torvis --conectar google.")
     return notices
+
+
+def own_config(path):
+    """Si es la configuración de siempre: con otra (una prueba) no se toca el menú del usuario."""
+    return path is None or Path(path).absolute() == config.config_path().absolute()
+
+
+def prepare_menu(path, starting=False):
+    """Pone al día las entradas de menu_web. La primera vez, solo al arrancar y con un aviso, que
+    devuelve; no hace falta si el usuario ya eligió en la bienvenida o en Ajustes."""
+    try:
+        values = config.resolve(path, load_secrets=False)[0]
+        if sistema.WINDOWS or not own_config(path) or not values["welcome_done"] or not values["web_buttons"]:
+            return []
+        told = state_dir() / "menu-web"
+        known = told.exists() or "web_buttons" in config.read_file(path or config.config_path())[0]
+        if not known and not starting:
+            return []
+        added = menu_web.apply(True)
+        if known or not added:
+            return []
+        told.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        told.touch()
+        return [menu_web.notice(added)]
+    except (OSError, config.ConfigError):
+        return []
+
+
+def watch_menu(path, stop, every=600):
+    """Un programa recién instalado o actualizado también se prepara, sin reiniciar Torvis."""
+    while not stop.wait(every):
+        prepare_menu(path)
+
 
 def print_json_line(line):
     print(line, flush=True)
@@ -1967,13 +2016,15 @@ def assist(args, argv):
         from . import escritorio_windows
         threading.Thread(target=escritorio_windows.refresh_store_apps, daemon=True).start()
         keys = windows_hotkeys(bus, args.config)
+    else:
+        threading.Thread(target=watch_menu, args=(args.config, threading.Event()), daemon=True).start()
     history = History(agent.state_dir / history_module.FILENAME, enabled=args.history)
     try:
         Assistant(agent, ears, args.name, verbose=args.verbose,
                   text_approvals=args.text_approvals,
                   show_transcripts=args.show_transcripts, bus=bus, history=history,
                   conversation=args.conversation, interruptible=args.interrupt_voice,
-                  notices=startup_notices(args),
+                  notices=startup_notices(args) + prepare_menu(args.config, starting=True),
                   briefing=build_briefing(args, agent),
                   music_playing=music_probe(),
                   voiceprint={"file": voiceprint_file(), "enabled": args.voiceprint,

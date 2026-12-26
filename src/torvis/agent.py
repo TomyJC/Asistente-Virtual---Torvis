@@ -219,7 +219,7 @@ SCREEN_CONTROL_TEXT = """
 También puedes controlarla: ventanas (enfocar, mover de escritorio o monitor),
 escribir y pulsar_teclas en la ventana enfocada, clic en un punto de una captura
 reciente y desplazar. Para abrir programas sigue usando Bash.
-Antes de un clic o de escribir, enfoca la ventana correcta y mira dónde está lo que
+Antes de un clic o de escribir, enfoca la ventana y mira dónde está lo que
 buscas; para un botón con texto, leer_pantalla con buscar da su posición. En clic
 pon en que lo que pulsas y destructivo true si envía, publica, borra, compra, paga,
 acepta o confirma. Cada acción devuelve la pantalla como quedó: compruébalo ahí, sin
@@ -229,11 +229,11 @@ con varias_acciones.
 
 
 # Los programas por sus botones (apps_windows.py y apps_linux.py), antes que capturas y clics.
-APPS = """Para usar un programa, leer_app y usar_app antes que capturas.
+APPS = """En un programa, leer_app y usar_app antes que capturas.
 """
-# En Linux (apps_linux.py), las hechas como una web solo los enseñan si se abren así. VS Code
-# no: con esa opción se pone en modo de lector de pantalla y cambia el editor.
-APPS_LINUX = """Obsidian, Discord y otras Electron (VS Code no) ábrelas con --force-renderer-accessibility.
+# En Linux, las hechas como una web solo los enseñan si se abren con una variable y una opción: ya van
+# en su orden de la lista (menu_web.py). A VS Code no hay que ponérselas: cambia el editor.
+APPS_LINUX = """Abre cada programa con su orden exacta de la lista, sin quitar ni añadir opciones.
 """
 
 BROWSER = """Tienes el navegador del usuario, con su sesión: buscar e ir_a abren una pestaña y te dan la

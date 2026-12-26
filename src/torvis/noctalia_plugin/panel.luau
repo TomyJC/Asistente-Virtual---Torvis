@@ -3408,12 +3408,26 @@ function motor.guide()
   return rows
 end
 
+-- Discord, Obsidian y similares se abren enseñando sus botones (menu_web.py). Lo usan Ajustes y la bienvenida.
+function motor.webButtons()       -- en una tabla, por el límite de locales
+  return ui.column({ gap = 4 }, {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("settings.web_buttons"), flexGrow = 1 }),
+      ui.toggle({ checked = value("desktop.botones_web") ~= false, onChange = function(checked)
+        change("desktop.botones_web", checked == true or checked == "true")
+      end }),
+    }),
+    note(tr("settings.web_buttons_hint")),
+  })
+end
+
 local function settingsFields()
   if section == "personal" then
     return {
       input("name", "settings.name"),
       choiceField("desktop.browser", "settings.browser", options and options.browsers and options.browsers.items,
         "choice.system"), detectionNote("browsers"),
+      motor.webButtons(),
       ui.button({ text = tr("welcome.reopen"), glyph = "sparkles", variant = "ghost", onClick = function()
         welcomeForced = true
         welcomeClosed = false
@@ -3513,6 +3527,10 @@ local function closeWelcome(saveDraft)
     for key, item in pairs(draft) do table.insert(changes, { key = key, value = textValue(item) }) end
   end
   welcomeFinishing = saveDraft and #changes > 1
+  -- Ya lo vio en el último paso: Torvis no lo avisa al arrancar.
+  if saveDraft and draft["desktop.botones_web"] == nil then
+    table.insert(changes, { key = "desktop.botones_web", value = textValue(value("desktop.botones_web") ~= false) })
+  end
   -- Si se guarda algo, Torvis se reinicia y el saludo lo da el nuevo.
   if not welcomeFinishing then request({ action = "welcome", open = false }) end
   welcomeQuietSince = 30000
@@ -3590,6 +3608,7 @@ local function welcomeFields(id)
     local count = pendingCount()
     table.insert(rows, note(count > 0 and tr("welcome.done_pending", { count = tostring(count) })
       or tr("welcome.done_nothing")))
+    table.insert(rows, motor.webButtons())
     table.insert(rows, note(tr("welcome.done_later")))
   end
   return rows
@@ -3860,20 +3879,21 @@ noctalia.state.watch("torvis.result", function(result)
     saving = false
     saveResult = result
     -- Al terminar la bienvenida con cambios, Torvis se reinicia para usarlos.
-    local engine, other = false, false
+    local engine, other, live = false, false, false
     for key in pairs(draft) do
-      if key == "model" or string.sub(key, 1, 6) == "motor." then engine = true else other = true end
+      if key == "model" or string.sub(key, 1, 6) == "motor." then engine = true
+      elseif key == "desktop.botones_web" then live = true else other = true end
     end
     if welcomeFinishing and result.ok then
       request({ action = "systemd", verb = snap.connected and "restart" or "start" })
       serviceBusy = true
     end
-    -- La IA cambia sin reiniciar; lo demás sí lo necesita.
+    -- La IA y los botones de las aplicaciones web cambian sin reiniciar; lo demás sí lo necesita.
     if engine and result.ok and not welcomeFinishing then motor.apply() end
     welcomeFinishing = false
     -- Un guardado parcial también puede requerir reinicio; el borrador se
     -- conserva ante errores para corregirlo y volver a intentarlo.
-    needsRestart = needsRestart or other or not result.ok or not engine
+    needsRestart = needsRestart or other or not result.ok or not (engine or live)
     if result.ok then draft = {}; inputRevision = inputRevision + 1 end
   elseif string.sub(tostring(result.action), 1, 10) == "connector_"
       or string.sub(tostring(result.action), 1, 8) == "catalog_" then

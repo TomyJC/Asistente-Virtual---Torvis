@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from torvis import cli, events, interfaz
+from torvis import cli, events, interfaz, sistema
 from torvis.events import EventBus, approval_allowed
 from torvis.interfaz import ajustes, conectores, ia, mensajes
 from torvis.interfaz.estado import Estado, language, tr, translations
@@ -809,7 +809,6 @@ class WindowTests(unittest.TestCase):
         self.assertEqual((page.fallo, page.pendientes), ("", 0))
 
     def test_a_shortcut_is_typed_checked_and_saved(self):
-        from torvis import sistema
         page = self.page({"--get-config": CONFIG, "--get-options": OPTIONS})
         ctrl, alt = 0x04000000, 0x08000000
         with patch.object(sistema, "WINDOWS", True), patch.object(ajustes, "_escribe", return_value=""), \
@@ -1081,7 +1080,8 @@ class WindowTests(unittest.TestCase):
         welcome.terminar()
         self.assertTrue(wait(lambda: not welcome.abierta))
         self.assertEqual((page.restarts, self.saved()[-1]),
-                         ([True], ["--set", "name", "Ana", "--set", "panel.bienvenida", "true"]))
+                         ([True], ["--set", "name", "Ana", "--set", "panel.bienvenida", "true",
+                                   *([] if sistema.WINDOWS else ["--set", "desktop.botones_web", "true"])]))
 
     def test_two_steps_let_you_try_the_microphone(self):
         page, welcome, _ = self.welcome()

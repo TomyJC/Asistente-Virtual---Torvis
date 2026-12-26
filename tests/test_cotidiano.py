@@ -68,6 +68,22 @@ class CotidianoTests(unittest.TestCase):
                 self.assertTrue(self.bash(command))
 
     @unittest.skipIf(sistema.WINDOWS, "Solo Linux: órdenes con systemctl, setsid, xdg-open o niri")
+    def test_a_web_like_app_opens_showing_its_buttons(self):
+        """Solo esa variable, con ese valor, y solo delante de una app (menu_web.py)."""
+        shown = "env ACCESSIBILITY_ENABLED=1"
+        for command in (f"{shown} kitty", f"niri msg action spawn -- {shown} thunar --force-renderer-accessibility",
+                        f"setsid -f systemd-run --user --scope -q -- {shown} thunar --force-renderer-accessibility"):
+            with self.subTest(command):
+                self.assertTrue(self.bash(command))
+        for command in (f"{shown} bash -c 'rm x'", f"{shown} rm ~/Documentos/nota.txt",
+                        f"{shown} LD_PRELOAD=/tmp/x.so kitty", "env LD_PRELOAD=/tmp/x.so kitty",
+                        "env ACCESSIBILITY_ENABLED=/tmp/x kitty", "env -i kitty", shown,
+                        f"{shown} -S 'bash -c x'", f"{shown} kitty -e rm x",
+                        f"{shown} thunar --renderer-cmd-prefix=rm"):
+            with self.subTest(command):
+                self.assertFalse(self.bash(command))
+
+    @unittest.skipIf(sistema.WINDOWS, "Solo Linux: órdenes con systemctl, setsid, xdg-open o niri")
     def test_setsid_opens_an_app_but_never_a_command(self):
         """Fuera de niri, una app se abre con setsid (escritorio.py)."""
         apart = "setsid -f systemd-run --user --scope -q --"

@@ -1,7 +1,10 @@
 """Las aplicaciones de Linux por sus botones (AT-SPI). Con un bus y un escritorio de mentira: nada
 toca el escritorio de verdad."""
 import itertools
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from torvis import apps_linux
 from torvis.apps_linux import ACTIVE, CHECKED, EDITABLE, ENABLED, EXPANDABLE, FOCUSED, MANAGES, PRESSED, SELECTED
@@ -266,6 +269,24 @@ class ReadTests(unittest.TestCase):
         hollow.path = apps_linux.NULL
         reader, *_ = opened(hollow)
         self.assertIn(apps_linux.ELECTRON, reader.read()["nota"])
+
+    def test_one_that_does_not_even_appear_is_known_by_its_files(self):
+        with tempfile.TemporaryDirectory() as home:
+            app, proc = Path(home) / "app", Path(home) / "proc"
+            app.mkdir()
+            (proc / "7").mkdir(parents=True)
+            (proc / "7" / "exe").symlink_to(app / "Discord")
+            self.assertFalse(apps_linux.like_a_web(7, proc))
+            (app / "chrome_100_percent.pak").touch()
+            self.assertTrue(apps_linux.like_a_web(7, proc))
+            self.assertFalse(apps_linux.like_a_web(8, proc))
+        self.assertFalse(apps_linux.like_a_web(None))
+        reader, _, bus = opened()
+        bus.apps = []
+        with mock.patch.object(apps_linux, "like_a_web", return_value=True):
+            self.assertIn(apps_linux.ELECTRON, reader.read("notas")["nota"])
+            reader.window["app_id"] = "code"      # con la opción cambiaría el editor
+            self.assertNotIn(apps_linux.ELECTRON, reader.nothing({"cerrada": True}))
 
 
 class UseTests(unittest.TestCase):

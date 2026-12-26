@@ -7,22 +7,24 @@ contesta: las aplicaciones, por el bus de accesibilidad.
 Las aplicaciones GTK enseñan sus botones siempre. Las Qt empiezan a hacerlo cuando se
 enciende la accesibilidad del escritorio y siguen al apagarla: si una no aparece, se
 enciende un momento y se deja como estaba. Las hechas como una web (Electron) solo
-enseñan su contenido si se abrieron con --force-renderer-accessibility.
+enseñan su contenido si se abrieron con --force-renderer-accessibility y, mientras la
+accesibilidad del escritorio esté apagada, con ACCESSIBILITY_ENABLED=1: sin eso ni aparecen.
 """
 import importlib.util
 import itertools
+import os
 import re
 import threading
 import time
 import uuid
 
-from . import apps_windows, pantalla
+from . import apps_windows, menu_web, pantalla
 from .apps_windows import AppError, plain
 
 ATSPI = "org.a11y.atspi."
 ROOT = "/org/a11y/atspi/accessible/root"
 NULL = "/org/a11y/atspi/null"
-ELECTRON = "--force-renderer-accessibility"
+ELECTRON = f"env {menu_web.VARIABLE} <programa> {menu_web.OPTION}"
 NODES = 5000            # elementos que se miran en una ventana, como mucho
 SECONDS = 8.0           # y tiempo
 BATCH = 64              # preguntas a la vez: con más, el bus podría llenarse
@@ -570,6 +572,16 @@ def masked(text):
     return bool(text) and set(str(text)) <= MASKS
 
 
+def like_a_web(pid, proc="/proc"):
+    """Si el programa lleva dentro un navegador (Electron): está en su carpeta. La de una
+    aplicación en su caja (Flatpak) se mira desde su propia raíz."""
+    try:
+        folder = os.path.dirname(os.readlink(f"{proc}/{int(pid)}/exe"))
+        return any(os.path.exists(f"{root}{folder}/{menu_web.ENGINE}") for root in (f"{proc}/{int(pid)}/root", ""))
+    except (OSError, TypeError, ValueError):
+        return False
+
+
 class Desk:
     """El escritorio de pantalla.py con lo que apps_windows.Apps pide a las ventanas."""
 
@@ -632,9 +644,10 @@ class Apps(apps_windows.Apps):
             self.windows.front(self.window["id"])
 
     def nothing(self, result):
-        if result.get("cerrada"):
-            return (f"Esta aplicación es como una web y se abrió sin {ELECTRON}: así no enseña sus botones. Usa "
-                    f"leer_pantalla o capturar_pantalla. Solo si el usuario lo pide, ciérrala y ábrela con esa opción.")
+        if (self.window.get("app_id") or "").lower() not in menu_web.EDITORS and \
+                (result.get("cerrada") or like_a_web(self.window.get("pid"))):
+            return ("Esta aplicación es como una web y, tal como se abrió, no enseña sus botones. Usa leer_pantalla "
+                    f"o capturar_pantalla. Solo si el usuario lo pide, ciérrala y ábrela así: {ELECTRON}")
         return super().nothing(result)
 
     def by_hand(self, result, texto, intro, number=None):

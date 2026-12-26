@@ -82,6 +82,8 @@ SETTINGS = [
     Setting("interface", "desktop.interfaz", str, "auto", choices=("auto", "siempre", "nunca")),
     # El aviso flotante con lo que hace Torvis, donde se puede colocar (Windows y X11).
     Setting("floating", "desktop.flotante", bool, True),
+    # Las aplicaciones hechas como una web se abren enseñando sus botones (menu_web.py). Solo Linux.
+    Setting("web_buttons", "desktop.botones_web", bool, True),
     # El tamaño de la letra de la ventana, en tanto por ciento; auto: el del sistema.
     Setting("text_size", "desktop.letra", str, "auto", choices=("auto", "100", "115", "130", "150", "175", "200")),
     # Los atajos de teclado (atajos.py). Sin repetir: si dos coinciden, atajos.active() usa los de serie.
@@ -321,6 +323,9 @@ system = {system}
 # flotante = true
 # Tamaño de la letra de la ventana: "auto" sigue al sistema, o "100", "115", "130", "150", "175" o "200".
 # letra = "auto"
+# Linux: Discord, Obsidian y otras aplicaciones hechas como una web se abren desde el menú enseñando
+# sus botones, y Torvis las maneja más rápido. Con false, su entrada del menú vuelve a ser la de antes.
+# botones_web = true
 
 [shortcuts]
 # Atajos de teclado en KDE, GNOME y Windows. En Niri, Hyprland y Sway van en su configuración:

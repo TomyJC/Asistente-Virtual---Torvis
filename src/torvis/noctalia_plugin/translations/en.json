@@ -646,6 +646,8 @@
   "shortcuts.busy": "{keys} is already used by the system or another program. Choose another.",
   "key.shift": "Shift",
   "key.space": "Space",
+  "settings.web_buttons": "Work faster in Discord, Obsidian and similar apps",
+  "settings.web_buttons_hint": "When you open them from the menu, they show their buttons to Torvis, so it does not have to look at the screen. You will notice it the next time you open them. If you turn it off, the menu goes back to how it was.",
   "settings.text_size": "Text size",
   "settings.text_auto": "Same as the system",
   "settings.admin_hint_windows": "To install programs or change the system, Torvis shows you the exact command and Windows asks for permission. Anything that lowers security is asked first, and anything that could wreck the computer is not done.",

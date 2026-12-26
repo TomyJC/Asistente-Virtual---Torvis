@@ -13,7 +13,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import atajos, catalogo_estado, config, escritorio, service, sistema, voces
+from . import atajos, catalogo_estado, config, escritorio, menu_web, service, sistema, voces
 
 VOICE = "es_ES-sharvard-medium"
 SIZES = {"small": "unos 500 MB", "medium": "unos 1,5 GB"}
@@ -328,6 +328,7 @@ def uninstall(echo=print, ctl=systemctl):
         return uninstall_windows(echo)
     ctl("disable", "--now", service.UNIT_NAME)
     atajos.uninstall()
+    menu_web.undo()
     unit, entry, link = service.unit_path(), service.desktop_path(), link_path()
     for path, marker in ((unit, service.MARKER), (entry, service.DESKTOP_MARKER)):
         if path.is_file() and marker in path.read_text(errors="replace", encoding="utf-8"):
