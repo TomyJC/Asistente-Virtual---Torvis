@@ -345,12 +345,32 @@ def decode(data):
         return data.decode("oem" if WINDOWS else "utf-8", errors="replace")
 
 
+def batch(text, encoding="oem"):
+    """Lo que se escribe en un .cmd: cmd.exe lo lee con la página de códigos de la consola, no en UTF-8,
+    y con una tilde en el nombre de usuario («José») no encontraría la ruta."""
+    try:
+        return text.encode(encoding)
+    except (UnicodeEncodeError, LookupError):      # un carácter que esa página no tiene, o fuera de Windows
+        return text.encode("utf-8")
+
+
 def hand_focus():
     """Windows solo deja ponerse delante a quien recibió la última tecla o clic; ese puede ceder el
     turno. Sin esto, la ventana de Torvis se abre sin foco: ni teclado ni lector de pantalla."""
     if WINDOWS:
         import ctypes
         ctypes.windll.user32.AllowSetForegroundWindow(-1)        # ASFW_ANY
+
+
+def take_focus():
+    """Como hand_focus, para quien no recibió la tecla ni el clic: con una orden por voz, lo que abre
+    Torvis quedaba detrás. Un movimiento de ratón de cero píxeles cuenta como entrada suya y no toca nada.
+    Solo para lo que pidió el usuario, nunca para un permiso: un Enter a destiempo lo aprobaría."""
+    if WINDOWS:
+        import ctypes
+        size = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28        # sizeof(INPUT); todo ceros es ratón
+        ctypes.windll.user32.SendInput(1, (ctypes.c_byte * size)(), size)
+        hand_focus()
 
 
 def _short_path(path):

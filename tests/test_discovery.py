@@ -126,7 +126,7 @@ class VoiceDiscoveryTests(unittest.TestCase):
             (model.parent / "incompleta.onnx").touch()
             with patch.dict(os.environ, XDG_DATA_HOME=directory), patch.object(Path, "cwd", return_value=model.parent):
                 items = discovery.piper_models()
-            self.assertEqual(sum(item["value"] == str(model) for item in items), 1)
+            self.assertEqual(sum(item["value"] == str(model.resolve()) for item in items), 1)
             self.assertNotIn("incompleta", json.dumps(items))
 
     def test_options_contract_has_no_credentials(self):

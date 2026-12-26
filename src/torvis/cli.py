@@ -1253,7 +1253,7 @@ def git_install(run=None):
     import subprocess
     echo("Instalo Git para Windows, que Claude usa para ejecutar órdenes. Windows te pedirá permiso…\n")
     try:
-        (run or subprocess.run)(["winget", "install", "--id", "Git.Git", "-e", "--silent",
+        (run or subprocess.run)(["winget", "install", "--id", "Git.Git", "-e", "--source", "winget", "--silent",
                                  "--accept-package-agreements", "--accept-source-agreements"], check=False)
     except OSError:
         pass        # Windows sin winget

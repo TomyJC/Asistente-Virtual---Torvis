@@ -9,7 +9,6 @@ import os
 import queue
 import re
 import select
-import shlex
 import shutil
 import subprocess
 import sys
@@ -30,6 +29,12 @@ INSTALLER_WINDOWS = "https://claude.ai/install.ps1"
 # Derivado de policy.TOOLS: así la lista que recibe Claude y la que acepta el
 # hook no pueden desincronizarse.
 TOOL_ARGUMENT = ",".join(sorted(TOOLS))
+
+
+NO_BASH = """
+Ahora mismo no tienes Bash, porque en este equipo falta Git para Windows. Haz lo que puedas con las demás
+herramientas. Si la orden necesita Bash, dile al usuario que instale Git desde git-scm.com y reinicie Torvis.
+"""
 
 
 class AutoModeUnavailable(RuntimeError):
@@ -222,7 +227,8 @@ class ClaudeEngine:
         self.agent = agent
 
     def system_prompt(self):
-        return self.agent.system_prompt()
+        prompt = self.agent.system_prompt()
+        return prompt + NO_BASH if sistema.WINDOWS and sistema.git_bash() is None else prompt
 
     def disallowed(self):
         """--disallowedTools con las herramientas que el usuario desactivó en
@@ -257,12 +263,12 @@ class ClaudeEngine:
         with tempfile.TemporaryDirectory(prefix="pending-", dir=agent.state_dir) as temp:
             directory = Path(temp)
             unattended = sorted(CONNECTOR_OPT_IN) if agent.moodle_auto else []
-            hook_command = shlex.join([sys.executable, "-m", "torvis.hook", temp,
-                                      "manual" if agent.manual else "auto", ",".join(agent.apps),
-                                      ",".join(unattended), ",".join(sorted(agent.connectors)),
-                                      ",".join(sorted(agent.catalog))])
+            # Con «args», Claude Code lo lanza sin consola (desde la 2.1.139). En Windows sin Git usaría
+            # PowerShell, que no entiende las comillas de Bash: el portero fallaba y se bloqueaba todo.
             hook_config = [{"matcher": ".*", "hooks": [{
-                "type": "command", "command": hook_command,
+                "type": "command", "command": sys.executable,
+                "args": ["-m", "torvis.hook", temp, "manual" if agent.manual else "auto", ",".join(agent.apps),
+                         ",".join(unattended), ",".join(sorted(agent.connectors)), ",".join(sorted(agent.catalog))],
                 "timeout": 260, "onFailure": "block",
             }]}]
             events = {"PreToolUse": hook_config}

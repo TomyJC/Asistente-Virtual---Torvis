@@ -74,7 +74,7 @@ class InstallTests(unittest.TestCase):
             navegador.install()
         self.assertEqual(self.registry, {f"Software\\Mozilla\\NativeMessagingHosts\\{navegador.HOST}":
                                          str(self.home / "f.json")})
-        launcher = navegador.launcher().read_text(encoding="utf-8")
+        launcher = navegador.launcher().read_text(encoding="oem")      # la lee cmd
         self.assertTrue(launcher.startswith("@echo off"))
         self.assertIn("-m torvis.navegador_host", launcher)
         firefox = json.loads((navegador.data_dir() / "navegador-firefox.json").read_text("utf-8"))

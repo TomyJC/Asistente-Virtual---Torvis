@@ -41,6 +41,7 @@ MAX_LINE = 64 * 1024
 MAX_ASK = 2000   # caracteres de una orden escrita; una orden por voz rara vez pasa de 300
 WINDOW = object()   # quien habla por el canal privado de la ventana
 PASS_SECONDS = 60
+SHOW = {"event": "show_interface"}
 TRUSTED_FRONTENDS = {"noctalia"}
 
 
@@ -284,6 +285,8 @@ class EventBus(NullBus):
         self.microphone = None             # micrófono real en uso, si se sabe
         self.day = None                    # el resumen del día, para la tarjeta del panel
         self.frontends = {}                # interfaces que arrancó este Torvis: PID → inicio
+        self.window_ready = False          # la ventana que arrancó este Torvis ya recibe avisos
+        self.show_pending = False          # le pidieron mostrarse antes de eso
         self.show_interface = None         # abre o muestra la interfaz propia (lo pone cli.run)
         self.reload_shortcuts = None       # vuelve a poner los atajos (Windows, lo pone cli.run)
         self.release_shortcuts = None      # los suelta un momento, para teclear uno nuevo en Ajustes
@@ -297,6 +300,7 @@ class EventBus(NullBus):
 
     def trust_frontend(self, pid):
         """Confía en una interfaz que acaba de arrancar este Torvis."""
+        self.window_ready = self.show_pending = False
         began = start_of(pid)
         if began is not None:
             with self.lock:
@@ -305,6 +309,13 @@ class EventBus(NullBus):
     def forget_frontend(self, pid):
         with self.lock:
             self.frontends.pop(pid, None)
+
+    def show_window(self):
+        """Que la ventana se muestre. Si aún está cargando (al abrir Torvis desde el menú, lo normal),
+        el aviso se perdía y no salía nada: se le repite en cuanto se conecte."""
+        with self.lock:
+            self.show_pending = not self.window_ready
+        self.publish(SHOW)
 
     def from_frontend(self, pid):
         """Si la petición viene de un frontend de confianza y no de Claude."""
@@ -553,7 +564,7 @@ class EventBus(NullBus):
             if request is None:
                 return
             if request.get("cmd") == "subscribe":
-                self._subscribe(conn)
+                self._subscribe(conn, pid in self.frontends)
                 keep = True
             else:
                 conn.sendall((json.dumps(self._answer(pid, request), ensure_ascii=False) + "\n").encode())
@@ -563,14 +574,20 @@ class EventBus(NullBus):
             if not keep:
                 conn.close()
 
-    def _subscribe(self, conn):
+    def _subscribe(self, conn, window=False):
         with self.lock:
             conn.sendall((json.dumps(self.snapshot(), ensure_ascii=False) + "\n").encode())
+            if window:
+                if self.show_pending:
+                    conn.sendall((json.dumps(SHOW) + "\n").encode())
+                self.window_ready, self.show_pending = True, False
             self.subscribers.append(conn)
 
     def serve_window(self, source, sink):
         """La ventana que acaba de arrancar este Torvis, por su canal privado."""
-        canal.serve_window(source, sink, lambda request: self._answer(WINDOW, request), self._subscribe)
+        self.window_ready = self.show_pending = False
+        canal.serve_window(source, sink, lambda request: self._answer(WINDOW, request),
+                           partial(self._subscribe, window=True))
 
     def _from_engine(self, pid):
         """Si lo pide la IA. Quien no se sabe quién es, cuenta como ella."""

@@ -1,10 +1,13 @@
 """La interfaz propia: solo la copia que arranca Torvis puede aprobar."""
+import contextlib
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -88,6 +91,33 @@ class BusRegistryTests(unittest.TestCase):
             self.assertFalse(events.request({"cmd": "show_interface"}, self.path)["ok"])
 
 
+    def subscribed(self):
+        """Los eventos que recibe quien se suscribe desde este proceso."""
+        got = queue.Queue()
+
+        def read():
+            with contextlib.suppress(OSError):
+                events.subscribe(lambda line: got.put(json.loads(line)["event"]), self.path)
+        threading.Thread(target=read, daemon=True).start()
+        self.assertEqual(got.get(timeout=5), "snapshot")
+        return got
+
+    def test_a_window_still_loading_is_shown_when_it_connects(self):
+        """Al abrir Torvis desde el menú, se pide la ventana antes de que cargue: no salía nada."""
+        self.bus.trust_frontend(os.getpid())
+        self.bus.show_window()
+        self.assertEqual(self.subscribed().get(timeout=5), "show_interface")
+        late = self.subscribed()            # otra que se conecta después no hereda el aviso
+        self.bus.show_window()
+        self.assertEqual(late.get(timeout=5), "show_interface")
+        self.assertTrue(late.empty())
+
+    def test_others_do_not_take_the_notice_of_the_window(self):
+        self.bus.show_window()
+        self.assertTrue(self.subscribed().empty())
+        self.assertTrue(self.bus.show_pending)
+
+
 class FakeBus:
     def __init__(self):
         self.trusted, self.events = set(), []
@@ -98,8 +128,8 @@ class FakeBus:
     def forget_frontend(self, pid):
         self.trusted.discard(pid)
 
-    def publish(self, event):
-        self.events.append(event)
+    def show_window(self):
+        self.events.append({"event": "show_interface"})
 
     def serve_window(self, source, sink):
         self.served = (source, sink)

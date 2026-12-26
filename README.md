@@ -14,7 +14,7 @@ Le hablas, hace la tarea en tu equipo y te contesta en voz alta.
 
 </div>
 
-> **Versión beta (2.2.0-beta.5).** Funciona, pero puede fallar. Si te pasa algo,
+> **Versión beta (2.2.0-beta.6).** Funciona, pero puede fallar. Si te pasa algo,
 > [cuéntalo aquí](https://github.com/TomyJC/Asistente-Virtual---Torvis/issues).
 
 ## Qué puedes pedirle
@@ -38,7 +38,7 @@ Le hablas, hace la tarea en tu equipo y te contesta en voz alta.
 ### Windows 10 y 11
 
 1. Descarga el archivo `.exe` de la [última versión](https://github.com/TomyJC/Asistente-Virtual---Torvis/releases/latest).
-2. Ábrelo y sigue los pasos. No pide administrador.
+2. Ábrelo y sigue los pasos. Solo pide permiso si instala Git, que Claude usa para ejecutar órdenes.
 
 Si sale **«Windows protegió su PC»**, pulsa «Más información» → «Ejecutar de todas formas»: el
 instalador no lleva una firma de pago.
@@ -100,8 +100,8 @@ La voz, la IA, las integraciones y las tareas funcionan igual en todas partes. L
 | **Otros escritorios de Linux** | Ventana de Torvis | No | Torvis te da las órdenes |
 | **Windows 10 y 11** | Ventana de Torvis | Sí | Los pone Torvis |
 
-En Windows todavía no se pueden mover ventanas a otro escritorio virtual. Windows 10 se ha probado en
-una máquina virtual.
+En Windows todavía no se pueden mover ventanas a otro escritorio virtual. Windows 10 y 11 se han probado
+en máquinas virtuales limpias.
 
 ## Si algo falla
 

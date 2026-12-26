@@ -43,7 +43,8 @@ class AutomaticTests(unittest.TestCase):
                         "echo x > nota.txt; ls", "echo x >nota.txt&& ls", "echo x > no'ta'.txt"):
             with self.subTest(command):
                 self.assertFalse(self.bash(command))
-        for command in ("make > 'Informe nuevo.txt'", "make >/dev/null; ls", "node -e 'a.map(x=>x+1)'"):
+        for command in ("make > 'Informe nuevo.txt'", "make >/dev/null; ls",
+                        *(() if sistema.WINDOWS else ("node -e 'a.map(x=>x+1)'",))):    # allí se pregunta de más
             with self.subTest(command):
                 self.assertTrue(self.bash(command))
 

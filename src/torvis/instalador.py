@@ -212,7 +212,7 @@ def ensure_windows_command(echo, target=None):
         echo(f"Aviso: {cmd} ya existe y no es de Torvis; no lo toco.")
         return
     cmd.parent.mkdir(parents=True, exist_ok=True)
-    cmd.write_text(f'@echo off\n{CMD_MARK}\n"{target}" %*\n', encoding="utf-8")
+    cmd.write_bytes(sistema.batch(f'@echo off\n{CMD_MARK}\n"{target}" %*\n'))
     if add_to_user_path(str(cmd.parent)):
         echo("Añadí la carpeta de «torvis» a tu PATH. Abre una terminal nueva para usarlo.")
 
@@ -261,11 +261,13 @@ def uninstall_windows(echo):
     if service.packaged():      # el programa se borra después: el navegador no debe buscarlo
         from . import navegador
         navegador.uninstall()
+    whisper = Path(models_folder())
     echo("Torvis ya no está en el menú Inicio ni arranca con la sesión.\n"
          "Se quedan, por si vuelves:\n"
          f"  {config.config_path().parent}  tus ajustes\n"
          f"  {voces.folder()}  tus voces y datos\n"
          f"  {catalogo_estado.state_dir()}  tu historial\n"
+         + (f"  {whisper}  Whisper, lo que más ocupa (unos 500 MB o más)\n" if whisper.is_dir() else "") +
          "y las cuentas y claves guardadas en tu llavero.")
 
 

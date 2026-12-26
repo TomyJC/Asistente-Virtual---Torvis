@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from torvis import escritorio, learned
+from torvis import escritorio, learned, sistema
 from torvis.agent import Agent
 from torvis.policy import automatic
 
@@ -77,6 +77,7 @@ class LaunchTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertFalse(automatic("Bash", {"command": command}, apps=("firefox",)))
 
+    @unittest.skipIf(sistema.WINDOWS, "systemd")
     def test_programs_torvis_opens_leave_its_group(self):
         with patch.object(escritorio, "systemd", return_value=True):
             self.assertEqual(escritorio.aparte(["sh", "x"]),

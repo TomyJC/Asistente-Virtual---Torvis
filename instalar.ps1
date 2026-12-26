@@ -70,7 +70,7 @@ if (-not (Pregunta "¿Seguimos?")) { Write-Host "No he cambiado nada."; exit 0 }
 if (-not $SinPaquetes) {
     if ($faltaUv) {
         if (Tiene "winget") {
-            winget install --id astral-sh.uv -e --silent --accept-package-agreements --accept-source-agreements
+            winget install --id astral-sh.uv -e --source winget --silent --accept-package-agreements --accept-source-agreements
         }
         if (-not (Tiene "uv") -and -not (Test-Path "$env:USERPROFILE\.local\bin\uv.exe")) {
             # Sin winget (o si falló): el instalador oficial de uv, solo para tu usuario.
@@ -80,7 +80,7 @@ if (-not $SinPaquetes) {
     }
     if ($faltaGit) {
         if (Tiene "winget") {
-            winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements
+            winget install --id Git.Git -e --source winget --silent --accept-package-agreements --accept-source-agreements
         } else {
             Write-Host "Instala Git para Windows desde https://git-scm.com/download/win y repite este guion."
         }

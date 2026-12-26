@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from torvis import sistema
 from torvis.vad import SpeechDetector
 
 RATE = 16000
@@ -30,6 +31,7 @@ def share(detector, audio):
 class SpeechDetectorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        sistema.load_runtime()      # como al arrancar Torvis: un Windows nuevo no trae Visual C++
         cls.detector = SpeechDetector()
         rng = np.random.default_rng(0)
         t = np.arange(RATE * 2) / RATE

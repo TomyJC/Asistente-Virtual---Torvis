@@ -46,7 +46,7 @@ class AgentTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.cli = self.root / "fake-claude"
         self.cli.write_text("#!" + sys.executable + "\n" + r'''
-import json, pathlib, shlex, subprocess, sys
+import json, pathlib, subprocess, sys
 args = sys.argv[1:]
 if "--version" in args:
     print("2.1.295 (Claude Code)")
@@ -92,9 +92,11 @@ if prompt == "no result":
 settings = json.loads(args[args.index("--settings") + 1])
 hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]
 assert hook["onFailure"] == "block"
+# Sin consola: en Windows sin Git sería PowerShell, que no entiende las comillas de Bash.
+assert hook["command"] == sys.executable and hook["args"][:2] == ["-m", "torvis.hook"], hook
 payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash",
            "tool_input": {"command": "crear archivo de prueba"}}
-run = subprocess.run(shlex.split(hook["command"]), input=json.dumps(payload),
+run = subprocess.run([hook["command"], *hook["args"]], input=json.dumps(payload),
                      capture_output=True, text=True)
 verdict = json.loads(run.stdout)
 if args[args.index("--permission-mode") + 1] == "auto":
@@ -102,7 +104,7 @@ if args[args.index("--permission-mode") + 1] == "auto":
     if prompt == "requires permission":
         payload["hook_event_name"] = "PermissionRequest"
         permission_hook = settings["hooks"]["PermissionRequest"][0]["hooks"][0]
-        run = subprocess.run(shlex.split(permission_hook["command"]), input=json.dumps(payload),
+        run = subprocess.run([permission_hook["command"], *permission_hook["args"]], input=json.dumps(payload),
                              capture_output=True, text=True)
         decision = json.loads(run.stdout)["hookSpecificOutput"]["decision"]["behavior"]
     else:

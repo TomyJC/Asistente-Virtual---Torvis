@@ -79,7 +79,7 @@ class Launcher:
         with self.lock:
             if self.alive():
                 if not hidden:
-                    self.bus.publish({"event": "show_interface"})
+                    self.bus.show_window()
                 return {"ok": True, "running": True}
             if self.process is not None:
                 self.bus.forget_frontend(self.process.pid)

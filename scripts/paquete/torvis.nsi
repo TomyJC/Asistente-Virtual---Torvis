@@ -420,7 +420,7 @@ SectionEnd
 Section /o "$(SecGit)" Git
   AddSize 350000
   DetailPrint "$(PasoGit)"
-  !insertmacro Ejecuta ${MBGIT} 'winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements'
+  !insertmacro Ejecuta ${MBGIT} 'winget install --id Git.Git -e --source winget --silent --accept-package-agreements --accept-source-agreements'
   Call Cumplido
   ${If} $0 != 0
     DetailPrint "$(PasoGitMal)"

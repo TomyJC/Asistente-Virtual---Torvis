@@ -437,7 +437,11 @@ def confirmation(text):
     if value in {"si", "adelante", "hazlo", "confirmo", "si confirmo", "si hazlo", "dale", "si dale",
                  "si por favor", "si adelante"}:
         return True
-    if value in {"cancelar", "cancela", "no", "no confirmo", "no lo hagas", "no gracias", "no cancela"}:
+    # El «no» sí se entiende con más palabras («no, déjalo»): equivocarse ahí solo deja de hacer algo.
+    # «No importa, hazlo» o «no hay problema» no son un no: se vuelve a preguntar.
+    if value in {"cancelar", "cancela", "cancelalo", "mejor no", "dejalo", "olvidalo", "para nada"} or (
+            re.match(r"no\b", value)
+            and not re.search(r"\b(?:si|hazlo|se|entiendo|importa|problema|pasa nada)\b", value)):
         return False
     return None
 

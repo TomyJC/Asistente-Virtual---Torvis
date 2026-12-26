@@ -27,6 +27,13 @@ class PolicyTests(unittest.TestCase):
         for text in ("Torvis, sí pero luego", "Torvis", "Torvis, abre el navegador"):
             self.assertIsNone(confirmation(text), text)
 
+    def test_a_no_is_understood_with_more_words(self):
+        """En la prueba real, «¡No, déjalo!» acababa en «No entendí»."""
+        for text in ("¡No, déjalo!", "No, mejor después", "mejor no", "Olvídalo", "Torvis, no, espera"):
+            self.assertIs(confirmation(text), False, text)
+        for text in ("no importa, hazlo", "no hay problema", "no sé", "no, sí, hazlo", "Noel", "déjalo así y borra"):
+            self.assertIsNone(confirmation(text), text)
+
     def test_reading(self):
         for tool in ("Read", "Glob", "Grep"):
             self.assertTrue(automatic(tool, {}))

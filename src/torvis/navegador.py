@@ -210,13 +210,7 @@ def install():
         pack(package)
     import shlex
     if sistema.WINDOWS:
-        # cmd.exe lee un .cmd con la página de códigos de la consola, no en UTF-8: con una tilde en el
-        # nombre de usuario («José»), la ruta de Python no se encontraría.
-        text = f'@echo off\n"{sys.executable}" -m torvis.navegador_host %*\n'
-        try:
-            launcher().write_bytes(text.encode("oem"))
-        except UnicodeEncodeError:      # un carácter que esa página no tiene: como antes
-            launcher().write_bytes(text.encode("utf-8"))
+        launcher().write_bytes(sistema.batch(f'@echo off\n"{sys.executable}" -m torvis.navegador_host %*\n'))
     else:
         launcher().write_text("#!/bin/sh\n# Lo arranca el navegador para hablar con Torvis.\n"
                               f"exec {shlex.quote(sys.executable)} -m torvis.navegador_host\n", encoding="utf-8")

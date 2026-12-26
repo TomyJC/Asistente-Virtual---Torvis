@@ -575,7 +575,11 @@ def main(argv=None):
         window.show()
         window.raise_()
         window.requestActivate()
-    puente.show_requested.connect(show)
+
+    def show_in_front():
+        sistema.take_focus()        # al terminar el instalador, se quedaba detrás de la carpeta de descargas
+        show()
+    puente.show_requested.connect(show_in_front)
     flotante = Flotante(puente, window, show)
     engine.rootContext().setContextProperty("flotante", flotante)
     if flotante.able:
@@ -594,7 +598,7 @@ def main(argv=None):
         if pill is None or not pill.property("wanted"):
             show()
     puente.approval_asked.connect(approval_wanted)
-    bienvenida.first_time.connect(show)     # la primera vez, aunque arranque en la bandeja
+    bienvenida.first_time.connect(show_in_front)     # la primera vez, aunque arranque en la bandeja
     window.visibleChanged.connect(bienvenida.ventana)
     if private:
         # Su canal es de un solo Torvis: sin él, la ventana no puede volver a conectar.

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from torvis import apps_linux
+from torvis import apps_linux, sistema
 from torvis.apps_linux import ACTIVE, CHECKED, EDITABLE, ENABLED, EXPANDABLE, FOCUSED, MANAGES, PRESSED, SELECTED
 from torvis.apps_linux import SHOWING as SEEN
 from torvis.apps_windows import AppError
@@ -270,6 +270,7 @@ class ReadTests(unittest.TestCase):
         reader, *_ = opened(hollow)
         self.assertIn(apps_linux.ELECTRON, reader.read()["nota"])
 
+    @unittest.skipIf(sistema.WINDOWS, "Enlaces de /proc")
     def test_one_that_does_not_even_appear_is_known_by_its_files(self):
         with tempfile.TemporaryDirectory() as home:
             app, proc = Path(home) / "app", Path(home) / "proc"

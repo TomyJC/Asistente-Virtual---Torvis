@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+## [2.2.0-beta.6] - 2026-12-26
+
+- **Windows sin Git: Torvis con Claude ya hace cosas.** El portero que revisa cada acción no arrancaba y se
+  bloqueaba todo, hasta abrir una aplicación. Lo que sí necesita Git (ejecutar órdenes) ahora lo explica.
+- **En un Windows 11 recién instalado, Git ya se instala.** Fallaba por un certificado de la tienda de Windows.
+- **Al abrir Torvis desde el menú, su ventana sale.** Si Torvis estaba cerrado, arrancaba solo en la bandeja y
+  parecía que no había pasado nada.
+- Windows en inglés: Torvis ya lee el texto de la pantalla. Se rendía si no tenía el mismo idioma que tú.
+- Al pedirte permiso, Torvis entiende «no, déjalo», «mejor no» o «cancélalo», y no solo «no». Para el «sí»
+  sigue haciendo falta una frase clara.
+- Windows: el comando `torvis` de la terminal funciona aunque tu usuario lleve tildes o eñes. Al desinstalar,
+  Torvis dice también dónde queda Whisper, que es lo que más ocupa.
+- Windows: lo que abre Torvis queda delante; por voz se quedaba detrás de la ventana que estuvieras usando.
+  También la bienvenida, al terminar el instalador.
+
 ## [2.2.0-beta.5] - 2026-12-26
 
 - **Linux: Torvis maneja más rápido Discord, Obsidian y otras aplicaciones hechas como una web.** Ve sus
@@ -1183,6 +1198,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Opciones `--verbose`, `--manual` y `--text-approvals`.
 
 [No publicado]: #no-publicado
+[2.2.0-beta.6]: #220-beta6---2026-12-26
 [2.2.0-beta.5]: #220-beta5---2026-12-26
 [2.2.0-beta.4]: #220-beta4---2026-12-25
 [2.2.0-beta.3]: #220-beta3---2026-12-25

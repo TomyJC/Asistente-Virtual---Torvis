@@ -275,7 +275,17 @@ class ClaudeCodeProgramTests(unittest.TestCase):
                     self.assertTrue(cli.git_install(run))
                 self.assertEqual(len(said), expected)
         self.assertEqual(ran[0][:4], ["winget", "install", "--id", "Git.Git"])
+        # El winget de un Windows 11 recién puesto falla con la tienda, y sin esto no instala nada.
+        self.assertIn("--source winget", " ".join(ran[0]))
         self.assertIn("git-scm.com", said[-1])
+
+    def test_without_git_claude_knows_what_is_missing(self):
+        """Sin Git, Claude Code no trae Bash: que lo diga en vez de fallar sin explicación."""
+        engine = claude.ClaudeEngine(mock.Mock(**{"system_prompt.return_value": "Eres Torvis."}))
+        for windows, bash, told in ((True, None, True), (True, "C:/bash.exe", False), (False, None, False)):
+            with self.subTest(windows=windows, bash=bash), mock.patch.object(sistema, "WINDOWS", windows), \
+                    mock.patch.object(sistema, "git_bash", return_value=bash):
+                self.assertEqual("git-scm.com" in engine.system_prompt(), told)
 
     def test_it_is_installed_with_the_official_installer(self):
         for windows, url, shell in ((False, "https://claude.ai/install.sh", "bash"),

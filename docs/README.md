@@ -58,7 +58,7 @@ Opciones de `./instalar.sh`: `--si` no pregunta, `--sin-paquetes` no toca los de
 
 ### Windows
 
-El instalador no pide administrador y deja Torvis en el menú Inicio y al iniciar sesión.
+El instalador solo pide permiso para Git y deja Torvis en el menú Inicio y al iniciar sesión.
 
 - **Con Claude hace falta Git para Windows:** Claude Code lo usa para ejecutar órdenes. Torvis lo
   instala al entrar en tu cuenta; si no puede, te da la dirección.

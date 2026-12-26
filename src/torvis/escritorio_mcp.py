@@ -10,7 +10,7 @@ una dirección o la ruta de un documento. Qué se pregunta lo decide el portero
 import json
 import os
 
-from . import escritorio_windows, permisos_windows
+from . import escritorio_windows, permisos_windows, sistema
 from .conector import MCPServer, ToolAnnotations
 
 SERVER_NAME = "torvis-escritorio"
@@ -41,7 +41,10 @@ def open_it(what, opener=None, apps=None):
         kind, real = target(what, apps)
         if kind == "archivo" and not os.path.exists(real):
             raise ValueError("No existe ese archivo o carpeta.")
-        (opener or os.startfile)(real)
+        if opener is None:
+            sistema.take_focus()
+            opener = os.startfile
+        opener(real)
     except (ValueError, OSError) as exc:
         return json.dumps({"error": str(exc)}, ensure_ascii=False)
     return json.dumps({"abierto": what}, ensure_ascii=False)

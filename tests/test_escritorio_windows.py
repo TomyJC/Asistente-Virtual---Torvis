@@ -109,6 +109,15 @@ class OpenToolTests(unittest.TestCase):
                 self.assertIn("abierto", escritorio_mcp.open_it(what, opened.append))
         self.assertEqual(opened, [self.APPS[0]["path"], "https://es.wikipedia.org", DOC])
 
+    def test_what_it_opens_goes_in_front(self):
+        """Por voz, Torvis no recibe ni tecla ni clic: sin pedir el foco antes, se abría detrás."""
+        steps = []
+        with patch.object(sistema, "take_focus", side_effect=lambda: steps.append("foco")), \
+                patch.object(escritorio_mcp.os, "startfile", create=True, side_effect=steps.append):
+            self.assertIn("abierto", escritorio_mcp.open_it("spotify"))
+            self.assertIn("error", escritorio_mcp.open_it("cmd /c calc"))
+        self.assertEqual(steps, ["foco", self.APPS[0]["path"]])
+
     def test_what_it_refuses(self):
         opened = []
         for what in ("", "Spotify2", r"C:\Users\ana\Downloads\x.exe", r"C:\Users\ana\a.LNK", r"\\malo\c\x.txt",

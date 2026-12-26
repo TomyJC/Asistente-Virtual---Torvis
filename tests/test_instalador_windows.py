@@ -67,6 +67,14 @@ class CommandTests(unittest.TestCase):
         instalador.ensure_windows_command(messages.append, target=Path("C:/venv/Scripts/torvis.exe"))
         self.assertEqual(messages, [])
 
+    def test_a_name_with_accents_does_not_break_it(self):
+        """Con «José» en la ruta y en UTF-8, cmd decía «no puede encontrar la ruta»."""
+        self.assertEqual(sistema.batch("C:\\José", "cp850"), b"C:\\Jos\x82")
+        self.assertEqual(sistema.batch("C:\\Иван", "cp850"), "C:\\Иван".encode())
+        if sistema.WINDOWS:
+            instalador.ensure_windows_command(print, target=Path(r"C:\José\torvis.exe"))
+            self.assertIn("José", instalador.windows_command_path().read_text(encoding="oem"))
+
     def test_a_foreign_torvis_command_is_kept(self):
         messages = []
         instalador.windows_command_path().parent.mkdir(parents=True)

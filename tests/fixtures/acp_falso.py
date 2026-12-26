@@ -8,6 +8,8 @@ from pathlib import Path
 
 BASE = Path(os.environ.get("COPILOT_HOME") or os.environ["GROK_HOME"])
 PLAN = json.loads((BASE / "guion.json").read_text())
+for channel in (sys.stdin, sys.stdout):     # en Windows no hablarían UTF-8, como los de verdad
+    channel.reconfigure(encoding="utf-8")
 
 
 def send(message):

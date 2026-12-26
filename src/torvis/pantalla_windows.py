@@ -459,6 +459,12 @@ if ($env:TORVIS_OCR_LANG) {
     $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($language)
 }
 if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+if (-not $engine) {     # el que haya: un Windows en inglés lee el español, aunque pierda alguna tilde
+    foreach ($other in @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages)) {
+        $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($other)
+        if ($engine) { break }
+    }
+}
 if (-not $engine) { throw 'Windows no tiene ningún idioma para leer el texto de la pantalla.' }
 $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
 $lines = @()
