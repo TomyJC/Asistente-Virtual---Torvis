@@ -121,8 +121,8 @@ def own_servers(_path):
         elif mcp_propios.oauth(entry) and not _logged_in(entry):
             reason = "Falta iniciar sesión: en Integraciones, Gestionar → Iniciar sesión."
         elif missing:
-            reason = ("Faltan valores: " + ", ".join(missing) + f". Escríbelos con «torvis --mcp-secreto "
-                      f"{entry['id']} {missing[0]}» en una terminal.")
+            reason = ("Faltan valores: " + ", ".join(missing) + ". Escríbelos en Integraciones → Gestionar, "
+                      f"o con «torvis --mcp-secreto {entry['id']} {missing[0]}» en una terminal.")
         # Un remoto también arranca por torvis.lanzador (el puente que pone
         # sus cabeceras): para el motor siempre es un servidor stdio.
         if mcp_propios.remote(entry):
@@ -268,6 +268,7 @@ def status(selected):
             row["propio"] = {key: value for key, value in own.items()}
             row["nombre"] = own["nombre"]
             row["variables"] = len(mcp_secret_names(own))
+            row["faltan"] = mcp_missing_secrets(own)        # los nombres, para escribirlos en la ventana
             if own.get("acceso") == "oauth":
                 # Si hay sesión y cómo fue el último intento; nunca un token.
                 row["sesion"] = _logged_in(own)
@@ -282,6 +283,14 @@ def status(selected):
 def mcp_secret_names(entry):
     from . import mcp_propios
     return mcp_propios.secret_names(entry)
+
+
+def mcp_missing_secrets(entry):
+    from . import mcp_propios
+    try:
+        return mcp_propios.missing_secrets(entry)
+    except mcp_propios.McpError:            # sin llavero: no se sabe, se piden todos
+        return list(mcp_propios.secret_names(entry))
 
 
 def engine_name(identifier, taken):

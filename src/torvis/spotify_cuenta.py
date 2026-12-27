@@ -24,6 +24,7 @@ from . import catalogo
 
 KEYRING_SERVICE = "torvis"
 KEYRING_USER = "catalogo.spotify"
+KEYRING_APP = "catalogo.spotify.app"      # solo mientras se conecta desde la ventana
 DASHBOARD = "https://developer.spotify.com/dashboard"
 APPS = "https://www.spotify.com/account/apps/"
 REDIRECT = "http://127.0.0.1:8888/callback"
@@ -111,7 +112,7 @@ def wait_for_code(state, timeout=300, port=8888, opener=webbrowser.open, url="")
             else:
                 result["code"] = query.get("code", [""])[0]
             body = ("Torvis ya está conectado a Spotify. Puedes cerrar esta pestaña." if "code" in result
-                    else "No se pudo conectar Spotify. Vuelve a la terminal.").encode()
+                    else "No se pudo conectar Spotify. Vuelve a Torvis.").encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
@@ -175,9 +176,7 @@ def profile(token, opener=urllib.request.urlopen):
 def login(client_id, client_secret, wait=wait_for_code, opener=urllib.request.urlopen, now=time.time):
     """Inicia sesión con la app del usuario y guarda todo en el llavero.
     Devuelve (cuenta, tipo de cuenta: «premium», «free»…)."""
-    client_id, client_secret = client_id.strip(), client_secret.strip()
-    if not (client_id.isalnum() and client_secret.isalnum()):
-        raise SpotifyError("El Client ID y el Client Secret son letras y números; cópialos otra vez.")
+    client_id, client_secret = check_app(client_id, client_secret)
     state = secrets.token_urlsafe(24)
     code = wait(state, url=authorize_url(client_id, state))
     tokens = post_token(client_id, client_secret,
@@ -195,6 +194,41 @@ def login(client_id, client_secret, wait=wait_for_code, opener=urllib.request.ur
                "expiresAt": int((now() + int(tokens.get("expires_in") or 3600)) * 1000)}
     save(session)
     return session["account"], session["product"]
+
+
+def check_app(client_id, client_secret):
+    client_id, client_secret = str(client_id or "").strip(), str(client_secret or "").strip()
+    if not (client_id.isalnum() and client_secret.isalnum()):
+        raise SpotifyError("El Client ID y el Client Secret son letras y números; cópialos otra vez.")
+    return client_id, client_secret
+
+
+def save_app(client_id, client_secret):
+    """La app que escribió el usuario en la ventana, para el inicio de sesión
+    en segundo plano. En Windows ese proceso es otro y no hereda la entrada:
+    la app espera en el llavero, nunca en su entorno ni en sus argumentos."""
+    client_id, client_secret = check_app(client_id, client_secret)
+    try:
+        _keyring().set_password(KEYRING_SERVICE, KEYRING_APP, json.dumps([client_id, client_secret]))
+    except SpotifyError:
+        raise
+    except Exception as exc:
+        raise SpotifyError(f"No pude guardar la app en el llavero del sistema ({type(exc).__name__}).") from None
+
+
+def take_app():
+    """La app que dejó save_app(), y la borra del llavero."""
+    keyring = _keyring()
+    try:
+        stored = keyring.get_password(KEYRING_SERVICE, KEYRING_APP)
+        keyring.delete_password(KEYRING_SERVICE, KEYRING_APP)
+    except Exception:
+        stored = None
+    try:
+        client_id, client_secret = json.loads(stored or "")
+    except (TypeError, ValueError):
+        raise SpotifyError("No encontré los datos de tu app; vuelve a escribirlos.") from None
+    return check_app(client_id, client_secret)
 
 
 def logout():

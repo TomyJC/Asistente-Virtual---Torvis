@@ -754,6 +754,13 @@ def public_values(path=None):
     out["catalogo"] = catalogo_estado.rows(set(values["catalog"]), {"google": values["catalog_google_level"]})
     from . import navegador
     out["navegador"] = navegador.status()
+    # Moodle: si hay sesión guardada (sin preguntar a Moodle) y el último inicio lanzado desde la ventana.
+    out["moodle_login"] = catalogo_estado.read_login().get("moodle") or {}
+    if values["moodle_url"]:
+        from . import moodle
+        out["moodle_sesion"] = moodle.has_session(values["moodle_url"])
+    else:
+        out["moodle_sesion"] = False
     from .motores import acp, antigravity, chatgpt, claude, codex, ollama, openrouter
     out["engine_login"] = {"chatgpt": chatgpt.login_state(), "codex": codex.login_state(),
                            "antigravity": antigravity.login_state(), "openrouter": openrouter.login_state(),

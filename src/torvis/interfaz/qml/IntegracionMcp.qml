@@ -121,6 +121,50 @@ Dialogo {
     Etiqueta { visible: text !== ""; text: page.d.error; color: Tema.error; Layout.fillWidth: true }
     Nota { visible: text !== ""; text: page.d.aviso }
 
+    // Las claves de un servidor guardado: se pegan aquí, no se muestran y van al llavero.
+    ColumnLayout {
+        visible: page.d.secretos.length > 0
+        Layout.fillWidth: true
+        spacing: 8
+        Etiqueta { text: torvis.tr("mcp.secrets"); font.bold: true }
+        Nota { text: torvis.tr(page.form.remoto ? "mcp.secrets_hint_remote" : "mcp.secrets_hint") }
+        Repeater {
+            model: page.d.secretos
+            ColumnLayout {
+                id: secret
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 4
+                RowLayout {
+                    spacing: 8
+                    Etiqueta { text: secret.modelData.nombre; Layout.fillWidth: true }
+                    Etiqueta {
+                        text: torvis.tr(secret.modelData.falta ? "mcp.secret_missing" : "mcp.secret_set")
+                        size: 12
+                        color: secret.modelData.falta ? Tema.error : Tema.accent
+                    }
+                }
+                RowLayout {
+                    spacing: 8
+                    Campo {
+                        id: value
+                        Layout.fillWidth: true
+                        enabled: page.idle
+                        echoMode: TextInput.Password
+                        placeholderText: torvis.tr(secret.modelData.falta ? "mcp.secret_placeholder" : "mcp.secret_change")
+                    }
+                    Boton {
+                        small: true
+                        variant: "primary"
+                        text: torvis.tr("voices.key_save")
+                        enabled: page.idle && value.text.trim() !== ""
+                        onClicked: { integraciones.guardarSecreto(secret.modelData.nombre, value.text); value.text = "" }
+                    }
+                }
+            }
+        }
+    }
+
     ColumnLayout {
         visible: page.d.comprobado
         spacing: 8

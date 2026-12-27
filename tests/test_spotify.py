@@ -392,6 +392,58 @@ class CliTests(Temp):
         login.assert_called_once_with("abc123", "def456")
         self.assertEqual(config.resolve(self.path, {})[0]["catalog"], ["spotify"])
 
+    def background(self, stdin, panel=True, fork=1234):
+        """--conectar spotify --segundo-plano: (salida, salida JSON, llavero, estados apuntados)."""
+        stored, states, out = {}, [], io.StringIO()
+        keyring = types.SimpleNamespace(
+            get_password=lambda s, u: stored.get((s, u)), set_password=lambda s, u, v: stored.__setitem__((s, u), v),
+            delete_password=lambda s, u: stored.pop((s, u)), errors=types.SimpleNamespace(PasswordDeleteError=KeyError))
+        from torvis import catalogo_estado, mcp_propios
+
+        class Exited(Exception):
+            pass
+
+        def leave(code):
+            raise Exited(code)
+        with mock.patch.object(spotify_cuenta, "_keyring", return_value=keyring), \
+                mock.patch.object(mcp_propios, "from_panel", return_value=panel), \
+                mock.patch.object(catalogo_estado, "save_login", side_effect=lambda i, v: states.append((i, v))), \
+                mock.patch.object(sistema, "handed", return_value=None), \
+                mock.patch.object(sistema, "fork", return_value=fork), mock.patch.object(sistema, "go_background"), \
+                mock.patch.object(cli.sys, "stdin", io.StringIO(stdin)), mock.patch("sys.stdout", out), \
+                mock.patch.object(cli, "install_spotify") as install, \
+                mock.patch.object(spotify_cuenta, "login", return_value=("ana@ejemplo.com", "premium")) as login, \
+                mock.patch.object(cli.os, "_exit", side_effect=leave):
+            try:
+                cli.connect_command(self.early(segundo_plano=True), {})
+            except (SystemExit, Exited) as exc:
+                code = exc.code if isinstance(exc, SystemExit) else exc.args[0]
+        return code, out.getvalue(), stored, states, install, login
+
+    def test_the_window_hands_the_app_over_stdin_and_the_child_signs_in(self):
+        app = '{"client_id": "abc123", "client_secret": "def456"}'
+        code, out, stored, states, _, _ = self.background(app)
+        self.assertEqual((code, json.loads(out)), (0, {"ok": True, "started": True}))
+        # El hijo de Windows es otro proceso: la app lo espera en el llavero, no en su entorno.
+        self.assertIn("def456", stored[(spotify_cuenta.KEYRING_SERVICE, spotify_cuenta.KEYRING_APP)])
+        self.assertEqual(states, [("spotify", {"estado": "en curso"})])
+        code, _, stored, states, install, login = self.background(app, fork=0)
+        self.assertEqual(code, 0)
+        install.assert_called_once_with()
+        login.assert_called_once_with("abc123", "def456")
+        self.assertNotIn((spotify_cuenta.KEYRING_SERVICE, spotify_cuenta.KEYRING_APP), stored)   # se borra al usarla
+        self.assertEqual(states[-1], ("spotify", {"estado": "conectado", "cuenta": "ana@ejemplo.com",
+                                                  "producto": "premium"}))
+        self.assertEqual(config.resolve(self.path, {})[0]["catalog"], ["spotify"])
+
+    def test_only_the_window_hands_over_an_app_and_it_must_look_right(self):
+        app = '{"client_id": "abc123", "client_secret": "def456"}'
+        code, out, stored, states, _, _ = self.background(app, panel=False)
+        self.assertEqual((code, json.loads(out)["ok"], stored, states), (1, False, {}, []))
+        code, out, stored, _, _, _ = self.background('{"client_id": "abc 123", "client_secret": "x"}')
+        self.assertEqual((code, stored), (1, {}))
+        self.assertIn("letras y números", json.loads(out)["error"])
+
     def test_disconnect_can_remove_what_was_installed(self):
         cli.set_active(self.path, config.resolve(self.path, {})[0], "spotify", True)
         with mock.patch.object(spotify_cuenta, "logout", return_value=True), \

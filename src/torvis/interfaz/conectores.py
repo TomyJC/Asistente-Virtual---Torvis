@@ -167,7 +167,7 @@ def vista_cuenta(row, level, pending, managing, tr):
     on = session.get("connected") is True
     view = {"id": identifier, "logo": LOGOS.get(identifier, "plug"), "filas": [], "error": "", "nota": "",
             "aviso": "", "orden": "", "cuenta": "", "usar": False, "cambia": False, "falta": "", "boton": "",
-            "niveles": {"opciones": [], "actual": -1}}
+            "niveles": {"opciones": [], "actual": -1}, "app": False, "pasos": [], "enlace": "", "redireccion": ""}
     if pending or login.get("estado") == "en curso" and not on:
         # Si lo lanzó otro o se cortó a medias, se puede empezar de nuevo.
         return {**view, "paso": "espera", "boton": "" if pending else tr("integ.retry"),
@@ -176,8 +176,8 @@ def vista_cuenta(row, level, pending, managing, tr):
     if on and not managing:
         return {**view, "paso": "hecho", "titulo": tr("integ.done_title"),
                 "texto": tr("integ.done_body", account=str(session.get("account") or name))}
-    if not on and not row.get("panel"):
-        # Spotify: su secreto se escribe en la terminal y nunca pasa por aquí.
+    if not on and not row.get("ventana", row.get("panel")):
+        # Lo que no se conecta desde la ventana: la orden para la terminal.
         return {**view, "paso": "terminal", "titulo": tr("integ.terminal_title", name=name),
                 "texto": tr("integ.terminal_body_window"), "orden": str(row.get("terminal") or "")}
     options = [{"value": item, "label": tr(f"catalog.level_{item}")} for item in LEVELS] if row.get("panel") else []
@@ -192,11 +192,44 @@ def vista_cuenta(row, level, pending, managing, tr):
                 "aviso": tr("catalog.send_hint") if options and level == "enviar" else "",
                 "nota": tr("integ.disconnect_note")}
     missing = [str(item) for item in row.get("falta") or []]
+    if identifier == "spotify":
+        return vista_app_spotify(view, name, missing, tr)
     return {**view, "paso": "conectar", "titulo": tr("integ.connect_title", name=name),
             "texto": tr("integ.connect_body", name=name), "nota": tr("integ.provider_note", name=name),
             "aviso": tr({"leer": "integ.readonly", "enviar": "catalog.send_hint"}.get(level, "integ.writes")),
             "falta": tr("catalog.missing", what=", ".join(missing)) if missing else "",
             "boton": tr("integ.retry" if view["error"] else "integ.continue", name=name)}
+
+
+def vista_app_spotify(view, name, missing, tr):
+    """Conectar Spotify: la app del usuario (Client ID y Client Secret) se pega
+    aquí y va al llavero por la entrada estándar. Lo que falte se instala al
+    conectar, en la carpeta de Torvis: no bloquea el botón."""
+    from .. import spotify_cuenta
+    return {**view, "paso": "conectar", "app": True, "titulo": tr("integ.connect_title", name=name),
+            "texto": tr("integ.spotify_body"), "enlace": spotify_cuenta.DASHBOARD,
+            "redireccion": spotify_cuenta.REDIRECT,
+            "pasos": [tr(f"integ.spotify_step{n}", uri=spotify_cuenta.REDIRECT) for n in range(1, 5)],
+            "nota": tr("integ.spotify_install") if missing else tr("integ.provider_note", name=name),
+            "aviso": tr("integ.writes"), "boton": tr("integ.retry" if view["error"] else "integ.continue", name=name)}
+
+
+def vista_moodle(config, waiting, tr):
+    """El inicio de sesión de Moodle: abre su propia ventana del navegador."""
+    url = str(config.get("moodle.url") or "")
+    login = _dict(config.get("moodle_login"))
+    on = config.get("moodle_sesion") is True
+    if not url:
+        state, text = "sin_url", tr("integ.moodle_need_url")
+    elif waiting or login.get("estado") == "en curso":
+        state, text = "espera", tr("integ.moodle_waiting")
+    elif on:
+        state, text = "hecha", tr("integ.moodle_connected", site=str(login.get("cuenta") or url))
+    else:
+        state, text = "nueva", tr("settings.moodle_login_hint")
+    error = str(login.get("error") or "") if login.get("estado") == "error" and state == "nueva" else ""
+    return {"estado": state, "texto": text, "error": error, "conectada": on,
+            "boton": tr("mcp.login_again" if on or error else "mcp.login_start")}
 
 
 def vista_navegador(config):
@@ -250,12 +283,6 @@ def definicion(form):
             "variables": _words(form["variables"])}
 
 
-def secretos(identifier, definition):
-    """Las órdenes que piden cada clave en una terminal."""
-    return [f"torvis --mcp-secreto {identifier} {name}"
-            for name in definition.get("cabeceras") or definition.get("variables") or []]
-
-
 def vista_sesion(row, saved, waiting, tr):
     """La tarjeta de inicio de sesión de un MCP remoto: {titulo, texto, estado}."""
     login = acceso(row)
@@ -279,6 +306,10 @@ def vista_mcp(config, form, tools, busy, waiting, error, tr):
         ("mcp.edit_title" if saved else "mcp.local_title")
     default, ready = nombre_por_defecto(form), bool(form["url" if remote else "comando"].strip())
     off = set(form["desactivadas"])
+    # Las claves de un servidor ya guardado: sus nombres y si faltan, nunca los valores.
+    saved_def = _dict(row.get("propio")) if saved else {}
+    names = (saved_def.get("cabeceras") if remote else saved_def.get("variables")) or []
+    absent = set(row.get("faltan") or []) if isinstance(row.get("faltan"), list) else set(names)
     hint = "" if tools is not None or form["oauth"] else tr(
         "mcp.check_or_save" if remote and form["clave"] else "mcp.check_first_remote" if remote else "mcp.check_first")
     return {"titulo": tr(title), "texto": tr("mcp.remote_body" if remote else "mcp.local_body"), "form": form,
@@ -289,5 +320,7 @@ def vista_mcp(config, form, tools, busy, waiting, error, tr):
             "sesion": vista_sesion(row, saved, waiting, tr) if form["oauth"] else {},
             "puede_guardar": ready and (tools is not None or remote and (form["clave"] or form["oauth"])),
             "comprobado": tools is not None,
+            "secretos": [{"nombre": str(name), "falta": name in absent} for name in names
+                         if not form["oauth"]],
             "herramientas": [{"nombre": str(t.get("nombre") or ""), "descripcion": str(t.get("descripcion") or ""),
                               "activa": t.get("nombre") not in off} for t in tools or []]}

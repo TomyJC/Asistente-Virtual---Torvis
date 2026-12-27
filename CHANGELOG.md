@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- **Integraciones sin terminal en la ventana de Torvis.** Spotify se conecta pegando el Client ID y el
+  Client Secret de tu app (con los pasos para crearla y la dirección de vuelta para copiar); lo que falta
+  se instala al conectar. Moodle tiene «Iniciar sesión», que abre su ventana y avisa al terminar, y
+  «Cerrar sesión». Las claves de un MCP propio se pegan en su diálogo, que dice cuáles faltan. Todo va
+  al llavero por la entrada estándar, nunca en los argumentos, y solo desde la ventana: la IA sigue sin
+  poder escribirlas. En la terminal todo sigue igual, y en el panel de Noctalia, Spotify sigue en ella.
+
 ## [2.2.0-beta.7] - 2026-12-26
 
 - **Windows: Torvis ya puede usar Gmail, Drive y lo demás de Google.** Al pedírselo no arrancaba: exigía una

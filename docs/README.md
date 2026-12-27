@@ -328,16 +328,17 @@ activa las API de esos seis servicios y guarda su JSON en `~/.config/torvis/goog
 ### Spotify
 
 Para poner, pausar o pasar música en cualquier reproductor no hace falta conectar nada. La cuenta
-añade tus listas, la cola y la biblioteca:
+añade tus listas, la cola y la biblioteca. Conéctala en Ajustes → Integraciones → Spotify, o en la
+terminal:
 
 ```sh
 torvis --conectar spotify
 ```
 
-O pulsa «Abrir la terminal» en Ajustes → Integraciones, que hace lo mismo sin escribir la orden.
-Te guía para crear tu propia app en la página de Spotify, porque no permite compartir una. Si falta
-Node.js o el conector, dice qué va a instalar y pregunta. Manejar la reproducción desde la cuenta
-exige Spotify Premium.
+Te guía para crear tu propia app en la página de Spotify, porque no permite compartir una; en la
+ventana pegas su Client ID y su Client Secret. Si falta Node.js o el conector, se instala en la
+carpeta de Torvis (la terminal antes pregunta). Manejar la reproducción desde la cuenta exige
+Spotify Premium.
 
 ### Moodle
 
@@ -355,7 +356,7 @@ paquete). Después:
 
 ```sh
 torvis --set moodle.url https://moodle.universidad.edu
-torvis md login          # abre una ventana para entrar con tu cuenta
+torvis md login          # abre una ventana para entrar con tu cuenta (o «Iniciar sesión» en Integraciones → Moodle)
 torvis md pull           # lo nuevo: de este curso si estás en su carpeta; si no, de todos
 torvis md tareas         # entregas de la semana (-d 14 para dos)
 torvis md log            # las últimas novedades

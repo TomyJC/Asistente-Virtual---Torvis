@@ -7,9 +7,12 @@ from . import catalogo, lanzador, sistema
 from .storage import atomic_json
 
 LOGIN_FILE = "catalogo-login.json"   # el último inicio de sesión lanzado desde el panel
-# Lo que se conecta desde el panel. Spotify pide su Client Secret, que nunca
-# pasa por el panel (como la clave de Azure): se conecta en la terminal.
+# Lo que se conecta desde el panel de Noctalia. Spotify pide su Client Secret,
+# que no pasa por el panel: allí se conecta en la terminal.
 PANEL_CONNECTS = {"google"}
+# Lo que se conecta desde la ventana de Torvis. Spotify también: su app va por
+# la entrada estándar de «torvis --conectar spotify --segundo-plano».
+WINDOW_CONNECTS = {"google", "spotify"}
 
 
 def state_dir():
@@ -72,6 +75,7 @@ def rows(active, levels=None, environ=None, with_session=True):
         row = {"id": identifier, "nombre": package.nombre, "categoria": package.categoria,
                "descripcion": package.descripcion, "activo": identifier in active,
                "falta": missing(package, environ), "panel": identifier in PANEL_CONNECTS,
+               "ventana": identifier in WINDOW_CONNECTS,
                "terminal": f"torvis --conectar {identifier}"}
         if package.niveles:
             row["niveles"] = list(package.niveles)
