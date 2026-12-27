@@ -11,6 +11,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   al llavero por la entrada estándar, nunca en los argumentos, y solo desde la ventana: la IA sigue sin
   poder escribirlas. En la terminal todo sigue igual, y en el panel de Noctalia, Spotify sigue en ella.
 
+- **Windows: «pon música» es casi el doble de rápido con Spotify conectado.** Busca y reproduce por la
+  API de Spotify (1,7 s de mediana frente a 3,1 s pulsando en la aplicación, medido con canciones de
+  verdad). Si la sesión caducó, no hay ningún Spotify abierto, la cuenta no es Premium o Spotify no
+  contesta en 3,5 s, usa la aplicación como antes; antes de reintentar mira qué suena, para no repetir
+  una orden que sí llegó. `scripts/medir_musica.py` mide los dos caminos.
+
 ## [2.2.0-beta.7] - 2026-12-26
 
 - **Windows: Torvis ya puede usar Gmail, Drive y lo demás de Google.** Al pedírselo no arrancaba: exigía una

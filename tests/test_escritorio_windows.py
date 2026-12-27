@@ -152,27 +152,47 @@ class NoSound:
     control = staticmethod(lambda action: False)
 
 
+class FakeApi:
+    """spotify_api de mentira: sin sesión, o con una respuesta o un ApiError."""
+
+    def __init__(self, session=None, reply=None):
+        from types import SimpleNamespace
+
+        from torvis import spotify_api, spotify_cuenta
+        self.ApiError, self.reply, self.asked = spotify_api.ApiError, reply, []
+        self.spotify_cuenta = SimpleNamespace(read=lambda: session, SpotifyError=spotify_cuenta.SpotifyError)
+
+    def play(self, text, kind, session=None):
+        self.asked.append((text, kind))
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
 class MediaTests(unittest.TestCase):
-    def media(self, apps_found=()):
-        self.pressed, self.opened = [], []
+    def media(self, apps_found=(), api=None, playing=()):
+        self.pressed, self.opened, self.local = [], [], []
         from torvis import spotify_windows
-        opened = self.opened
+        opened, local, seen = self.opened, self.local, list(playing)
 
         class Spotify:      # nunca el Spotify de verdad: nada de PowerShell en las pruebas
             SpotifyError = spotify_windows.SpotifyError
 
             @staticmethod
             def play(text, kind, opener):
+                local.append(text)
                 opener("spotify:search:" + spotify_windows.quote(text))
                 return {"estado": "reproduciendo", "artista": "Soda Stereo", "titulo": "De música ligera"}
 
             @staticmethod
             def now_playing():
-                return None
+                # Lo que dice la ventana de Spotify, una lectura cada vez.
+                return seen.pop(0) if seen else None
         self.assertIs(opened, self.opened)
+        self.api = api or FakeApi()
         return multimedia.WindowsMedia(press=lambda key, times=1: self.pressed.append((key, times)),
                                        apps=lambda: list(apps_found), opener=self.opened.append, spotify=Spotify,
-                                       sound=NoSound)
+                                       sound=NoSound, api=self.api)
 
     def test_keys(self):
         media = self.media()
@@ -195,6 +215,34 @@ class MediaTests(unittest.TestCase):
         self.assertEqual((result["reproductor"], result["estado"]), ("Spotify", "reproduciendo"))
         self.media().play("la flaca & más")
         self.assertEqual(self.opened, ["https://music.youtube.com/search?q=la%20flaca%20%26%20m%C3%A1s"])
+
+    def test_with_spotify_connected_the_api_goes_first(self):
+        api = FakeApi({"product": "premium"}, {"estado": "reproduciendo", "titulo": "Mint Car", "artista": "The Cure"})
+        result = self.media([{"name": "Spotify"}], api).play("mint car", "cancion")
+        self.assertEqual((result["reproductor"], result["titulo"]), ("Spotify", "Mint Car"))
+        self.assertEqual((api.asked, self.local, self.opened), ([("mint car", "cancion")], [], []))
+
+    def test_when_the_api_cannot_the_app_does_it(self):
+        from torvis import spotify_api
+        for reason in ("sesion", "dispositivo", "premium", "tiempo"):
+            with self.subTest(reason=reason):
+                api = FakeApi({"product": "premium"}, spotify_api.ApiError(reason))
+                result = self.media([{"name": "Spotify"}], api).play("soda stereo", "artista")
+                self.assertEqual((self.local, result["estado"]), (["soda stereo"], "reproduciendo"))
+
+    def test_an_order_that_arrived_late_is_not_sent_again(self):
+        from torvis import spotify_api
+        api = FakeApi({"product": "premium"}, spotify_api.ApiError("tiempo"))
+        mint = {"titulo": "Mint Car", "artista": "The Cure"}
+        result = self.media([{"name": "Spotify"}], api, playing=[None, mint]).play("mint car the cure")
+        self.assertEqual((result["titulo"], self.local), ("Mint Car", []))
+        # Si lo que suena ya sonaba antes, la orden no llegó: se reintenta en la aplicación.
+        self.media([{"name": "Spotify"}], api, playing=[mint, mint]).play("mint car the cure")
+        self.assertEqual(self.local, ["mint car the cure"])
+
+    def test_without_spotify_connected_the_api_is_not_tried(self):
+        self.media([{"name": "Spotify"}]).play("soda stereo")
+        self.assertEqual((self.api.asked, self.local), ([], ["soda stereo"]))
 
     def test_volume_is_low_risk(self):
         with patch.object(sistema, "WINDOWS", True):
