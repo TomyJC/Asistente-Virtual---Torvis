@@ -47,6 +47,7 @@ from .policy import (
     EXTERNAL_PREFIX,
     SCREEN_CONTROL,
     SCREEN_LOOK,
+    critical,
     screen_risky,
 )
 from .storage import atomic_json
@@ -531,8 +532,9 @@ class Agent:
 
     def authorize(self, request, approve, granted):
         """La respuesta a lo que el portero dejó en preguntar. En el modo sin preguntas, que
-        elige el usuario en sus ajustes, es siempre que sí. Lo prohibido no llega aquí."""
-        if self.never_ask and not self.manual:
+        elige el usuario en sus ajustes, es siempre que sí, salvo lo crítico (discos, arranque,
+        cuentas), que solo vale con su clic. Lo prohibido no llega aquí."""
+        if self.never_ask and not self.manual and not critical(request["tool"], request["input"]):
             return True
         return self.decide(request, approve, granted)
 

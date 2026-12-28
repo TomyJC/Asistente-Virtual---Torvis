@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+- **Linux y Windows aprueban igual: casi sin preguntas, y nada peligroso sin tu sí.**
+  - Lo habitual de administrador ya no se pregunta dos veces en Windows: basta su aviso y un Enter en la
+    consola, que ahora muestra la orden antes de hacerla.
+  - Borrar para siempre (`rm`, `del`) se pregunta siempre, también en modo automático. La papelera, no.
+  - Formatear, particiones, cuentas y arranque ya se pueden hacer si los pides, con un clic en la ventana
+    (nunca por voz). Antes no se hacían nunca.
+  - En Windows se rechazan, como en Linux, pedir administrador desde la terminal (`sudo`, `gsudo`, `runas`)
+    y tocar la configuración de Torvis. Antes solo se preguntaba.
+- **Windows: Torvis instala, actualiza y quita programas con winget.** Antes lo rechazaba, porque winget no
+  está en Program Files. Usa el de Microsoft, sin permisos de administrador, solo con el Id exacto del
+  paquete y su fuente oficial. Nada de `--override`, `--custom` ni manifiestos.
+
 ## [2.2.0-beta.7] - 2026-12-26
 
 - **Windows: Torvis ya puede usar Gmail, Drive y lo demás de Google.** Al pedírselo no arrancaba: exigía una

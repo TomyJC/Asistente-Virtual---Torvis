@@ -873,7 +873,7 @@ class UnattendedDownloadTests(unittest.TestCase):
             # Con «Bash» en el argumento, Bash sigue en manos del modo auto ({}), no aprobado.
             result = subprocess.run([sys.executable, "-m", "torvis.hook", directory, "auto", "zen", "Bash"],
                                     input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash",
-                                                      "tool_input": {"command": "rm -rf x"}}),
+                                                      "tool_input": {"command": "git push"}}),
                                     capture_output=True, text=True, timeout=10)
             self.assertEqual(json.loads(result.stdout), {})
 

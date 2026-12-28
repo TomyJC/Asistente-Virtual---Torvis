@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import catalogo, permisos_windows, sistema
 from .policy import (
+    ADMIN_CRITICAL,
     ADMIN_FORBIDDEN,
     ADMIN_NORMAL,
     ADMIN_TOOL,
@@ -32,6 +33,7 @@ from .policy import (
     automatic,
     browser_risky,
     chain_steps,
+    deletes,
     elevates,
     external,
     external_servers,
@@ -83,25 +85,21 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
     # pregunta. Nunca se aprueban aquí sin más.
     if not enabled(tool, params, servers, packages):
         return DENY, NOT_ENABLED
-    # En Windows, lo que las reglas de abajo no ven se pregunta siempre (permisos_windows.py).
-    forced = False
+    # Linux y Windows deciden lo mismo (decisión del dueño, 27 de diciembre de 2026).
     if sistema.WINDOWS:
         why = permisos_windows.unavailable(tool)
         if why:
             return DENY, why
-        forced = permisos_windows.always_ask(tool, params) is not None
     # Las de un paquete del catálogo siguen su perfil (catalogo.py).
     group = catalogo.grupo(tool, packages, params)
     if touches_config(tool, params):
-        if sistema.WINDOWS:
-            forced = True
-        else:
-            return DENY, ("La configuración de Torvis y sus MCP propios solo se cambian desde su panel. "
+        return DENY, ("La configuración de Torvis y sus MCP propios solo se cambian desde su ventana o su panel. "
                       "Dile al usuario dónde hacerlo (Ajustes de Torvis), sin intentarlo por otra vía.")
-    if tool == "Bash" and not sistema.WINDOWS and elevates(params.get("command")):
-        return DENY, ("En Torvis no se usa sudo, su ni pkexec en Bash. Para lo que necesite administrador "
-                      "usa ejecutar_como_admin (conector torvis-admin): abre una terminal donde el usuario ve la "
-                      "orden y pone su contraseña.")
+    command = params.get("command") if tool == "Bash" else None
+    if command is not None and (permisos_windows.elevates(command) if sistema.WINDOWS else elevates(command)):
+        return DENY, ("En Torvis no se piden permisos de administrador desde Bash (sudo, su, pkexec, gsudo, "
+                      "runas). Usa ejecutar_como_admin (conector torvis-admin): el usuario ve la orden y la "
+                      "confirma con su contraseña o con el aviso de Windows.")
     ask_always = False
     if tool == ADMIN_TOOL:
         # Lo decide Torvis, no el clasificador del modo auto.
@@ -109,14 +107,16 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
         if level == ADMIN_FORBIDDEN:
             return DENY, (f"Torvis no ejecuta esta orden de administrador: {why} Díselo al usuario y, "
                           "si lo necesita, explícale cómo hacerlo a mano.")
-        # En Windows, el administrador se pregunta siempre (decisión del dueño): la confirmación es el aviso de UAC.
-        if level == ADMIN_NORMAL and not sistema.WINDOWS:
-            return ALLOW, ("Orden de administrador habitual: la confirmación es la contraseña que el "
-                           "usuario escribe en la terminal.")
-        ask_always = True   # aviso o Windows: se pregunta antes, también en modo auto
-    if forced:
-        return (DENY, "Torvis no permite esta acción de este conector. Díselo al usuario.") if group == "nunca" \
-            else (ASK, ALWAYS)
+        if level == ADMIN_NORMAL:
+            return ALLOW, ("Orden de administrador habitual: la confirmación es la del sistema (la contraseña "
+                           "en Linux; en Windows, su aviso y Enter en la consola, donde se ve la orden).")
+        if level == ADMIN_CRITICAL:
+            return ASK, ALWAYS      # solo con un clic en la ventana (app.approve, agent.authorize)
+        ask_always = True   # aviso: se pregunta antes, también en modo auto
+    if deletes(command):
+        # Borrar para siempre no tiene vuelta atrás: se pregunta, también en modo auto. El motor
+        # abierto mantiene la excepción del dueño: lo que pidió borrar en esta orden no se repregunta.
+        ask_always = True
     if tool == SCREEN_CHAIN:
         try:
             chain_steps(params)

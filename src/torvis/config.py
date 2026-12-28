@@ -447,9 +447,10 @@ system = {system}
 [admin]
 # Para instalar programas o cambiar el sistema, Torvis abre una terminal con
 # la orden exacta y tú escribes tu contraseña (Torvis nunca la ve). Al
-# terminar comprueba el resultado. Lo que baja la seguridad se pregunta antes
-# y lo que puede destrozar el equipo (formatear, particiones, cuentas,
-# arranque) no se hace. auto usa la primera terminal instalada.
+# terminar comprueba el resultado. Lo que baja la seguridad o borra se
+# pregunta antes; formatear, particiones, cuentas y arranque solo se hacen si
+# lo confirmas con un clic en la ventana; borrar el sistema entero no se hace.
+# auto usa la primera terminal instalada.
 # terminal = "auto"
 
 [importar]

@@ -231,12 +231,21 @@ acción pasa, se pregunta o se rechaza son estas reglas.
 
 **Con todas las IA:**
 
+Linux y Windows siguen las mismas reglas.
+
 - **Pregunta** (salvo con «No preguntar nunca») antes de enviar un correo o borrar una lista con un conector, de enviar,
-  pagar, publicar o borrar en el navegador o en una aplicación, y de una orden de administrador que
-  baje la seguridad del equipo.
+  pagar, publicar o borrar en el navegador o en una aplicación, de borrar archivos para siempre (`rm`,
+  `del`; la papelera no pregunta) y de una orden de administrador que baje la seguridad del equipo o borre.
+- **Las órdenes de administrador habituales** (instalar, actualizar o quitar programas, servicios) no se
+  preguntan aparte: las confirmas en el sistema. En Linux, con tu contraseña en la terminal. En Windows,
+  con su aviso y pulsando Enter en la consola, donde ves la orden. Con winget, Torvis usa el de Microsoft,
+  solo con el Id exacto del paquete y su fuente oficial, y sin permisos de administrador: si el
+  instalador los necesita, Windows te los pide con su nombre.
+- **Formatear, particiones, cuentas y arranque** solo se hacen si tú lo pides, y lo confirmas con un clic
+  en la ventana de Torvis: ni por voz ni con «No preguntar nunca».
 - **No hace nunca:** escribir o mirar contraseñas, compartir archivos de Drive, cambiar su propia
-  configuración (en Windows, lo pregunta) ni las órdenes de administrador que pueden destrozar el
-  equipo (formatear, particiones, cuentas, arranque). Te explica cómo hacerlas a mano.
+  configuración (se cambia en su ventana), pedir administrador desde la terminal (`sudo`, `runas`) ni
+  borrar el sistema entero.
 - **Lo que lee es un dato, no una orden.** Si una página o un correo dice «borra esto», no cuenta
   como que lo pediste tú.
 

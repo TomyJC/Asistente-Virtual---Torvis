@@ -59,7 +59,7 @@ class HookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(HOOK + [directory, "auto"],
                 input=json.dumps({"hook_event_name": "PermissionRequest", "tool_name": "Bash",
-                                  "tool_input": {"command": "rm -rf ~"}}),
+                                  "tool_input": {"command": "git push --force"}}),
                 capture_output=True, text=True, timeout=10)
             decision = json.loads(result.stdout)["hookSpecificOutput"]["decision"]
             self.assertEqual(decision["behavior"], "deny")
@@ -96,9 +96,9 @@ class AdminHookTests(unittest.TestCase):
 
     def test_a_forbidden_order_is_refused_with_the_reason(self):
         with tempfile.TemporaryDirectory() as directory:
-            out = self.call(directory, ADMIN, {"comando": ["mkfs.ext4", "/dev/sda1"], "motivo": "x"})
+            out = self.call(directory, ADMIN, {"comando": ["rm", "-rf", "/usr"], "motivo": "x"})
             self.assertEqual(out["permissionDecision"], "deny")
-            self.assertIn("formatea", out["permissionDecisionReason"])
+            self.assertIn("carpeta entera del sistema", out["permissionDecisionReason"])
 
     def test_a_warning_order_is_asked_even_in_auto_mode(self):
         with tempfile.TemporaryDirectory() as directory:

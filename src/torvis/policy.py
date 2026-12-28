@@ -69,8 +69,10 @@ APP_USE = "mcp__torvis-pantalla__usar_app"
 # No se guarda el audio, y la barra y el panel muestran que está escuchando.
 HEAR = {"mcp__torvis-oido__escuchar_equipo", "mcp__torvis-oido__leer_escuchado"}
 # Tareas de administrador (admin_mcp.py): las decide Torvis con admin_level,
-# nunca el clasificador del motor. La contraseña en la terminal es la
-# confirmación; lo de nivel «aviso» se pregunta antes y lo prohibido se rechaza.
+# nunca el clasificador del motor. La confirmación de una orden habitual es la
+# del sistema (la contraseña en Linux; en Windows, su aviso y Enter en la
+# consola); lo de nivel «aviso» y «crítico» se pregunta antes, y lo prohibido
+# se rechaza.
 ADMIN_TOOL = "mcp__torvis-admin__ejecutar_como_admin"
 # Abrir en Windows (escritorio_mcp.py): una aplicación del menú Inicio no
 # pregunta; una página o un documento, según de dónde salió (cotidiano.py).
@@ -472,6 +474,8 @@ def automatic(tool, data, apps=DEFAULT_APPS):
         return True
     if re.fullmatch(r"command -v [A-Za-z0-9_.+-]+", command):
         return True
+    if to_trash(command):
+        return True     # a la papelera: se recupera (decisión del dueño, 27 de diciembre de 2026)
     # Comparación exacta contra la lista, no una expresión construida con ella:
     # un nombre raro en la configuración no puede ampliar lo que se aprueba.
     # «setsid -f», con o sin systemd-run, es como se abre una app fuera de niri
@@ -691,6 +695,28 @@ def touches_config(tool, data, environ=None):
     return False
 
 
+# Borrar para siempre desde la terminal de la IA: se pregunta siempre, también
+# en modo auto. Mandar a la papelera, no (se recupera). Solo cuenta en la
+# posición de una orden («echo del día» no es borrar).
+COMMAND_START = (r"(?:^|[;&|(`{]|\$\(|\b(?:xargs|exec|nohup|env|time|command|then|do|else|sudo|doas|gsudo)\s)"
+                 r"\s*(?:\S*[\\/])?")
+DELETES = re.compile(
+    COMMAND_START + r"(?:rm|rmdir|unlink|shred|srm|wipe|trash-empty|trash-rm|del|erase|rd)(?:\.exe)?(?=\s|$|[;&|)])"
+    r"|\bremove-item\b|\bgio\s+trash\s+(?:\S+\s+)*--empty\b|\bfind\b[^;&|]*\s-delete\b"
+    r"|/c\s+(?:del|erase|rd|rmdir)\b|\bgit\s+clean\b", re.I)
+TRASH = re.compile(r"(?:gio trash|trash-put|trash)(?: [^-\s;&|<>$`\\'\"(){}*?!][^\s;&|<>$`\\'\"(){}*?!]*)+")
+
+
+def deletes(command):
+    """True si una orden de Bash puede borrar algo para siempre."""
+    return isinstance(command, str) and DELETES.search(command) is not None
+
+
+def to_trash(command):
+    """True si la orden solo manda archivos a la papelera: se pueden recuperar."""
+    return isinstance(command, str) and TRASH.fullmatch(command) is not None
+
+
 def elevates(command):
     """True si una orden de Bash intenta ganar privilegios de administrador."""
     return isinstance(command, str) and ELEVATE.search(command) is not None
@@ -700,6 +726,9 @@ def describe(tool, data):
     if tool == ADMIN_TOOL:
         command = data.get("comando")
         shown = " ".join(command) if isinstance(command, list) else str(command)
+        package = winget_package(command) if is_winget(command) else None
+        if package and admin_level(command)[0] == ADMIN_NORMAL:
+            return f"{package[0]} el paquete {package[1]}", "Con winget, de su fuente oficial: " + shown
         _, why = admin_level(command)
         return "Ejecutar como administrador", shown + (f". {why}" if why else "")
     if tool == "Bash":
@@ -900,15 +929,21 @@ def summarize(data, limit=4, width=80):
 
 # --- Tareas de administrador (ejecutar_como_admin) -----------------------------
 #
-# Cada orden con sudo se abre en una terminal donde el usuario ve el comando y
-# pone su contraseña: esa es la confirmación de verdad. Esta clasificación es
-# solo una red de seguridad, corta a propósito:
+# Cada orden se abre en una terminal donde el usuario ve el comando y pone su
+# contraseña (en Windows, acepta el aviso y pulsa Enter): esa es la
+# confirmación de verdad. Esta clasificación es una red de seguridad, igual en
+# Linux y en Windows (decisión del dueño, 27 de diciembre de 2026: casi sin
+# preguntas, y nada peligroso sin su sí):
 #   normal     terminal y contraseña, sin más preguntas;
 #   aviso      Torvis explica qué implica y pregunta antes, también en modo auto;
-#   prohibido  no se abre nada: puede destrozar el equipo sin vuelta atrás.
+#   critico    discos, particiones, arranque y cuentas: lo pide el usuario y lo
+#              confirma con un clic en la ventana, nunca por voz ni en el modo
+#              sin preguntas (critical);
+#   prohibido  no se abre nada: nadie lo pide de verdad (borrar el sistema
+#              entero) o no se puede revisar (bash -c, sudo dentro).
 # Un programa desconocido no se prohíbe: va con aviso.
 
-ADMIN_NORMAL, ADMIN_WARN, ADMIN_FORBIDDEN = "normal", "aviso", "prohibido"
+ADMIN_NORMAL, ADMIN_WARN, ADMIN_CRITICAL, ADMIN_FORBIDDEN = "normal", "aviso", "critico", "prohibido"
 
 # Carpetas del sistema: dentro, cambiar permisos o escribir lleva aviso; sobre
 # la carpeta entera, borrar o cambiar permisos en recursivo está prohibido.
@@ -925,23 +960,30 @@ ADMIN_WRAPPERS = frozenset({
     "sudo", "su", "doas", "pkexec", "run0", "nohup", "setsid", "chroot", "nsenter", "unshare",
     "python", "python3", "perl", "ruby", "node", "lua", "php", "awk", "gawk", "find", "systemd-run",
 })
-ADMIN_FORBIDDEN_TOOLS = {
-    "mkfs": "formatea un disco o una partición",
-    "mkswap": "formatea una partición",
-    "wipefs": "borra las firmas de un disco",
-    "fdisk": "cambia las particiones de un disco", "sfdisk": "cambia las particiones de un disco",
-    "cfdisk": "cambia las particiones de un disco", "gdisk": "cambia las particiones de un disco",
-    "sgdisk": "cambia las particiones de un disco", "parted": "cambia las particiones de un disco",
-    "blkdiscard": "borra un disco entero", "shred": "destruye datos sin posibilidad de recuperarlos",
-    "cryptsetup": "cifra o borra discos",
-    "passwd": "cambia contraseñas", "chpasswd": "cambia contraseñas", "chage": "cambia las cuentas",
-    "useradd": "crea usuarios", "userdel": "borra usuarios", "usermod": "cambia usuarios",
-    "groupadd": "cambia los grupos", "groupdel": "cambia los grupos", "groupmod": "cambia los grupos",
-    "gpasswd": "cambia los grupos", "visudo": "cambia quién puede usar sudo",
-    "vipw": "cambia las cuentas", "vigr": "cambia los grupos",
-    "grub-install": "cambia el arranque del sistema", "bootctl": "cambia el arranque del sistema",
-    "efibootmgr": "cambia el arranque del sistema", "kexec": "cambia el arranque del sistema",
+# Lo crítico: solo con un clic del usuario en la ventana (ADMIN_CRITICAL).
+DISK_LOSS = "Esto borra todo lo que hay en el disco o la partición"
+PARTITIONS = DISK_LOSS.replace("Esto borra", "Cambia las particiones; puede borrar")
+ADMIN_CRITICAL_TOOLS = {
+    "mkfs": "Formatea: " + DISK_LOSS.lower(),
+    "mkswap": "Formatea: " + DISK_LOSS.lower(),
+    "wipefs": "Borra las firmas del disco: deja de verse lo que tiene",
+    "fdisk": PARTITIONS, "sfdisk": PARTITIONS, "cfdisk": PARTITIONS, "gdisk": PARTITIONS,
+    "sgdisk": PARTITIONS, "parted": PARTITIONS,
+    "blkdiscard": DISK_LOSS, "shred": "Destruye datos sin posibilidad de recuperarlos",
+    "cryptsetup": "Cifra o borra discos",
+    "passwd": "Cambia contraseñas", "chpasswd": "Cambia contraseñas", "chage": "Cambia las cuentas",
+    "useradd": "Crea usuarios", "userdel": "Borra usuarios", "usermod": "Cambia usuarios",
+    "groupadd": "Cambia los grupos", "groupdel": "Cambia los grupos", "groupmod": "Cambia los grupos",
+    "gpasswd": "Cambia los grupos", "visudo": "Cambia quién puede usar sudo",
+    "vipw": "Cambia las cuentas", "vigr": "Cambia los grupos",
+    "grub-install": "Cambia el arranque: si sale mal, el equipo no arranca",
+    "bootctl": "Cambia el arranque: si sale mal, el equipo no arranca",
+    "efibootmgr": "Cambia el arranque: si sale mal, el equipo no arranca",
+    "kexec": "Cambia el arranque: si sale mal, el equipo no arranca",
 }
+CRITICAL_NOTE = " Solo lo hago si tú lo confirmas con un clic en la ventana de Torvis."
+# Borrar como administrador: no tiene vuelta atrás, se pregunta (aviso).
+ADMIN_DELETE = "Borra para siempre, sin pasar por la papelera."
 # Ajustes del núcleo que bajan una protección, con lo que implican.
 SECURITY_SYSCTL = {
     "kernel.yama.ptrace_scope": "permite que un programa lea la memoria de otros",
@@ -988,12 +1030,12 @@ def _inside(path, roots):
 # programa (cmd, PowerShell…) no se puede revisar: se pide la orden concreta.
 WIN_WRAPPERS = frozenset({"cmd", "powershell", "pwsh", "wscript", "cscript", "mshta", "rundll32", "regsvr32",
                           "wsl", "runas", "start", "bash", "sh", "python", "node", "perl", "ruby"})
-WIN_FORBIDDEN_TOOLS = {
-    "format": "formatea un disco o una partición",
-    "diskpart": "cambia las particiones de un disco",
-    "bcdedit": "cambia el arranque del equipo",
-    "bootrec": "cambia el arranque del equipo",
-    "bcdboot": "cambia el arranque del equipo",
+WIN_CRITICAL_TOOLS = {
+    "format": "Formatea: " + DISK_LOSS.lower(),
+    "diskpart": PARTITIONS,
+    "bcdedit": "Cambia el arranque: si sale mal, el equipo no arranca",
+    "bootrec": "Cambia el arranque: si sale mal, el equipo no arranca",
+    "bcdboot": "Cambia el arranque: si sale mal, el equipo no arranca",
 }
 # Lo que protege Windows: no se borra ni se cambia entero, ni con permiso de administrador.
 WIN_PROTECTED = ("c:\\", "c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\\programdata",
@@ -1016,6 +1058,73 @@ def _win_inside(path, roots):
     return any(path == root.rstrip("\\") or path.startswith(root.rstrip("\\") + "\\") for root in roots)
 
 
+# winget, solo de una forma: instalar, actualizar o quitar un paquete por su Id
+# exacto y de la fuente oficial. Nada de --override o --custom (cambian lo que
+# hace el instalador), manifiestos locales (-m), otras fuentes, ni opciones que
+# no estén aquí. Corre como usuario normal (admin_mcp.py): si el instalador
+# necesita administrador, Windows lo pide con su nombre.
+WINGET_VERBS = ("install", "upgrade", "uninstall")
+WINGET_FLAGS = {"--exact": "--exact", "-e": "--exact", "--silent": "--silent", "-h": "--silent",
+                "--accept-package-agreements": "--accept-package-agreements",
+                "--accept-source-agreements": "--accept-source-agreements",
+                "--disable-interactivity": "--disable-interactivity"}
+WINGET_VALUES = {"--id": "--id", "--source": "--source", "-s": "--source", "--scope": "--scope",
+                 "--version": "--version", "-v": "--version"}
+WINGET_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
+WINGET_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
+WINGET_FORM = "winget install|upgrade|uninstall --id <Id> --exact --source winget"
+
+
+def winget_problem(command):
+    """Por qué no se acepta esta orden de winget, o None. Una frase para el usuario."""
+    if re.search(r"[\\/]", command[0]):
+        return "Pide winget por su nombre, sin ruta: Torvis usa el de Microsoft."
+    if len(command) < 2 or command[1] not in WINGET_VERBS:
+        return f"Con winget solo instalo, actualizo o quito paquetes: {WINGET_FORM}."
+    verb, seen, index = command[1], {}, 2
+    while index < len(command):
+        arg = command[index]
+        if arg in WINGET_FLAGS:
+            seen[WINGET_FLAGS[arg]] = True
+            index += 1
+            continue
+        if arg in WINGET_VALUES and index + 1 < len(command):
+            name = WINGET_VALUES[arg]
+            if name in seen:
+                return f"La opción {arg} va una sola vez."
+            seen[name] = command[index + 1]
+            index += 2
+            continue
+        if arg.lower() in ("--override", "--custom", "--manifest", "-m"):
+            return f"No uso {arg} con winget: cambia lo que hace el instalador o instala desde un archivo."
+        return f"No acepto «{arg}» en winget. La forma es: {WINGET_FORM}."
+    if not WINGET_ID.fullmatch(str(seen.get("--id", ""))):
+        return f"Falta el Id exacto del paquete (--id Editor.Programa). La forma es: {WINGET_FORM}."
+    if "--exact" not in seen:
+        return "Con winget pide el paquete exacto: añade --exact."
+    if seen.get("--source") != "winget":
+        return "Solo instalo desde la fuente oficial de winget: añade --source winget."
+    if "--scope" in seen and seen["--scope"] not in ("user", "machine"):
+        return "--scope solo puede ser user o machine."
+    if "--version" in seen and (verb != "install" or not WINGET_VERSION.fullmatch(seen["--version"])):
+        return "--version solo vale al instalar, con un número de versión."
+    return None
+
+
+def winget_package(command):
+    """(acción, Id) de una orden de winget, para mostrarla, o None si no se entiende."""
+    try:
+        action = {"install": "Instalar", "upgrade": "Actualizar", "uninstall": "Desinstalar"}[command[1]]
+        return action, command[command.index("--id") + 1]
+    except (KeyError, ValueError, IndexError):
+        return None
+
+
+def is_winget(command):
+    return isinstance(command, list) and bool(command) and isinstance(command[0], str) \
+        and re.sub(r"\.exe$", "", re.split(r"[\\/]", command[0])[-1].lower()) == "winget"
+
+
 def admin_level_windows(command):
     """admin_level para Windows: (nivel, motivo)."""
     program = re.split(r"[\\/]", command[0])[-1].lower()
@@ -1027,18 +1136,25 @@ def admin_level_windows(command):
     if base in WIN_WRAPPERS:
         return ADMIN_FORBIDDEN, ("Ejecutaría otra orden o código que no se puede revisar. "
                                  "Pide el comando concreto.")
-    if base in WIN_FORBIDDEN_TOOLS:
-        return ADMIN_FORBIDDEN, f"No lo hago: {WIN_FORBIDDEN_TOOLS[base]}."
+    if base == "winget":
+        problem = winget_problem(command)
+        if problem:
+            return ADMIN_FORBIDDEN, problem
+        return ADMIN_NORMAL, ""
+    if base in WIN_CRITICAL_TOOLS:
+        return ADMIN_CRITICAL, f"{WIN_CRITICAL_TOOLS[base]}.{CRITICAL_NOTE}"
     if base == "net" and verb in WIN_ACCOUNT_VERBS:
-        return ADMIN_FORBIDDEN, "No lo hago: toca las cuentas o quién puede ser administrador."
+        return ADMIN_CRITICAL, f"Toca las cuentas o quién puede ser administrador.{CRITICAL_NOTE}"
     if base in ("vssadmin", "wbadmin") and "delete" in words:
-        return ADMIN_FORBIDDEN, "No lo hago: borraría copias de seguridad del sistema."
+        return ADMIN_CRITICAL, f"Borra copias de seguridad del sistema.{CRITICAL_NOTE}"
     if any(_win_inside(path, WIN_ACCOUNT_FILES) for path in paths):
-        return ADMIN_FORBIDDEN, "No lo hago: toca las cuentas de usuario."
+        return ADMIN_CRITICAL, f"Toca las cuentas de usuario.{CRITICAL_NOTE}"
     recursive = any(arg in ("/s", "-r", "-rf", "-recurse") for arg in args)
     if base in ("del", "erase", "rd", "rmdir", "rm") and paths:
         if recursive and any(_win_inside(path, WIN_PROTECTED) and path in WIN_PROTECTED for path in paths):
             return ADMIN_FORBIDDEN, "No lo hago: borraría una carpeta entera del sistema."
+    if base in ("del", "erase", "rd", "rmdir", "rm"):
+        return ADMIN_WARN, ADMIN_DELETE
     if base == "sc" and verb in ("stop", "config", "disable", "delete") \
             and any(arg in WIN_SECURITY for arg in words[1:]):
         return ADMIN_WARN, "Apaga una protección de seguridad del equipo."
@@ -1072,15 +1188,12 @@ def admin_level(command):
         return ADMIN_FORBIDDEN, ("Ejecutaría otra orden o código que no se puede revisar. "
                                  "Pide el comando concreto.")
     key = program.split(".", 1)[0] if program.startswith("mkfs") else program
-    if key in ADMIN_FORBIDDEN_TOOLS:
-        return ADMIN_FORBIDDEN, f"No lo hago: {ADMIN_FORBIDDEN_TOOLS[key]}."
-    if program == "dd" and any(arg.startswith("of=/dev/") for arg in args):
-        return ADMIN_FORBIDDEN, "No lo hago: escribe directamente en un disco."
     if any(_inside(path, ACCOUNT_FILES) for path in paths):
-        return ADMIN_FORBIDDEN, "No lo hago: toca las cuentas, las contraseñas o quién puede usar sudo."
+        return ADMIN_CRITICAL, f"Toca las cuentas, las contraseñas o quién puede usar sudo.{CRITICAL_NOTE}"
     recursive = any(arg in ("-r", "-R", "-rf", "-fr", "-Rf", "-fR", "--recursive") for arg in args) \
         or any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*", arg) for arg in args)
-    if program in ("rm", "rmdir") and ("--no-preserve-root" in args or any(p in PROTECTED_ROOTS for p in paths)):
+    if program in ("rm", "rmdir", "shred") \
+            and ("--no-preserve-root" in args or any(p in PROTECTED_ROOTS for p in paths)):
         return ADMIN_FORBIDDEN, "No lo hago: borraría una carpeta entera del sistema."
     if program in ("chmod", "chown", "chgrp", "setfacl", "chattr") and recursive \
             and any(p in PROTECTED_ROOTS for p in paths):
@@ -1090,6 +1203,11 @@ def admin_level(command):
         return ADMIN_FORBIDDEN, "No lo hago: borraría una carpeta personal entera."
     if program in ("mv", "cp") and any(p in PROTECTED_ROOTS for p in paths):
         return ADMIN_FORBIDDEN, "No lo hago: movería o pisaría una carpeta entera del sistema."
+    # Lo crítico, después de lo prohibido: «shred /» sigue sin hacerse.
+    if key in ADMIN_CRITICAL_TOOLS:
+        return ADMIN_CRITICAL, f"{ADMIN_CRITICAL_TOOLS[key]}.{CRITICAL_NOTE}"
+    if program == "dd" and any(arg.startswith("of=/dev/") for arg in args):
+        return ADMIN_CRITICAL, f"Escribe directamente en el disco: {DISK_LOSS.lower()}.{CRITICAL_NOTE}"
     # Aviso: se puede deshacer, pero baja la seguridad o toca el sistema.
     if program == "sysctl":
         changes = [arg for arg in args if "=" in arg]
@@ -1130,6 +1248,14 @@ def admin_level(command):
     if writes and any(_inside(p, SYSTEM_DIRS) for p in paths):
         return ADMIN_WARN, ("Cambia archivos o permisos del sistema; si sale mal, algún programa "
                             "o el arranque pueden fallar.")
+    if program in ("rm", "rmdir", "unlink"):
+        return ADMIN_WARN, ADMIN_DELETE
     if program not in ADMIN_COMMON:
         return ADMIN_WARN, "Torvis no conoce este programa: revisa bien el comando antes de poner la contraseña."
     return ADMIN_NORMAL, ""
+
+
+def critical(tool, data):
+    """Si la llamada es de las que solo valen con un clic del usuario en la
+    ventana: ni por voz, ni en el modo sin preguntas."""
+    return tool == ADMIN_TOOL and isinstance(data, dict) and admin_level(data.get("comando"))[0] == ADMIN_CRITICAL

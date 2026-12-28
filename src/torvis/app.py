@@ -15,6 +15,7 @@ from .policy import (
     add_position_requested,
     briefing_requested,
     confirmation,
+    critical,
     describe,
     end_requested,
     enroll_requested,
@@ -34,6 +35,7 @@ DETACHED = object()   # run_order: la orden siguió en segundo plano
 FOLLOWUP_SECONDS = 8      # ventana para continuar tras un «Torvis» a secas
 APPROVAL_TIMEOUT = 15     # espera máxima de una confirmación hablada
 APPROVAL_SECONDS = 5      # duración máxima de la frase de confirmación
+CLICK_TIMEOUT = 120       # espera máxima del clic en lo crítico (discos, arranque, cuentas)
 INTERRUPT_SECONDS = 10    # duración máxima de una frase que interrumpe
 # Duración máxima de una orden. Antes eran 20 s y un mensaje largo se cortaba
 # aunque siguieras hablando; lo normal es que la termine el silencio.
@@ -174,6 +176,8 @@ class Assistant:
                 self.out("Sin confirmación: acción rechazada.")
                 return False
             return confirmation(answer) is True
+        if critical(tool, data):
+            return self.approve_by_click(tool, summary, data)
         # La respuesta puede llegar por voz o con un clic en el panel; la
         # primera gana. hear() deja de escuchar en cuanto llega el clic.
         # Interrumpir a Torvis también la responde: con un «no».
@@ -221,6 +225,35 @@ class Assistant:
         finally:
             self.mic_lock.release()
             self.mic_paused = False
+            self.bus.finish_approval(request, decision)
+            self.set_state("thinking")
+
+    def approve_by_click(self, tool, summary, data, timeout=CLICK_TIMEOUT, clock=time.monotonic):
+        """Lo crítico (formatear, particiones, arranque, cuentas): solo con un clic en
+        la ventana. Un «sí» mal oído no puede borrar un disco. Sin ventana, es un no."""
+        request = self.bus.request_approval(tool, summary, exact(tool, data))
+        if request is None:
+            self.say("Eso solo lo hago si lo confirmas con un clic en la ventana de Torvis, y no está abierta. "
+                     "No lo hice.")
+            return False
+        self.set_state("approval")
+        decision = False
+        try:
+            self.say("Necesito tu autorización para: " + summary.split(". Solo lo hago")[0]
+                     + ". Esto solo lo confirmas con un clic en la ventana de Torvis.")
+            deadline = clock() + timeout
+            while not request.done.is_set() and not self.interrupt.is_set() and clock() < deadline:
+                request.done.wait(0.1)
+            if request.done.is_set():
+                decision = request.answer is True
+                self.out("Respuesta desde la ventana: " + ("sí" if decision else "no"))
+            elif self.interrupt.is_set():
+                self.approval_cut = True
+                self.out("Interrumpido: acción rechazada.")
+            else:
+                self.out("Sin clic a tiempo: acción rechazada.")
+            return decision
+        finally:
             self.bus.finish_approval(request, decision)
             self.set_state("thinking")
 
