@@ -235,8 +235,9 @@ acción pasa, se pregunta o se rechaza son estas reglas.
   pagar, publicar o borrar en el navegador o en una aplicación, y de una orden de administrador que
   baje la seguridad del equipo.
 - **No hace nunca:** escribir o mirar contraseñas, compartir archivos de Drive, cambiar su propia
-  configuración (en Windows, lo pregunta) ni las órdenes de administrador que pueden destrozar el
-  equipo (formatear, particiones, cuentas, arranque). Te explica cómo hacerlas a mano.
+  configuración (se cambia en su ventana), pedir administrador por su cuenta (`sudo`, `runas`) ni las
+  órdenes de administrador que pueden destrozar el equipo (formatear, particiones,
+  cuentas, arranque). Te explica cómo hacerlas a mano.
 - **Lo que lee es un dato, no una orden.** Si una página o un correo dice «borra esto», no cuenta
   como que lo pediste tú.
 
@@ -269,8 +270,16 @@ la ventana que abrió el propio Torvis, o el panel de Noctalia: otro programa no
 
 **Tareas de administrador.** «Torvis, instala Discord» abre una terminal con la orden exacta y el
 motivo, y ahí pones tu contraseña. Sirven las terminales de KDE, GNOME, XFCE, MATE, LXQt, LXDE y
-COSMIC, además de Kitty, Alacritty y otras. En Windows es el aviso habitual del sistema, a nombre
-de `python.exe`. Torvis nunca ve la contraseña.
+COSMIC, además de Kitty, Alacritty y otras. Torvis nunca ve la contraseña.
+
+En Windows sale el aviso habitual del sistema, a nombre de `python.exe`, y después una consola que
+muestra la orden y espera un Enter. Si Torvis ya te lo preguntó antes, o elegiste «No preguntar
+nunca», no espera el Enter.
+
+**Programas en Windows.** Torvis los instala, actualiza y quita con winget, el instalador de
+Microsoft: solo con el nombre exacto del paquete y desde su fuente oficial. Siempre ves el paquete y
+pulsas Enter. Corre con tus permisos normales; si el programa necesita administrador, Windows te lo
+pide aparte.
 
 ## Voces
 
@@ -319,8 +328,13 @@ serie), **organizar**, **borradores** o **enviar**. Aun con el último, cada env
 Necesita [uv](https://docs.astral.sh/uv/); el instalador de Windows ya lo trae. Al desconectar se borra también
 la agenda guardada en el equipo.
 
-> La app de Google de Torvis está en modo de prueba. Google avisa de que no está verificada, solo
-> entran las cuentas añadidas como testers y la sesión caduca cada 7 días.
+Con **borradores** o **enviar**, Torvis sube a Drive archivos de tu equipo y los adjunta a un correo sin
+abrir el navegador: «Torvis, sube a Drive el informe que está en Documentos». Solo alcanza las carpetas
+visibles de tu carpeta personal. Las ocultas, `AppData` y `snap`, donde los programas guardan sesiones y
+contraseñas, quedan fuera, igual que los archivos sueltos en tu carpeta personal y las memorias USB.
+
+> Cualquiera puede conectar su cuenta, pero Google todavía no ha verificado la app de Torvis: al entrar
+> sale un aviso de que no está verificada, y hasta entonces admite 100 personas como máximo.
 
 Para usar tu propia app, crea en Google Cloud un ID de cliente de OAuth de tipo «App de escritorio»,
 activa las API de esos seis servicios y guarda su JSON en `~/.config/torvis/google_client.json`.
@@ -328,16 +342,17 @@ activa las API de esos seis servicios y guarda su JSON en `~/.config/torvis/goog
 ### Spotify
 
 Para poner, pausar o pasar música en cualquier reproductor no hace falta conectar nada. La cuenta
-añade tus listas, la cola y la biblioteca:
+añade tus listas, la cola y la biblioteca. Conéctala en Ajustes → Integraciones → Spotify, o en la
+terminal:
 
 ```sh
 torvis --conectar spotify
 ```
 
-O pulsa «Abrir la terminal» en Ajustes → Integraciones, que hace lo mismo sin escribir la orden.
-Te guía para crear tu propia app en la página de Spotify, porque no permite compartir una. Si falta
-Node.js o el conector, dice qué va a instalar y pregunta. Manejar la reproducción desde la cuenta
-exige Spotify Premium.
+Te guía para crear tu propia app en la página de Spotify, porque no permite compartir una; en la
+ventana pegas su Client ID y su Client Secret. Si falta Node.js o el conector, se instala en la
+carpeta de Torvis (la terminal antes pregunta). Manejar la reproducción desde la cuenta exige
+Spotify Premium.
 
 ### Moodle
 
@@ -355,7 +370,7 @@ paquete). Después:
 
 ```sh
 torvis --set moodle.url https://moodle.universidad.edu
-torvis md login          # abre una ventana para entrar con tu cuenta
+torvis md login          # abre una ventana para entrar con tu cuenta (o «Iniciar sesión» en Integraciones → Moodle)
 torvis md pull           # lo nuevo: de este curso si estás en su carpeta; si no, de todos
 torvis md tareas         # entregas de la semana (-d 14 para dos)
 torvis md log            # las últimas novedades

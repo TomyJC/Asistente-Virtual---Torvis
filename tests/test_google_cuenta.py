@@ -195,6 +195,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(json.loads(path.read_text("utf-8"))["refresh_token"], "renovar")
         self.assertEqual(extra["WORKSPACE_MCP_CREDENTIALS_DIR"], str(folder))
         self.assertEqual(extra["USER_GOOGLE_EMAIL"], "ana@ejemplo.com")
+        self.assertEqual(extra["ALLOWED_FILE_DIRS"].split(os.pathsep), lanzador.visible_folders() or [""])
 
     @unittest.skipIf(sistema.WINDOWS, "El uvx falso es un script con #!: Windows no lo ejecuta")
     def test_a_renewed_token_reaches_the_keyring_and_the_copy_is_removed(self):
@@ -390,6 +391,41 @@ class RetiredMailTests(unittest.TestCase):
 
     def test_check_without_session_needs_no_network(self):
         self.assertEqual(google_cuenta.check(), "disconnected")
+
+
+class VisibleFoldersTests(unittest.TestCase):
+    """De qué carpetas puede subir archivos el conector: las visibles, nunca la personal entera."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve() / "ana"
+        for name in ("Documentos", "Mis cosas", ".config/torvis", ".local/share/keyrings", "AppData/Roaming",
+                     "snap/firefox", "Proyectos/.privado"):
+            (self.home / name).mkdir(parents=True)
+        (self.home / "suelto.txt").write_text("x")
+
+    def names(self):
+        return [Path(path).name for path in lanzador.visible_folders(self.home)]
+
+    def test_only_the_visible_ones(self):
+        self.assertEqual(self.names(), ["Documentos", "Mis cosas", "Proyectos"])
+        self.assertNotIn(str(self.home), lanzador.visible_folders(self.home))
+        self.assertEqual(lanzador.visible_folders(self.home / "no-existe"), [])
+
+    @unittest.skipIf(sistema.WINDOWS, "Crear enlaces pide privilegios")
+    def test_a_link_counts_for_where_it_leads(self):
+        other = self.home.parent / "disco"
+        other.mkdir()
+        for name, target in (("Configuracion", ".config"), ("Datos de programa", "AppData/Roaming"), ("Todo", "."),
+                             ("Raiz", "/"), ("Privado", "Proyectos/.privado"), ("Bucle", "Bucle"), ("Disco", other)):
+            (self.home / name).symlink_to(target)
+        self.assertEqual(self.names(), ["disco", "Documentos", "Mis cosas", "Proyectos"])
+
+    @unittest.skipIf(sistema.WINDOWS, "«:» no cabe en un nombre de Windows")
+    def test_a_name_that_would_split_the_list_is_left_out(self):
+        (self.home / f"a{os.pathsep}b").mkdir()
+        self.assertEqual(self.names(), ["Documentos", "Mis cosas", "Proyectos"])
 
 
 if __name__ == "__main__":

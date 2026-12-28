@@ -647,6 +647,45 @@ class ConectoresTests(unittest.TestCase):
         self.assertTrue(view["cambia"])
         self.assertEqual((len(view["filas"]), view["aviso"]), (5, self.t("catalog.send_hint")))
 
+    def test_spotify_is_connected_here_with_the_users_app(self):
+        row = google(id="spotify", nombre="Spotify", panel=False, ventana=True, falta=["Node.js 26.8.1"])
+        view = self.cuenta(row)
+        self.assertEqual((view["paso"], view["app"], len(view["pasos"])), ("conectar", True, 4))
+        self.assertEqual(view["redireccion"], "http://127.0.0.1:8888/callback")
+        self.assertIn(view["redireccion"], view["pasos"][2])
+        # Lo que falta se instala al conectar: no bloquea el botón.
+        self.assertEqual((view["falta"], view["nota"]), ("", self.t("integ.spotify_install")))
+        failed = self.cuenta({**row, "login": {"estado": "error", "error": "rechazó el Client ID"}})
+        self.assertEqual((failed["error"], failed["boton"]), ("rechazó el Client ID", self.t("integ.retry")))
+        # Cortado a medias: vuelven los campos, porque para reintentar hacen falta los datos de la app.
+        self.assertTrue(self.cuenta({**row, "login": {"estado": "en curso"}})["app"])
+
+    def test_moodle_signs_in_from_here(self):
+        url = {"moodle.url": "https://moodle.u.edu"}
+        self.assertEqual(conectores.vista_moodle({}, False, self.t)["estado"], "sin_url")
+        self.assertEqual(conectores.vista_moodle(url, False, self.t)["boton"], self.t("mcp.login_start"))
+        self.assertEqual(conectores.vista_moodle(url, True, self.t)["estado"], "espera")
+        done = conectores.vista_moodle({**url, "moodle_sesion": True, "moodle_login": {"estado": "conectado",
+                                        "cuenta": "Aula U"}}, False, self.t)
+        self.assertEqual((done["estado"], done["texto"]), ("hecha", self.t("integ.moodle_connected", site="Aula U")))
+        failed = conectores.vista_moodle({**url, "moodle_login": {"estado": "error", "error": "Se cerró"}},
+                                         False, self.t)
+        self.assertEqual((failed["estado"], failed["error"]), ("nueva", "Se cerró"))
+        # Esperando a este intento no hay botón; uno que se cortó a medias se puede repetir.
+        self.assertEqual(conectores.vista_moodle(url, True, self.t)["boton"], "")
+        stuck = conectores.vista_moodle({**url, "moodle_login": {"estado": "en curso"}}, False, self.t)
+        self.assertEqual((stuck["estado"], stuck["boton"]), ("espera", self.t("integ.retry")))
+
+    def test_the_keys_of_a_saved_server_are_named_never_shown(self):
+        form = conectores.formulario(OWN)
+        view = conectores.vista_mcp({"importables": [{**OWN_ROW, "faltan": ["API_KEY"]}]}, form, None, False, False,
+                                    "", self.t)
+        self.assertEqual(view["secretos"], [{"nombre": "API_KEY", "falta": True}])
+        view = conectores.vista_mcp({"importables": [{**OWN_ROW, "faltan": []}]}, form, None, False, False, "", self.t)
+        self.assertEqual(view["secretos"], [{"nombre": "API_KEY", "falta": False}])
+        new = conectores.vista_mcp({}, conectores.formulario(), None, False, False, "", self.t)
+        self.assertEqual(new["secretos"], [])
+
     def test_what_a_connection_lacks_is_said(self):
         view = self.cuenta(google(falta=["uvx"], login={"estado": "error", "error": "caducó"}))
         self.assertIn("uvx", view["falta"])
@@ -661,8 +700,6 @@ class ConectoresTests(unittest.TestCase):
     def test_a_server_is_described_without_its_keys(self):
         form = conectores.formulario(OWN)
         self.assertEqual(conectores.definicion(form), {k: v for k, v in OWN.items() if k != "transporte"})
-        self.assertEqual(conectores.secretos("notas", conectores.definicion(form)),
-                         ["torvis --mcp-secreto notas API_KEY"])
         form = {**conectores.formulario(remote=True), "url": " https://www.docs.example.com/mcp ", "clave": True}
         self.assertEqual(conectores.definicion(form), {"nombre": "docs.example.com", "transporte": "remoto",
                          "url": "https://www.docs.example.com/mcp", "cabeceras": ["Authorization"], "desactivadas": []})
@@ -805,9 +842,13 @@ class WindowTests(unittest.TestCase):
         self.app = QApplication.instance() or QApplication([])
         self.calls, self.sent, self.notices = [], [], []
 
+        self.inputs = {}
+
         def run(argv, **kwargs):
             args = argv[4:]
             self.calls.append(args)
+            if kwargs.get("input") is not None:
+                self.inputs[args[0]] = kwargs["input"]
             reply = replies.get(args[0], {"ok": True})
             return subprocess.CompletedProcess(argv, 0, json.dumps(reply(args) if callable(reply) else reply), "")
         self.puente = Puente(request=lambda payload, path: self.sent.append(payload) or {"ok": True})
@@ -980,7 +1021,7 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(config["importar.usar"], ["codex.a", "torvis.notas"])
         self.assertEqual((page.pendientes, integ.importados[0]["usar"]), (0, True))      # sin borrador
 
-    def test_saving_a_server_uses_it_and_says_how_to_enter_its_key(self):
+    def test_saving_a_server_with_a_key_asks_for_it_here(self):
         page, integ, config = self.integrations({"importables": [OWN_ROW], "importar.usar": []}, **{
             "--mcp-comprobar": {"ok": True, "herramientas": [{"nombre": "buscar"}, {"nombre": "borrar"}]},
             "--mcp-guardar": {"ok": True, "id": "notas"}})
@@ -991,9 +1032,34 @@ class WindowTests(unittest.TestCase):
         self.assertEqual([t["activa"] for t in integ.mcp["herramientas"]], [True, False])
         integ.usarHerramienta("borrar", True)
         integ.guardarMcp()
-        self.assertTrue(wait(lambda: integ.vista == "" and config["importar.usar"]))
+        # Se queda abierto para escribir su clave, que va por la entrada estándar, nunca en los argumentos.
+        self.assertTrue(wait(lambda: not integ.ocupado and config["importar.usar"]))
+        self.assertEqual((integ.vista, integ.mcp["form"]["id"]), ("mcp", "notas"))
         sent = json.loads(next(c[1] for c in self.calls if c[0] == "--mcp-guardar"))
-        self.assertEqual((sent["desactivadas"], integ.ordenes), ([], ["torvis --mcp-secreto notas API_KEY"]))
+        self.assertEqual(sent["desactivadas"], [])
+        self.assertEqual([s["nombre"] for s in integ.mcp["secretos"]], ["API_KEY"])
+        integ.guardarSecreto("API_KEY", " s3creto ")
+        self.assertTrue(wait(lambda: "--mcp-secreto" in self.inputs and not integ.ocupado))
+        self.assertEqual(next(c for c in self.calls if c[0] == "--mcp-secreto"), ["--mcp-secreto", "notas", "API_KEY"])
+        self.assertEqual(json.loads(self.inputs["--mcp-secreto"]), {"valor": "s3creto"})
+        self.assertTrue(page.reiniciar)
+
+    def test_spotify_and_moodle_sign_in_from_the_window(self):
+        spotify = google(id="spotify", nombre="Spotify", panel=False, ventana=True)
+        page, integ, config = self.integrations({"catalogo": [spotify], "moodle.url": "https://moodle.u.edu"})
+        integ.abrir("cuenta", "spotify")
+        integ.conectarCuenta()                  # Spotify no se conecta sin su app
+        integ.conectarSpotify(" abc123 ", "def456")
+        self.assertTrue(wait(lambda: "--conectar" in self.inputs))
+        self.assertEqual(next(c for c in self.calls if c[0] == "--conectar"),
+                         ["--conectar", "spotify", "--segundo-plano"])
+        self.assertEqual(json.loads(self.inputs["--conectar"]), {"client_id": "abc123", "client_secret": "def456"})
+        self.assertNotIn("def456", json.dumps(self.calls))
+        integ.waiting = ""
+        integ.abrir("moodle", "")
+        integ.iniciarMoodle()
+        self.assertTrue(wait(lambda: ["--moodle-login", "--segundo-plano"] in self.calls))
+        self.assertEqual(integ.moodle["estado"], "espera")
 
     def test_a_server_that_asks_to_sign_in_does_so_after_saving(self):
         row = {"id": "torvis.docs", "fuente": "torvis", "fuente_nombre": "Torvis", "nombre": "docs", "motivo": None,

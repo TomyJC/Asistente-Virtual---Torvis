@@ -32,6 +32,42 @@ class KeyCommandTests(unittest.TestCase):
             modelos.save_key("claude", "x")
 
 
+class McpSecretTests(unittest.TestCase):
+    """--mcp-secreto: tecleado en una terminal, o pegado en la ventana; nunca desde la IA."""
+
+    def run_secret(self, stdin, terminal=False, panel=False, claude=False):
+        import types
+
+        from torvis import mcp_propios
+        early = types.SimpleNamespace(mcp_secreto=["notas", "API_KEY"])
+        out = io.StringIO()
+        with patch.object(cli.sistema, "is_terminal", return_value=terminal), \
+                patch.object(mcp_propios, "from_panel", return_value=panel), \
+                patch.object(mcp_propios, "from_claude", return_value=claude), \
+                patch.object(mcp_propios, "find", return_value=None), \
+                patch.object(mcp_propios, "set_secret") as set_secret, \
+                patch("getpass.getpass", return_value="tecleado"), \
+                patch.object(cli.sys, "stdin", io.StringIO(stdin)), redirect_stdout(out):
+            code = cli.mcp_command(early)
+        return code, set_secret
+
+    def test_the_window_pastes_the_value_over_stdin(self):
+        code, set_secret = self.run_secret('{"valor": " s3creto "}', panel=True)
+        self.assertEqual(code, 0)
+        set_secret.assert_called_once_with("notas", "API_KEY", "s3creto")
+
+    def test_a_terminal_still_types_it(self):
+        code, set_secret = self.run_secret("", terminal=True)
+        self.assertEqual(code, 0)
+        set_secret.assert_called_once_with("notas", "API_KEY", "tecleado")
+
+    def test_the_ai_cannot_set_it(self):
+        for terminal in (False, True):
+            code, set_secret = self.run_secret('{"valor": "x"}', terminal=terminal, claude=True)
+            self.assertEqual(code, 1)
+            set_secret.assert_not_called()
+
+
 class SearchKeyTests(unittest.TestCase):
     def test_an_empty_or_refused_search_key_is_not_saved(self):
         from torvis.motores import busqueda

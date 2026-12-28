@@ -164,7 +164,8 @@ def parse_args(argv=None, environ=None):
     pre.add_argument("--correo-logout", action="store_true", help=argparse.SUPPRESS)
     pre.add_argument("--correo-status", action="store_true", help=argparse.SUPPRESS)
     pre.add_argument("--segundo-plano", action="store_true",
-                     help="Con --conectar google: abrir el navegador y volver en seguida (lo usa el panel)")
+                     help="Con --conectar google o spotify, o --moodle-login: abrir el navegador y volver en "
+                          "seguida (lo usan el panel y la ventana)")
     pre.add_argument("--catalogo", action="store_true",
                      help="Los paquetes del catálogo de Torvis, si están activos y qué les falta")
     pre.add_argument("--conectar-navegador", action="store_true",
@@ -533,6 +534,8 @@ def moodle_command(early):
             print_json({"url": url, "state": moodle.status(url)})
         elif early.moodle_pull:
             moodle_pull(moodle, url, values["moodle_folder"], values["moodle_unzip"])
+        elif early.moodle_login and getattr(early, "segundo_plano", False):
+            moodle_login_in_background(moodle, url)
         elif early.moodle_login:
             echo("Se abre una ventana: inicia sesión en tu Moodle como siempre. Se cierra sola al terminar.")
             site = moodle.login(url)
@@ -542,6 +545,26 @@ def moodle_command(early):
     except moodle.MoodleError as exc:
         raise SystemExit(str(exc)) from None
     raise SystemExit(0)
+
+
+def moodle_login_in_background(moodle, url):
+    """Para la ventana: abre la ventana de inicio de sesión de Moodle y vuelve
+    en seguida. El hijo deja cómo acabó en catalogo_estado.LOGIN_FILE."""
+    from . import catalogo_estado
+    catalogo_estado.save_login("moodle", {"estado": "en curso"})
+    if sistema.fork():
+        print_json({"ok": True, "started": True})
+        raise SystemExit(0)
+    sistema.go_background()
+    catalogo_estado.save_login("moodle", {"estado": "en curso", "pid": os.getpid()})
+    try:
+        site = moodle.login(url)
+        catalogo_estado.save_login("moodle", {"estado": "conectado", "cuenta": site})
+    except Exception as exc:
+        catalogo_estado.save_login("moodle", {"estado": "error", "error": str(exc)[:300]
+                                              if isinstance(exc, moodle.MoodleError)
+                                              else "No se pudo iniciar sesión en Moodle."})
+    os._exit(0)
 
 
 def moodle_pull(moodle, url, folder, unzip=False):
@@ -868,6 +891,7 @@ def engine_changer(agent, argv, publish):
 
     def change():
         with one:
+            asked_before = agent.never_ask
             try:
                 args = parse_args(argv)
                 build = build_engine(args)
@@ -878,11 +902,13 @@ def engine_changer(agent, argv, publish):
                     agent.cli, agent.model = cli, args.model
                 else:
                     engine = build(agent)
+                # Antes de encender los conectores: el de administrador lo recibe al arrancar.
+                agent.never_ask = args.engine_permissions == "sin_preguntar"
                 for warning in engine_warnings(engine):     # enciende sus conectores
                     echo(warning)
-                agent.never_ask = args.engine_permissions == "sin_preguntar"
                 agent.change_engine(engine)
             except (SystemExit, Exception) as exc:
+                agent.never_ask = asked_before
                 text = str(exc) if not isinstance(getattr(exc, "code", None), int) else ""
                 echo(f"No pude cambiar de IA: {text or type(exc).__name__}")
                 publish({"ok": False, "error": text[:300] or "No pude usar esa IA. Sigo con la anterior."})
@@ -1046,22 +1072,31 @@ def whisper_model(name, device, memory=gpu_memory_mib):
 
 def mcp_command(early):
     """Las órdenes de los MCP propios. Guardar, borrar y comprobar solo desde el
-    panel; el secreto, solo tecleado en una terminal, nunca desde Claude."""
+    panel; el secreto, tecleado en una terminal o en la ventana, nunca desde Claude."""
     from . import mcp_propios
     try:
         if early.mcp_secreto:
-            if mcp_propios.from_claude() or not sistema.is_terminal():
-                print_json({"ok": False, "error": "El valor se escribe tú mismo en una terminal."})
-                return 1
-            import getpass
             identifier, name = early.mcp_secreto
-            entry = mcp_propios.find(identifier)
-            if entry and mcp_propios.remote(entry):
-                # Va tal cual en la cabecera: con «Bearer » delante si el servicio lo pide así.
-                prompt = f"Valor de la cabecera {name} para {identifier} (con «Bearer » si lo pide): "
+            if sistema.is_terminal() and not mcp_propios.from_claude():
+                import getpass
+                entry = mcp_propios.find(identifier)
+                if entry and mcp_propios.remote(entry):
+                    # Va tal cual en la cabecera: con «Bearer » delante si el servicio lo pide así.
+                    prompt = f"Valor de la cabecera {name} para {identifier} (con «Bearer » si lo pide): "
+                else:
+                    prompt = f"Valor de {name} para {identifier}: "
+                value = getpass.getpass(prompt)
+            elif mcp_propios.from_panel():
+                # Desde la ventana: JSON por la entrada estándar, nunca en los argumentos.
+                try:
+                    data = json.loads(sys.stdin.read() or "{}")
+                    value = str(data.get("valor") or "").strip() if isinstance(data, dict) else ""
+                except ValueError:
+                    value = ""
             else:
-                prompt = f"Valor de {name} para {identifier}: "
-            mcp_propios.set_secret(identifier, name, getpass.getpass(prompt))
+                print_json({"ok": False, "error": "El valor lo escribes tú en la ventana de Torvis o en una terminal."})
+                return 1
+            mcp_propios.set_secret(identifier, name, value)
             print_json({"ok": True})
             return 0
         if not mcp_propios.from_panel():
@@ -1739,29 +1774,82 @@ def ask(question, reader=None):
     return (reader or input)(question + " [s/N] ").strip().lower() in {"s", "si", "sí", "y", "yes"}
 
 
+def spotify_needs():
+    """Lo que falta instalar para Spotify, en palabras."""
+    from . import instalar
+    package = catalogo.SPOTIFY
+    return ([] if instalar.find_node(package.origen.node_minimo)
+            else [f"Node.js {instalar.NODE_VERSION} (unos {instalar.NODE_MB} MB)"]) + \
+        ([] if instalar.installed(package) else ["el servidor de Spotify (unos 25 MB)"])
+
+
+def install_spotify(say=lambda text: None):
+    """Node.js y el servidor de Spotify, si faltan, en la carpeta de Torvis."""
+    from . import instalar
+    package = catalogo.SPOTIFY
+    node = instalar.find_node(package.origen.node_minimo)
+    if not node:
+        say("Bajando Node.js y comprobando su SHA-256…")
+        node = instalar.install_node()
+    if not instalar.installed(package):
+        say("Instalando el servidor de Spotify en su versión fijada (tarda un poco)…")
+        instalar.install_package(package, node)
+
+
+def connect_spotify_in_background(early, values):
+    """Para la ventana: la app (Client ID y Client Secret) llega como JSON por
+    la entrada estándar, solo desde la ventana o el panel, nunca desde la IA.
+    Pulsar «Conectar» es el permiso para instalar lo que falte. El hijo sigue
+    solo y deja el resultado en catalogo_estado.LOGIN_FILE, como Google."""
+    from . import catalogo_estado, instalar, mcp_propios, spotify_cuenta
+    # En Windows fork() repite la orden en otro proceso, sin esta entrada:
+    # la copia hija se salta esta parte y toma la app del llavero.
+    if not sistema.handed():
+        if not mcp_propios.from_panel():
+            print_json({"ok": False, "error": "Spotify se conecta desde la ventana de Torvis o en una terminal."})
+            raise SystemExit(1)
+        try:
+            data = json.loads(sys.stdin.read() or "{}")
+            spotify_cuenta.save_app(data.get("client_id"), data.get("client_secret"))
+        except (ValueError, AttributeError):
+            print_json({"ok": False, "error": "No llegaron los datos de tu app."})
+            raise SystemExit(1) from None
+        except spotify_cuenta.SpotifyError as exc:
+            print_json({"ok": False, "error": str(exc)})
+            raise SystemExit(1) from None
+        catalogo_estado.save_login("spotify", {"estado": "en curso"})
+    if sistema.fork():
+        print_json({"ok": True, "started": True})
+        raise SystemExit(0)
+    sistema.go_background()
+    catalogo_estado.save_login("spotify", {"estado": "en curso", "pid": os.getpid()})
+    try:
+        client_id, client_secret = spotify_cuenta.take_app()
+        install_spotify()
+        account, product = spotify_cuenta.login(client_id, client_secret)
+        set_active(early.config, values, "spotify", True)
+        catalogo_estado.save_login("spotify", {"estado": "conectado", "cuenta": account, "producto": product})
+    except Exception as exc:
+        known = isinstance(exc, (spotify_cuenta.SpotifyError, instalar.InstallError, config.ConfigError))
+        catalogo_estado.save_login("spotify", {"estado": "error", "error": str(exc)[:300] if known
+                                               else "No se pudo conectar Spotify."})
+    os._exit(0)
+
+
 def connect_spotify(early, values, reader=None, secret_reader=None):
     """Instala lo que falte (con permiso), guía la creación de la app de
     Spotify del usuario e inicia la sesión."""
     import getpass
 
-    from . import instalar, spotify_cuenta
-    package = catalogo.SPOTIFY
-    origin = package.origen
+    from . import spotify_cuenta
     reader = reader or input
     secret_reader = secret_reader or getpass.getpass
-    node = instalar.find_node(origin.node_minimo)
-    needs = ([] if node else [f"Node.js {instalar.NODE_VERSION} (unos {instalar.NODE_MB} MB)"]) + \
-        ([] if instalar.installed(package) else ["el servidor de Spotify (unos 25 MB)"])
+    needs = spotify_needs()
     if needs:
         echo(f"Spotify necesita {' y '.join(needs)}, en {lanzador.data_dir()}. No toca el sistema ni usa sudo.")
         if not ask("¿Lo instalo?", reader):
             raise SystemExit("No instalé nada.")
-        if not node:
-            echo("Bajando Node.js y comprobando su SHA-256…")
-            node = instalar.install_node()
-        if not instalar.installed(package):
-            echo("Instalando el servidor de Spotify en su versión fijada (tarda un poco)…")
-            instalar.install_package(package, node)
+        install_spotify(echo)
     if spotify_cuenta.read() and not early.nueva_app:
         account = spotify_cuenta.status()["account"]
         echo(f"Spotify ya estaba conectado ({account}).")
@@ -1830,6 +1918,8 @@ def connect_command(early, environ):
                 echo(("Sesión de Spotify borrada del llavero. " if had else "No había sesión de Spotify. ")
                      + f"Para quitarle el acceso del todo, entra en {spotify_cuenta.APPS}.")
                 raise SystemExit(0)
+            if getattr(early, "segundo_plano", False):
+                connect_spotify_in_background(early, values)
             account, product = connect_spotify(early, values)
             set_active(early.config, values, identifier, True)
         except (spotify_cuenta.SpotifyError, instalar.InstallError, config.ConfigError) as exc:

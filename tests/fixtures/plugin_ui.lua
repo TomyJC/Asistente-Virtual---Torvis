@@ -543,6 +543,8 @@ for key in pairs(cfg) do
       -- El catálogo tendrá sus tarjetas en Ajustes → Conectores (fase 5 del plan).
       and key ~= "catalogo.activos" and key ~= "catalogo.google.nivel" and key ~= "catalogo"
       and key ~= "panel.bienvenida" and key ~= "navegador"
+      -- El inicio de sesión de Moodle desde la ventana; en este panel va en una terminal.
+      and key ~= "moodle_sesion" and key ~= "moodle_login"
       -- La ventana propia es para quien no tiene Noctalia: no va en su panel.
       and key ~= "desktop.interfaz" and key ~= "desktop.flotante" and key ~= "desktop.letra"
       and key ~= "desktop.botones_web"     -- un interruptor: se prueba aparte

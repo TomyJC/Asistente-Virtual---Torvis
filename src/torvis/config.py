@@ -446,7 +446,8 @@ system = {system}
 
 [admin]
 # Para instalar programas o cambiar el sistema, Torvis abre una terminal con
-# la orden exacta y tú escribes tu contraseña (Torvis nunca la ve). Al
+# la orden exacta y tú escribes tu contraseña (Torvis nunca la ve); en
+# Windows, aceptas su aviso y pulsas Enter en la consola. Al
 # terminar comprueba el resultado. Lo que baja la seguridad se pregunta antes
 # y lo que puede destrozar el equipo (formatear, particiones, cuentas,
 # arranque) no se hace. auto usa la primera terminal instalada.
@@ -754,6 +755,13 @@ def public_values(path=None):
     out["catalogo"] = catalogo_estado.rows(set(values["catalog"]), {"google": values["catalog_google_level"]})
     from . import navegador
     out["navegador"] = navegador.status()
+    # Moodle: si hay sesión guardada (sin preguntar a Moodle) y el último inicio lanzado desde la ventana.
+    out["moodle_login"] = catalogo_estado.last_login("moodle")
+    if values["moodle_url"]:
+        from . import moodle
+        out["moodle_sesion"] = moodle.has_session(values["moodle_url"])
+    else:
+        out["moodle_sesion"] = False
     from .motores import acp, antigravity, chatgpt, claude, codex, ollama, openrouter
     out["engine_login"] = {"chatgpt": chatgpt.login_state(), "codex": codex.login_state(),
                            "antigravity": antigravity.login_state(), "openrouter": openrouter.login_state(),

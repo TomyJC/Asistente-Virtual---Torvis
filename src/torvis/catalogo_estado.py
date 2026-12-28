@@ -7,9 +7,12 @@ from . import catalogo, lanzador, sistema
 from .storage import atomic_json
 
 LOGIN_FILE = "catalogo-login.json"   # el último inicio de sesión lanzado desde el panel
-# Lo que se conecta desde el panel. Spotify pide su Client Secret, que nunca
-# pasa por el panel (como la clave de Azure): se conecta en la terminal.
+# Lo que se conecta desde el panel de Noctalia. Spotify pide su Client Secret,
+# que no pasa por el panel: allí se conecta en la terminal.
 PANEL_CONNECTS = {"google"}
+# Lo que se conecta desde la ventana de Torvis. Spotify también: su app va por
+# la entrada estándar de «torvis --conectar spotify --segundo-plano».
+WINDOW_CONNECTS = {"google", "spotify"}
 
 
 def state_dir():
@@ -22,6 +25,18 @@ def read_login():
     except (OSError, ValueError):
         return {}
     return value if isinstance(value, dict) else {}
+
+
+def last_login(identifier):
+    """Cómo va o acabó el último inicio de sesión. Si el proceso que esperaba al
+    navegador ya no existe (se apagó el equipo, se cerró a la fuerza), se dice:
+    un «en curso» que nadie va a terminar dejaba la ventana esperando."""
+    state = read_login().get(identifier)
+    if not isinstance(state, dict):
+        return {}
+    if state.get("estado") == "en curso" and "pid" in state and not sistema.alive(state["pid"]):
+        return {"estado": "error", "error": "El inicio de sesión se cortó. Vuelve a intentarlo."}
+    return state
 
 
 def save_login(identifier, value):
@@ -66,19 +81,20 @@ def missing(package, environ=None):
 
 def rows(active, levels=None, environ=None, with_session=True):
     levels = levels or {}
-    login = read_login() if with_session else {}
     out = []
     for identifier, package in catalogo.PAQUETES.items():
         row = {"id": identifier, "nombre": package.nombre, "categoria": package.categoria,
                "descripcion": package.descripcion, "activo": identifier in active,
                "falta": missing(package, environ), "panel": identifier in PANEL_CONNECTS,
+               "ventana": identifier in WINDOW_CONNECTS,
                "terminal": f"torvis --conectar {identifier}"}
         if package.niveles:
             row["niveles"] = list(package.niveles)
             row["nivel"] = levels.get(identifier) or package.nivel_defecto
         if with_session:
             row["sesion"] = session(identifier)
-            if isinstance(login.get(identifier), dict):
-                row["login"] = login[identifier]
+            login = last_login(identifier)
+            if login:
+                row["login"] = login
         out.append(row)
     return out

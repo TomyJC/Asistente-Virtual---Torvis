@@ -7,10 +7,44 @@ Dialogo {
     texto: torvis.tr("settings.moodle_hint")
     onBack: integraciones.cerrar()
     AjusteTexto { key: "moodle.url"; label: torvis.tr("settings.moodle_url") }
-    // La sesión se abre en la dirección guardada: sin ella, no hay dónde entrar.
-    readonly property bool saved: !!ajustes.valores["moodle.url"] && !("moodle.url" in ajustes.borrador)
-    Nota { text: torvis.tr(saved ? "settings.moodle_login_hint" : "window.moodle_save_first") }
-    Orden { text: "torvis md login"; ready: parent.parent.saved }
+    // El inicio de sesión abre su propia ventana del navegador; aquí no pasa ninguna clave.
+    Tarjeta {
+        RowLayout {
+            spacing: 12
+            Icono {
+                name: ({ espera: "refresh", hecha: "check" })[integraciones.moodle.estado] || "lock"
+                color: Tema.accent
+            }
+            ColumnLayout {
+                spacing: 2
+                Etiqueta { text: integraciones.moodle.texto; Layout.fillWidth: true }
+                Etiqueta {
+                    visible: text !== ""
+                    text: integraciones.moodle.error
+                    color: Tema.error
+                    Layout.fillWidth: true
+                }
+            }
+        }
+    }
+    Flow {
+        Layout.fillWidth: true
+        spacing: 8
+        Boton {
+            visible: text !== ""
+            variant: integraciones.moodle.conectada ? "outline" : "primary"
+            text: integraciones.moodle.boton
+            enabled: !integraciones.ocupado
+            onClicked: integraciones.iniciarMoodle()
+        }
+        Seguro {
+            visible: integraciones.moodle.conectada && integraciones.moodle.estado !== "espera"
+            variant: "outline"
+            label: torvis.tr("integ.moodle_logout")
+            enabled: !integraciones.ocupado
+            onConfirmed: integraciones.cerrarMoodle()
+        }
+    }
     MasOpciones {
         AjusteTexto { key: "moodle.folder"; label: torvis.tr("settings.moodle_folder") }
         AjusteSiNo { key: "moodle.auto"; label: torvis.tr("settings.moodle_auto"); note: torvis.tr("settings.moodle_auto_hint") }

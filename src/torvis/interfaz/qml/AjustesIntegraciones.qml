@@ -23,10 +23,6 @@ ColumnLayout {
             Boton { small: true; variant: "outline"; glyph: "plus"; text: torvis.tr("mcp.add"); onClicked: integraciones.abrir("elegir", "") }
         }
         Recuadro { visible: text !== ""; text: integraciones.aviso }
-        Repeater {
-            model: integraciones.ordenes
-            Orden { required property string modelData; text: modelData }
-        }
 
         // --- explorar
         ColumnLayout {

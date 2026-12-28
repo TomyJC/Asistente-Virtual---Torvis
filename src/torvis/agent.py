@@ -496,7 +496,8 @@ class Agent:
             servers["torvis-oido"] = {"command": sys.executable, "args": ["-m", "torvis.oido_mcp"]}
         if self.admin:
             servers["torvis-admin"] = {
-                "command": sys.executable, "args": ["-m", "torvis.admin_mcp", "--terminal", self.admin_terminal],
+                "command": sys.executable, "args": ["-m", "torvis.admin_mcp", "--terminal", self.admin_terminal,
+                         *(["--sin-preguntar"] if self.never_ask and not self.manual else [])],
             }
         if self.recall:
             servers["torvis-historial"] = {

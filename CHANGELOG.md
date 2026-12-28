@@ -4,6 +4,33 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+## [2.2.0-beta.8] - 2026-12-28
+
+- **Integraciones sin terminal en la ventana de Torvis.** Spotify se conecta pegando el Client ID y el
+  Client Secret de tu app (con los pasos para crearla y la dirección de vuelta para copiar); lo que falta
+  se instala al conectar. Moodle tiene «Iniciar sesión», que abre su ventana y avisa al terminar, y
+  «Cerrar sesión». Las claves de un MCP propio se pegan en su diálogo, que dice cuáles faltan. Todo va
+  al llavero por la entrada estándar, nunca en los argumentos, y solo desde la ventana: la IA sigue sin
+  poder escribirlas. En la terminal todo sigue igual, y en el panel de Noctalia, Spotify sigue en ella.
+  Si un inicio de sesión se corta (se apaga el equipo, se cierra a la fuerza), se dice y se puede repetir.
+- **Windows: «pon música» es casi el doble de rápido con Spotify conectado.** Busca y reproduce por la
+  API de Spotify (1,7 s de mediana frente a 3,1 s pulsando en la aplicación, medido con canciones de
+  verdad). Si la sesión caducó, no hay ningún Spotify abierto, la cuenta no es Premium o Spotify no
+  contesta en 3,5 s, usa la aplicación como antes; antes de reintentar mira qué suena, para no repetir
+  una orden que sí llegó. Nunca elige un móvil o un altavoz parado, y si suena en otro aparato lo dice.
+  `scripts/medir_musica.py` mide los dos caminos.
+- **Windows: Torvis instala, actualiza y quita programas con winget.** Antes lo rechazaba, porque winget no
+  está en Program Files. Usa el de Microsoft, sin permisos de administrador, solo con el Id exacto del
+  paquete y su fuente oficial. Ves el paquete y pulsas Enter.
+- **Torvis sube a Drive archivos de tu equipo sin abrir el navegador**, y los adjunta a correos. El conector de
+  Google rechazaba todo lo que no fuera su propia carpeta. Ahora alcanza las carpetas visibles de tu carpeta
+  personal (Documentos, Descargas…); nunca las ocultas ni `AppData`, donde están las sesiones y contraseñas.
+- Windows: las tareas de administrador habituales ya no se preguntan de viva voz además del aviso de Windows:
+  una consola muestra la orden y espera un Enter. Con «No preguntar nunca», ni eso. Borrar como administrador
+  se pregunta siempre.
+- Windows: pedir administrador desde la terminal de la IA (`sudo`, `gsudo`, `runas`) y tocar la configuración de
+  Torvis se rechazan, como en Linux. Antes se preguntaba.
+
 ## [2.2.0-beta.7] - 2026-12-26
 
 - **Windows: Torvis ya puede usar Gmail, Drive y lo demás de Google.** Al pedírselo no arrancaba: exigía una
@@ -1210,6 +1237,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Opciones `--verbose`, `--manual` y `--text-approvals`.
 
 [No publicado]: #no-publicado
+[2.2.0-beta.8]: #220-beta8---2026-12-28
 [2.2.0-beta.7]: #220-beta7---2026-12-26
 [2.2.0-beta.6]: #220-beta6---2026-12-26
 [2.2.0-beta.5]: #220-beta5---2026-12-26

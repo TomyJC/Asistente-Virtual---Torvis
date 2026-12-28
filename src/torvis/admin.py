@@ -89,6 +89,77 @@ def trusted_program_windows(name, which=shutil.which):
     return real
 
 
+# winget no vive en Program Files: en tu carpeta hay un alias de ejecución
+# (AppData\Local\Microsoft\WindowsApps\winget.exe) que apunta al de verdad,
+# dentro del paquete de Microsoft en Program Files\WindowsApps, que solo
+# Windows escribe. Torvis lee ese destino, comprueba que es el paquete de
+# Microsoft (su firma de editor, 8wekyb3d8bbwe) y ejecuta ese archivo: un
+# winget.exe falso en tu carpeta no sirve. Y lo ejecuta como usuario normal.
+WINGET_PACKAGE = re.compile(r"microsoft\.desktopappinstaller_[0-9.]+_(?:x64|x86|arm64|neutral)__8wekyb3d8bbwe")
+APPEXECLINK = 0x8000001B
+
+
+def app_link_target(path):
+    """El programa al que apunta un alias de ejecución de aplicaciones de Windows."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                   wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    open_reparse_point, backup_semantics, share_all, open_existing = 0x200000, 0x2000000, 7, 3
+    handle = kernel.CreateFileW(str(path), 0, share_all, None, open_existing,
+                                open_reparse_point | backup_semantics, None)
+    if handle in (None, wintypes.HANDLE(-1).value):
+        raise OSError(ctypes.get_last_error(), "No pude abrir el alias")
+    try:
+        buffer = ctypes.create_string_buffer(16384)
+        size = wintypes.DWORD()
+        fsctl_get_reparse_point = 0x900A8
+        if not kernel.DeviceIoControl(handle, fsctl_get_reparse_point, None, 0, buffer, len(buffer),
+                                      ctypes.byref(size), None):
+            raise OSError(ctypes.get_last_error(), "No es un alias")
+    finally:
+        kernel.CloseHandle(handle)
+    return parse_app_link(buffer.raw[:size.value])
+
+
+def parse_app_link(data):
+    """El destino guardado en un alias: etiqueta, tamaño, versión y textos UTF-16
+    (paquete, aplicación, programa…). None si no es un alias de aplicación."""
+    if len(data) < 12 or int.from_bytes(data[:4], "little") != APPEXECLINK:
+        return None
+    length = int.from_bytes(data[4:6], "little")
+    texts = data[12:8 + length].decode("utf-16-le", errors="replace").split("\0")
+    return texts[2] if len(texts) > 2 and texts[2] else None
+
+
+def winget_program(environ=None, read_link=app_link_target, isfile=os.path.isfile):
+    """La ruta del winget de Microsoft, o AdminError."""
+    import ntpath
+    environ = os.environ if environ is None else environ
+    local = environ.get("LOCALAPPDATA")
+    program_files = environ.get("ProgramW6432") or environ.get("ProgramFiles")
+    if not local or not program_files:
+        raise AdminError("No encuentro winget en este equipo.")
+    alias = ntpath.join(local, "Microsoft", "WindowsApps", "winget.exe")
+    try:
+        target = read_link(alias)
+    except OSError:
+        target = None
+    if not target:
+        raise AdminError("No encuentro winget (el Instalador de aplicaciones de Microsoft). "
+                         "Se instala desde Microsoft Store.")
+    clean = ntpath.normpath(target)
+    root = ntpath.normcase(ntpath.join(ntpath.normpath(program_files), "WindowsApps"))
+    folder, name = ntpath.split(ntpath.normcase(clean))
+    parent, package = ntpath.split(folder)
+    if ".." in target or parent != root or not WINGET_PACKAGE.fullmatch(package) or name != "winget.exe" \
+            or not isfile(clean):
+        raise AdminError(f"El winget de este equipo no es el de Microsoft ({clean}); no lo uso.")
+    return clean
+
+
 def trusted_program(name, which=shutil.which, stat=os.stat):
     """La ruta absoluta y real del programa, si es del sistema: dentro de
     TRUSTED_DIRS, de root y sin permiso de escritura para nadie más."""
@@ -132,15 +203,18 @@ def pick_terminal(choice="auto", which=shutil.which):
     return next((name for name in TERMINALS if which(name)), None)
 
 
-def write_job(command, reason, level, warning="", directory=None):
+def write_job(command, reason, level, warning="", directory=None, elevated=True, enter=False):
     """Guarda el trabajo y devuelve su id. command ya va resuelto; warning es
-    lo que implica una orden con aviso, para mostrarlo en la terminal."""
+    lo que implica una orden con aviso, para mostrarlo en la terminal;
+    elevated, si corre como administrador (winget, no); enter, si la consola de
+    Windows espera a que el usuario lea la orden y pulse Enter."""
     directory = Path(directory or jobs_dir())
     job_id = uuid.uuid4().hex
     path = directory / f"{job_id}.json"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as file:
-        json.dump({"comando": command, "motivo": reason, "nivel": level, "aviso": warning}, file, ensure_ascii=False)
+        json.dump({"comando": command, "motivo": reason, "nivel": level, "aviso": warning,
+                   "elevado": elevated is True, "enter": enter is True}, file, ensure_ascii=False)
     return job_id
 
 

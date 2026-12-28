@@ -1,5 +1,6 @@
 """Niveles de las órdenes de administrador (ejecutar_como_admin)."""
 import unittest
+from unittest.mock import patch
 
 from torvis import sistema
 from torvis.policy import ADMIN_FORBIDDEN, ADMIN_NORMAL, ADMIN_WARN, admin_level
@@ -116,12 +117,11 @@ if __name__ == "__main__":
     unittest.main()
 
 
-@unittest.skipUnless(sistema.WINDOWS, "Órdenes de Windows")
+@patch.object(sistema, "WINDOWS", True)
 class AdminLevelWindowsTests(unittest.TestCase):
     def test_everyday_installs_only_need_the_password(self):
-        for command in (["winget", "install", "--id", "Discord.Discord"], ["winget", "list"],
-                        ["choco", "install", "vlc"], ["sc", "query", "Spooler"],
-                        ["rd", "/s", "/q", "C:\\Users\\ana\\Juegos\\viejo"]):
+        for command in (["winget", "install", "--id", "Discord.Discord", "--exact", "--source", "winget"],
+                        ["choco", "install", "vlc"], ["sc", "query", "Spooler"]):
             self.assertEqual(level(*command), ADMIN_NORMAL, command)
 
     def test_hiding_other_commands_is_forbidden(self):
@@ -139,7 +139,8 @@ class AdminLevelWindowsTests(unittest.TestCase):
     def test_lowering_security_or_touching_the_system_warns(self):
         for command in (["sc", "stop", "WinDefend"], ["sc", "config", "mpssvc", "start=disabled"],
                         ["netsh", "advfirewall", "set", "allprofiles", "state", "off"],
-                        ["del", "C:\\Windows\\System32\\drivers\\x.sys"]):
+                        ["del", "C:\\Windows\\System32\\drivers\\x.sys"],
+                        ["rd", "/s", "/q", "C:\\Users\\ana\\Juegos\\viejo"]):
             self.assertEqual(level(*command), ADMIN_WARN, command)
 
     def test_every_forbidden_answer_says_why(self):
@@ -147,3 +148,56 @@ class AdminLevelWindowsTests(unittest.TestCase):
             _, why = admin_level(list(command))
             self.assertTrue(why and why.endswith("."), command)
 
+
+class WingetTests(unittest.TestCase):
+    """winget, solo de una forma (policy.winget_problem). Texto puro: también se prueba en Linux."""
+
+    def test_install_upgrade_and_uninstall_by_exact_id(self):
+        from torvis.policy import winget_problem
+        for command in (
+            ["winget", "install", "--id", "Mozilla.Firefox", "--exact", "--source", "winget"],
+            ["winget", "upgrade", "--id", "Mozilla.Firefox", "-e", "-s", "winget"],
+            ["winget", "uninstall", "--id", "Mozilla.Firefox", "--exact", "--source", "winget"],
+            ["winget", "install", "--id", "Git.Git", "-e", "--source", "winget", "--silent",
+             "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"],
+            ["winget", "install", "--id", "Python.Python.3.13", "-e", "-s", "winget", "--scope", "user"],
+            ["winget", "install", "--id", "Microsoft.VisualStudioCode", "-e", "-s", "winget", "--version", "1.96.2"],
+            ["winget.exe", "install", "--id", "7zip.7zip", "--exact", "--source", "winget"],
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(winget_problem(command))
+
+    def test_everything_else_is_refused(self):
+        from torvis.policy import winget_problem
+        base = ["--id", "Mozilla.Firefox", "--exact", "--source", "winget"]
+        for command in (
+            ["winget", "install", *base, "--override", "/S /D=C:\\x"],
+            ["winget", "install", *base, "--custom", "/quiet"],
+            ["winget", "install", "--manifest", "C:\\Users\\ana\\x.yaml"],
+            ["winget", "install", "-m", "x.yaml", "--exact", "--source", "winget"],
+            ["winget", "install", "--id", "Mozilla.Firefox", "--exact", "--source", "msstore"],
+            ["winget", "install", "--id", "Mozilla.Firefox", "--exact", "-s", "mi-fuente"],
+            ["winget", "install", "--id", "Mozilla.Firefox", "--exact"],
+            ["winget", "install", "--id", "Mozilla.Firefox", "--source", "winget"],
+            ["winget", "install", "Firefox", "--exact", "--source", "winget"],
+            ["winget", "install", "--name", "Firefox", "--exact", "--source", "winget"],
+            ["winget", "install", "--id", "Mozilla.Firefox;calc", "--exact", "--source", "winget"],
+            ["winget", "install", "--id", "-x", "--exact", "--source", "winget"],
+            ["winget", "install", "--id", "A", "--id", "B", "--exact", "--source", "winget"],
+            ["winget", "upgrade", "--all", "--exact", "--source", "winget"],
+            ["winget", "upgrade", "--id", "Mozilla.Firefox", "--exact", "--source", "winget", "--version", "1"],
+            ["winget", "install", *base, "--scope", "todo"],
+            ["winget", "install", *base, "--location", "C:\\x"],
+            ["winget", "install", *base, "--ignore-security-hash"],
+            ["winget", "install", *base, "--force"],
+            ["winget", "source", "add", "--name", "x", "--arg", "https://malo"],
+            ["winget", "settings", "--enable", "LocalManifestFiles"],
+            ["winget", "import", "-i", "lista.json"],
+            ["winget", "uninstall", *base, "--accept-package-agreements"],
+            ["winget", "list"],
+            ["winget"],
+            ["C:\\Users\\ana\\winget.exe", *["install"], *base],
+            ["./winget", "install", *base],
+        ):
+            with self.subTest(command=command):
+                self.assertIsNotNone(winget_problem(command))

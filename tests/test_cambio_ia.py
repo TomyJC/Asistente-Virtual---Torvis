@@ -107,10 +107,18 @@ class ChangerTests(Base):
         self.assertEqual((self.agent.cli, self.agent.model), ("/bin/claude", "opus"))
         self.assertTrue(self.agent.never_ask, "el modo de permisos cambia a la vez, sin reiniciar")
 
+    def test_if_it_fails_at_the_end_the_permissions_stay_too(self):
+        args = SimpleNamespace(engine="claude", model="opus", engine_permissions="sin_preguntar")
+        with patch.object(cli, "engine_warnings", side_effect=RuntimeError("raro")):
+            self.assertFalse(self.change({"return_value": None}, args)["ok"])
+        self.assertFalse(self.agent.never_ask)
+        self.assertIs(self.agent.engine, self.first)
+
     def test_if_it_cannot_be_used_the_previous_one_stays(self):
         for error in (SystemExit("Groq no está conectado."), RuntimeError("raro"), SystemExit(2)):
             with self.subTest(error):
                 result = self.change({"side_effect": error})
+                self.assertFalse(self.agent.never_ask)
                 self.assertFalse(result["ok"])
                 self.assertTrue(result["error"])
                 self.assertIs(self.agent.engine, self.first)

@@ -9,6 +9,7 @@ Se habla con D-Bus mediante busctl, que viene con systemd: no hace falta
 playerctl ni una biblioteca de D-Bus en Python.
 """
 import json
+import logging
 import os
 import shlex
 import shutil
@@ -16,6 +17,8 @@ import subprocess
 import time
 
 from . import escritorio, sistema
+
+log = logging.getLogger(__name__)
 
 PREFIX = "org.mpris.MediaPlayer2."
 PATH = "/org/mpris/MediaPlayer2"
@@ -339,13 +342,15 @@ class WindowsMedia:
             "anterior": "anterior", "detener": "detener"}
     VOLUME = {"subir": "subir", "bajar": "bajar", "silenciar": "silenciar"}
 
-    def __init__(self, press=None, apps=None, opener=None, spotify=None, sound=None):
+    def __init__(self, press=None, apps=None, opener=None, spotify=None, sound=None, api=None, clock=None):
         from . import escritorio_windows, sonido_windows, spotify_windows
         self.sound = sound or sonido_windows
         self.press = press or escritorio_windows.press
         self.apps = apps or escritorio_windows.installed
         self.opener = opener or os.startfile
         self.spotify = spotify or spotify_windows
+        self.api = api              # spotify_api, o un doble en las pruebas; None: se carga si hace falta
+        self.clock = clock or time.monotonic
 
     def now_playing(self):
         found = self.sound.now_playing()
@@ -378,20 +383,67 @@ class WindowsMedia:
             f"{'Subí' if action == 'subir' else 'Bajé'} el volumen del equipo unos {steps * VOLUME_STEP} puntos"
         return {"estado": done + "."}
 
+    def _api(self):
+        if self.api is None:
+            from . import spotify_api
+            self.api = spotify_api
+        return self.api
+
+    def _by_api(self, text, kind):
+        """Con Spotify conectado: buscar y poner por su API, lo más rápido. None si no
+        se pudo (sin sesión, caducada, sin dispositivo, sin Premium o sin respuesta a
+        tiempo) y hay que usar el método local."""
+        api = self._api()
+        try:
+            session = api.spotify_cuenta.read()
+        except api.spotify_cuenta.SpotifyError:
+            return None
+        if not session:
+            return None
+        before = self._playing()
+        start = self.clock()
+        try:
+            result = api.play(text, kind, session=session)
+        except api.ApiError as exc:
+            log.info("poner_musica: la API de Spotify no pudo (%s) en %.2f s", exc.reason, self.clock() - start)
+            # Antes de reintentar: si la orden llegó igualmente y ya suena lo pedido, no se pisa.
+            if exc.reason in ("tiempo", "red"):
+                now = self._playing()
+                from .spotify_windows import asked_for
+                if now and now != before and asked_for(now, text):
+                    return {"reproductor": "Spotify", "estado": "reproduciendo", **now}
+            return None
+        log.info("poner_musica: API de Spotify en %.2f s", self.clock() - start)
+        return {"reproductor": "Spotify", **result}
+
+    def _playing(self):
+        """{"titulo", "artista"} de lo que suena en Spotify según su ventana, o None. Es local: no tarda."""
+        try:
+            return self.spotify.now_playing()
+        except Exception:
+            return None
+
     def play(self, text, kind="cancion"):
-        """Spotify, si está, busca y pone el resultado (spotify_windows); si no, YouTube Music en el navegador."""
+        """Con Spotify conectado, primero su API (spotify_api); si no responde, la aplicación
+        de Spotify (spotify_windows); si no está, YouTube Music en el navegador."""
         from urllib.parse import quote
         text = " ".join(str(text or "").split())[:200]
         if not text:
             raise MediaError("Dime qué quieres escuchar.")
         if kind not in KINDS:
             raise MediaError("Tipo desconocido. Usa: " + ", ".join(KINDS) + ".")
+        done = self._by_api(text, kind)
+        if done is not None:
+            return done
         spotify = any(item["name"].casefold().startswith("spotify") for item in self.apps())
         if spotify:
+            start = self.clock()
             try:
                 return {"reproductor": "Spotify", **self.spotify.play(text, kind, opener=self.opener)}
             except self.spotify.SpotifyError as exc:
                 return {"estado": f"{exc} Elige ahí qué escuchar.", "sin_confirmar": True}
+            finally:
+                log.info("poner_musica: aplicación de Spotify en %.2f s", self.clock() - start)
         address = f"https://music.youtube.com/search?q={quote(text)}"
         try:
             self.opener(address)

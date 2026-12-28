@@ -290,12 +290,24 @@ class AdminWindowsTests(unittest.TestCase):
                                  directory=directory)
         self.assertEqual(admin.read_job(job_id, directory)["comando"][1], "query")
 
-    def test_the_gate_always_asks_before_an_admin_order(self):
+    @patch.object(sistema, "WINDOWS", True)
+    def test_the_gate_decides_like_on_linux(self):
+        """Decisión del dueño (27 de diciembre de 2026): lo habitual no se pregunta (lo confirman el aviso de
+        Windows y Enter en la consola), lo que baja la seguridad o borra, sí, y lo que destroza el equipo, nunca."""
         from torvis import hook
         from torvis.policy import ADMIN_TOOL
-        for mode in ("manual", "auto"):
-            decision, _ = hook.decide(ADMIN_TOOL, {"comando": ["winget", "list"]}, mode)
-            self.assertEqual(decision, hook.ASK, mode)
+        for command, want in ((INSTALL, hook.ALLOW), (["sc", "query", "Spooler"], hook.ALLOW),
+                              (["sc", "stop", "WinDefend"], hook.ASK), (["del", "C:\\Users\\ana\\a.txt"], hook.ASK),
+                              (["diskpart"], hook.DENY), (["format", "E:"], hook.DENY),
+                              (["net", "user", "x", "y", "/add"], hook.DENY), (["cmd", "/c", "dir"], hook.DENY),
+                              ([*INSTALL, "--override", "x"], hook.DENY), (["winget", "list"], hook.DENY)):
+            for mode in ("manual", "auto"):
+                with self.subTest(command=command, mode=mode):
+                    self.assertEqual(hook.decide(ADMIN_TOOL, {"comando": command}, mode)[0], want)
+        # Una orden de winget mal escrita se corrige; no se le dice al usuario que la haga a mano.
+        why = hook.decide(ADMIN_TOOL, {"comando": ["winget", "install", "firefox"]})[1]
+        self.assertIn("--id", why)
+        self.assertIn("Corrige", why)
 
     @patch.object(sistema, "WINDOWS", True)
     def test_a_cancelled_prompt_is_reported_as_cancelled(self):
@@ -308,6 +320,165 @@ class AdminWindowsTests(unittest.TestCase):
             outcome = admin_mcp.run([str(self.system / "System32" / "sc.exe"), "query"], "Mirar servicios",
                                     directory=directory, which=lambda name, path=None: None)
         self.assertEqual(outcome["resultado"], "cancelado")
+
+
+REAL_WINGET = r"C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.30.320.0_x64__8wekyb3d8bbwe\winget.exe"
+WINGET_ENV = {"LOCALAPPDATA": r"C:\Users\ana\AppData\Local", "ProgramW6432": r"C:\Program Files",
+              "ProgramFiles": r"C:\Program Files"}
+INSTALL = ["winget", "install", "--id", "Mozilla.Firefox", "--exact", "--source", "winget"]
+
+
+def app_link(target, package="Microsoft.DesktopAppInstaller_8wekyb3d8bbwe",
+             app="Microsoft.DesktopAppInstaller_8wekyb3d8bbwe!winget"):
+    """Los bytes de un alias de ejecución de Windows, como los da FSCTL_GET_REPARSE_POINT."""
+    body = (3).to_bytes(4, "little") + "\0".join([package, app, target, "0"]).encode("utf-16-le") + b"\0\0"
+    return admin.APPEXECLINK.to_bytes(4, "little") + len(body).to_bytes(2, "little") + b"\0\0" + body
+
+
+class WingetProgramTests(unittest.TestCase):
+    """El winget de verdad: el destino del alias de tu carpeta, dentro del paquete de Microsoft."""
+
+    def program(self, target, isfile=lambda path: True):
+        def read_link(alias):
+            self.assertEqual(alias, r"C:\Users\ana\AppData\Local\Microsoft\WindowsApps\winget.exe")
+            return target
+        return admin.winget_program(WINGET_ENV, read_link=read_link, isfile=isfile)
+
+    def test_the_alias_is_read(self):
+        self.assertEqual(admin.parse_app_link(app_link(REAL_WINGET)), REAL_WINGET)
+        self.assertIsNone(admin.parse_app_link(b"\x0c\x00\x00\xa0" + b"\0" * 20))   # un enlace corriente
+        self.assertIsNone(admin.parse_app_link(b""))
+
+    def test_the_winget_of_microsoft_is_used(self):
+        self.assertEqual(self.program(REAL_WINGET), REAL_WINGET)
+        arm = REAL_WINGET.replace("_x64_", "_arm64_")
+        self.assertEqual(self.program(arm), arm)
+
+    def test_anything_else_is_refused(self):
+        for target in (
+            None,                                                               # no hay alias
+            r"C:\Users\ana\AppData\Local\Microsoft\WindowsApps\winget.exe",     # un winget.exe suelto
+            r"C:\Users\ana\Descargas\winget.exe",
+            REAL_WINGET.replace("8wekyb3d8bbwe", "otroeditor00"),               # otro editor
+            REAL_WINGET.replace("DesktopAppInstaller", "Otro"),                 # otro paquete
+            REAL_WINGET.replace("winget.exe", "cmd.exe"),
+            REAL_WINGET.replace(r"WindowsApps\Microsoft", r"WindowsApps\..\..\Users\ana\Microsoft"),
+            REAL_WINGET.replace(r"C:\Program Files", r"D:\Program Files"),
+            REAL_WINGET.replace("winget.exe", r"x\winget.exe"),
+        ):
+            with self.subTest(target=target), self.assertRaises(admin.AdminError):
+                self.program(target)
+        with self.assertRaises(admin.AdminError):
+            self.program(REAL_WINGET, isfile=lambda path: False)                # el destino no existe
+
+    @unittest.skipUnless(sistema.WINDOWS, "Lee el alias real de winget")
+    def test_the_real_winget_of_this_computer(self):
+        try:
+            found = admin.winget_program()
+        except admin.AdminError:
+            self.skipTest("winget no está instalado")
+        self.assertTrue(found.lower().endswith("winget.exe") and "8wekyb3d8bbwe" in found.lower())
+
+
+@patch.object(sistema, "WINDOWS", True)
+class WingetRunTests(unittest.TestCase):
+    """winget corre como usuario normal, en una consola donde se ve el paquete y se pulsa Enter."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.dir = Path(self.temp.name)
+
+    def test_winget_opens_a_normal_console_not_the_administrator_prompt(self):
+        launched = []
+
+        def fake_launch(terminal, job_id, popen=None, python=None):
+            launched.append((terminal, json.loads((self.dir / f"{job_id}.json").read_text("utf-8"))))
+            raise OSError(1223, "cancelado")
+        with patch.object(admin_mcp, "launch", side_effect=fake_launch), \
+                patch.object(admin, "winget_program", return_value=REAL_WINGET):
+            admin_mcp.run(INSTALL, "Instalar Firefox", directory=self.dir)
+        terminal, job = launched[0]
+        self.assertEqual(terminal, admin.WINDOWS_CONSOLE)
+        self.assertEqual(job["comando"], [REAL_WINGET, *INSTALL[1:]])
+        self.assertEqual((job["elevado"], job["enter"]), (False, True))
+
+    def test_what_torvis_did_not_ask_waits_for_enter(self):
+        """El aviso de Windows no dice qué se va a hacer: la consola lo muestra y espera. Si Torvis ya lo
+        preguntó (aviso) o el usuario eligió «No preguntar nunca», no se le pide un paso más."""
+        jobs = []
+
+        def fake_launch(terminal, job_id, popen=None, python=None):
+            jobs.append((terminal, json.loads((self.dir / f"{job_id}.json").read_text("utf-8"))["enter"]))
+            raise OSError(1223, "cancelado")
+        with patch.object(admin_mcp, "launch", side_effect=fake_launch), \
+                patch.object(admin, "trusted_program", return_value="sc.exe"), \
+                patch.object(admin, "winget_program", return_value=REAL_WINGET):
+            for command, never_ask in ((["sc", "query"], False), (["sc", "query"], True),
+                                       (["sc", "stop", "WinDefend"], False), (INSTALL, True)):
+                admin_mcp.run(command, "x", directory=self.dir, never_ask=never_ask)
+        self.assertEqual(jobs, [("uac", True), ("uac", False), ("uac", False), (admin.WINDOWS_CONSOLE, True)])
+
+    def test_a_refused_winget_opens_nothing(self):
+        with patch.object(admin_mcp, "launch") as launch, \
+                patch.object(admin, "winget_program", return_value=REAL_WINGET):
+            outcome = admin_mcp.run([*INSTALL, "--override", "/S"], "x", directory=self.dir)
+        self.assertEqual(outcome["resultado"], "no_valido")
+        self.assertIn("Corrige", outcome["que_decir"])
+        launch.assert_not_called()
+
+    def test_without_the_real_winget_nothing_runs(self):
+        with patch.object(admin_mcp, "launch") as launch, \
+                patch.object(admin, "winget_program", side_effect=admin.AdminError("No encuentro winget.")):
+            outcome = admin_mcp.run(INSTALL, "x", directory=self.dir)
+        self.assertEqual(outcome["resultado"], "no_valido")
+        launch.assert_not_called()
+
+    def run_console(self, answer, elevated=False, command=None, enter=True):
+        command = command or [REAL_WINGET, *INSTALL[1:]]
+        job_id = admin.write_job(command, "Instalar Firefox", "normal", directory=self.dir, elevated=elevated,
+                                 enter=enter)
+        calls, out = [], StringIO()
+
+        def wait_key():
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer
+        with patch.object(admin, "jobs_dir", return_value=self.dir):
+            code = admin_run.main([job_id], spawn=lambda argv, copy: calls.append(argv) or 0, wait_key=wait_key,
+                                  sleep=lambda s: None, out=out)
+        return code, calls, out.getvalue(), (self.dir / f"{job_id}.resultado").exists()
+
+    def test_the_console_shows_the_package_and_waits_for_enter(self):
+        code, calls, shown, finished = self.run_console("")
+        self.assertEqual((code, finished), (0, True))
+        self.assertEqual(calls, [[REAL_WINGET, *INSTALL[1:]]])
+        self.assertIn("Instalar: Mozilla.Firefox", shown)
+        self.assertIn("Pulsa Enter", shown)
+        self.assertIn("permisos normales", shown)
+        self.assertNotIn("es de administrador", shown)
+
+    def test_no_or_closing_the_console_runs_nothing(self):
+        for answer in ("no", "N", EOFError()):
+            with self.subTest(answer=answer):
+                code, calls, shown, finished = self.run_console(answer)
+                self.assertEqual((calls, finished), ([], False))   # sin resultado: Torvis lo toma por cancelado
+                self.assertIn("Cancelado", shown)
+
+    def test_an_elevated_order_also_waits_for_enter(self):
+        code, calls, shown, _ = self.run_console("", elevated=True,
+                                                 command=[r"C:\Windows\System32\sc.exe", "query"])
+        self.assertEqual(calls, [[r"C:\Windows\System32\sc.exe", "query"]])
+        self.assertIn("es de administrador", shown)
+        self.assertIn("Pulsa Enter", shown)
+        self.assertNotIn("winget", shown)
+
+    def test_without_enter_it_shows_the_order_and_goes_on(self):
+        code, calls, shown, _ = self.run_console(AssertionError("no debía esperar"), elevated=True, enter=False,
+                                                 command=[r"C:\Windows\System32\sc.exe", "query"])
+        self.assertEqual((code, len(calls)), (0, 1))
+        self.assertIn("sc.exe", shown)
+        self.assertNotIn("Pulsa Enter", shown)
 
 
 @unittest.skipUnless(sistema.WINDOWS, "La consola de Windows")
@@ -342,6 +513,17 @@ class AgentWiringTests(unittest.TestCase):
         prompt = agent.system_prompt()
         self.assertIn("ejecutar_como_admin", prompt)
         self.assertNotIn("prepara y explica el comando", prompt)
+
+    def test_the_connector_knows_when_the_user_chose_no_questions(self):
+        def args(**kwargs):
+            return json.loads(self.agent(**kwargs).mcp_config())["mcpServers"]["torvis-admin"]["args"]
+        self.assertIn("--sin-preguntar", args(never_ask=True))
+        self.assertNotIn("--sin-preguntar", args())
+        self.assertNotIn("--sin-preguntar", args(never_ask=True, manual=True))      # --manual manda
+        for argv, want in ((["--sin-preguntar"], True), ([], False)):
+            with patch.object(admin_mcp, "build") as build:
+                admin_mcp.main(argv)
+            self.assertEqual(build.call_args.args, ("auto", want))
 
     def test_without_the_connector_torvis_explains_the_command(self):
         agent = self.agent(admin=False)

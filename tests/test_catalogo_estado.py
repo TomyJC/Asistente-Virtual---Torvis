@@ -82,6 +82,15 @@ class BackgroundLoginTests(unittest.TestCase):
                 self.assertRaises(SystemExit):
             cli.connect_command(self.early(), {})
 
+    def test_a_login_whose_process_died_is_not_waited_for(self):
+        catalogo_estado.save_login("moodle", {"estado": "en curso", "pid": os.getpid()})
+        self.assertEqual(catalogo_estado.last_login("moodle")["estado"], "en curso")
+        with mock.patch.object(catalogo_estado.sistema, "alive", return_value=False):
+            state = catalogo_estado.last_login("moodle")
+        self.assertEqual(state["estado"], "error")
+        self.assertIn("se cortó", state["error"])
+        self.assertEqual(catalogo_estado.last_login("nadie"), {})
+
     def test_the_parent_answers_at_once(self):
         with mock.patch("os.fork", return_value=1234), mock.patch.object(cli, "print_json") as printed, \
                 self.assertRaises(SystemExit):

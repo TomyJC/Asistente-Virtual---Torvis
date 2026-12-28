@@ -8,6 +8,11 @@ el usuario la ve y pone su contraseña, y devuelve el resultado para que el
 modelo lo compruebe. La contraseña la pide sudo en la terminal: no pasa por
 aquí. El hook decide antes si se pregunta (aviso) o se rechaza (prohibido);
 este servidor vuelve a rechazar lo prohibido por si acaso.
+
+En Windows, winget corre como usuario normal (policy.winget_problem dice qué
+forma se acepta) y lo demás, con el aviso de UAC. Ese aviso no dice qué se va a
+hacer: lo que Torvis no preguntó antes espera un Enter en la consola, que sí lo
+muestra. winget lo espera siempre, porque a veces no hay otra confirmación.
 """
 import argparse
 import json
@@ -18,7 +23,7 @@ import time
 
 from . import admin, sistema
 from .conector import MCPServer, ToolAnnotations
-from .policy import ADMIN_FORBIDDEN, admin_level
+from .policy import ADMIN_FORBIDDEN, ADMIN_NORMAL, admin_level, is_winget
 
 SERVER_NAME = "torvis-admin"
 # Lo que se espera a que el usuario ponga la contraseña y termine la orden.
@@ -124,24 +129,30 @@ def wait_for(job_id, process, directory, limit=WAIT, start=START, clock=time.mon
 
 
 def run(comando, motivo, terminal_choice="auto", directory=None, popen=subprocess.Popen,
-        which=None, stat=os.stat, **wait_options):
-    """Todo el recorrido de una orden. Devuelve el resultado para el modelo."""
+        which=None, stat=os.stat, never_ask=False, **wait_options):
+    """Todo el recorrido de una orden. Devuelve el resultado para el modelo.
+    never_ask: el usuario eligió «No preguntar nunca»; basta el aviso de Windows."""
     level, why = admin_level(comando)
+    winget = sistema.WINDOWS and is_winget(comando)
+    if winget and level == ADMIN_FORBIDDEN:
+        return {"resultado": "no_valido", "motivo": why, "que_decir": "Corrige la orden y vuelve a intentarlo."}
     if level == ADMIN_FORBIDDEN:
         return {"resultado": "prohibido", "motivo": why,
                 "que_decir": "Explica por qué no lo haces y, si el usuario lo necesita, cómo hacerlo a mano."}
     kwargs = {"which": which} if which else {}
     try:
-        program = admin.trusted_program(comando[0], stat=stat, **kwargs)
+        # winget, como usuario normal: si el instalador necesita administrador, Windows lo pide con su nombre.
+        program = admin.winget_program() if winget else admin.trusted_program(comando[0], stat=stat, **kwargs)
     except (admin.AdminError, OSError) as exc:
         return {"resultado": "no_valido", "motivo": str(exc)}
-    terminal = "uac" if sistema.WINDOWS else admin.pick_terminal(terminal_choice, **kwargs)
+    terminal = "uac" if sistema.WINDOWS and not winget else admin.pick_terminal(terminal_choice, **kwargs)
     command = [program, *comando[1:]]
     if terminal is None:
         return {"resultado": "sin_terminal", "orden": command,
                 "que_decir": "No hay ninguna terminal instalada: da al usuario la orden con sudo delante."}
     directory = directory or admin.jobs_dir()
-    job_id = admin.write_job(command, (motivo or "").strip()[:300], level, why, directory)
+    job_id = admin.write_job(command, (motivo or "").strip()[:300], level, why, directory, elevated=not winget,
+                             enter=winget or sistema.WINDOWS and level == ADMIN_NORMAL and not never_ask)
     try:
         process = launch(terminal, job_id, popen)
     except OSError as exc:
@@ -168,7 +179,14 @@ def run(comando, motivo, terminal_choice="auto", directory=None, popen=subproces
     return outcome
 
 
-def build(terminal_choice="auto"):
+WINGET_HELP = (
+    " En Windows, para programas usa winget así: [\"winget\", \"install\"|\"upgrade\"|\"uninstall\", \"--id\", "
+    "\"<Id exacto>\", \"--exact\", \"--source\", \"winget\"], y al instalar o actualizar añade "
+    "--accept-package-agreements y --accept-source-agreements. Busca antes el Id con «winget search <nombre>» en "
+    "Bash. Nada de --override, --custom ni manifiestos. El usuario ve el paquete y pulsa Enter: díselo.")
+
+
+def build(terminal_choice="auto", never_ask=False):
     server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS)
 
     @server.tool(
@@ -179,10 +197,11 @@ def build(terminal_choice="auto"):
             "sudo y sin shell, por ejemplo [\"pacman\", \"-S\", \"--needed\", \"--noconfirm\", \"discord\"]. "
             "Nada de bash -c, tuberías, redirecciones ni varias órdenes juntas: una orden por llamada. "
             "motivo: una frase para el usuario («Instalar Discord»). Devuelve el resultado y el final de la "
-            "salida. Lo que pueda destrozar el sistema (formatear, particiones, cuentas, arranque) se rechaza."),
+            "salida. Lo que pueda destrozar el sistema (formatear, particiones, cuentas, arranque) se rechaza."
+            + (WINGET_HELP if sistema.WINDOWS else "")),
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     def ejecutar_como_admin(comando: list[str], motivo: str) -> str:
-        return json.dumps(run(comando, motivo, terminal_choice), ensure_ascii=False)
+        return json.dumps(run(comando, motivo, terminal_choice, never_ask=never_ask), ensure_ascii=False)
 
     return server
 
@@ -190,8 +209,10 @@ def build(terminal_choice="auto"):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="torvis.admin_mcp")
     parser.add_argument("--terminal", default="auto", help="Terminal para la orden (auto: la primera instalada)")
+    parser.add_argument("--sin-preguntar", action="store_true",
+                        help="El usuario eligió «No preguntar nunca»: en Windows basta su aviso, sin Enter")
     args = parser.parse_args(argv)
-    build(args.terminal).run("stdio")
+    build(args.terminal, args.sin_preguntar).run("stdio")
 
 
 if __name__ == "__main__":

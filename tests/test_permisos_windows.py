@@ -29,10 +29,10 @@ class Windows(unittest.TestCase):
         for mode in ("manual", "auto"):
             self.assertNotEqual(hook.decide(tool, data, mode, **rest)[1], hook.ALWAYS, (tool, data, mode))
 
-    def always(self, tool, data, **rest):
-        """Se pregunta en cualquier modo, y ningún motor se lo salta."""
+    def refused(self, tool, data, **rest):
+        """Se rechaza en cualquier modo, como en Linux."""
         for mode in ("manual", "auto"):
-            self.assertEqual(hook.decide(tool, data, mode, **rest), (hook.ASK, hook.ALWAYS), (tool, data, mode))
+            self.assertEqual(hook.decide(tool, data, mode, **rest)[0], hook.DENY, (tool, data, mode))
 
 
 class PathTests(Windows):
@@ -80,9 +80,9 @@ class PathTests(Windows):
             root = str(sistema.config_home() / "torvis").replace("/", "\\")
             for path in (root + r"\config.toml", root.upper() + r"\CONFIG.TOML",
                          root + r"\..\torvis\config.toml", root.replace("\\", "/") + "/config.toml"):
-                self.always("Write", {"file_path": path})
+                self.refused("Write", {"file_path": path})
             self.assertEqual(self.decide("Write", {"file_path": root + r"-otro\x.txt"}), hook.ASK)
-        self.always("Bash", {"command": "cat MCP-Propios.json"})
+        self.refused("Bash", {"command": "cat MCP-Propios.json"})
 
 
 class BashTests(Windows):
@@ -132,12 +132,16 @@ class BashTests(Windows):
                      r"C:\Users\ana\.ssh\config", r"\\malo\c\a.txt", r"C:\a.txt:x", "/tmp/a.txt"):
             self.assertFalse(automatico.allows("Write", {"file_path": path}, judge), path)
 
-    def test_administrator_is_always_asked(self):
+    def test_administrator_from_bash_is_refused_like_sudo_on_linux(self):
         for command in ("sudo ls", "gsudo.exe ls", "RunAs /user:admin cmd", "powershell Start-Process x -Verb RunAs",
                         "powershell \"Start-Process x -Verb 'runas'\"", "/c/Windows/System32/runas.exe x"):
-            self.always("Bash", {"command": command})
-        # El conector de administrador también se pregunta siempre, en cualquier modo.
-        self.assertEqual(self.decide(policy.ADMIN_TOOL, {"comando": ["winget", "list"]}), hook.ASK)
+            for mode in ("manual", "auto"):
+                decision, why = hook.decide("Bash", {"command": command}, mode)
+                self.assertEqual(decision, hook.DENY, command)
+                self.assertIn("ejecutar_como_admin", why)
+        # El conector de administrador: lo habitual pasa, como en Linux (lo confirma Windows).
+        install = ["winget", "install", "--id", "Mozilla.Firefox", "--exact", "--source", "winget"]
+        self.assertEqual(self.decide(policy.ADMIN_TOOL, {"comando": install}), hook.ALLOW)
 
     def test_powershell_is_not_a_tool(self):
         self.assertEqual(self.decide("PowerShell", {"command": "ls"}), hook.DENY)

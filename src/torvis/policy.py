@@ -70,7 +70,8 @@ APP_USE = "mcp__torvis-pantalla__usar_app"
 HEAR = {"mcp__torvis-oido__escuchar_equipo", "mcp__torvis-oido__leer_escuchado"}
 # Tareas de administrador (admin_mcp.py): las decide Torvis con admin_level,
 # nunca el clasificador del motor. La contraseña en la terminal es la
-# confirmación; lo de nivel «aviso» se pregunta antes y lo prohibido se rechaza.
+# confirmación (en Windows, su aviso y Enter en la consola, que muestra la orden);
+# lo de nivel «aviso» se pregunta antes y lo prohibido se rechaza.
 ADMIN_TOOL = "mcp__torvis-admin__ejecutar_como_admin"
 # Abrir en Windows (escritorio_mcp.py): una aplicación del menú Inicio no
 # pregunta; una página o un documento, según de dónde salió (cotidiano.py).
@@ -700,6 +701,9 @@ def describe(tool, data):
     if tool == ADMIN_TOOL:
         command = data.get("comando")
         shown = " ".join(command) if isinstance(command, list) else str(command)
+        package = winget_package(command) if is_winget(command) else None
+        if package:
+            return f"{package[0]} el paquete {package[1]}", "Con winget, de su fuente oficial: " + shown
         _, why = admin_level(command)
         return "Ejecutar como administrador", shown + (f". {why}" if why else "")
     if tool == "Bash":
@@ -1016,6 +1020,75 @@ def _win_inside(path, roots):
     return any(path == root.rstrip("\\") or path.startswith(root.rstrip("\\") + "\\") for root in roots)
 
 
+# winget, solo de una forma: instalar, actualizar o quitar un paquete por su Id
+# exacto y de la fuente oficial. Nada de --override o --custom (cambian lo que
+# hace el instalador), manifiestos locales (-m), otras fuentes, ni opciones que
+# no estén aquí. Corre como usuario normal (admin_mcp.py): si el instalador
+# necesita administrador, Windows lo pide con su nombre.
+WINGET_VERBS = ("install", "upgrade", "uninstall")
+WINGET_FLAGS = {"--exact": "--exact", "-e": "--exact", "--silent": "--silent", "-h": "--silent",
+                "--accept-package-agreements": "--accept-package-agreements",
+                "--accept-source-agreements": "--accept-source-agreements",
+                "--disable-interactivity": "--disable-interactivity"}
+WINGET_VALUES = {"--id": "--id", "--source": "--source", "-s": "--source", "--scope": "--scope",
+                 "--version": "--version", "-v": "--version"}
+WINGET_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
+WINGET_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
+WINGET_FORM = "winget install|upgrade|uninstall --id <Id> --exact --source winget"
+
+
+def winget_problem(command):
+    """Por qué no se acepta esta orden de winget, o None. Una frase para el usuario."""
+    if re.search(r"[\\/]", command[0]):
+        return "Pide winget por su nombre, sin ruta: Torvis usa el de Microsoft."
+    if len(command) < 2 or command[1] not in WINGET_VERBS:
+        return f"Con winget solo instalo, actualizo o quito paquetes: {WINGET_FORM}."
+    verb, seen, index = command[1], {}, 2
+    while index < len(command):
+        arg = command[index]
+        if arg in WINGET_FLAGS:
+            seen[WINGET_FLAGS[arg]] = True
+            index += 1
+            continue
+        if arg in WINGET_VALUES and index + 1 < len(command):
+            name = WINGET_VALUES[arg]
+            if name in seen:
+                return f"La opción {arg} va una sola vez."
+            seen[name] = command[index + 1]
+            index += 2
+            continue
+        if arg.lower() in ("--override", "--custom", "--manifest", "-m"):
+            return f"No uso {arg} con winget: cambia lo que hace el instalador o instala desde un archivo."
+        return f"No acepto «{arg}» en winget. La forma es: {WINGET_FORM}."
+    if not WINGET_ID.fullmatch(str(seen.get("--id", ""))):
+        return f"Falta el Id exacto del paquete (--id Editor.Programa). La forma es: {WINGET_FORM}."
+    if "--exact" not in seen:
+        return "Con winget pide el paquete exacto: añade --exact."
+    if seen.get("--source") != "winget":
+        return "Solo instalo desde la fuente oficial de winget: añade --source winget."
+    if "--scope" in seen and seen["--scope"] not in ("user", "machine"):
+        return "--scope solo puede ser user o machine."
+    if verb == "uninstall" and "--accept-package-agreements" in seen:
+        return "--accept-package-agreements no existe al desinstalar: quítalo."
+    if "--version" in seen and (verb != "install" or not WINGET_VERSION.fullmatch(seen["--version"])):
+        return "--version solo vale al instalar, con un número de versión."
+    return None
+
+
+def winget_package(command):
+    """(acción, Id) de una orden de winget, para mostrarla, o None si no se entiende."""
+    try:
+        action = {"install": "Instalar", "upgrade": "Actualizar", "uninstall": "Desinstalar"}[command[1]]
+        return action, command[command.index("--id") + 1]
+    except (KeyError, ValueError, IndexError):
+        return None
+
+
+def is_winget(command):
+    return isinstance(command, list) and bool(command) and isinstance(command[0], str) \
+        and re.sub(r"\.exe$", "", re.split(r"[\\/]", command[0])[-1].lower()) == "winget"
+
+
 def admin_level_windows(command):
     """admin_level para Windows: (nivel, motivo)."""
     program = re.split(r"[\\/]", command[0])[-1].lower()
@@ -1027,6 +1100,9 @@ def admin_level_windows(command):
     if base in WIN_WRAPPERS:
         return ADMIN_FORBIDDEN, ("Ejecutaría otra orden o código que no se puede revisar. "
                                  "Pide el comando concreto.")
+    if base == "winget":
+        problem = winget_problem(command)
+        return (ADMIN_FORBIDDEN, problem) if problem else (ADMIN_NORMAL, "")
     if base in WIN_FORBIDDEN_TOOLS:
         return ADMIN_FORBIDDEN, f"No lo hago: {WIN_FORBIDDEN_TOOLS[base]}."
     if base == "net" and verb in WIN_ACCOUNT_VERBS:
@@ -1039,12 +1115,14 @@ def admin_level_windows(command):
     if base in ("del", "erase", "rd", "rmdir", "rm") and paths:
         if recursive and any(_win_inside(path, WIN_PROTECTED) and path in WIN_PROTECTED for path in paths):
             return ADMIN_FORBIDDEN, "No lo hago: borraría una carpeta entera del sistema."
+    if base in ("del", "erase", "rd", "rmdir", "rm"):
+        return ADMIN_WARN, "Borra para siempre, sin pasar por la papelera."
     if base == "sc" and verb in ("stop", "config", "disable", "delete") \
             and any(arg in WIN_SECURITY for arg in words[1:]):
         return ADMIN_WARN, "Apaga una protección de seguridad del equipo."
     if base == "netsh" and ("off" in args or "disable" in args):
         return ADMIN_WARN, "Deja el equipo sin cortafuegos."
-    if any(_win_inside(path, WIN_SYSTEM) for path in paths) and base not in ("winget", "choco", "scoop", "msiexec"):
+    if any(_win_inside(path, WIN_SYSTEM) for path in paths) and base not in ("choco", "scoop", "msiexec"):
         return ADMIN_WARN, "Cambia archivos del sistema de Windows."
     return ADMIN_NORMAL, ""
 

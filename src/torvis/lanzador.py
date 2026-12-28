@@ -225,6 +225,37 @@ def write_private(path, data):
         json.dump(data, handle)
 
 
+# Visibles, pero dentro guardan los programas sus sesiones y contraseñas (Windows y los snap).
+PRIVATE_FOLDERS = {"appdata", "snap"}
+
+
+def visible_folders(home=None):
+    """Las carpetas visibles de la carpeta personal: de ahí puede el conector de Google subir y adjuntar
+    archivos. Nunca la carpeta personal entera (decisión del dueño, 27 de diciembre de 2026): en las ocultas
+    están el llavero, las sesiones del navegador y la configuración de Torvis. Un enlace cuenta por
+    adónde lleva, no por su nombre: Windows trae uno visible hacia AppData."""
+    home = Path(home or Path.home()).resolve()
+    out = []
+    try:
+        entries = sorted(home.iterdir())
+    except OSError:
+        return out
+    for entry in entries:
+        try:
+            real = entry.resolve()
+            if not real.is_dir() or home.is_relative_to(real):
+                continue
+        except (OSError, RuntimeError):         # sin permiso, o un enlace que da vueltas
+            continue
+        names = [entry.name] + list(real.relative_to(home).parts if real.is_relative_to(home) else ())
+        if any(name.startswith(".") or name.casefold() in PRIVATE_FOLDERS for name in names):
+            continue
+        # La lista va separada por «:» (o «;») y el conector quita los espacios de los extremos.
+        if os.pathsep not in str(real) and str(real) == str(real).strip() and str(real) not in out:
+            out.append(str(real))
+    return out
+
+
 def google_session(level, folder, store):
     """Escribe la copia de la sesión de Google para workspace-mcp. Devuelve
     (archivo, sesión, entorno extra)."""
@@ -242,7 +273,9 @@ def google_session(level, folder, store):
              "WORKSPACE_MCP_CREDENTIAL_STORE_BACKEND": "local_directory",
              "GOOGLE_OAUTH_CLIENT_ID": session.get("client_id") or "",
              "GOOGLE_OAUTH_CLIENT_SECRET": session.get("client_secret") or "",
-             "USER_GOOGLE_EMAIL": account}
+             "USER_GOOGLE_EMAIL": account,
+             # Sin esto, el conector solo lee su carpeta de adjuntos y no sube nada del equipo.
+             "ALLOWED_FILE_DIRS": os.pathsep.join(visible_folders())}
     return path, session, extra
 
 

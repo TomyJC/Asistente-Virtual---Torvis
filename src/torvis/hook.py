@@ -35,6 +35,7 @@ from .policy import (
     elevates,
     external,
     external_servers,
+    is_winget,
     opted_in,
     screen_unattended,
     touches_config,
@@ -83,40 +84,34 @@ def decide(tool, params, mode="manual", event="PreToolUse", apps=DEFAULT_APPS, u
     # pregunta. Nunca se aprueban aquí sin más.
     if not enabled(tool, params, servers, packages):
         return DENY, NOT_ENABLED
-    # En Windows, lo que las reglas de abajo no ven se pregunta siempre (permisos_windows.py).
-    forced = False
+    # Linux y Windows deciden igual (decisión del dueño, 27 de diciembre de 2026).
     if sistema.WINDOWS:
         why = permisos_windows.unavailable(tool)
         if why:
             return DENY, why
-        forced = permisos_windows.always_ask(tool, params) is not None
     # Las de un paquete del catálogo siguen su perfil (catalogo.py).
     group = catalogo.grupo(tool, packages, params)
     if touches_config(tool, params):
-        if sistema.WINDOWS:
-            forced = True
-        else:
-            return DENY, ("La configuración de Torvis y sus MCP propios solo se cambian desde su panel. "
+        return DENY, ("La configuración de Torvis y sus MCP propios solo se cambian desde su ventana o su panel. "
                       "Dile al usuario dónde hacerlo (Ajustes de Torvis), sin intentarlo por otra vía.")
-    if tool == "Bash" and not sistema.WINDOWS and elevates(params.get("command")):
-        return DENY, ("En Torvis no se usa sudo, su ni pkexec en Bash. Para lo que necesite administrador "
-                      "usa ejecutar_como_admin (conector torvis-admin): abre una terminal donde el usuario ve la "
-                      "orden y pone su contraseña.")
+    if tool == "Bash" and (permisos_windows.elevates if sistema.WINDOWS else elevates)(params.get("command")):
+        return DENY, ("En Torvis no se usa sudo, su, pkexec, gsudo ni runas en Bash. Para lo que necesite "
+                      "administrador usa ejecutar_como_admin (conector torvis-admin): abre una terminal donde el "
+                      "usuario ve la orden y pone su contraseña o acepta el aviso de Windows.")
     ask_always = False
     if tool == ADMIN_TOOL:
         # Lo decide Torvis, no el clasificador del modo auto.
         level, why = admin_level(params.get("comando"))
+        if level == ADMIN_FORBIDDEN and is_winget(params.get("comando")):
+            # Una forma que no se acepta, no algo peligroso: el modelo la corrige y sigue.
+            return DENY, f"{why} Corrige la orden y vuelve a llamar a esta herramienta."
         if level == ADMIN_FORBIDDEN:
             return DENY, (f"Torvis no ejecuta esta orden de administrador: {why} Díselo al usuario y, "
                           "si lo necesita, explícale cómo hacerlo a mano.")
-        # En Windows, el administrador se pregunta siempre (decisión del dueño): la confirmación es el aviso de UAC.
-        if level == ADMIN_NORMAL and not sistema.WINDOWS:
-            return ALLOW, ("Orden de administrador habitual: la confirmación es la contraseña que el "
-                           "usuario escribe en la terminal.")
-        ask_always = True   # aviso o Windows: se pregunta antes, también en modo auto
-    if forced:
-        return (DENY, "Torvis no permite esta acción de este conector. Díselo al usuario.") if group == "nunca" \
-            else (ASK, ALWAYS)
+        if level == ADMIN_NORMAL:
+            return ALLOW, ("Orden de administrador habitual: la confirmación es la contraseña que el usuario "
+                           "escribe en la terminal; en Windows, su aviso y Enter en la consola que la muestra.")
+        ask_always = True   # aviso: se pregunta antes, también en modo auto
     if tool == SCREEN_CHAIN:
         try:
             chain_steps(params)

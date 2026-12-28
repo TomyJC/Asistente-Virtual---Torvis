@@ -14,6 +14,7 @@ import sys
 import time
 
 from . import admin, sistema
+from .policy import is_winget, winget_package
 
 CLOSE_AFTER = 2   # segundos que se ve «Listo» antes de cerrar
 
@@ -50,15 +51,35 @@ def main(argv=None, spawn=None, wait_key=input, sleep=time.sleep, out=None):
     job_id = argv[0]
     (directory / f"{job_id}.pid").write_text(str(os.getpid()), encoding="utf-8")
     command = job["comando"]
-    print("Torvis necesita permisos de administrador.\n", file=out)
+    elevated = job.get("elevado", True)
+    print("Torvis necesita permisos de administrador.\n" if elevated else "Torvis necesita tu permiso.\n", file=out)
     if job.get("motivo"):
         print(f"Para qué: {job['motivo']}", file=out)
     if job.get("nivel") == "aviso" and job.get("aviso"):
         print(f"Ojo: {job['aviso']}", file=out)
+    package = winget_package(command) if is_winget(command) else None
+    if package:
+        print(f"{package[0]}: {package[1]} (de la fuente oficial de winget)", file=out)
     print(f"Orden:    {shlex.join(command)}\n", file=out)
     if sistema.WINDOWS:
-        print("Windows te pidió permiso y lo diste: esta consola ya es de administrador. "
-              "Cierra la ventana para cancelar.\n", file=out)
+        print("Windows te pidió permiso y lo diste: esta consola ya es de administrador." if elevated else
+              "Corre con tus permisos normales: si el instalador necesita administrador, Windows te lo pedirá "
+              "con su nombre.", file=out)
+        if job.get("enter"):
+            print("Pulsa Enter para hacerlo, o escribe «no» o cierra esta ventana para cancelar.", file=out)
+            out.flush()
+            try:
+                answer = wait_key()
+            except EOFError:
+                answer = "no"
+            if str(answer or "").strip().lower() in ("n", "no"):
+                print("Cancelado: no hice nada.", file=out)
+                out.flush()
+                sleep(CLOSE_AFTER)
+                return 1        # sin resultado: Torvis lo toma por cancelado
+        else:
+            print("Cierra la ventana para cancelar.", file=out)
+        print(file=out)
     else:
         print("Escribe tu contraseña para continuar, o cierra esta ventana para cancelar.\n", file=out)
     out.flush()

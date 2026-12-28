@@ -2,12 +2,15 @@
 
 Usa la configuración que ya lee Ajustes y las mismas órdenes de «torvis» que
 el panel de Noctalia. Lo que se enciende o conecta aquí se guarda al momento,
-sin borrador, y Torvis lo usa al reiniciar. Las claves se escriben en una
-terminal y los inicios de sesión, en el navegador: nada de eso pasa por aquí.
+sin borrador, y Torvis lo usa al reiniciar. Las claves que se pegan aquí
+(la app de Spotify, las de un MCP propio) van al llavero por la entrada
+estándar de «torvis», nunca en sus argumentos; los inicios de sesión, en el
+navegador.
 """
 import json
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
 
 from .. import escritorio, pantalla
 from . import conectores
@@ -28,8 +31,9 @@ class Integraciones(QObject):
         self.form, self.tools, self.error = conectores.formulario(), None, ""
         # El inicio de sesión en curso: a quién se espera y si ya empezó.
         self.waiting, self.started = "", False
-        self.notice, self.commands = "", []
+        self.notice = ""
         self.account_view, self.browser_view = {}, conectores.vista_navegador({})
+        self.moodle_view = conectores.vista_moodle({}, False, self.t)
         self.mcp_view = self._mcp()
         self.poll = QTimer(self)
         self.poll.setInterval(2000)
@@ -57,6 +61,8 @@ class Integraciones(QObject):
                 self.view = ""
         elif self.view == "navegador":
             self.browser_view = conectores.vista_navegador(self.config)
+        elif self.view == "moodle":
+            self.moodle_view = conectores.vista_moodle(self.config, self.waiting == "moodle", self.t)
         elif self.view == "mcp":
             self.mcp_view = self._mcp()
         if bool(self.waiting) != self.poll.isActive():
@@ -72,9 +78,9 @@ class Integraciones(QObject):
         self.opened += 1
         self._refresh()
 
-    def _run(self, done, *args):
+    def _run(self, done, *args, secret=None):
         """Una orden que cambia algo: si falla, lo dice; si no, vuelve a leer
-        la configuración."""
+        la configuración. secret va como JSON por la entrada estándar."""
         opened, self.busy = self.opened, True
 
         def replied(reply):
@@ -85,8 +91,18 @@ class Integraciones(QObject):
             done(reply)
             self.ajustes._load("config", "--get-config")
             self._refresh()
-        self.ajustes._ask(replied, *args, por=self.ajustes.orden)
+        self.ajustes._ask(replied, *args, por=self.ajustes.orden if secret is None else self._with_input(secret))
         self._refresh()
+
+    def _with_input(self, secret):
+        text = json.dumps(secret)
+
+        def por(*args):
+            reply = self.ajustes._torvis_input(args, text)
+            reply = reply if isinstance(reply, dict) else {}
+            return {**reply, "ok": reply.get("ok") is True,
+                    "error": str(reply.get("error") or self.t("notify.failed"))}
+        return por
 
     def _say(self, text):
         self.ajustes.puente.notice.emit(str(text))
@@ -108,7 +124,7 @@ class Integraciones(QObject):
 
     @Slot(str, str)
     def abrir(self, view, identifier):
-        self.notice, self.commands = "", []
+        self.notice = ""
         if view == "propio":
             self.gestionarMcp(identifier)
             return
@@ -128,7 +144,7 @@ class Integraciones(QObject):
 
     # --- inicio de sesión: el navegador va por su cuenta
 
-    def _login(self, waiting, *args):
+    def _login(self, waiting, *args, secret=None):
         self.waiting, self.started = waiting, False
 
         def done(reply):
@@ -147,28 +163,32 @@ class Integraciones(QObject):
                 if "error" not in config:
                     self.ajustes.config = config
                 self.ajustes._refresh()
-        self._run(done, *args)
+        self._run(done, *args, secret=secret)
 
     def _check_login(self):
         waiting = self.waiting
         if not waiting or not self.started:
             return
         mcp = waiting.removeprefix("mcp:") if waiting.startswith("mcp:") else ""
-        row = conectores.propio(self.config, mcp) if mcp else conectores.paquete(self.config, waiting) or {}
-        login = conectores.acceso(row)
+        if waiting == "moodle":
+            login = conectores._dict(self.config.get("moodle_login"))
+        else:
+            row = conectores.propio(self.config, mcp) if mcp else conectores.paquete(self.config, waiting) or {}
+            login = conectores.acceso(row)
         if login.get("estado") == "en curso":
             return
         self.waiting, done = "", login.get("estado") == "conectado"
         if mcp:
             if done and self.form["id"] == mcp and isinstance(login.get("herramientas"), list):
                 self.tools = login["herramientas"]
-        else:
+        elif waiting != "moodle":
             self.managing = not done
         if done:
             self.ajustes.restart = True
             # Fuera de esta señal: la está atendiendo ahora mismo.
             QTimer.singleShot(0, self.ajustes._refresh)
-        elif not (mcp and self.view == "mcp" or self.view == "cuenta"):
+        elif self.view != ("mcp" if mcp else "moodle" if waiting == "moodle" else "cuenta"):
+            # El error solo se dice aparte si no está abierto el diálogo que lo muestra.
             self._say(login.get("error") or self.t("mcp.login_failed"))
 
     # --- cuentas del catálogo
@@ -182,10 +202,24 @@ class Integraciones(QObject):
     @Slot()
     def conectarCuenta(self):
         row = conectores.paquete(self.config, self.account) or {}
-        if not row.get("panel") or self.waiting:
+        if not row.get("ventana", row.get("panel")) or self.account == "spotify" or self.waiting:
             return
         level = self.level or str(conectores.sesion(row).get("level") or row.get("nivel") or "leer")
         self._login(self.account, "--conectar", self.account, "--segundo-plano", "--nivel", level)
+
+    @Slot(str, str)
+    def conectarSpotify(self, client_id, client_secret):
+        """La app de Spotify del usuario: por la entrada estándar, al llavero."""
+        if self.account != "spotify" or self.waiting or not (client_id.strip() and client_secret.strip()):
+            return
+        self._login("spotify", "--conectar", "spotify", "--segundo-plano",
+                    secret={"client_id": client_id.strip(), "client_secret": client_secret.strip()})
+
+    @Slot()
+    def abrirPanelSpotify(self):
+        """La única página que se abre desde aquí: donde se crea la app de Spotify."""
+        from .. import spotify_cuenta
+        QDesktopServices.openUrl(QUrl(spotify_cuenta.DASHBOARD))
 
     @Slot()
     def desconectarCuenta(self):
@@ -201,6 +235,17 @@ class Integraciones(QObject):
     @Slot(bool)
     def usarCuenta(self, on):
         self._use("catalogo.activos", self.account, on)
+
+    # --- Moodle: su ventana de inicio de sesión va por su cuenta
+
+    @Slot()
+    def iniciarMoodle(self):
+        if self.config.get("moodle.url") and not self.waiting:
+            self._login("moodle", "--moodle-login", "--segundo-plano")
+
+    @Slot()
+    def cerrarMoodle(self):
+        self._run(lambda reply: reply["ok"] and self._restart(), "--moodle-logout")
 
     # --- navegador
 
@@ -230,7 +275,7 @@ class Integraciones(QObject):
     def gestionarMcp(self, identifier):
         own = conectores.propio(self.config, identifier.removeprefix("torvis.")).get("propio")
         if isinstance(own, dict):
-            self.notice, self.commands = "", []
+            self.notice = ""
             self._form(conectores.formulario(own))
 
     @Slot(str, "QVariant")
@@ -298,11 +343,30 @@ class Integraciones(QObject):
                 self.busy = False
                 self.iniciarSesion()
                 return
-            self.commands = conectores.secretos(identifier, definition)
-            self.notice = self.t("mcp.secret_pending" if self.commands else "mcp.saved")
+            names = definition.get("cabeceras") or definition.get("variables") or []
+            if here and names:
+                # Se queda abierto: sus claves se escriben aquí mismo.
+                self.form = {**self.form, "id": identifier}
+                self.notice = ""
+                self._refresh()
+                return
+            self.notice = self.t("mcp.secret_pending" if names else "mcp.saved")
             if here:
                 self._go("")
         self._mcp_run(done, "--mcp-guardar")
+
+    @Slot(str, str)
+    def guardarSecreto(self, name, value):
+        """Una clave de un MCP propio: por la entrada estándar, al llavero."""
+        identifier = self.form["id"]
+        if not identifier or not value.strip():
+            return
+
+        def done(reply):
+            if reply["ok"]:
+                self._say(self.t("mcp.secret_saved", name=name))
+                self._restart()
+        self._run(done, "--mcp-secreto", identifier, name, secret={"valor": value.strip()})
 
     @Slot()
     def iniciarSesion(self):
@@ -342,6 +406,10 @@ class Integraciones(QObject):
         return self.account_view
 
     @Property("QVariantMap", notify=changed)
+    def moodle(self):
+        return self.moodle_view
+
+    @Property("QVariantMap", notify=changed)
     def navegador(self):
         return self.browser_view
 
@@ -368,10 +436,6 @@ class Integraciones(QObject):
     @Property(str, notify=changed)
     def aviso(self):
         return self.notice
-
-    @Property("QStringList", notify=changed)
-    def ordenes(self):
-        return self.commands
 
     @Property(bool, notify=changed)
     def esperando(self):
